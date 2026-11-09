@@ -63,6 +63,9 @@ export default async function FinancePage({
           <Button asChild variant="outline">
             <Link href="/p/finance/requests">Заявки</Link>
           </Button>
+          <Button asChild variant="outline">
+            <Link href="/p/finance/contractor-process">Как работаем с исполнителями</Link>
+          </Button>
         </div>
       </div>
 
