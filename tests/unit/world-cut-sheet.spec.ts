@@ -7,6 +7,8 @@ import {
   cutSheet,
   labelRegions,
   normaliseAlpha,
+  PLACEHOLDERS,
+  renderPlaceholder,
   settleRegions,
   SHEET_B_MANIFEST,
 } from '../../tools/world/cut-sheet.mjs'
@@ -50,7 +52,7 @@ describe('pnpm world:cut — the sheet B cut (spec 633 slice 4a)', () => {
     const names = SHEET_B_MANIFEST.flatMap((e) => (e.split ? e.split.map((p) => p.name) : [e.name]))
     expect(sprites.map((s) => s.name)).toEqual(names)
     for (const sprite of sprites) {
-      const file = path.join(process.cwd(), 'public', 'world', `${sprite.name}.png`)
+      const file = path.join(process.cwd(), 'public', 'p', 'world', `${sprite.name}.png`)
       const { data, info } = await sharp(file)
         .ensureAlpha()
         .raw()
@@ -66,4 +68,54 @@ describe('pnpm world:cut — the sheet B cut (spec 633 slice 4a)', () => {
       }
     }
   }, 30_000)
+
+  // review of #648, finding 5: the manifest guard the header promises
+  const twoStickers = async () => {
+    const w = 100
+    const h = 40
+    const rgba = Buffer.alloc(w * h * 4)
+    for (let y = 5; y < 35; y++) {
+      for (const x0 of [5, 65]) {
+        for (let x = x0; x < x0 + 30; x++) rgba.set([120, 80, 40, 255], (y * w + x) * 4)
+      }
+    }
+    return sharp(rgba, { raw: { width: w, height: h, channels: 4 } })
+      .png()
+      .toBuffer()
+  }
+
+  it('fails the cut when two manifest entries claim the same sticker', async () => {
+    const sheet = await twoStickers()
+    const manifest = [
+      { name: 'one', at: [10, 10] },
+      { name: 'two', at: [20, 20] },
+      { name: 'three', at: [80, 20] },
+    ]
+    await expect(cutSheet(sheet, manifest)).rejects.toThrow('two and one claim the same sticker')
+  })
+
+  it('fails the cut when a sticker is claimed by no manifest entry', async () => {
+    const sheet = await twoStickers()
+    await expect(cutSheet(sheet, [{ name: 'one', at: [10, 10] }])).rejects.toThrow(
+      'stickers no manifest entry claims: 65,5 30×30',
+    )
+  })
+
+  // review of #648, finding 6: the placeholders are regenerated, never hand-edited.
+  // librsvg anti-aliasing may differ by a level between platforms, so this
+  // compares with a tolerance instead of byte equality.
+  it('the committed placeholders match a fresh render (within anti-aliasing tolerance)', async () => {
+    for (const category of Object.keys(PLACEHOLDERS)) {
+      const fresh = await renderPlaceholder(category)
+      const file = path.join(process.cwd(), 'public', 'p', 'world', `${fresh.name}.png`)
+      const { data, info } = await sharp(file)
+        .ensureAlpha()
+        .raw()
+        .toBuffer({ resolveWithObject: true })
+      expect([info.width, info.height], fresh.name).toEqual([fresh.width, fresh.height])
+      let diff = 0
+      for (let i = 0; i < data.length; i++) diff += Math.abs(data[i] - fresh.rgba[i])
+      expect(diff / data.length, fresh.name).toBeLessThan(1)
+    }
+  })
 })

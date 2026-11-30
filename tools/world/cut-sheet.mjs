@@ -1,14 +1,16 @@
 #!/usr/bin/env node
 // bbm-portal — `pnpm world:cut` (#635, spec 633 slice 4a): cut an art sheet of
-// the game world into one PNG per sprite under `public/world/`, plus the
+// the game world into one PNG per sprite under `public/p/world/`, plus the
 // style-matched placeholders the catalogue falls back to (EARS-832).
 //
 // Input: the vendored sheet `design-source/world/b-sheet.png` (style B,
 // BBMP-291 — provenance row in `design-source/README.md`). The sheet is the
-// source of truth; the PNGs under `public/world/` are a DERIVATIVE and are
+// source of truth; the PNGs under `public/p/world/` are a DERIVATIVE and are
 // regenerated, never hand-edited. `tests/unit/world-cut-sheet.spec.ts` re-cuts
-// the sheet in memory and fails when a committed sprite differs pixel-wise, so
-// the committed set cannot drift from this command.
+// the sheet in memory and fails when a committed sprite differs pixel-wise, and
+// re-renders the placeholders and compares them within an anti-aliasing
+// tolerance (librsvg may differ by a level between platforms), so the committed
+// set cannot drift from this command.
 //
 // The cut, in order:
 //   1. alpha 250–254 → 255 (the generator left the opaque body at 250–254, which
@@ -28,7 +30,7 @@
 //   6. trim to the sprite's own pixels (neighbours' pixels are never copied).
 //
 // Usage:
-//   pnpm world:cut                                  # writes public/world/*.png
+//   pnpm world:cut                                  # writes public/p/world/*.png
 //   pnpm world:cut --contact docs/evidence/635/contact-sheet.png
 //
 // Exit 0 on a clean cut, 1 when the sheet does not match the manifest.
@@ -40,7 +42,10 @@ import sharp from 'sharp'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 export const SHEET_B = path.join(ROOT, 'design-source', 'world', 'b-sheet.png')
-export const OUT_DIR = path.join(ROOT, 'public', 'world')
+// Under `/p/` so the portal host allowlist already serves it (review of #648):
+// the sprites are public by the spec's passport, the `/p` layout gate does not
+// apply to static files and nothing here needs it.
+export const OUT_DIR = path.join(ROOT, 'public', 'p', 'world')
 
 /** Alpha at or above this (and below 255) is the generator's «opaque» body. */
 export const OPAQUE_FROM = 250
@@ -344,6 +349,9 @@ function extract(rgba, width, height, select) {
 /**
  * The whole cut, in memory: `[{ name, width, height, rgba, origin }]` in
  * manifest order. Throws when the sheet does not match the manifest.
+ *
+ * @param {string | Buffer} sheetPath the sheet file, or its encoded bytes
+ * @param {Array<{ name: string, at: number[], split?: Array<{ name: string, ink: number[][] }> }>} manifest
  */
 export async function cutSheet(sheetPath = SHEET_B, manifest = SHEET_B_MANIFEST) {
   const { data, info } = await sharp(sheetPath)
@@ -454,7 +462,7 @@ function png({ rgba, width, height }) {
 
 /** A labelled grid of every sprite on a checkerboard-free grey, for PR evidence. */
 async function contactSheet(sprites) {
-  const cell = 320
+  const cell = 260
   const label = 28
   const cols = 6
   const rows = Math.ceil(sprites.length / cols)
@@ -471,7 +479,7 @@ async function contactSheet(sprites) {
     const cy = Math.floor(i / cols) * cell
     composites.push({ input: img, left: cx + Math.round((cell - w) / 2), top: cy + 10 })
     const text = Buffer.from(
-      `<svg xmlns="http://www.w3.org/2000/svg" width="${cell}" height="${label}"><text x="${cell / 2}" y="20" font-family="Arial, sans-serif" font-size="16" text-anchor="middle" fill="#111">${s.name} (${s.width}×${s.height})</text></svg>`,
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${cell}" height="${label}"><text x="${cell / 2}" y="19" font-family="Arial, sans-serif" font-size="13" text-anchor="middle" fill="#111">${s.name} (${s.width}×${s.height})</text></svg>`,
     )
     composites.push({ input: text, left: cx, top: cy + cell - label })
   }
@@ -479,7 +487,7 @@ async function contactSheet(sprites) {
     create: { width: cols * cell, height: rows * cell, channels: 4, background: '#9aa3ab' },
   })
     .composite(composites)
-    .png()
+    .png({ palette: true, colours: 256, quality: 90, dither: 0.5, compressionLevel: 9 }) // evidence, not art: keep it small
     .toBuffer()
 }
 

@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
@@ -12,10 +12,14 @@ import {
   missingArt,
   spriteFor,
   validateCatalogue,
+  WORLD_PLACE_KINDS,
+  meaningOfPlace,
+  SPRITE_URL_PREFIX,
   type Meaning,
 } from '@/lib/world/catalogue'
+import { evaluateRequest } from '@/lib/platform/hostAllowlist'
 
-const PUBLIC_WORLD = path.join(process.cwd(), 'public', 'world')
+const PUBLIC_WORLD = path.join(process.cwd(), 'public', 'p', 'world')
 const fileOf = (src: string) => path.join(process.cwd(), 'public', src)
 
 describe('world sprite catalogue (spec 633 slice 4a)', () => {
@@ -82,34 +86,34 @@ describe('world sprite catalogue (spec 633 slice 4a)', () => {
 
   it('EARS-832: art without a drawing yet gets the placeholder of its own category', () => {
     expect(spriteFor({ kind: 'character', look: 'b', pose: 'asleep' })).toEqual({
-      src: '/world/placeholder-character.png',
+      src: '/p/world/placeholder-character.png',
       placeholder: true,
     })
     expect(spriteFor({ kind: 'place', place: 'factory', state: 'lit' })).toEqual({
-      src: '/world/placeholder-building.png',
+      src: '/p/world/placeholder-building.png',
       placeholder: true,
     })
     expect(spriteFor({ kind: 'obstacle', obstacle: 'fence', state: 'open' })).toEqual({
-      src: '/world/placeholder-obstacle.png',
+      src: '/p/world/placeholder-obstacle.png',
       placeholder: true,
     })
     expect(spriteFor({ kind: 'item', item: 'empty-chair' })).toEqual({
-      src: '/world/placeholder-item.png',
+      src: '/p/world/placeholder-item.png',
       placeholder: true,
     })
     expect(spriteFor({ kind: 'tile', tile: 'road' })).toEqual({
-      src: '/world/placeholder-tile.png',
+      src: '/p/world/placeholder-tile.png',
       placeholder: true,
     })
   })
 
   it('EARS-832: drawn art resolves to its own sprite', () => {
     expect(spriteFor({ kind: 'character', look: 'a', pose: 'kneel' })).toEqual({
-      src: '/world/look-a-kneel.png',
+      src: '/p/world/look-a-kneel.png',
       placeholder: false,
     })
     expect(spriteFor({ kind: 'obstacle', obstacle: 'barrier', state: 'closed' })).toEqual({
-      src: '/world/barrier-red.png',
+      src: '/p/world/barrier-red.png',
       placeholder: false,
     })
   })
@@ -117,11 +121,11 @@ describe('world sprite catalogue (spec 633 slice 4a)', () => {
   it('EARS-832: a meaning the model does not know (unvalidated data) falls back instead of throwing', () => {
     const unknown = { kind: 'character', look: 'dragon', pose: 'fly' } as unknown as Meaning
     expect(spriteFor(unknown)).toEqual({
-      src: '/world/placeholder-character.png',
+      src: '/p/world/placeholder-character.png',
       placeholder: true,
     })
     const alien = { kind: 'spaceship' } as unknown as Meaning
-    expect(spriteFor(alien)).toEqual({ src: '/world/placeholder-item.png', placeholder: true })
+    expect(spriteFor(alien)).toEqual({ src: '/p/world/placeholder-item.png', placeholder: true })
   })
 
   it('missingArt lists exactly the meanings that fall back to a placeholder', () => {
@@ -130,5 +134,82 @@ describe('world sprite catalogue (spec 633 slice 4a)', () => {
     expect(missing).toContain('item/empty-chair')
     expect(missing).not.toContain('character/a/stand')
     expect(missing.length + SPRITES.length).toBe(ALL_MEANINGS.length)
+  })
+
+  // review of #648, blocker 1: the key must not depend on property order
+  it('EARS-832: a meaning written with its fields in another order still resolves to its art', () => {
+    const reordered = { pose: 'kneel', look: 'a', kind: 'character' } as unknown as Meaning
+    expect(spriteFor(reordered)).toEqual({ src: '/p/world/look-a-kneel.png', placeholder: false })
+    const obstacle = {
+      state: 'closed',
+      obstacle: 'barrier',
+      kind: 'obstacle',
+    } as unknown as Meaning
+    expect(spriteFor(obstacle)).toEqual({ src: '/p/world/barrier-red.png', placeholder: false })
+    expect(meaningKey(reordered)).toBe('character/a/kneel')
+  })
+
+  it('EARS-840: a catalogue entry written in another field order is still a known, valid meaning', () => {
+    const entries = SPRITES.map((s) =>
+      s.sprite === 'key'
+        ? { ...s, meaning: { item: 'key', kind: 'item' } as unknown as Meaning }
+        : s,
+    )
+    expect(validateCatalogue(entries)).toEqual([])
+  })
+
+  // review of #648, blocker 2: place kinds are the spec's, pinned against the spec text
+  it('EARS-832: the place kinds are exactly the ones the spec’s world file lists, and each resolves', () => {
+    const spec = readFileSync(
+      path.join(process.cwd(), 'docs', 'specs', '633-game-world.md'),
+      'utf8',
+    )
+    const line = spec.split('\n').find((l) => l.startsWith('- `places`'))
+    const listed = /`kind` from the catalogue \(([^)]*)\)/.exec(line ?? '')?.[1]
+    const kinds = (listed ?? '')
+      .replace(/…$/, '')
+      .split(',')
+      .map((k) => k.trim())
+    expect([...WORLD_PLACE_KINDS].sort()).toEqual(kinds.sort())
+    for (const kind of WORLD_PLACE_KINDS) {
+      for (const state of ['lit', 'unlit'] as const) {
+        const resolved = spriteFor(meaningOfPlace(kind, state))
+        expect(existsSync(fileOf(resolved.src)), `${kind}/${state}`).toBe(true)
+      }
+    }
+  })
+
+  it('EARS-832: a conveyor place maps to the conveyor art, a gate place to the building placeholder', () => {
+    expect(spriteFor(meaningOfPlace('conveyor', 'lit'))).toEqual({
+      src: '/p/world/conveyor-assembled.png',
+      placeholder: false,
+    })
+    expect(spriteFor(meaningOfPlace('gate', 'lit'))).toEqual({
+      src: '/p/world/placeholder-building.png',
+      placeholder: true,
+    })
+  })
+
+  it('only the building kind has a construction state (the spec’s `construction: true`; the scene draws it in #640)', () => {
+    const construction = ALL_MEANINGS.filter(
+      (m) => m.kind === 'place' && m.state === 'construction',
+    )
+    expect(construction.map(meaningKey)).toEqual(['place/building/construction'])
+  })
+
+  it('a kind inherited from Object.prototype falls back to a placeholder, not to undefined', () => {
+    for (const kind of ['constructor', 'toString', '__proto__']) {
+      const resolved = spriteFor({ kind } as unknown as Meaning)
+      expect(resolved).toEqual({ src: '/p/world/placeholder-item.png', placeholder: true })
+    }
+  })
+
+  // review of #648, finding 3: the sprites must be reachable through the host allowlist
+  it('every sprite URL is passed by the portal host allowlist (no allowlist change needed)', () => {
+    expect(SPRITE_URL_PREFIX).toBe('/p/world/')
+    for (const meaning of ALL_MEANINGS) {
+      const { src } = spriteFor(meaning)
+      expect(evaluateRequest('portal.bbm.academy', src, 'production'), src).toBe('pass')
+    }
   })
 })

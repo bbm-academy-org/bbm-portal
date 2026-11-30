@@ -1,7 +1,7 @@
 /**
  * The game world's sprite catalogue (spec 633 slice 4a, #635).
  *
- * Every sprite under `public/world/` means exactly ONE thing in the world model
+ * Every sprite under `public/p/world/` (served at `/p/world/<name>.png`) means exactly ONE thing in the world model
  * (EARS-840): a character look in a pose, a place in a state, an obstacle open or
  * closed, an item, a loose conveyor part. The catalogue is the only place the
  * scene asks «what do I draw for this?» — `spriteFor(meaning)` — and anything the
@@ -35,10 +35,34 @@ export const POSES = [
 ] as const
 export type Pose = (typeof POSES)[number]
 
-/** Building kinds a world file places (spec 633 «The world file», `places.kind`). */
-export const PLACES = ['building', 'factory', 'studio', 'town'] as const
+/**
+ * THE place kinds a world file may use (spec 633 «The world file», `places.kind`:
+ * «factory, studio, town, gate, building, conveyor»). The single source of truth:
+ * the world-file schema (#638) imports this list rather than restating it, and
+ * `tests/unit/world-catalogue.spec.ts` pins it against the spec text.
+ */
+export const WORLD_PLACE_KINDS = [
+  'factory',
+  'studio',
+  'town',
+  'gate',
+  'building',
+  'conveyor',
+] as const
+export type WorldPlaceKind = (typeof WORLD_PLACE_KINDS)[number]
+
+/**
+ * The place kinds drawn as a building. A `conveyor` place is drawn through the
+ * conveyor's own meanings instead — assembled, or as its loose parts (EARS-846);
+ * `meaningOfPlace` does that mapping.
+ */
+export const PLACES = ['factory', 'studio', 'town', 'gate', 'building'] as const
 export type Place = (typeof PLACES)[number]
-/** EARS-838 (unlit while no current work is active), EARS-839 (construction site). */
+/**
+ * EARS-838 (unlit while no current work is active), EARS-839 (construction site).
+ * Only the `building` kind has `construction`: the spec's `construction: true`
+ * marks a capital building under construction.
+ */
 export const PLACE_STATES = ['lit', 'unlit', 'construction'] as const
 export type PlaceState = (typeof PLACE_STATES)[number]
 
@@ -124,6 +148,8 @@ export const CONVEYOR_PARTS: readonly string[] = CONVEYOR_PART_IDS.map(
 export type PlaceholderCategory = 'character' | 'building' | 'obstacle' | 'item' | 'tile'
 
 /** The style-matched placeholders (EARS-832), rendered by `pnpm world:cut`. */
+// A placeholder stands in for MANY meanings by design: EARS-840 («each sprite →
+// exactly one meaning») is about real art, so placeholders are not in `SPRITES`.
 export const PLACEHOLDER_SPRITES: Record<PlaceholderCategory, string> = {
   character: 'placeholder-character',
   building: 'placeholder-building',
@@ -131,6 +157,9 @@ export const PLACEHOLDER_SPRITES: Record<PlaceholderCategory, string> = {
   item: 'placeholder-item',
   tile: 'placeholder-tile',
 }
+
+/** Where every file of `PLACEHOLDER_SPRITES` and `SPRITES` is served (allowlisted under `/p/*`). */
+export const SPRITE_URL_PREFIX = '/p/world/'
 
 const CATEGORY_OF: Record<Meaning['kind'], PlaceholderCategory> = {
   character: 'character',
@@ -146,8 +175,9 @@ const CATEGORY_OF: Record<Meaning['kind'], PlaceholderCategory> = {
 export const ALL_MEANINGS: readonly Meaning[] = [
   ...LOOKS.flatMap((look) => POSES.map((pose) => ({ kind: 'character', look, pose }) as const)),
   ...PLACES.flatMap((place) =>
-    PLACE_STATES.map((state) => ({ kind: 'place', place, state }) as const),
+    (['lit', 'unlit'] as const).map((state) => ({ kind: 'place', place, state }) as const),
   ),
+  { kind: 'place', place: 'building', state: 'construction' },
   { kind: 'conveyor', state: 'assembled' },
   ...CONVEYOR_PART_IDS.map((part) => ({ kind: 'conveyor-part', part }) as const),
   ...OBSTACLES.flatMap((obstacle) =>
@@ -157,10 +187,37 @@ export const ALL_MEANINGS: readonly Meaning[] = [
   ...TILES.map((tile) => ({ kind: 'tile', tile }) as const),
 ]
 
-/** A stable text key for a meaning: `character/a/stand`, `item/key`. */
+/** The key fields of each meaning kind, in key order. */
+const KEY_FIELDS: Record<Meaning['kind'], readonly string[]> = {
+  character: ['look', 'pose'],
+  place: ['place', 'state'],
+  conveyor: ['state'],
+  'conveyor-part': ['part'],
+  obstacle: ['obstacle', 'state'],
+  item: ['item'],
+  tile: ['tile'],
+}
+
+/**
+ * A stable text key for a meaning: `character/a/stand`, `item/key`. The field
+ * order is fixed per kind, so a meaning built from world data in any property
+ * order gets the same key (review of #648, blocker 1).
+ */
 export function meaningKey(meaning: Meaning): string {
-  const { kind, ...rest } = meaning
-  return [kind, ...Object.values(rest)].join('/')
+  const fields: Record<string, unknown> = meaning
+  const kind = String(fields.kind)
+  if (!Object.hasOwn(KEY_FIELDS, kind)) return kind
+  return [kind, ...KEY_FIELDS[kind as Meaning['kind']].map((f) => String(fields[f]))].join('/')
+}
+
+/**
+ * The meaning the scene draws for a place of the world file: a building kind in
+ * its state, or — for `conveyor` — the assembled conveyor (the scene composes the
+ * loose state from `CONVEYOR_PARTS`, EARS-846).
+ */
+export function meaningOfPlace(kind: WorldPlaceKind, state: PlaceState): Meaning {
+  if (kind === 'conveyor') return { kind: 'conveyor', state: 'assembled' }
+  return { kind: 'place', place: kind, state }
 }
 
 const KNOWN = new Set(ALL_MEANINGS.map(meaningKey))
@@ -198,9 +255,13 @@ export type ResolvedSprite = { src: string; placeholder: boolean }
  */
 export function spriteFor(meaning: Meaning): ResolvedSprite {
   const drawn = DRAWN.get(meaningKey(meaning))
-  if (drawn) return { src: `/world/${drawn}.png`, placeholder: false }
-  const category = CATEGORY_OF[meaning.kind] ?? 'item'
-  return { src: `/world/${PLACEHOLDER_SPRITES[category]}.png`, placeholder: true }
+  if (drawn) return { src: `${SPRITE_URL_PREFIX}${drawn}.png`, placeholder: false }
+  const kind: unknown = (meaning as { kind?: unknown }).kind
+  const category =
+    typeof kind === 'string' && Object.hasOwn(CATEGORY_OF, kind)
+      ? CATEGORY_OF[kind as Meaning['kind']]
+      : 'item'
+  return { src: `${SPRITE_URL_PREFIX}${PLACEHOLDER_SPRITES[category]}.png`, placeholder: true }
 }
 
 /** The meanings that have no art yet — the shopping list for the next art sheet. */
