@@ -2,7 +2,7 @@
 
 The shared constitution for every agent harness in this repo. Claude Code loads it through the `@AGENTS.md` import at the top of `CLAUDE.md` (Claude-only bindings live there); Codex reads it directly and also reads the [Codex adapter](docs/codex-agent-mode.md) before its first dispatch — tool, model and browser mappings. Codex discovers the canonical skills through the generated, git-ignored `.agents/skills` bridge: run `pnpm codex:setup`, never copy skill bodies there.
 
-**Language.** Chat with the owner is in Russian. Every artifact — code, comments, commits, PR titles/bodies, GitHub issue text and comments, docs, skills, rules — is in English (`task-canon` §2); Plane text is Russian (§6); a Russian file is translated when it is next touched, never in a mass pass. Product/content values stay Russian.
+**Language.** Chat with the owner is in Russian. Every artifact — code, comments, commits, PR titles/bodies, GitHub issue text and comments, docs, skills, rules — is in English (`task-canon` → Language); Plane text is Russian (§6); a Russian file is translated when it is next touched, never in a mass pass. Product/content values stay Russian.
 
 **Path is the contract.** A skill, rule or spec is loaded by READING its file — `.claude/skills/<name>/SKILL.md`, `.claude/rules/<name>.md`, `docs/…`. Every reference names that path; retelling its content elsewhere creates a second source of truth, and the copy is always the one that drifts. Where two files disagree, the one that owns the subject wins and the other is the bug. Instruction files are rewritten inline so they read as if the current rule were always the rule; history lives in `git log`.
 
