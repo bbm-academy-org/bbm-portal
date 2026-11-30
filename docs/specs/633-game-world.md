@@ -1,0 +1,220 @@
+---
+status: In dev
+issue: 633
+updated: 2026-11-30
+---
+
+# Team game world — a Phaser 4 page over `world.yaml`, statuses in the portal — spec (issue #633)
+
+- **Issues:** #633 (epic); slices 1 #634, 2 #638, 3 #639, 4a #635, 4b #636 (owner-produced art), 5 #637, 6a #640, 6b #641, 6c #642, 6d #643, 7 #644, 8 #645, 9 `bbm-academy-org/bbm-kb#222`. Two critical-path heads by design: the data track (#634) and the art track (#635) share no technical dependency.
+- **Go:** Anton, in session on 2026-11-30 («Го») — on this revision, after four independent review rounds.
+- **Product source:** the owner's brief of 2026-11-26 (private HQ repo `bbm`, `outputs/2026-11-26-work-map-game/brief.md`; Plane BBMP-290 / BBMP-292). Not vendored: this repo is public.
+- **Owner rulings recorded here:** Phaser 4 inside the portal (2026-11-26); art style B «paper-doll cut-out» (2026-11-26, BBMP-291); a separate page, not linked to the path map — if the world is accepted the path map is removed later (2026-11-30); **a character's state is read from what the character does, not from badges** — overloaded = buried under a pile of what they work with, stale = asleep on a sofa (2026-11-30). The last ruling supersedes the brief's dictionary row «Значок над головой — ждёт / перегружен / давно не двигалось» and §6 «ждёт — stand + значок».
+- **Artifact passports:** brief — `bbm/outputs/2026-11-26-work-map-game/brief.md`, owner Anton (decisions), written by an agent, original. Art — `bbm/outputs/2026-11-26-work-map-game/style-test/b-sheet.png` (sheet) and `b-cutout.png` (scene), owner Anton, original (AI-generated, BBMP-291). The sheet is not secret: sprites cut from it are committed publicly under `public/world/` and the sheet itself under `design-source/world/`.
+- **Independent spec reviews (2026-11-30):** round 1 REQUEST_CHANGES → fixed; round 2 APPROVE with fixes → fixed; round 3 (fresh, full, after the action ruling) REQUEST_CHANGES, 2 blockers + 12 should-fix + 7 nits → addressed; round 4 (delta) APPROVE, 3 should-fix + 6 nits → addressed.
+
+## Why
+
+The tracker, the kanban, the OKR tables and the path map do not let the team see at a glance where it is, where it is heading and what blocks it. Two prototypes that drew the task graph itself were rejected — they came out harder to read than the tracker. The world shows the work as a place: characters at buildings, obstacles as objects (a fence with a lock, a wall with guards, a barrier with a lamp), keys lying somewhere in the world, goals with their recipes, the unknown under fog.
+
+## Prior decisions
+
+- `ADR-002 §3` — a module is a route + an isolated library inside this app; no separate service, the file fetch runs in the monolith; the world never imports path-map internals.
+- `ADR-002 §5` — end users sign in through Zitadel; Payload auth is not used.
+- `ADR-003 §3` — the page mounts at `/p/world` under the shared `/p/*` prefix; no allowlist change; the `/p` layout gate (sign-in redirect, `forbidden()` without `platform-user`) is inherited, not re-implemented.
+- `ADR-004 §1/§3/§6/A2` — statuses live in the `platform` DB, schema `core`, table `core.world_work_status` (files under `src/lib/platform/db/schema/world/`) with `auditColumns()`, migrations through `platform:migrate`, table ownership enforced by `pnpm boundaries`.
+- `ADR-005 §2` — a live, clickable surface is a portal module.
+- Spec 201 (universal edit audit) — every status change is recorded by `core.audit_row_change`; every column of `core.world_work_status` is whitelisted by value: `world_key`, `work_id`, `status`, `status_changed_at`, `version`, plus `created_at`/`created_by`; `updated_at`/`updated_by` are skipped by `core.audit_row_change` (migration 0016), as for every `core` table. No module-owned history table, no new ledger reader (spec 201 EARS-23 unchanged).
+
+## Current behavior → replacement delta
+
+- **Today:** there is no world. The nearest surface is the path map (`/p/path`): DOM + SVG, data in `bbm-academy-org/path-maps` read through the GitHub contents API (`src/lib/path-map/source.ts`, `cache.ts`: one global ≈60 s in-memory slot, stale copy on fetch error, a public example without a token, Russian errors naming the place), «Перечитать карту» = a page refresh through the TTL, edits written back to the YAML as commits, no DB state, obstacles with an index-addressed `tasks` list (#536).
+- **Inherited for the world:** the contents-API read with the same token and repo, the ≈60 s cache, stale-on-fetch-error, the public example, Russian located errors.
+- **New vs the donor:**
+  - a shared, read-only private-repo reader at platform level (`src/lib/platform/private-repo/`) with **one cache entry per file** (keyed by repo@branch·path) and conditional requests (`If-None-Match` with the stored ETag, as `src/lib/processes/source.ts` does); the path map's own-write lag logic stays with the path-map writer;
+  - the server keeps the **last parsed-valid world** beside the raw cache, so an invalid commit does not blank the page (after a restart with an invalid file there is no last valid world → EARS-815);
+  - «Перечитать мир» truly bypasses the TTL, with a floor of one bypass per 10 s per file;
+  - a canvas scene (Phaser 4, the portal's first), stable object ids, statuses in Postgres; the portal never writes the world file (the source interface is read-only by type, though the shared token can write).
+- **Collision to order:** open PR #546 (the contractor process, currently in merge conflict) adds its own cache and exports helpers from `src/lib/path-map/source.ts`. Order: the shared reader lands first (slice 1); #546 is rebased onto it in the follow-up that moves the path map and the contractor process onto the shared reader.
+- **Removal of `/p/path`** is a later, separate task, opened only after the owner accepts the world.
+
+## Platform primitives and donors
+
+- **Primitive cross-check.** Identity and roles → the `/p` layout gate + `memberRoute` / a Server Action (`platform-user`); writes → `platformTransaction` with the member's email; history → spec 201 ledger; «who changed it last» → the row's `updated_by` (`auditColumns()`), the name resolved through the member module's public API, not its table; «when» and staleness → the domain column `status_changed_at` (not `updated_at`, which the audit-columns trigger resets on every write and which cannot be seeded); the optimistic check → an integer `version`; launcher tile → a `WorkspaceModule` registry entry; repo token → the existing `PATH_MAPS_GITHUB_TOKEN`; repo and branch → `PATH_MAPS_REPO` / `PATH_MAPS_BRANCH`, shared on purpose (one maps repo); file → new optional `WORLD_FILE` (default `worlds/bbm.yaml`), so no new required host variable.
+- **Donor & benchmark pass:** donors are the path map (#533/#536) and the contractor process (#545/PR #546). Inherited and justified for us (same repo, same token): the cache, stale-on-error, the public example, Russian located errors. Deliberately NOT inherited: writing the file from the UI (the owner put state in the DB and the file under agents and people), index-path addressing (state needs stable ids), the single cache slot (three readers would evict each other). Benchmarks from the brief's research: the problem is marked on its place and a list only leads there (Factorio alerts); the map is not the task graph (Dormans 2011); the lock is visible before the key, the key lies somewhere in the world; fog for the unknown; no points or ratings; in worker simulations the state of a worker is read from its behaviour, which the owner's action ruling makes the rule here.
+
+## The world file (lead-level format decisions)
+
+`world.yaml` in the maps repo, schema-validated (zod). Every object has a stable `id`, optional `meaning` and `source` (meeting + date); placeable objects have `region: <id>`, optional `near: <id>` and optional `pin` (cell inside their region). **An id is never reused for a different thing** (a reused work id inherits the old status). Lists:
+
+- `regions` — capital, roads, zones; a required `cell` on the region grid (so regions never shift when others are added), one size for every region (a constant of the placement engine), optional `fog: true`, optional `stage: later` (drawn grey), optional `road: true` (a road from the capital).
+- `people` — display name, `look` from the catalogue.
+- `places` — buildings and scenery: `kind` from the catalogue (factory, studio, town, gate, building, conveyor…), optional `material: parts | papers` (what piles up on an overloaded worker; default by kind — factory and conveyor → parts, everything else → papers); `construction: true` marks a capital building under construction.
+- `works` — the unit that has a status: title, place, person (or none → an empty chair), at most one of `opens: <obstacle>`, `fills: <goal>`, `part_of: <conveyor place>`, `builds: <construction place>`, and optional `waits_on: <obstacle>` (where its person waits while «жду другую сторону»; default: the obstacle it `opens`, else its own place).
+- `obstacles` — `kind` fence (a gate with a lock) | wall (a fortress wall with guards, e.g. the pharma fortress) | barrier (with a lamp); its key works are the works that `opens` it.
+- `goals` — the target; its recipe is the works that `fills` it.
+- `settings` — the «давно не двигалось» threshold in days (default 14) and the overload threshold (default 3 active works per person).
+
+The file carries meaning and placement; it never carries a status. The stand reads `worlds/stand.yaml` (`WORLD_FILE` set in the stand's `.env`, token from the dev-stand credentials), never the team's file. The public example lives at `content/world/example.yaml` and is traced for `/p/world` in `next.config.ts`; `WORLD_FILE` is documented in `.env.example`, `deploy/.env.prod.example` and `deploy/.env.preview.example`.
+
+## Requirements
+
+**Terms.** A work is **started** WHILE its status is not «не начато». A work is **active** WHILE its status is «в работе», «несу результат» or «жду другую сторону». A work is **current** WHILE its id is in the shown world file; only current works count toward anything derived (positions, actions, obstacles, goals, fog, problems). A work is **stale** WHILE it is active and its `status_changed_at` is older than the file's threshold. A person is **overloaded** WHILE they have more active current works than the file's overload threshold. A person's **shown work** is their most recently changed active current work.
+
+### A. Surface and access
+
+- **EARS-801.** The portal shall serve the world at `/p/world` to signed-in members with the platform role and show it as a tile in the workspace launcher.
+- **EARS-802.** IF a visitor is not signed in, THEN the portal shall send them to sign-in before showing the world.
+- **EARS-803.** The world page shall not link to, read from or change the path map.
+
+### B. Reading the world file
+
+- **EARS-811.** The world shall be built from the world file in the private maps repository, using the same access as the path map.
+- **EARS-812.** WHILE the repository token is not configured, the world shall be built from the public anonymised example.
+- **EARS-809.** WHILE the world is built from the public example, the page shall say «пример, не рабочий мир».
+- **EARS-813.** IF the newest world file is invalid and a valid world was read before, THEN the page shall keep showing the last valid world.
+- **EARS-814.** IF the newest world file is invalid, THEN the page shall show a Russian error naming the place in the file (object id or line).
+- **EARS-815.** IF there is no valid world to show, THEN the page shall show the Russian error naming the repository and the file instead of an empty scene.
+- **EARS-816.** IF the repository cannot be reached and a cached copy exists, THEN the page shall show the cached world with the note «данные могли устареть».
+- **EARS-817.** WHEN a member presses «Перечитать мир», the system shall fetch the file again bypassing the cache, at most once per 10 seconds per file; a press inside the 10 seconds returns the current copy without an error.
+- **EARS-818.** IF two pinned objects overlap, or a pin lies outside its region, or a region's objects do not fit in its bounds, THEN the world file shall be rejected as invalid with an error naming the ids.
+- **EARS-819.** IF an obstacle has no key work, a goal no recipe input, or a conveyor or construction no work, THEN the world file shall be rejected as invalid with an error naming the object.
+- **EARS-810.** IF ids repeat, two regions share a `cell`, a reference does not resolve, a `near` chain loops or leaves its region, a `look` or `kind` is not in the catalogue, or a work serves more than one of opens/fills/part_of/builds, THEN the world file shall be rejected as invalid with an error naming the id.
+
+### C. Placement
+
+- **EARS-821.** The system shall place objects inside their region from the region and the `near` anchor, without coordinates in the file.
+- **EARS-820.** The same world file shall always produce the same object positions.
+- **EARS-822.** WHERE an object has a pin, the system shall place it exactly there, and auto-placed objects shall go around pinned ones.
+- **EARS-823.** The system shall not draw two objects on top of each other.
+- **EARS-824.** WHEN an object is added to or removed from the file, the system shall not move the objects of other regions.
+- **EARS-825.** WHILE several characters stand at one place, the scene shall fan them out so each stays visible.
+
+### D. The scene
+
+- **EARS-831.** The scene shall draw the world top-down with a slight tilt, using sprites in the approved style B.
+- **EARS-832.** WHERE an object kind, an object state or a character action has no art yet, the scene shall draw a placeholder in the same style (development only — the owner's acceptance runs on real art, slice 4b).
+- **EARS-833.** The scene shall let members pan by dragging and zoom by wheel or pinch, on a computer and on a phone.
+- **EARS-834.** The scene shall always show the capital and every goal outside fogged regions in full.
+- **EARS-835.** WHILE a region marked as fogged has no started current work, the scene shall cover it with fog and show only the silhouettes of its goals and closed obstacles.
+- **EARS-836.** The scene shall draw a road from the capital to each region that declares one.
+- **EARS-837.** WHILE a region is marked as a later stage, the scene shall draw it grey.
+- **EARS-838.** WHILE no current work at a place is active, the scene shall draw that place unlit.
+- **EARS-839.** WHILE a capital building marked as under construction has a current work that is not «готово», the scene shall draw it as a construction site.
+- **EARS-840.** The sprite catalogue shall map each sprite to exactly one meaning.
+- **EARS-830.** The page shall use at most five status colours, and only in the HTML layer (the status chip in the work card and the problems list), never as markers in the scene.
+
+### E. Obstacles, keys, goals and recipes
+
+- **EARS-841.** WHILE any current key work of an obstacle is not «готово», the scene shall draw the obstacle closed: a locked gate, a wall with guards, a barrier with a red lamp — including before any key work has started.
+- **EARS-842.** WHILE all current key works of an obstacle are «готово», the scene shall draw it open: the gate open, the guards gone, the lamp green.
+- **EARS-848.** The scene shall draw each key work as a key or a document at its place, lying there until it is «готово» and gone from there once «готово».
+- **EARS-849.** WHEN a member clicks an obstacle, the page shall show its key works: each one, whether it is done, and who does it.
+- **EARS-844.** The scene shall show on each goal how many of its recipe inputs are done out of the total, as «k/n».
+- **EARS-845.** WHEN a member clicks a goal, the page shall show its recipe: each input, whether it is done, and who is doing the missing ones.
+- **EARS-846.** The scene shall draw a conveyor as loose parts with each «готово» part in its place.
+- **EARS-826.** WHILE all parts of a conveyor are «готово», the scene shall draw it assembled.
+- **EARS-847.** The scene shall draw a work with no person as an empty chair with an outline at its place.
+
+### F. Characters: state through action
+
+- **EARS-850.** The scene shall show a character's state only through what the character does and what surrounds it in the world, never through badges or icons over the head.
+- **EARS-851.** Every work shall have one of the statuses «не начато», «в работе», «несу результат», «жду другую сторону», «готово».
+- **EARS-859.** A work never changed in the portal shall be «не начато».
+- **EARS-852.** The scene shall draw each person exactly once — at the place of their shown work, or, while that work is «жду другую сторону», at the obstacle it waits on — choosing one action in this order: overloaded → buried; else shown work stale → asleep; else the shown work's status action.
+- **EARS-857.** WHILE the shown work's status action applies, the scene shall act it out: «в работе» — kneeling and working with a tool; «несу результат» — carrying a document; «жду другую сторону» — standing at the obstacle it waits on, looking at it, impatient.
+- **EARS-854.** WHILE a person's shown work is stale and they are not overloaded, the scene shall draw them asleep on a sofa or bench at that place.
+- **EARS-855.** WHILE a person is overloaded, the scene shall draw them buried under a pile of the material of their shown work's place (parts or papers), the pile growing with how far over the threshold they are.
+- **EARS-853.** WHILE a person has no active current work, the scene shall stand their character in the capital.
+- **EARS-858.** The page shall list stale works that are not a person's shown work in the problems list only.
+- **EARS-856.** The world shall show no points, ratings or comparisons between people.
+
+### G. Changing a status in the game
+
+- **EARS-861.** WHEN a member clicks a work, the page shall show its card: title, place, person, status, and who changed it last and when.
+- **EARS-860.** WHEN a member clicks a character, the page shall list that person's current works, each opening its card.
+- **EARS-862.** WHEN a member picks a new status in a work card, the system shall save it with the member as its author, set its change time to now and increase its version by one.
+- **EARS-863.** WHEN a status is saved, the scene shall update the character, the obstacle, the goal and the conveyor it affects without reloading the page.
+- **EARS-864.** The system shall record every status change in the portal's edit journal with its author, time, old and new value.
+- **EARS-866.** IF the picked status equals the current one, THEN the system shall save nothing and record nothing; this check runs before the version check of EARS-865.
+- **EARS-865.** IF the work's status changed after the member opened its card (compared by the integer version; «no saved status yet» is version 0), THEN the system shall refuse the change, say who changed it and when, and show the current status.
+- **EARS-869.** IF the work id is not in the shown valid world, or the world shown is the public example or unavailable, THEN the system shall refuse the change and save nothing.
+- **EARS-867.** IF a work's id disappears from the file, THEN the system shall keep its saved status, leave it out of everything derived, and use it again when the id returns.
+- **EARS-868.** The page shall offer an index of goals, obstacles and people with their works in the HTML layer, each entry opening its card or recipe.
+- **EARS-870.** The index, the cards, the recipe and the problems list shall be reachable and operable from the keyboard.
+
+### H. Live rebuild
+
+- **EARS-871.** WHILE the page is open, it shall check for statuses changed by others and for a new world version every 30 seconds and on returning to the tab, so that a file change appears within two minutes.
+- **EARS-872.** WHEN a new world version arrives, the scene shall show the difference without a page reload: new objects appear (rising out of the fog in fogged regions), removed ones fade, moved ones walk to their new place.
+- **EARS-873.** WHILE a newer world file is invalid, an open page shall keep the world it already draws.
+
+### I. Problems lead to their place
+
+- **EARS-881.** The page shall list the current problems: closed obstacles with a started key, «жду другую сторону», stale works, overloaded people.
+- **EARS-882.** WHEN a member clicks a problem in the list, the camera shall move to its place and highlight it.
+
+## CRUD check (task-cycle stage 1a) — the work status
+
+- **Create:** not in the UI — works come from the file; a status row (keyed by world file + work id) appears on the first change; an insert that loses a race to another first write is refused by EARS-865.
+- **Read:** the scene, the work card, the person's list, the recipe, the obstacle's keys, the index, the problems list.
+- **Update:** the status, by any member (EARS-862, 865, 866, 869).
+- **Delete:** not supported — removing a work is a file edit; its status row is kept (EARS-867). Clearing = setting «не начато»; fog returns over a region whose works are all back at «не начато» (EARS-835 is a WHILE rule, deliberately with no stored «revealed» flag).
+- World objects (regions, places, obstacles, goals, people): create/update/delete only through the file (agent or people; git history is the world's chronicle). Mouse editing is out of scope.
+
+## Design gate (stage 1b)
+
+The visual language is settled (style B). The page composition — where the work card, the person's list and the recipe open, where the index, the problems list and «Перечитать мир» sit, how it reads at 390 px — goes to the owner as 2–3 options before any markup; the pick is vendored into `design-source/world/` with its provenance row. The Phaser scene is bespoke UI (no whitelist element class renders a game scene); the HTML around it uses `src/ui`. Phaser is pinned to an exact 4.x release and the scene is loaded client-only (`dynamic(…, { ssr: false })`) so the rest of `/p` does not pay its bundle.
+
+## Acceptance scenarios
+
+Live stand, signed in as the seeded member, reading the stand-only world file (the starter world, ≈20 objects from the brief's sketch, plus a barrier with its key) with seeded statuses. File changes on the stand are made by asking the agent to commit them to the stand file.
+
+1. **Open the world.** Open `/p/world` from the launcher tile: the capital with a building under construction, the Doctor.School road, the factory with loose conveyor parts, the fenced doctors' town (gate locked though nobody has started its key, the key lying at its workshop), the pharma fortress (a wall with guards) as a silhouette in fog, the podcast studio unlit with an empty chair, a grey later-stage road. Two people working at the factory stand side by side, both visible. Drag and zoom. — EARS-801, 811, 820, 821, 822, 823, 825, 831, 833, 834, 835, 836, 837, 838, 839, 841, 847, 848.
+2. **Signed out.** Open `/p/world` in a private window: sent to sign-in. — EARS-802.
+3. **Read a goal and a lock.** Click the pilot goal: «k/n», the done inputs and who does the missing ones. Click the doctors' fence: its keys and who makes them. Open the same goal from the index with the keyboard only. — EARS-844, 845, 849, 868, 870.
+4. **Move a person.** Click a character: their works are listed. Open one and set «в работе»: the character walks there and kneels with a tool, and the card shows you as the last author. Set «несу результат»: they carry a document. Set «жду другую сторону» on a work inside the fortress region that waits on the fortress: the fog lifts, they stand at the wall, impatient. Set «готово» on the fortress key: the guards leave. Then set «готово» on the barrier's key: the lamp turns green. Set «готово» on the last key of the doctors' fence: the key disappears and the gate opens. Set «готово» on the last conveyor part: the conveyor is assembled. When that person has no active work left, they walk back to the capital. Set a status equal to the current one: nothing changes. — EARS-835, 842, 846, 826, 850, 851, 852, 853, 857, 859, 860, 861, 862, 863, 866.
+5. **Two windows.** Open the same work's card in two windows; change it in one, then in the other: the second is refused, naming who changed it and when, and shows the current status. — EARS-865.
+6. **How people are doing.** A person seeded with a work «в работе» changed longer ago than the threshold sleeps on a sofa at that place. A person seeded with four active works at the factory sits buried under a pile of parts; one seeded with six works at the studio is buried under a taller pile of papers. A person with a fresh work and a stale one works at the fresh one, and the stale one shows up only in the problems list. No icons over heads; status colours only in the card and the list. In the problems list click «жду другую сторону»: the camera flies to the place. — EARS-830, 850, 852, 854, 855, 858, 881, 882.
+7. **The world updates.** Ask the agent to add a region with a fortress to the stand file and to remove a building; press «Перечитать мир» (or wait up to two minutes): the new region appears, the building is gone, the other regions do not move. Remove a work and put it back: its status returns. — EARS-817, 824, 867, 871.
+8. **A broken file.** Ask the agent to commit an invalid stand file: the world stays, and an error names the object. — EARS-813, 814, 873.
+9. **Phone.** Open on a phone: pinch, drag, tap a goal. — EARS-833, 845.
+10. **Nothing else touched.** The path map works as before. — EARS-803.
+11. **The world animates (after slice 7).** Repeat scenario 7 with another fortress in a fogged region and a pinned building moved: the fortress rises out of the fog, the removed building fades, the moved one walks over. — EARS-872.
+
+### Verified by CI, not by the owner
+
+EARS-809, 812, 815, 816 (source fallbacks), 810, 818, 819 (file validity), 820, 821, 822, 823, 824 (placement determinism, pins, no overlap, stability), 832 (placeholder fallback), 840 (catalogue: one meaning per sprite), 856 (no score fields in the model), 864 (an integration test asserts the `core.audit_event` row with old and new `status`), 865, 867, 869 (concurrency, orphaned statuses and refused writes at the data layer).
+
+## Delivery slices (opened by `spec-issue-graph` after the go)
+
+1. Shared read-only private-repo reader at platform level: per-file cache entries, conditional requests, bounded bypass.
+2. World file schema, parser with located errors and validity rules, last-valid keeping, placement engine, the public example, `WORLD_FILE` in the three `.env` examples and the `next.config.ts` trace.
+3. Status storage: `core.world_work_status` (world_key, work_id, status, status_changed_at, version) + migration + audit trigger + the member read/write endpoint with the version and current-world checks.
+4. Art.
+   a. Cut sheet B (alpha 250–254 → 255, dust < 32 → 0, connected regions) into `public/world/`, the catalogue, style-matched placeholders; the sheet vendored into `design-source/world/`.
+   b. The second sheet — **produced by the owner** from a prompt the agent prepares: the empty chair, the factory, studio and doctors' town buildings, the action poses (asleep on a sofa/bench, buried under parts, buried under papers, impatient waiting, kneel and carry for every catalogue look), the open gate, the wall with and without guards, lit and unlit buildings, a construction site, capital buildings, ground and road tiles, fence corners, back and side views; then cut like 4a. Name plates are drawn by code in the style's lettering, not from art.
+5. Design gate: 2–3 compositions → the owner's pick vendored into `design-source/world/`.
+6. The page and the scene, in four reviewable steps:
+   a. page, scene, camera, regions, objects, fog, grey, light;
+   b. characters, actions and the per-person precedence;
+   c. work card, person list, obstacle keys, recipe, index, status writes, polling;
+   d. problems list and fly-to.
+7. The starter world (≈20 objects from the brief's sketch) committed to the maps repo as `worlds/bbm.yaml`, and its stand copy `worlds/stand.yaml` with a barrier and its key.
+   **— cut line: the owner's acceptance of the world (scenarios 1–10) runs on the stand in #643 (slice 6d), once 4b's real art and 7's stand world are in.**
+8. Diff animation on a new world version (EARS-872, scenario 11).
+9. The user instruction in the knowledge base (documentation DoD, `bbm-kb`).
+
+Follow-ups, not in this epic: retire `/p/path` after the owner accepts the world; move the path map and the contractor process (PR #546) onto the shared reader.
+
+## Retired clause ids
+
+Retired while Draft, never reused: the clause numbered 843 in the 8xx range.
+
+## Out of scope
+
+Live presence of other people and multiplayer; Plane sync; filling the world from transcripts, Plane and chat (BBMP-293); the controllable facilitator character (BBMP-294); personal characters per colleague (v1 uses the catalogue looks with a name plate); resources travelling along the road from the capital (brief §3 — decoration, after v1); editing the world with the mouse; a UI over the edit journal; points, ratings, rewards; a webhook from GitHub; removing or changing the path map.
+
+## Open questions
+
+None for the owner beyond the design-gate pick. The owner's dependency: the second art sheet (slice 4b) gates the acceptance, not the build — development proceeds on placeholders (EARS-832).
