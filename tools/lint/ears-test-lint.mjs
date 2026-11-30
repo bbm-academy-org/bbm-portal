@@ -220,9 +220,9 @@ const DEFERRALS_BY_ISSUE = {
       'spec 633 slice 1 (the shared private-repo reader) — implemented and tested in #634 (EARS-816/817 at reader level; #640 only renders them on the page, the deferral sits here because the test in this issue proves the clause; the public-example fallback EARS-812 is proven in #638); the spec lands before the code by task-cycle stage 1a',
   },
   635: {
-    ids: ['EARS-831', 'EARS-832', 'EARS-840'],
+    ids: [],
     reason:
-      'spec 633 slice 4a (sprites and catalogue) — implemented and tested in #635 (EARS-831/832 sit here because the test in this issue proves the clause; #640 only renders the placeholder and style, #636 only checks them on real art); the spec lands before the code by task-cycle stage 1a',
+      'spec 633 slice 4a (sprites and catalogue). The list is EMPTY because #635 landed: EARS-832 (placeholder fallback) and EARS-840 (one meaning per sprite) are asserted in tests/unit/world-catalogue.spec.ts. EARS-831 did NOT become covered here and moved to the #640 entry: the catalogue can prove the sprites are the style-B cut, not that the scene draws the world top-down with a slight tilt — that is a rendering fact of the scene',
   },
   638: {
     ids: [
@@ -265,6 +265,7 @@ const DEFERRALS_BY_ISSUE = {
       'EARS-809',
       'EARS-826',
       'EARS-830',
+      'EARS-831',
       'EARS-833',
       'EARS-834',
       'EARS-835',

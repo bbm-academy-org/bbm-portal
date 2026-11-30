@@ -149,6 +149,27 @@ module.exports = {
       },
     },
     {
+      name: 'world-must-not-import-cms',
+      comment:
+        'ADR-002 (spec 633, #635): the game-world module (src/lib/world + src/modules/world) must ' +
+        'not import CMS internals. Its meaning lives in world.yaml in the maps repo, its statuses ' +
+        'in the platform DB.',
+      severity: 'error',
+      from: { path: '^src/(lib/world|modules/world)' },
+      to: {
+        path: '^src/(collections|globals|endpoints|hooks|fields|admin|seed|migrations)|^src/payload\\.config|^src/payload-types',
+      },
+    },
+    {
+      name: 'world-must-not-import-path-map-internals',
+      comment:
+        'ADR-002 §3 as applied by spec 633 «Prior decisions»: the world never imports path-map ' +
+        'internals; the two share the platform private-repo reader, not each other.',
+      severity: 'error',
+      from: { path: '^src/(lib/world|modules/world)' },
+      to: { path: '^src/(lib/path-map|modules/path-map)' },
+    },
+    {
       name: 'processes-must-not-import-cms',
       comment:
         'ADR-002 (#553): the processes module (src/lib/processes + src/modules/processes) must not ' +
