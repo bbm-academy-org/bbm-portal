@@ -19,6 +19,8 @@ const nextConfig: NextConfig = {
   // fine in dev and find no file in prod.
   outputFileTracingIncludes: {
     '/p/path': ['./content/path-map/**/*'],
+    // The world's public example — read when PATH_MAPS_GITHUB_TOKEN is empty (spec 633, #638).
+    '/p/world': ['./content/world/**/*'],
     // `/p/processes/*` reads the invented example only with PROCESS_MODELS_SOURCE=example (#553).
     '/p/processes/ds-content-production': ['./content/processes/example/**/*'],
   },

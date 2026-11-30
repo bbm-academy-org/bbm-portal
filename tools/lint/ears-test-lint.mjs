@@ -225,23 +225,9 @@ const DEFERRALS_BY_ISSUE = {
       'spec 633 slice 4a (sprites and catalogue) — implemented and tested in #635 (EARS-831/832 sit here because the test in this issue proves the clause; #640 only renders the placeholder and style, #636 only checks them on real art); the spec lands before the code by task-cycle stage 1a',
   },
   638: {
-    ids: [
-      'EARS-810',
-      'EARS-812',
-      'EARS-813',
-      'EARS-814',
-      'EARS-815',
-      'EARS-818',
-      'EARS-819',
-      'EARS-820',
-      'EARS-821',
-      'EARS-822',
-      'EARS-823',
-      'EARS-824',
-      'EARS-856',
-    ],
+    ids: [],
     reason:
-      'spec 633 slice 2 (world file schema, parser and placement engine, the public-example fallback EARS-812 and the no-score-fields rule EARS-856 of the model) — implemented and tested in #638 (EARS-813–815 at data level; #640 only renders them on the page, the deferral sits here because the test in this issue proves the clause); the spec lands before the code by task-cycle stage 1a',
+      'spec 633 slice 2 (world file schema, parser and placement engine). The list is EMPTY because #638 landed: EARS-810/814/818/819/856 are asserted in tests/unit/world-parse.spec.ts, EARS-812/813/815 at data level in tests/unit/world-load.spec.ts (#640 only renders them on the page), EARS-820–824 in tests/unit/world-placement.spec.ts.',
   },
   639: {
     ids: [
