@@ -38,6 +38,10 @@ const PAD_L = 64
 const PAD_R = 96
 /** Vertical room of one side tag: an 11 px label over a 12 px value. */
 const TAG_GAP = 32
+/** The mockup's net tag sits below its line: label at +14, value at +28 (`BudgetDashboard.html`). */
+const NET_TAG_DROP = 16
+/** The averages caption's first baseline under the lowest tag anchor (the mockup's +44 from the net line). */
+const CAPTION_DROP = 28
 const tickClass = 'fill-muted-foreground text-[11px] tabular-nums'
 const labelClass = 'fill-muted-foreground text-[11px]'
 const strongClass = 'fill-foreground text-[12px] font-semibold'
@@ -75,15 +79,16 @@ export function MonthlyBurnChart({
   const band = iw / Math.max(columns.length, 1)
   const bw = Math.min(12, band / 3)
   const r = 3
-  // The two averages often sit close together (a month with few refunds): their
-  // side tags are stacked a full tag apart, the caption under the lower one.
+  // The mockup hangs the gross tag on its line and the net tag NET_TAG_DROP
+  // below its own; when the averages sit close (few refunds) the two tags are
+  // stacked a full tag apart instead of overlapping, the caption under the lower.
   const captionLines = averages?.caption.split(/(?<=:) /) ?? []
   const tagYs =
     averages === null
       ? []
-      : stackLabels([y(averages.gross), y(averages.net)], TAG_GAP, {
+      : stackLabels([y(averages.gross), y(averages.net) + NET_TAG_DROP], TAG_GAP, {
           min: 12,
-          max: H - 4 - TAG_GAP - 12 * Math.max(captionLines.length - 1, 0),
+          max: H - 4 - CAPTION_DROP - 12 * Math.max(captionLines.length - 1, 0),
         })
   const averageTags =
     averages === null
@@ -190,7 +195,7 @@ export function MonthlyBurnChart({
           ))}
           <text
             x={PAD_L + iw + 12}
-            y={Math.max(...averageTags.map((tag) => tag.y)) + TAG_GAP - 2}
+            y={Math.max(...averageTags.map((tag) => tag.y)) + CAPTION_DROP}
             className={`${labelClass} text-[10px]`}
           >
             {captionLines.map((part, i) => (

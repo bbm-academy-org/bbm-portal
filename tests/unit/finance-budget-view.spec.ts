@@ -90,6 +90,11 @@ describe('stackLabels — side labels of the chart reference lines never overlap
     expect(stackLabels([200, 205], 32, { min: 12, max: 210 })).toEqual([178, 210])
   })
 
+  it('lifts only the labels the bottom bound reaches, a far label stays on its line', () => {
+    expect(stackLabels([60, 240], 32, { min: 12, max: 222 })).toEqual([60, 222])
+    expect(stackLabels([60, 200, 215], 32, { min: 12, max: 222 })).toEqual([60, 190, 222])
+  })
+
   it('keeps the top bound when lifting a stack', () => {
     expect(stackLabels([5, 8], 32, { min: 12, max: 300 })).toEqual([12, 44])
   })
