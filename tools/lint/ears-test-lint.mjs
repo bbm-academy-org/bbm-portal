@@ -215,9 +215,9 @@ const DEFERRALS_BY_ISSUE = {
       'spec 339 §J (#547): the «Курс против рынка» report on /p/finance/reports/market-rate. The list is EMPTY because #559 landed: EARS-564/565/566 are asserted in tests/unit/finance-fx-market-report.spec.ts, finance-market-rate-report-ui.spec.ts and finance-overview-page.spec.ts.',
   },
   634: {
-    ids: ['EARS-811', 'EARS-816', 'EARS-817'],
+    ids: [],
     reason:
-      'spec 633 slice 1 (the shared private-repo reader) — implemented and tested in #634 (EARS-816/817 at reader level; #640 only renders them on the page, the deferral sits here because the test in this issue proves the clause; the public-example fallback EARS-812 is proven in #638); the spec lands before the code by task-cycle stage 1a',
+      'spec 633 slice 1 (the shared private-repo reader). The list is EMPTY because #634 landed: EARS-811/816/817 are asserted at reader level in tests/unit/private-repo-reader.spec.ts (#640 only renders 816/817 on the page; the public-example fallback EARS-812 is proven in #638).',
   },
   635: {
     ids: ['EARS-831', 'EARS-832', 'EARS-840'],
