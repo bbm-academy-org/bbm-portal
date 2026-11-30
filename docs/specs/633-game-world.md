@@ -201,7 +201,7 @@ EARS-809, 812, 815, 816 (source fallbacks), 810, 818, 819 (file validity), 820, 
    c. work card, person list, obstacle keys, recipe, index, status writes, polling;
    d. problems list and fly-to.
 7. The starter world (≈20 objects from the brief's sketch) committed to the maps repo as `worlds/bbm.yaml`, and its stand copy `worlds/stand.yaml` with a barrier and its key.
-   **— cut line: the owner's acceptance of the world (scenarios 1–10) runs here, on the stand, on real art from 4b.**
+   **— cut line: the owner's acceptance of the world (scenarios 1–10) runs on the stand in #643 (slice 6d), once 4b's real art and 7's stand world are in.**
 8. Diff animation on a new world version (EARS-872, scenario 11).
 9. The user instruction in the knowledge base (documentation DoD, `bbm-kb`).
 
