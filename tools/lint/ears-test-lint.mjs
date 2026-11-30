@@ -217,12 +217,12 @@ const DEFERRALS_BY_ISSUE = {
   634: {
     ids: ['EARS-811', 'EARS-812', 'EARS-816', 'EARS-817'],
     reason:
-      'spec 633 slices 1-2 — the world file reading and validity (shared reader + parser/last-valid) — implemented and tested in #634; the spec lands before the code by task-cycle stage 1a',
+      'spec 633 slice 1 (the shared private-repo reader) — implemented and tested in #634; the spec lands before the code by task-cycle stage 1a',
   },
   635: {
     ids: ['EARS-831', 'EARS-832', 'EARS-840'],
     reason:
-      'spec 633 slice 3 (status storage and the member read/write endpoint) — implemented and tested in #635; the spec lands before the code by task-cycle stage 1a',
+      'spec 633 slice 4a (sprites and catalogue) — implemented and tested in #635; the spec lands before the code by task-cycle stage 1a',
   },
   638: {
     ids: [
@@ -253,7 +253,7 @@ const DEFERRALS_BY_ISSUE = {
       'EARS-869',
     ],
     reason:
-      'spec 633 slice 6a/6b (page, scene, characters and actions) — implemented and tested in #639; the spec lands before the code by task-cycle stage 1a',
+      'spec 633 slice 3 (status storage) — implemented and tested in #639; the spec lands before the code by task-cycle stage 1a',
   },
   640: {
     ids: [
@@ -280,12 +280,12 @@ const DEFERRALS_BY_ISSUE = {
       'EARS-873',
     ],
     reason:
-      'spec 633 slice 6a (the page and the scene) — implemented and tested in #640; the spec lands before the code by task-cycle stage 1a',
+      'spec 633 slice 6a (page, scene, objects, fog) — implemented and tested in #640; the spec lands before the code by task-cycle stage 1a',
   },
   641: {
     ids: ['EARS-825', 'EARS-850', 'EARS-852', 'EARS-853', 'EARS-854', 'EARS-855', 'EARS-857'],
     reason:
-      'spec 633 slice 6b (characters, actions and the per-person precedence) — implemented and tested in #641; the spec lands before the code by task-cycle stage 1a',
+      'spec 633 slice 6b (characters and actions) — implemented and tested in #641; the spec lands before the code by task-cycle stage 1a',
   },
   642: {
     ids: [
@@ -299,12 +299,12 @@ const DEFERRALS_BY_ISSUE = {
       'EARS-871',
     ],
     reason:
-      'spec 633 slice 6c (work card, person list, obstacle keys, status writes and polling) — implemented and tested in #642; the spec lands before the code by task-cycle stage 1a',
+      'spec 633 slice 6c (cards, recipe, index, status writes, polling) — implemented and tested in #642; the spec lands before the code by task-cycle stage 1a',
   },
   643: {
     ids: ['EARS-858', 'EARS-881', 'EARS-882'],
     reason:
-      'spec 633 slices 6d/7 (problems list, fly-to and the starter world) — implemented and tested in #643; the spec lands before the code by task-cycle stage 1a',
+      'spec 633 slice 6d (problems list and fly-to — no starter world) — implemented and tested in #643; the spec lands before the code by task-cycle stage 1a',
   },
   645: {
     ids: ['EARS-872'],
