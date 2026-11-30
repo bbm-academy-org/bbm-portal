@@ -61,8 +61,6 @@ The file carries meaning and placement; it never carries a status. The stand rea
 
 **Terms.** A work is **started** WHILE its status is not «не начато». A work is **active** WHILE its status is «в работе», «несу результат» or «жду другую сторону». A work is **current** WHILE its id is in the shown world file; only current works count toward anything derived (positions, actions, obstacles, goals, fog, problems). A work is **stale** WHILE it is active and its `status_changed_at` is older than the file's threshold. A person is **overloaded** WHILE they have more active current works than the file's overload threshold. A person's **shown work** is their most recently changed active current work.
 
-Retired while Draft (never reuse): EARS-843.
-
 ### A. Surface and access
 
 - **EARS-801.** The portal shall serve the world at `/p/world` to signed-in members with the platform role and show it as a tile in the workspace launcher.
@@ -208,6 +206,10 @@ EARS-809, 812, 815, 816 (source fallbacks), 810, 818, 819 (file validity), 820, 
 9. The user instruction in the knowledge base (documentation DoD, `bbm-kb`).
 
 Follow-ups, not in this epic: retire `/p/path` after the owner accepts the world; move the path map and the contractor process (PR #546) onto the shared reader.
+
+## Retired clause ids
+
+Retired while Draft, never reused: the clause numbered 843 in the 8xx range.
 
 ## Out of scope
 

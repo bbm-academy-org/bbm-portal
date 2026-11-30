@@ -214,6 +214,103 @@ const DEFERRALS_BY_ISSUE = {
     reason:
       'spec 339 §J (#547): the «Курс против рынка» report on /p/finance/reports/market-rate. The list is EMPTY because #559 landed: EARS-564/565/566 are asserted in tests/unit/finance-fx-market-report.spec.ts, finance-market-rate-report-ui.spec.ts and finance-overview-page.spec.ts.',
   },
+  634: {
+    ids: ['EARS-811', 'EARS-812', 'EARS-816', 'EARS-817'],
+    reason:
+      'spec 633 slices 1-2 — the world file reading and validity (shared reader + parser/last-valid) — implemented and tested in #634; the spec lands before the code by task-cycle stage 1a',
+  },
+  635: {
+    ids: ['EARS-831', 'EARS-832', 'EARS-840'],
+    reason:
+      'spec 633 slice 3 (status storage and the member read/write endpoint) — implemented and tested in #635; the spec lands before the code by task-cycle stage 1a',
+  },
+  638: {
+    ids: [
+      'EARS-810',
+      'EARS-813',
+      'EARS-814',
+      'EARS-815',
+      'EARS-818',
+      'EARS-819',
+      'EARS-820',
+      'EARS-821',
+      'EARS-822',
+      'EARS-823',
+      'EARS-824',
+    ],
+    reason:
+      'spec 633 slice 2 (world file schema, parser and placement engine) — implemented and tested in #638; the spec lands before the code by task-cycle stage 1a',
+  },
+  639: {
+    ids: [
+      'EARS-851',
+      'EARS-859',
+      'EARS-862',
+      'EARS-864',
+      'EARS-865',
+      'EARS-866',
+      'EARS-867',
+      'EARS-869',
+    ],
+    reason:
+      'spec 633 slice 6a/6b (page, scene, characters and actions) — implemented and tested in #639; the spec lands before the code by task-cycle stage 1a',
+  },
+  640: {
+    ids: [
+      'EARS-801',
+      'EARS-802',
+      'EARS-803',
+      'EARS-809',
+      'EARS-826',
+      'EARS-830',
+      'EARS-833',
+      'EARS-834',
+      'EARS-835',
+      'EARS-836',
+      'EARS-837',
+      'EARS-838',
+      'EARS-839',
+      'EARS-841',
+      'EARS-842',
+      'EARS-844',
+      'EARS-846',
+      'EARS-847',
+      'EARS-848',
+      'EARS-856',
+      'EARS-873',
+    ],
+    reason:
+      'spec 633 slice 6a (the page and the scene) — implemented and tested in #640; the spec lands before the code by task-cycle stage 1a',
+  },
+  641: {
+    ids: ['EARS-825', 'EARS-850', 'EARS-852', 'EARS-853', 'EARS-854', 'EARS-855', 'EARS-857'],
+    reason:
+      'spec 633 slice 6b (characters, actions and the per-person precedence) — implemented and tested in #641; the spec lands before the code by task-cycle stage 1a',
+  },
+  642: {
+    ids: [
+      'EARS-845',
+      'EARS-849',
+      'EARS-860',
+      'EARS-861',
+      'EARS-863',
+      'EARS-868',
+      'EARS-870',
+      'EARS-871',
+    ],
+    reason:
+      'spec 633 slice 6c (work card, person list, obstacle keys, status writes and polling) — implemented and tested in #642; the spec lands before the code by task-cycle stage 1a',
+  },
+  643: {
+    ids: ['EARS-858', 'EARS-881', 'EARS-882'],
+    reason:
+      'spec 633 slices 6d/7 (problems list, fly-to and the starter world) — implemented and tested in #643; the spec lands before the code by task-cycle stage 1a',
+  },
+  645: {
+    ids: ['EARS-872'],
+    reason:
+      'spec 633 slice 8 (diff animation on a new world version) — implemented and tested in #645; the spec lands before the code by task-cycle stage 1a',
+  },
 }
 
 export const BUILTIN_DEFERRALS = Object.fromEntries(
