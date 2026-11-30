@@ -215,18 +215,19 @@ const DEFERRALS_BY_ISSUE = {
       'spec 339 §J (#547): the «Курс против рынка» report on /p/finance/reports/market-rate. The list is EMPTY because #559 landed: EARS-564/565/566 are asserted in tests/unit/finance-fx-market-report.spec.ts, finance-market-rate-report-ui.spec.ts and finance-overview-page.spec.ts.',
   },
   634: {
-    ids: ['EARS-811', 'EARS-812', 'EARS-816', 'EARS-817'],
+    ids: ['EARS-811', 'EARS-816', 'EARS-817'],
     reason:
-      'spec 633 slice 1 (the shared private-repo reader) — implemented and tested in #634; the spec lands before the code by task-cycle stage 1a',
+      'spec 633 slice 1 (the shared private-repo reader) — implemented and tested in #634 (EARS-816/817 at reader level; #640 only renders them on the page, the deferral sits here because the test in this issue proves the clause; the public-example fallback EARS-812 is proven in #638); the spec lands before the code by task-cycle stage 1a',
   },
   635: {
     ids: ['EARS-831', 'EARS-832', 'EARS-840'],
     reason:
-      'spec 633 slice 4a (sprites and catalogue) — implemented and tested in #635; the spec lands before the code by task-cycle stage 1a',
+      'spec 633 slice 4a (sprites and catalogue) — implemented and tested in #635 (EARS-831/832 sit here because the test in this issue proves the clause; #640 only renders the placeholder and style, #636 only checks them on real art); the spec lands before the code by task-cycle stage 1a',
   },
   638: {
     ids: [
       'EARS-810',
+      'EARS-812',
       'EARS-813',
       'EARS-814',
       'EARS-815',
@@ -237,9 +238,10 @@ const DEFERRALS_BY_ISSUE = {
       'EARS-822',
       'EARS-823',
       'EARS-824',
+      'EARS-856',
     ],
     reason:
-      'spec 633 slice 2 (world file schema, parser and placement engine) — implemented and tested in #638; the spec lands before the code by task-cycle stage 1a',
+      'spec 633 slice 2 (world file schema, parser and placement engine, the public-example fallback EARS-812 and the no-score-fields rule EARS-856 of the model) — implemented and tested in #638 (EARS-813–815 at data level; #640 only renders them on the page, the deferral sits here because the test in this issue proves the clause); the spec lands before the code by task-cycle stage 1a',
   },
   639: {
     ids: [
@@ -276,8 +278,6 @@ const DEFERRALS_BY_ISSUE = {
       'EARS-846',
       'EARS-847',
       'EARS-848',
-      'EARS-856',
-      'EARS-873',
     ],
     reason:
       'spec 633 slice 6a (page, scene, objects, fog) — implemented and tested in #640; the spec lands before the code by task-cycle stage 1a',
@@ -297,9 +297,10 @@ const DEFERRALS_BY_ISSUE = {
       'EARS-868',
       'EARS-870',
       'EARS-871',
+      'EARS-873',
     ],
     reason:
-      'spec 633 slice 6c (cards, recipe, index, status writes, polling) — implemented and tested in #642; the spec lands before the code by task-cycle stage 1a',
+      'spec 633 slice 6c (cards, recipe, index, status writes, polling; EARS-873 keeping the drawn world while a newer file is invalid is polling behaviour) — implemented and tested in #642; the spec lands before the code by task-cycle stage 1a',
   },
   643: {
     ids: ['EARS-858', 'EARS-881', 'EARS-882'],
