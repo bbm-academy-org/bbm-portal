@@ -16,9 +16,9 @@ TDD → review → acceptance → merge) belongs to
 [`parallel-sessions.md`](../../rules/parallel-sessions.md).
 
 **Language: every project artifact is written in English** — docs, skills, rules,
-memory, issue titles and bodies, comments, PR descriptions, issue forms. Russian
-is reserved for two things only: live session dialogue with the owner, and
-end-user-facing platform text. Section headers and field markers are fixed
+memory, GitHub issue titles and bodies, comments, PR descriptions, issue forms.
+Russian is reserved for three things only: live session dialogue with the owner,
+end-user-facing platform text, and Plane items (`AGENTS.md` §6). Section headers and field markers are fixed
 strings parsed by the tooling (§7).
 
 <!-- owner ruling, 2026-08-05 retro: the previous "English headers / Russian
