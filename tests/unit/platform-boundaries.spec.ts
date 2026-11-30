@@ -233,6 +233,17 @@ describe('the workspace registry boundary (spec 311 EARS-456/EARS-457, D-3)', ()
   })
 })
 
+describe('the shared private-repo reader (spec 633 slice 1, #634)', () => {
+  it('FAILS when the reader imports one of its consumers, and only that import', () => {
+    const { code, output } = cruiseFixture('private-repo-imports-module')
+    expect(output).toContain('private-repo-reader-must-not-import-src')
+    expect(output).toContain('lib/path-map/index.ts')
+    // The reader's import of its own file is not the boundary this rule draws.
+    expect(output).not.toContain('private-repo/ttl.ts')
+    expect(code).not.toBe(0)
+  })
+})
+
 describe('the real tree', () => {
   it('is clean under the same rules (this is `pnpm boundaries`)', () => {
     const res = cruises.get(REPO_ROOT)

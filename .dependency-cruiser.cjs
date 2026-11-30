@@ -446,6 +446,19 @@ module.exports = {
       to: { path: '^src/', pathNot: '^src/ui/' },
     },
     {
+      name: 'private-repo-reader-must-not-import-src',
+      comment:
+        'Spec 633 slice 1 (#634): src/lib/platform/private-repo is the shared, read-only reader ' +
+        'of the private maps repo that the path map, the contractor process and the world sit ' +
+        'ON TOP of. A platform primitive that imported one of its readers (or the CMS side) ' +
+        'would close a cycle the moment those readers move onto it, and would stop being shared ' +
+        'by becoming one consumer wearing a platform name. So, like the UI kit, it is composed ' +
+        'of its own files and of nothing else in src/.',
+      severity: 'error',
+      from: { path: '^src/lib/platform/private-repo/' },
+      to: { path: '^src/', pathNot: '^src/lib/platform/private-repo/' },
+    },
+    {
       name: 'module-must-not-import-workspace-registry',
       comment:
         'Spec 311 EARS-456 / D-3: a module declares its own workspace entry against ' +
