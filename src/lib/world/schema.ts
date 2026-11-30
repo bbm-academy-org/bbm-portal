@@ -1,5 +1,7 @@
 import { z } from 'zod'
 
+import { LOOKS, OBSTACLES as OBSTACLE_KINDS, WORLD_PLACE_KINDS as PLACE_KINDS } from './catalogue'
+
 /**
  * The game world's data contract (spec 633 «The world file», #638) — the shape
  * of `world.yaml` in the private maps repo (`worlds/bbm.yaml`) and of the public
@@ -19,21 +21,12 @@ import { z } from 'zod'
  * no such field exists here, and strictness rejects one added in the file.
  */
 
-// ── The catalogue vocabulary (EARS-810: `look` and `kind` come from the catalogue) ──
-// SWAP POINT: the sprite catalogue (#635, PR #648, `./catalogue.ts`) exports the
-// place kinds and the character looks. Until it lands these two constants stand
-// in for it; once it does, each becomes a one-line re-export from `./catalogue`
-// and nothing else in this module changes.
-/** Character looks of v1 (spec 633: «v1 uses the catalogue looks with a name plate»). */
-export const LOOKS = ['a', 'b', 'doctor'] as const
-/** Place kinds (spec 633 «The world file», `places.kind`). */
-export const PLACE_KINDS = ['building', 'factory', 'studio', 'town', 'gate', 'conveyor'] as const
-// ── end of the swap point ──
+// The catalogue vocabulary (EARS-810: `look` and `kind` come from the catalogue).
+// The sprite catalogue (#635, `./catalogue.ts`) owns these lists; the schema
+// validates against them and re-exports them under the world-file names.
+export { LOOKS, OBSTACLE_KINDS, PLACE_KINDS }
 export type Look = (typeof LOOKS)[number]
 export type PlaceKind = (typeof PLACE_KINDS)[number]
-
-/** Obstacle kinds: a gate with a lock, a fortress wall with guards, a barrier with a lamp. */
-export const OBSTACLE_KINDS = ['fence', 'wall', 'barrier'] as const
 export type ObstacleKind = (typeof OBSTACLE_KINDS)[number]
 
 /** What piles up on an overloaded worker (EARS-855). */
