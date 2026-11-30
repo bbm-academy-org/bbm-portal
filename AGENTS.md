@@ -2,7 +2,7 @@
 
 The shared constitution for every agent harness in this repo. Claude Code loads it through the `@AGENTS.md` import at the top of `CLAUDE.md` (Claude-only bindings live there); Codex reads it directly and also reads the [Codex adapter](docs/codex-agent-mode.md) before its first dispatch — tool, model and browser mappings. Codex discovers the canonical skills through the generated, git-ignored `.agents/skills` bridge: run `pnpm codex:setup`, never copy skill bodies there.
 
-**Language.** Chat with the owner is in Russian. Every artifact — code, comments, commits, PR titles/bodies, issue text and comments, docs, skills, rules — is in English (`task-canon` §2); a Russian file is translated when it is next touched, never in a mass pass. Product/content values stay Russian.
+**Language.** Chat with the owner is in Russian. Every artifact — code, comments, commits, PR titles/bodies, GitHub issue text and comments, docs, skills, rules — is in English (`task-canon` → Language); Plane text is Russian (§6); a Russian file is translated when it is next touched, never in a mass pass. Product/content values stay Russian.
 
 **Path is the contract.** A skill, rule or spec is loaded by READING its file — `.claude/skills/<name>/SKILL.md`, `.claude/rules/<name>.md`, `docs/…`. Every reference names that path; retelling its content elsewhere creates a second source of truth, and the copy is always the one that drifts. Where two files disagree, the one that owns the subject wins and the other is the bug. Instruction files are rewritten inline so they read as if the current rule were always the rule; history lives in `git log`.
 
@@ -48,7 +48,7 @@ Task kind → the skill that runs it:
 | merging a PR / shipping to prod                       | `merge-when-green` / `run-prod-deploy`                          |
 | everything else (chore, tooling, CI)                  | `task-cycle` alone; state the assumption, ask only if it misfit |
 
-**Dispatch.** The lead orchestrates and dispatches execution — `.claude/rules/lead-delegation.md`. Mechanical fan-out goes to the cheap scout role, judgment (review, architecture, implementation) to the strong one; every dispatch names its model explicitly (Claude: `CLAUDE.md` → «Subagents and models»; Codex: `docs/codex-agent-mode.md`). Every brief sets a return contract of ≤30 lines (the reviewer's own is ≤20) with heavy output in a scratchpad file or a PR comment, and states that issue/PR titles, bodies and comments are written in English.
+**Dispatch.** The lead orchestrates and dispatches execution — `.claude/rules/lead-delegation.md`. Mechanical fan-out goes to the cheap scout role, judgment (review, architecture, implementation) to the strong one; every dispatch names its model explicitly (Claude: `CLAUDE.md` → «Subagents and models»; Codex: `docs/codex-agent-mode.md`). Every brief sets a return contract of ≤30 lines (the reviewer's own is ≤20) with heavy output in a scratchpad file or a PR comment, and states that GitHub issue/PR titles, bodies and comments are written in English.
 
 ## 3. Who decides
 
@@ -78,7 +78,7 @@ Task kind → the skill that runs it:
 ## 6. Trackers and boundaries
 
 - **Code/dev work for this repo → GitHub Issues** on `bbm-academy-org/bbm-portal` (`gh issue list` / `gh issue view`). Load `task-canon` before any backlog work. Issues may reference sibling sub-tasks in `bbm-public-website`.
-- **Plane** holds organizational / cross-project tracking. A `BBMP-*` id is Plane, workspace `bbm` (project "BBM Platform"); `DSP-*` / `DSC-*` / Energy are workspace `doctor-school`. There is **no default workspace** on purpose: name it on every call (`plane-pp-cli <cmd> --workspace <slug>`, MCP `workspace: "<slug>"`); never set `PLANE_SLUG` or `default_workspace` to silence the loud 404/403. Unsure → `plane-pp-cli workspaces list --agent`. Gotcha: the `relations` group ignores `--workspace` — use `PLANE_SLUG=bbm plane-pp-cli relations …` for that one call. A Plane item goes `In Progress` on start and `Done` + a results comment (artifacts, what was done, what is unblocked) on close.
+- **Plane** holds organizational / cross-project tracking. A `BBMP-*` id is Plane, workspace `bbm` (project "BBM Platform"); `DSP-*` / `DSC-*` / Energy are workspace `doctor-school`. There is **no default workspace** on purpose: name it on every call (`plane-pp-cli <cmd> --workspace <slug>`, MCP `workspace: "<slug>"`); never set `PLANE_SLUG` or `default_workspace` to silence the loud 404/403. Unsure → `plane-pp-cli workspaces list --agent`. Gotcha: the `relations` group ignores `--workspace` — use `PLANE_SLUG=bbm plane-pp-cli relations …` for that one call. Plane titles, descriptions and comments are written in Russian — the organization's working tracker, read by the owner and the team. A Plane item goes `In Progress` on start and `Done` + a results comment (artifacts, what was done, what is unblocked) on close.
 - **Cross-repo boundary — file, don't build.** Work that belongs to `bbm-public-website` (or any sibling repo) is delivered from a bbm-portal session as a **filed, epic-linked GitHub issue**; never `cd` into, read or scaffold the sibling repo to start it here. Agreeing on the approach decides what to file, not a licence to build.
 
 ## 7. Code style, commits, PRs
