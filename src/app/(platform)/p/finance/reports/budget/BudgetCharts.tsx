@@ -5,7 +5,7 @@
  * `--chart-*` theme token. The values arrive computed by the module; these
  * components only place them.
  */
-import { compactNumber, niceTicks } from './budget-view'
+import { compactNumber, niceTicks, stackLabels } from './budget-view'
 
 export type MonthlyColumn = {
   key: string
@@ -36,6 +36,8 @@ export const CHART_WIDTH = { wide: 510, narrow: 360 } as const
 const H = 270
 const PAD_L = 64
 const PAD_R = 96
+/** Vertical room of one side tag: an 11 px label over a 12 px value. */
+const TAG_GAP = 32
 const tickClass = 'fill-muted-foreground text-[11px] tabular-nums'
 const labelClass = 'fill-muted-foreground text-[11px]'
 const strongClass = 'fill-foreground text-[12px] font-semibold'
@@ -73,6 +75,23 @@ export function MonthlyBurnChart({
   const band = iw / Math.max(columns.length, 1)
   const bw = Math.min(12, band / 3)
   const r = 3
+  // The two averages often sit close together (a month with few refunds): their
+  // side tags are stacked a full tag apart, the caption under the lower one.
+  const captionLines = averages?.caption.split(/(?<=:) /) ?? []
+  const tagYs =
+    averages === null
+      ? []
+      : stackLabels([y(averages.gross), y(averages.net)], TAG_GAP, {
+          min: 12,
+          max: H - 4 - TAG_GAP - 12 * Math.max(captionLines.length - 1, 0),
+        })
+  const averageTags =
+    averages === null
+      ? []
+      : [
+          { y: tagYs[0]!, k: 'ср. валовый', v: averages.grossText },
+          { y: tagYs[1]!, k: 'ср. чистый', v: averages.netText },
+        ]
   return (
     <svg
       viewBox={`0 0 ${W} ${H}`}
@@ -159,24 +178,22 @@ export function MonthlyBurnChart({
             strokeDasharray="5 4"
             strokeLinecap="round"
           />
-          <text x={PAD_L + iw + 12} y={y(averages.gross) - 2} className={labelClass}>
-            ср. валовый
-          </text>
-          <text x={PAD_L + iw + 12} y={y(averages.gross) + 12} className={strongClass}>
-            {averages.grossText}
-          </text>
-          <text x={PAD_L + iw + 12} y={y(averages.net) + 14} className={labelClass}>
-            ср. чистый
-          </text>
-          <text x={PAD_L + iw + 12} y={y(averages.net) + 28} className={strongClass}>
-            {averages.netText}
-          </text>
+          {averageTags.map((tag) => (
+            <g key={tag.k}>
+              <text x={PAD_L + iw + 12} y={tag.y - 2} className={labelClass}>
+                {tag.k}
+              </text>
+              <text x={PAD_L + iw + 12} y={tag.y + 12} className={strongClass}>
+                {tag.v}
+              </text>
+            </g>
+          ))}
           <text
             x={PAD_L + iw + 12}
-            y={y(averages.net) + 44}
+            y={Math.max(...averageTags.map((tag) => tag.y)) + TAG_GAP - 2}
             className={`${labelClass} text-[10px]`}
           >
-            {averages.caption.split(/(?<=:) /).map((part, i) => (
+            {captionLines.map((part, i) => (
               <tspan key={part} x={PAD_L + iw + 12} dy={i === 0 ? 0 : 12}>
                 {part}
               </tspan>
@@ -248,12 +265,11 @@ export function WaterlineChart({
       : null,
     last?.net != null ? { y: y(last.net), k: 'доход − расход', v: labels.net } : null,
     { y: y(-limit), k: '−лимит', v: labels.limit },
-  ]
-    .filter((tag): tag is { y: number; k: string; v: string } => tag !== null)
-    .sort((a, b) => a.y - b.y)
-  for (let i = 1; i < tags.length; i++) {
-    if (tags[i]!.y - tags[i - 1]!.y < 32) tags[i]!.y = tags[i - 1]!.y + 32
-  }
+  ].filter((tag): tag is { y: number; k: string; v: string } => tag !== null)
+  stackLabels(
+    tags.map((tag) => tag.y),
+    TAG_GAP,
+  ).forEach((ty, i) => (tags[i]!.y = ty))
   return (
     <svg
       viewBox={`0 0 ${W} ${H}`}
