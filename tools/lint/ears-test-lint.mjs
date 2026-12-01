@@ -230,18 +230,9 @@ const DEFERRALS_BY_ISSUE = {
       'spec 633 slice 2 (world file schema, parser and placement engine). The list is EMPTY because #638 landed: EARS-810/814/818/819/856 are asserted in tests/unit/world-parse.spec.ts, EARS-812/813/815 at data level in tests/unit/world-load.spec.ts (#640 only renders them on the page), EARS-820–824 in tests/unit/world-placement.spec.ts.',
   },
   639: {
-    ids: [
-      'EARS-851',
-      'EARS-859',
-      'EARS-862',
-      'EARS-864',
-      'EARS-865',
-      'EARS-866',
-      'EARS-867',
-      'EARS-869',
-    ],
+    ids: [],
     reason:
-      'spec 633 slice 3 (status storage) — implemented and tested in #639; the spec lands before the code by task-cycle stage 1a',
+      'spec 633 slice 3 (status storage). The list is EMPTY because #639 landed: EARS-851/859/862/865/866/869 are asserted in tests/unit/world-status-service.spec.ts (gate, vocabulary, world checks, outcomes) and tests/int/platform/world-status.int.spec.ts (version, insert race, author), EARS-864 (the core.audit_event row) and EARS-867 (data layer: the kept row) in the integration suite; EARS-851 is also pinned to the CHECK in tests/unit/world-status-schema.spec.ts.',
   },
   640: {
     ids: [
