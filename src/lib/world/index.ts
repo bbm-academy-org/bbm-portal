@@ -69,3 +69,13 @@ export {
   type StatusRecord,
   type WorkStatus,
 } from './derive'
+export {
+  changeWorkStatus,
+  conflictMessage,
+  workStatuses,
+  type StatusWorld,
+  type WorkStatusChangeResult,
+  type WorkStatusInput,
+  type WorkStatusView,
+  type WorldStatusResult,
+} from './status-service'

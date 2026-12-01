@@ -1,7 +1,7 @@
 ---
 status: In dev
 issue: 633
-updated: 2026-11-30
+updated: 2026-12-01
 ---
 
 # Team game world — a Phaser 4 page over `world.yaml`, statuses in the portal — spec (issue #633)
@@ -200,7 +200,7 @@ EARS-809, 812, 815, 816 (source fallbacks), 810, 818, 819 (file validity), 820, 
 
 1. Shared read-only private-repo reader at platform level: per-file cache entries, conditional requests, bounded bypass.
 2. World file schema, parser with located errors and validity rules, last-valid keeping, placement engine, the public example, `WORLD_FILE` in the three `.env` examples and the `next.config.ts` trace.
-3. Status storage: `core.world_work_status` (world_key, work_id, status, status_changed_at, version) + migration + audit trigger + the member read/write endpoint with the version and current-world checks.
+3. Status storage: `core.world_work_status` (world_key, work_id, status, status_changed_at, version) + migration + audit trigger + the member read/write endpoint with the version and current-world checks. Landed in #639: `world_key` is the loader's file label (`WorldLoad.file`, `repo@branch · path`), one row per (world_key, work_id) under a unique index, the author is the database-stamped `updated_by`, migration `0022_world_work_status`; the read and write operations are `workStatuses()` / `changeWorkStatus()` in `src/lib/world/status-service.ts` (the shown world is an input of the checks) and the member write endpoint is the Server Action `changeWorkStatusAction` in `src/modules/world/actions.ts`, which checks against the world the server shows (`getWorld()`), never a list sent by the client.
 4. Art.
    a. Cut sheet B (alpha 250–254 → 255, dust < 32 → 0, connected regions) into `public/p/world/` (served at `/p/world/<name>.png`), the catalogue, style-matched placeholders; the sheet vendored into `design-source/world/`.
    b. The second sheet — **produced by the owner** from a prompt the agent prepares: the empty chair, the factory, studio and doctors' town buildings, the action poses (asleep on a sofa/bench, buried under parts, buried under papers, impatient waiting, kneel and carry for every catalogue look), the open gate, the wall with and without guards, lit and unlit buildings, a construction site, capital buildings, ground and road tiles, fence corners, back and side views; then cut like 4a. Name plates are drawn by code in the style's lettering, not from art.

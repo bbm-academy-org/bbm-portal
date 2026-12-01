@@ -155,6 +155,13 @@
       "when": 1795527329763,
       "tag": "0021_finance_budget_funding",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796091961709,
+      "tag": "0022_world_work_status",
+      "breakpoints": true
     }
   ]
 }

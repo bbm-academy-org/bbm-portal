@@ -229,6 +229,10 @@ const DOMAIN_VALUE_WHITELIST = {
   // recorded by value, which is what makes a re-vote visible in the journal.
   vote_poll: ['id', 'title', 'kind', 'options', 'status', 'source_poll_id'],
   vote_ballot: ['id', 'poll_id', 'voter_email', 'choices', 'consent_answer', 'comment'],
+  // The game world's work statuses (spec 633 slice 3, #639, migration
+  // `0022_world_work_status`). The journal IS the status history (EARS-864), so
+  // every column is recorded by value — the old and new status above all.
+  world_work_status: ['id', 'world_key', 'work_id', 'status', 'status_changed_at', 'version'],
   finance_counterparty: ['id', 'name', 'created_by', 'created_at'],
   finance_purpose_proposal: [
     'id',
