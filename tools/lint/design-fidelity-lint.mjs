@@ -33,7 +33,12 @@
 //                     itself, so a typo cannot silently disable the whole gate
 //                     while also not reddening an unrelated backend PR.
 // The UI-diff definition is `lint:stage-b`'s own (`renderFiles`, imported rather
-// than re-written — one rule, one copy; the lesson of `stripNonEvidence`).
+// than re-written — one rule, one copy; the lesson of `stripNonEvidence`). Since
+// #661 that definition excludes a PURE MOVE (`lib/pure-move.mjs`): a `renamed`
+// file at an unchanged URL whose only edits are comments, blank lines and
+// imports that still resolve to the same module — the `git mv` of PR #660 into
+// the `p/(workspace)/` route group is not a visual change and asks no owner GO.
+// A rename with any rendered (JSX / CSS) edit still counts in full.
 //
 // THE RECORD. The two sanctioned marker shapes, in the PR body or a comment on a
 // linked (`Closes #N` / `Part of #N`) issue:
@@ -73,6 +78,7 @@ import {
   stripNonEvidence,
   toPosix,
 } from './lib/guard.mjs'
+import { normalizeFilesPage } from './lib/gh.mjs'
 import { extractClosedIssues, renderFiles } from './stage-b-lint.mjs'
 
 const TAG = '[design-fidelity]'
@@ -393,11 +399,15 @@ const SHAPES = [
  *          rows?: IndexRow[], badRows?: BadRow[], issueComments?: string[]}} input
  */
 export function checkDesignFidelity({ pr, rows = [], badRows = [], issueComments = [] }) {
+  // Whole entries reach `renderFiles`: it excuses a pure move (#661) only from
+  // the status, rename source, counts and patch the entry carries.
   const files = (pr?.files ?? []).map((f) =>
-    typeof f === 'string' ? { path: f, status: 'modified' } : { path: f?.path, status: f?.status },
+    typeof f === 'string'
+      ? { path: f, status: 'modified' }
+      : { ...f, path: f?.path, status: f?.status },
   )
   const paths = files.map((f) => f.path).filter(Boolean)
-  const uiFiles = renderFiles(paths)
+  const uiFiles = renderFiles(files.filter((f) => f.path))
   const indexTouched = paths.some((p) => toPosix(p) === INDEX_PATH)
   const number = pr?.number ?? '?'
 
@@ -615,9 +625,7 @@ export function runDesignFidelityLint({ prNumber, gh = defaultGh, index = readIn
 
   // `--paginate --slurp` returns one array per page; a single page may arrive flat.
   const raw = Array.isArray(filesRes.data) ? filesRes.data.flat() : []
-  const files = raw
-    .map((f) => ({ path: f?.filename, status: f?.status }))
-    .filter((f) => Boolean(f.path))
+  const files = normalizeFilesPage(raw)
 
   const comments = []
   for (const issue of extractLinkedIssues(prRes.data?.body ?? '')) {

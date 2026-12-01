@@ -94,6 +94,7 @@ import { pathToFileURL } from 'node:url'
 
 import { resolveTier } from './lib/change-tier.mjs'
 import { pagePrFiles, prFilesArgs, prFilesPageSize } from './lib/gh.mjs'
+import { isPureMove, renameMap } from './lib/pure-move.mjs'
 import {
   extractMarkerBlocks,
   extractPartOfIssues,
@@ -282,9 +283,21 @@ export function findSanityRecord(texts) {
 /** GitHub auto-close keywords — the same set GitHub itself acts on. */
 const CLOSE_RE = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)\b/gi
 
-/** The render files of a touched-path list, exemptions removed. */
-export function renderFiles(paths) {
-  return (paths ?? []).filter((p) => RENDER_RE.test(p) && !EXEMPT_RE.test(p))
+/**
+ * The render files of a touched-file list, exemptions removed — returned as
+ * paths. An entry may be a bare path or a files-API entry (`{path, status,
+ * previousPath, additions, deletions, patch}`); a PURE MOVE among the entries
+ * (`lib/pure-move.mjs`, #661 — an unchanged-URL rename whose only edits are
+ * comments and same-target imports) is not a UI diff. A bare path carries no
+ * status, so it always counts: the rule can only excuse what the listing proves.
+ */
+export function renderFiles(files) {
+  const entries = (files ?? []).map((f) => (typeof f === 'string' ? { path: f } : (f ?? {})))
+  const renames = renameMap(entries)
+  return entries
+    .filter((f) => RENDER_RE.test(f.path ?? '') && !EXEMPT_RE.test(f.path ?? ''))
+    .filter((f) => !isPureMove(f, renames))
+    .map((f) => f.path)
 }
 
 /**
@@ -354,8 +367,7 @@ export function checkStageB(pr, issueComments = []) {
   const entries = (pr?.files ?? [])
     .map((f) => (typeof f === 'string' ? { path: f } : f))
     .filter((f) => f?.path)
-  const files = entries.map((f) => f.path)
-  const rendered = renderFiles(files)
+  const rendered = renderFiles(entries)
   const number = pr?.number ?? '?'
   const tier = resolveTier(pr?.body ?? '', entries, pr?.changedFiles).effective
 

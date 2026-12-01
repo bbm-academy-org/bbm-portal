@@ -243,8 +243,8 @@ export function checkPrimitivesFirst(files, opts = {}) {
 
 /**
  * ONE page of the PR's changed files, WITH the patch. `lib/gh.mjs`'s
- * `normalizeFilesPage` drops `patch` because every guard before this one needed
- * only the path list; this guard needs the diff CONTENT, so it keeps its own
+ * `normalizeFilesPage` predates this guard's need for the diff CONTENT (it has
+ * carried `patch` only since #661), so this guard keeps its own
  * normaliser (`normalizePatchPage`) over the same argv builder and the same page
  * bound (canon docs/ci-guardrails.md §8).
  */

@@ -805,3 +805,159 @@ describe('stage-b-lint: the Stage-B record is routed by change tier (#597)', () 
     expect(checkStageB(truncated).tier).toBe('ask')
   })
 })
+
+/**
+ * #661: a `git mv` is not a visual change. PR #660 moved every `/p/*` page into
+ * the URL-less route group `p/(workspace)/`; every moved view file counted as a
+ * UI diff and `design-fidelity` demanded an owner design GO for a refactor that
+ * changes nothing anyone can see. The rule lives in the SHARED definition
+ * (`renderFiles`), so `stage-b`, `ux-record` and `design-fidelity` agree on it.
+ * It is deliberately narrow: only a `renamed` entry, only at an unchanged URL,
+ * and only when nothing but comments, blank lines and same-target imports moved.
+ */
+describe('stage-b-lint: a pure move is not a UI diff (#661)', () => {
+  const OLD = 'src/app/(platform)/p/admin/CabinetShell.tsx'
+  const NEW = 'src/app/(platform)/p/(workspace)/admin/CabinetShell.tsx'
+  const renamed = (extra: Record<string, unknown> = {}) => ({
+    path: NEW,
+    previousPath: OLD,
+    status: 'renamed',
+    additions: 0,
+    deletions: 0,
+    ...extra,
+  })
+  const hunk = (lines: string[], start = 10) =>
+    [`@@ -${start},${lines.length} +${start},${lines.length} @@`, ...lines].join('\n')
+
+  it('an R100 rename (no content change) is not a UI diff', () => {
+    expect(renderFiles([renamed()])).toEqual([])
+  })
+
+  it('a rename whose only edit is a comment is not a UI diff (the #660 CabinetShell shape)', () => {
+    const patch = hunk([
+      ' /**',
+      ' * The shell of the admin cabinet.',
+      '- * (EARS-425) comes from `(platform)/p/layout.tsx`, which this shell is inside,',
+      '+ * (EARS-425) comes from `(platform)/p/(workspace)/layout.tsx`, which this shell is inside,',
+      ' * and nothing else.',
+      ' */',
+    ])
+    expect(renderFiles([renamed({ additions: 1, deletions: 1, patch })])).toEqual([])
+  })
+
+  it('a rename whose import specifier changes but still resolves to the same file is not a UI diff', () => {
+    const patch = hunk([
+      " import React from 'react'",
+      "-import { TopBar } from '../TopBar'",
+      "+import { TopBar } from '../../TopBar'",
+      " import { Button } from '@/ui/button'",
+    ])
+    expect(renderFiles([renamed({ additions: 1, deletions: 1, patch })])).toEqual([])
+  })
+
+  it('an import retargeted at a file the same PR moved still counts as the same target', () => {
+    // Bar moved into the group; Foo moved too and follows it via the `@/` alias.
+    const moved = {
+      path: 'src/app/(platform)/p/(workspace)/Bar.tsx',
+      previousPath: 'src/app/(platform)/p/Bar.tsx',
+      status: 'renamed',
+      additions: 0,
+      deletions: 0,
+    }
+    const follower = {
+      path: 'src/modules/next/Foo.tsx',
+      previousPath: 'src/modules/prev/Foo.tsx',
+      status: 'renamed',
+      additions: 1,
+      deletions: 1,
+      patch: hunk([
+        "-import { Bar } from '@/app/(platform)/p/Bar'",
+        "+import { Bar } from '@/app/(platform)/p/(workspace)/Bar'",
+      ]),
+    }
+    expect(renderFiles([moved, follower])).toEqual([])
+    // Without Bar's rename in the same listing the target really did change.
+    expect(renderFiles([follower])).toEqual([follower.path])
+  })
+
+  it('a rename with a real JSX edit STILL is a UI diff', () => {
+    const patch = hunk([
+      '   return (',
+      '-    <aside className="w-64">',
+      '+    <aside className="w-72 bg-muted">',
+      '       {children}',
+    ])
+    expect(renderFiles([renamed({ additions: 1, deletions: 1, patch })])).toEqual([NEW])
+  })
+
+  it('a rename that swaps WHAT is imported, or retargets it at another module, is a UI diff', () => {
+    const swap = hunk([
+      "-import { Button } from '@/ui/button'",
+      "+import { Fancy as Button } from '@/ui/button'",
+    ])
+    const retarget = hunk([
+      "-import { Button } from '@/ui/button'",
+      "+import { Button } from '@/ui/legacy-button'",
+    ])
+    expect(renderFiles([renamed({ additions: 1, deletions: 1, patch: swap })])).toEqual([NEW])
+    expect(renderFiles([renamed({ additions: 1, deletions: 1, patch: retarget })])).toEqual([NEW])
+  })
+
+  it('a JSX text line that merely starts with `*` or sits outside a comment is not a comment', () => {
+    const patch = hunk(['     <p>', '-      * required', '+      * required field', '     </p>'])
+    expect(renderFiles([renamed({ additions: 1, deletions: 1, patch })])).toEqual([NEW])
+  })
+
+  it('an edited rename with no patch to read is a UI diff — fail closed', () => {
+    expect(renderFiles([renamed({ additions: 3, deletions: 1 })])).toEqual([NEW])
+    expect(renderFiles([{ path: NEW, previousPath: OLD, status: 'renamed' }])).toEqual([NEW])
+  })
+
+  it('a route file moved to a DIFFERENT URL is a UI diff even with identical content', () => {
+    const page = {
+      path: 'src/app/(platform)/p/okr/page.tsx',
+      previousPath: 'src/app/(platform)/p/goals/page.tsx',
+      status: 'renamed',
+      additions: 0,
+      deletions: 0,
+    }
+    expect(renderFiles([page])).toEqual([page.path])
+    const grouped = {
+      path: 'src/app/(platform)/p/(workspace)/okr/page.tsx',
+      previousPath: 'src/app/(platform)/p/okr/page.tsx',
+      status: 'renamed',
+      additions: 0,
+      deletions: 0,
+    }
+    expect(renderFiles([grouped])).toEqual([])
+  })
+
+  it('a CSS rename: a comment edit is not a UI diff, a rule edit is', () => {
+    const css = {
+      path: 'src/app/(platform)/p/(workspace)/launcher.css',
+      previousPath: 'src/app/(platform)/p/launcher.css',
+      status: 'renamed',
+      additions: 1,
+      deletions: 1,
+    }
+    const comment = hunk(
+      [' /* The launcher grid.', '- * See p/page.tsx.', '+ * See p/(workspace)/page.tsx.', ' */'],
+      1,
+    )
+    const rule = hunk([' .tile {', '-  gap: 8px;', '+  gap: 12px;', ' }'])
+    expect(renderFiles([{ ...css, patch: comment }])).toEqual([])
+    expect(renderFiles([{ ...css, patch: rule }])).toEqual([css.path])
+  })
+
+  it('a MODIFIED file with a comment-only edit is still a UI diff — the rule is about moves', () => {
+    const patch = hunk(['-// old note', '+// new note'])
+    expect(
+      renderFiles([{ path: NEW, status: 'modified', additions: 1, deletions: 1, patch }]),
+    ).toEqual([NEW])
+  })
+
+  it('stage-b skips a PR that only moves view files', () => {
+    const result = checkStageB({ number: 660, body: 'Closes #640', files: [renamed()] })
+    expect(result.verdict).toBe('skip')
+  })
+})

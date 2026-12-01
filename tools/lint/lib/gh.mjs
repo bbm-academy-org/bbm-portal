@@ -157,7 +157,8 @@ export function prFilesArgs(
  * One REST page → the `gh pr view --json files` entry shape the guards already
  * read (`{ path, additions, deletions, status }`). REST calls the path
  * `filename`; `spec-link` needs the counts, `tdd-order`-style callers need
- * `status`, so nothing is dropped. Bare strings are accepted because the pure
+ * `status`, `renderFiles` needs `previousPath` + `patch` (#661), so nothing
+ * is dropped. Bare strings are accepted because the pure
  * seams of `stage-b` / `ux-record` are specified for them.
  */
 export function normalizeFilesPage(data) {
@@ -175,6 +176,11 @@ export function normalizeFilesPage(data) {
             ...((f?.previous_filename ?? f?.previousPath)
               ? { previousPath: f.previous_filename ?? f.previousPath }
               : {}),
+            // The diff CONTENT, when the API returned one: the shared UI-diff
+            // definition reads it to tell a pure move from an edit (#661,
+            // `lib/pure-move.mjs`). Absent for binaries and very large diffs —
+            // and an edited rename with no patch is never excused.
+            ...(typeof f?.patch === 'string' ? { patch: f.patch } : {}),
           },
     )
     .filter((f) => f.path)
