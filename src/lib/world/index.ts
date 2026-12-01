@@ -139,4 +139,5 @@ export {
   type WorkRow,
   type WorldPanels,
 } from './panels'
+export { worldProblems, type Problem, type ProblemKind, type ProblemTarget } from './problems'
 export { worldWorkspaceEntry } from './workspace'

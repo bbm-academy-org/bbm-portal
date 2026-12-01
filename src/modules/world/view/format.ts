@@ -22,6 +22,11 @@ export function currentWorksCount(n: number): string {
   return `${n} ${plural(n, 'текущая работа', 'текущие работы', 'текущих работ')}`
 }
 
+/** «4 препятствия», «1 препятствие», «5 препятствий» — the problems list's title. */
+export function problemsCount(n: number): string {
+  return `${n} ${plural(n, 'препятствие', 'препятствия', 'препятствий')}`
+}
+
 /** The panels' footer: how fresh the shown world is («мир перечитан 4 минуты назад»). */
 export function freshness(asOf: string, now: Date): string {
   const minutes = Math.max(0, Math.floor((now.getTime() - new Date(asOf).getTime()) / 60_000))

@@ -4,7 +4,7 @@ import dynamic from 'next/dynamic'
 import { useRouter } from 'next/navigation'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 
-import type { SceneModel, WorldPanels } from '@/lib/world'
+import type { Problem, SceneModel, WorldPanels } from '@/lib/world'
 
 import type { WorldFocus, WorldTarget } from './focus'
 import { EXAMPLE_NOTE, freshness } from './format'
@@ -16,6 +16,7 @@ import {
   AtlasPanel,
   KeysPanel,
   PersonPanel,
+  ProblemsPanel,
   RecipePanel,
   WorkCardPanel,
   type ChangeStatus,
@@ -46,12 +47,18 @@ const WorldScene = dynamic(() => import('./WorldScene'), {
  * around its object. The page re-reads itself every 30 s and on returning to
  * the tab (EARS-871); a panel stays open across the re-read and shows the new
  * data.
+ *
+ * Slice 6d (#643): «Что мешает» opens the problems list (EARS-881) as the same
+ * panel; «Показать» on a row keeps the list open, flies the camera to the
+ * problem's place and lights it above the dimmed world (EARS-882). The shown
+ * row is kept across re-reads while the problem is still listed.
  */
 export interface WorldGameProps {
   /** Null when there is no valid world to draw (EARS-815): the error replaces the scene. */
   scene: SceneModel | null
   notices: Notices
-  problems: number
+  /** The current problems (EARS-881); their number is on «Что мешает». */
+  problems: Problem[]
   /** The panels' models; null with no world. */
   panels: WorldPanels | null
   asOf: string
@@ -59,7 +66,7 @@ export interface WorldGameProps {
   changeStatus: ChangeStatus
 }
 
-type Open = WorldTarget | { kind: 'atlas' }
+type Open = WorldTarget | { kind: 'atlas' } | { kind: 'problems' }
 
 export function WorldGame({
   scene,
@@ -72,6 +79,8 @@ export function WorldGame({
 }: WorldGameProps) {
   const router = useRouter()
   const [open, setOpen] = useState<Open | null>(null)
+  // The problems list's shown row (EARS-882); it lives only while the list is open.
+  const [shownProblem, setShownProblem] = useState<string | null>(null)
   const returnFocus = useRef<HTMLElement | null>(null)
   const [now, setNow] = useState(() => new Date())
 
@@ -91,11 +100,13 @@ export function WorldGame({
       returnFocus.current = document.activeElement as HTMLElement | null
     }
     setNow(new Date())
+    setShownProblem(null)
     setOpen(next)
   }, [])
 
   const close = useCallback(() => {
     setOpen(null)
+    setShownProblem(null)
     const back = returnFocus.current
     returnFocus.current = null
     if (back?.isConnected) back.focus()
@@ -115,19 +126,29 @@ export function WorldGame({
   const panel = open && panels ? panelOf(open, panels) : null
 
   const note = panels?.example ? EXAMPLE_NOTE : freshness(asOf, now)
+  const shown =
+    panel?.kind === 'problems' ? (problems.find((p) => p.id === shownProblem) ?? null) : null
   const focus: WorldFocus | null = !panel
     ? null
     : panel.kind === 'work'
       ? { kind: 'work', id: panel.card.id, placeId: panel.card.placeId }
       : panel.kind === 'atlas'
         ? { kind: 'atlas' }
-        : { kind: panel.kind, id: panel.id }
+        : panel.kind === 'problems'
+          ? (shown?.target ?? { kind: 'problems' })
+          : { kind: panel.kind, id: panel.id }
 
   return (
     <div data-world-game data-panel-open={panel ? panel.kind : undefined}>
       {scene ? <WorldScene model={scene} focus={focus} onPick={show} /> : null}
       <WorldHud
-        problems={problems}
+        problems={problems.length}
+        problemsOpen={panel?.kind === 'problems'}
+        onProblems={
+          panels
+            ? () => (panel?.kind === 'problems' ? close() : show({ kind: 'problems' }))
+            : undefined
+        }
         reread={reread}
         atlasOpen={panel?.kind === 'atlas'}
         onAtlas={
@@ -137,9 +158,16 @@ export function WorldGame({
       <WorldNotices notices={notices} asOf={asOf} />
       {panels && panel ? (
         <PanelView
-          key={panel.kind === 'atlas' ? 'atlas' : `${panel.kind}:${panel.id}`}
+          key={
+            panel.kind === 'atlas' || panel.kind === 'problems'
+              ? panel.kind
+              : `${panel.kind}:${panel.id}`
+          }
           panel={panel}
           panels={panels}
+          problems={problems}
+          shownProblem={shown?.id ?? null}
+          showProblem={(p) => setShownProblem(p.id)}
           note={note}
           open={show}
           close={close}
@@ -157,10 +185,12 @@ type Resolved =
   | { kind: 'obstacle'; id: string }
   | { kind: 'goal'; id: string }
   | { kind: 'atlas' }
+  | { kind: 'problems' }
 
 function panelOf(open: Open, panels: WorldPanels): Resolved | null {
   switch (open.kind) {
     case 'atlas':
+    case 'problems':
       return open
     case 'work': {
       const card = panels.cards[open.id]
@@ -178,6 +208,9 @@ function panelOf(open: Open, panels: WorldPanels): Resolved | null {
 function PanelView({
   panel,
   panels,
+  problems,
+  shownProblem,
+  showProblem,
   note,
   open,
   close,
@@ -186,6 +219,9 @@ function PanelView({
 }: {
   panel: Resolved
   panels: WorldPanels
+  problems: Problem[]
+  shownProblem: string | null
+  showProblem: (problem: Problem) => void
   note: string
   open: (target: Open) => void
   close: () => void
@@ -228,5 +264,15 @@ function PanelView({
       return <RecipePanel goal={panels.goals[panel.id]} note={note} open={open} onClose={close} />
     case 'atlas':
       return <AtlasPanel atlas={panels.atlas} note={note} open={open} onClose={close} />
+    case 'problems':
+      return (
+        <ProblemsPanel
+          problems={problems}
+          shown={shownProblem}
+          note={note}
+          show={showProblem}
+          onClose={close}
+        />
+      )
   }
 }

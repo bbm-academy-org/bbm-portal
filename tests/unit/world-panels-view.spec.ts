@@ -2,8 +2,8 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import type { WorkCardModel, WorkStatusChangeResult } from '@/lib/world'
-import { SAVE_FAILED, WorkCardPanel } from '@/modules/world/view/WorldPanels'
+import type { Problem, WorkCardModel, WorkStatusChangeResult } from '@/lib/world'
+import { ProblemsPanel, SAVE_FAILED, WorkCardPanel } from '@/modules/world/view/WorldPanels'
 
 /**
  * The work card's status picker (spec 633 slice 6c, #642) against a stubbed
@@ -197,6 +197,50 @@ describe('the work card (spec 633 slice 6c)', () => {
     expect(changeStatus).not.toHaveBeenCalled()
   })
 
+  it('EARS-870: while a save runs the keyboard focus stays on the picked status (#643)', async () => {
+    let finish: (r: WorkStatusChangeResult) => void = () => undefined
+    const changeStatus = vi.fn(
+      () => new Promise<WorkStatusChangeResult>((resolve) => (finish = resolve)),
+    )
+    render(
+      React.createElement(WorkCardPanel, {
+        card: card(),
+        labels: LABELS,
+        note: 'note',
+        changeStatus,
+        onConflict: vi.fn(),
+        onClose: () => undefined,
+      }),
+    )
+    const done = screen.getByRole('radio', { name: 'готово' }) as HTMLButtonElement
+    done.focus()
+    await act(async () => {
+      fireEvent.keyDown(done, { key: 'Enter' })
+      fireEvent.click(done)
+    })
+    expect(screen.getByRole('radiogroup').getAttribute('aria-busy')).toBe('true')
+    // Not `disabled` (that drops the focus to <body>): marked busy, focus kept.
+    for (const radio of screen.getAllByRole('radio')) {
+      expect((radio as HTMLButtonElement).disabled).toBe(false)
+      expect(radio.getAttribute('aria-disabled')).toBe('true')
+    }
+    expect(document.activeElement).toBe(done)
+    // A second pick while the first runs is not sent.
+    await act(async () => {
+      fireEvent.click(screen.getByRole('radio', { name: 'не начато' }))
+    })
+    expect(changeStatus).toHaveBeenCalledTimes(1)
+    await act(async () => {
+      finish({
+        ok: true,
+        outcome: 'saved',
+        current: { workId: 'frame', status: 'done', version: 4, changedBy: 'Я', changedAt: null },
+      })
+    })
+    expect(document.activeElement).toBe(done)
+    expect(screen.getByRole('radiogroup').getAttribute('aria-busy')).toBe('false')
+  })
+
   it('EARS-869: in the public example the picker is read-only and nothing is sent', async () => {
     const { changeStatus } = renderCard(card({ editable: false }), { ok: false, error: 'x' })
     await act(async () => {
@@ -204,6 +248,92 @@ describe('the work card (spec 633 slice 6c)', () => {
     })
     expect(changeStatus).not.toHaveBeenCalled()
     expect(screen.getByRole('radiogroup').getAttribute('aria-disabled')).toBe('true')
+  })
+})
+
+const PROBLEMS: Problem[] = [
+  {
+    id: 'locked:gate',
+    kind: 'locked',
+    label: 'Закрытый замок',
+    title: 'Ворота в Городок врачей',
+    reason: 'Ключ «Договор с клиникой» начат, но не готов',
+    target: { kind: 'obstacle', id: 'gate' },
+  },
+  {
+    id: 'overloaded:maria',
+    kind: 'overloaded',
+    label: 'Перегружен',
+    title: 'Мария Ковалёва',
+    reason: '5 текущих работ одновременно',
+    target: { kind: 'person', id: 'maria' },
+  },
+]
+
+describe('the problems list (spec 633 slice 6d)', () => {
+  it('EARS-881: shows each problem with its type label, title and reason, and their number', () => {
+    render(
+      React.createElement(ProblemsPanel, {
+        problems: PROBLEMS,
+        shown: null,
+        note: 'note',
+        show: vi.fn(),
+        onClose: () => undefined,
+      }),
+    )
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('2 препятствия')
+    const rows = [...document.querySelectorAll('[data-world-problem]')]
+    expect(rows.map((r) => r.textContent)).toEqual([
+      'Закрытый замокВорота в Городок врачейКлюч «Договор с клиникой» начат, но не готовПоказать',
+      'ПерегруженМария Ковалёва5 текущих работ одновременноПоказать',
+    ])
+  })
+
+  it('EARS-870/882: every row is a keyboard button; the shown row reads «Показываю», pressed', () => {
+    const show = vi.fn()
+    const { rerender } = render(
+      React.createElement(ProblemsPanel, {
+        problems: PROBLEMS,
+        shown: null,
+        note: 'note',
+        show,
+        onClose: () => undefined,
+      }),
+    )
+    const buttons = screen.getAllByRole('button', { name: /^Показать:/ })
+    expect(buttons).toHaveLength(2)
+    for (const b of buttons) expect(b.tabIndex).toBe(0)
+    buttons[1].focus()
+    // A native button: Enter and Space click it.
+    fireEvent.click(buttons[1])
+    expect(show).toHaveBeenCalledWith(PROBLEMS[1])
+    rerender(
+      React.createElement(ProblemsPanel, {
+        problems: PROBLEMS,
+        shown: 'overloaded:maria',
+        note: 'note',
+        show,
+        onClose: () => undefined,
+      }),
+    )
+    const on = screen.getByRole('button', { name: 'Показываю: Мария Ковалёва' })
+    expect(on.getAttribute('aria-pressed')).toBe('true')
+    // The list stays the same panel: the focus stays on the pressed row.
+    expect(document.activeElement).toBe(on)
+  })
+
+  it('EARS-881: with nothing in the way the list says so', () => {
+    render(
+      React.createElement(ProblemsPanel, {
+        problems: [],
+        shown: null,
+        note: 'note',
+        show: vi.fn(),
+        onClose: () => undefined,
+      }),
+    )
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Ничего не мешает')
+    expect(screen.getByText('Сейчас ничего не мешает.')).toBeTruthy()
   })
 })
 
