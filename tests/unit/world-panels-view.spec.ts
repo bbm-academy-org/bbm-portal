@@ -3,7 +3,7 @@ import React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { WorkCardModel, WorkStatusChangeResult } from '@/lib/world'
-import { WorkCardPanel } from '@/modules/world/view/WorldPanels'
+import { SAVE_FAILED, WorkCardPanel } from '@/modules/world/view/WorldPanels'
 
 /**
  * The work card's status picker (spec 633 slice 6c, #642) against a stubbed
@@ -143,6 +143,58 @@ describe('the work card (spec 633 slice 6c)', () => {
     })
     expect(screen.queryByRole('alert')).toBeNull()
     expect(onConflict).not.toHaveBeenCalled()
+  })
+
+  it('EARS-862: a save request that fails recovers the picker — refusal shown, status kept, picker usable', async () => {
+    const changeStatus = vi.fn(async () => {
+      throw new TypeError('Failed to fetch')
+    })
+    render(
+      React.createElement(WorkCardPanel, {
+        card: card(),
+        labels: LABELS,
+        note: 'note',
+        changeStatus,
+        onConflict: vi.fn(),
+        onClose: () => undefined,
+      }),
+    )
+    await act(async () => {
+      fireEvent.click(screen.getByRole('radio', { name: 'готово' }))
+    })
+    expect(screen.getByRole('alert').textContent).toBe(SAVE_FAILED)
+    expect(screen.getByRole('radio', { name: 'в работе' }).getAttribute('aria-checked')).toBe(
+      'true',
+    )
+    expect(screen.getByRole('radiogroup').getAttribute('aria-busy')).toBe('false')
+    for (const radio of screen.getAllByRole('radio')) {
+      expect((radio as HTMLButtonElement).disabled).toBe(false)
+    }
+    // Usable again: the next pick is sent.
+    await act(async () => {
+      fireEvent.click(screen.getByRole('radio', { name: 'готово' }))
+    })
+    expect(changeStatus).toHaveBeenCalledTimes(2)
+  })
+
+  it('EARS-870: the picker is one tab stop; arrows, Home and End move focus without saving', () => {
+    const { changeStatus } = renderCard(card(), { ok: false, error: 'x' })
+    const radios = screen.getAllByRole('radio')
+    expect(radios.map((r) => r.tabIndex)).toEqual([-1, 0, -1, -1, -1])
+    const group = screen.getByRole('radiogroup')
+    radios[1].focus()
+    fireEvent.keyDown(group, { key: 'ArrowRight' })
+    expect(document.activeElement).toBe(radios[2])
+    fireEvent.keyDown(group, { key: 'ArrowUp' })
+    fireEvent.keyDown(group, { key: 'ArrowLeft' })
+    expect(document.activeElement).toBe(radios[0])
+    fireEvent.keyDown(group, { key: 'ArrowLeft' })
+    expect(document.activeElement).toBe(radios[4])
+    fireEvent.keyDown(group, { key: 'Home' })
+    expect(document.activeElement).toBe(radios[0])
+    fireEvent.keyDown(group, { key: 'End' })
+    expect(document.activeElement).toBe(radios[4])
+    expect(changeStatus).not.toHaveBeenCalled()
   })
 
   it('EARS-869: in the public example the picker is read-only and nothing is sent', async () => {

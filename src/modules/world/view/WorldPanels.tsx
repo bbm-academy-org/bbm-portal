@@ -39,6 +39,34 @@ export type ChangeStatus = (input: {
 
 const STATUS_ORDER: WorkStatus[] = ['not_started', 'in_progress', 'delivering', 'waiting', 'done']
 
+/** Shown when the save request itself fails — same refusal line as a conflict. */
+export const SAVE_FAILED = 'Не удалось сохранить статус — проверьте связь и попробуйте ещё раз.'
+
+const NEXT_KEYS: Record<string, number> = {
+  ArrowRight: 1,
+  ArrowDown: 1,
+  ArrowLeft: -1,
+  ArrowUp: -1,
+}
+
+/**
+ * Arrow keys / Home / End move focus between the five chips (roving tabindex,
+ * one tab stop for the group). Focus does not check: every check is a saved
+ * write, so Space or Enter commits the focused status.
+ */
+function moveInPicker(event: React.KeyboardEvent<HTMLDivElement>) {
+  const radios = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]')]
+  const at = radios.indexOf(document.activeElement as HTMLButtonElement)
+  if (at < 0) return
+  let next: number
+  if (event.key in NEXT_KEYS) next = (at + NEXT_KEYS[event.key] + radios.length) % radios.length
+  else if (event.key === 'Home') next = 0
+  else if (event.key === 'End') next = radios.length - 1
+  else return
+  event.preventDefault()
+  radios[next].focus()
+}
+
 export function StatusChip({ status, labels }: { status: WorkStatus; labels: Labels }) {
   const tone = STATUS_TONES[status]
   const style = { '--c': tone.dot, '--t': tone.tint, '--d': tone.text } as React.CSSProperties
@@ -93,8 +121,17 @@ export function WorkCardPanel({
     setRefusal(null)
     setPending(status)
     startTransition(async () => {
-      const result = await changeStatus({ workId: card.id, status, version: shown.version })
-      setPending(null)
+      let result: WorkStatusChangeResult
+      try {
+        result = await changeStatus({ workId: card.id, status, version: shown.version })
+      } catch {
+        // The request itself failed (network, server error): nothing is known to
+        // be saved, so the picker comes back on the status it showed.
+        setRefusal(SAVE_FAILED)
+        return
+      } finally {
+        setPending(null)
+      }
       if (result.current) {
         setAfter({
           status: result.current.status,
@@ -142,6 +179,8 @@ export function WorkCardPanel({
         aria-busy={pending !== null}
         aria-disabled={!card.editable || undefined}
         data-world-status={shown.status}
+        data-world-version={shown.version}
+        onKeyDown={moveInPicker}
       >
         {STATUS_ORDER.map((status) => (
           <button
@@ -149,6 +188,7 @@ export function WorkCardPanel({
             type="button"
             role="radio"
             aria-checked={checked === status}
+            tabIndex={checked === status ? 0 : -1}
             aria-disabled={!card.editable || undefined}
             disabled={pending !== null}
             onClick={() => pick(status)}

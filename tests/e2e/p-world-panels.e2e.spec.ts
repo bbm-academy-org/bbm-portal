@@ -167,9 +167,20 @@ test.describe('the game world panels (spec 633 slice 6c)', () => {
       await page.evaluate(() => (window as unknown as { __noReload?: boolean }).__noReload),
     ).toBe(true)
 
-    // EARS-866: picking the current status again saves nothing — no refusal, same status.
+    // EARS-866: picking the current status again saves nothing — no refusal, same
+    // status, the same version and last change, and the scene is not repainted.
+    const picker = card.locator('[data-world-status]')
+    const version = await picker.getAttribute('data-world-version')
+    expect(Number(version)).toBeGreaterThan(0)
+    const lastChange = await card.locator('[data-world-last-change]').textContent()
+    const buildsAfterSave = Number(await scene.getAttribute('data-builds'))
     await pickStatus(card, LABELS[next])
     await expect(card.locator('[data-world-refusal]')).toHaveCount(0)
+    await expect(card.locator('[data-world-status]')).toHaveAttribute('data-world-status', next)
+    await expect(picker).toHaveAttribute('data-world-version', version ?? '')
+    await expect(card.locator('[data-world-last-change]')).toHaveText(lastChange ?? '')
+    await page.waitForTimeout(1500) // room for a refresh/repaint that must not come
+    expect(Number(await scene.getAttribute('data-builds'))).toBe(buildsAfterSave)
 
     await pickStatus(card, LABELS[before])
     await expect(card.locator('[data-world-status]')).toHaveAttribute('data-world-status', before)

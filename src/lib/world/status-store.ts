@@ -30,7 +30,11 @@ export interface SavedWorkStatus {
   changedAt: Date | null
   /** The optimistic-lock version; 0 = no saved status yet. */
   version: number
-  /** The author's name (or email); null when unknown or never changed. */
+  /**
+   * The author's display name; null when unknown, never changed or the member
+   * has no name. Never the e-mail: this value reaches every member's browser
+   * (the panels and the conflict line), which shows «участник» for null.
+   */
   changedBy: string | null
 }
 
@@ -75,7 +79,14 @@ export const NEVER_CHANGED = (workId: string): SavedWorkStatus => ({
 async function authorNames(ids: Array<number | null>): Promise<Map<number, string>> {
   const known = [...new Set(ids.filter((id): id is number => id !== null))]
   const members = await getMembersByIds(known)
-  return new Map(members.map((m) => [m.id, m.name || m.email]))
+  // A member without a display name stays unnamed (null → «участник» on the
+  // client) — the e-mail is never a fallback, it would leak to every member.
+  return new Map(
+    members.flatMap((m) => {
+      const name = m.name?.trim()
+      return name ? [[m.id, name] as const] : []
+    }),
+  )
 }
 
 async function toSaved(rows: StoredRow[]): Promise<SavedWorkStatus[]> {
