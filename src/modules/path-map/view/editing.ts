@@ -13,7 +13,7 @@ import {
 
 /**
  * What the page hands the editor (#539). `save` is the Server Action
- * (`src/app/(platform)/p/path/actions.ts`) passed down as a prop, so the view
+ * (`src/app/(platform)/p/(workspace)/path/actions.ts`) passed down as a prop, so the view
  * never imports from `src/app` and the tests pass a stub. `sha` is the blob the
  * drawn map came from — the base every edit is checked against.
  */

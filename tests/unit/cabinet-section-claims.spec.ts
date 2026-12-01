@@ -25,7 +25,7 @@ import {
   cabinetSections,
   cabinetSectionSlugOf,
   CABINET_ROOT,
-} from '@/app/(platform)/p/admin/resources'
+} from '@/app/(platform)/p/(workspace)/admin/resources'
 import { PLATFORM_ADMIN_ROLE } from '@/lib/platform/authGate'
 import type { WorkspaceEntry } from '@/lib/workspace/contract'
 

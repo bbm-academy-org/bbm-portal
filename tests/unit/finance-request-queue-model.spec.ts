@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type {
   QueueDisplayAmount,
   RequestBoardItem,
-} from '@/app/(platform)/p/finance/requests/request-board-contract'
+} from '@/app/(platform)/p/(workspace)/finance/requests/request-board-contract'
 import {
   DEFAULT_QUEUE_SORT,
   filterQueueRows,
@@ -30,7 +30,7 @@ import {
   sortQueueRows,
   sumInDisplay,
   type QueueFilters,
-} from '@/app/(platform)/p/finance/requests/request-queue-model'
+} from '@/app/(platform)/p/(workspace)/finance/requests/request-queue-model'
 
 /**
  * The owner's payment queue as pure data (spec 339 §I, issue #550): which

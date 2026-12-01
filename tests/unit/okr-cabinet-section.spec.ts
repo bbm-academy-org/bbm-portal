@@ -143,7 +143,7 @@ describe('EARS-476: the page shows the module’s current read state and when it
     )
     authState.session = admin
     const { OkrParametersScreen } =
-      await import('@/app/(platform)/p/admin/okr/parameters/OkrParametersScreen')
+      await import('@/app/(platform)/p/(workspace)/admin/okr/parameters/OkrParametersScreen')
     const snapshotLabel = new Intl.DateTimeFormat('ru-RU', {
       day: 'numeric',
       month: 'long',

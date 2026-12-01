@@ -11,20 +11,22 @@ import { describe, expect, it, vi } from 'vitest'
 
 // The edit Server Action (#539) pulls in Auth.js, which needs Next's runtime; the
 // page only passes it through, so a stub stands in.
-vi.mock('@/app/(platform)/p/path/actions', () => ({ savePathMapEditAction: async () => null }))
+vi.mock('@/app/(platform)/p/(workspace)/path/actions', () => ({
+  savePathMapEditAction: async () => null,
+}))
 vi.mock('@/modules/path-map/view/PathMapLayout', () => ({
   PathMapLayout: ({ children }: { children: unknown }) => children,
 }))
 
 describe('/p/path page', () => {
   it('opts out of static/route caching', async () => {
-    const page = await import('@/app/(platform)/p/path/page')
+    const page = await import('@/app/(platform)/p/(workspace)/path/page')
     expect(page.dynamic).toBe('force-dynamic')
   })
 
   it('passes the loaded map and its file path to the view, after the source notice', async () => {
     // No PATH_MAPS_GITHUB_TOKEN in the test env → the local public example (#533).
-    const page = await import('@/app/(platform)/p/path/page')
+    const page = await import('@/app/(platform)/p/(workspace)/path/page')
     const tree = (await page.default()) as unknown as {
       props: {
         children: [

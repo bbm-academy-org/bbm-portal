@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { initials } from '@/app/(platform)/p/TopBar'
+import { initials } from '@/app/(platform)/p/(workspace)/TopBar'
 
 /**
  * The avatar fallback of the shared top bar (spec 311 EARS-425).

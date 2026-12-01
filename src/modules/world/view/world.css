@@ -1,0 +1,362 @@
+/*
+ * The game world's own UI (spec 633 «The surface», design pick 3b vendored in
+ * `design-source/world/page.html`). NOT the portal kit: `src/ui` and its theme do
+ * not apply to `/p/world` (Bespoke-UI: GO — Anton, 2026-11-30). Every rule is
+ * scoped under `[data-world-game]`, so this sheet restyles nothing else.
+ *
+ * Values are the mockup's; where this file and `page.html` disagree, `page.html`
+ * wins (`design-source/world/README.md`).
+ */
+
+@font-face {
+  font-family: 'WorldNunito';
+  font-style: normal;
+  font-weight: 600 900;
+  font-display: swap;
+  src: url('/p/world/fonts/nunito-cyrillic.woff2') format('woff2');
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: 'WorldNunito';
+  font-style: normal;
+  font-weight: 600 900;
+  font-display: swap;
+  src: url('/p/world/fonts/nunito-latin.woff2') format('woff2');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+[data-world-game] {
+  /* tokens — the game's palette, shared by the HUD, the panel and (6b–6d) the cards */
+  --wg-font: 'WorldNunito', 'Nunito', system-ui, sans-serif;
+  --wg-ink: #3b2238;
+  --wg-muted: #76606f;
+  --wg-paper: #fbf4e4;
+  --wg-rule: #e7d9bd;
+  --wg-leather: #6e3f26;
+  --wg-leather-d: #4f2b19;
+  --wg-stitch: #c99764;
+  --wg-grass: #94c463;
+  --wg-alert: #d0533a;
+  --wg-thumb: #c9a77a;
+
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--wg-grass);
+  color: var(--wg-ink);
+  font-family: var(--wg-font);
+  -webkit-font-smoothing: antialiased;
+}
+[data-world-game] *,
+[data-world-game] *::before,
+[data-world-game] *::after {
+  box-sizing: border-box;
+}
+
+/* the scene fills the page; the canvas takes all pointer input */
+[data-world-game] .wg-scene {
+  position: absolute;
+  inset: 0;
+  cursor: grab;
+  touch-action: none;
+}
+[data-world-game] .wg-scene:active {
+  cursor: grabbing;
+}
+[data-world-game] .wg-scene canvas {
+  display: block;
+}
+
+/* line icons in currentColor, so UI never reads as a world sticker */
+[data-world-game] .wg-li {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+}
+
+/* ── the one button ───────────────────────────────────────────────────────── */
+[data-world-game] .wg-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 14px;
+  background: var(--wg-paper);
+  color: var(--wg-ink);
+  border: 0;
+  border-radius: 10px;
+  font: 800 15px/1 var(--wg-font);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: inset 0 -2px 0 rgba(59, 34, 56, 0.18);
+  transition:
+    background 120ms ease,
+    transform 120ms ease;
+}
+[data-world-game] .wg-btn:hover {
+  background: #fffaf0;
+}
+[data-world-game] .wg-btn:active {
+  transform: translateY(1px);
+  box-shadow: none;
+}
+[data-world-game] .wg-btn:focus-visible {
+  outline: 2.5px solid var(--wg-paper);
+  outline-offset: 2px;
+}
+[data-world-game] .wg-btn.wg-round {
+  width: 38px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 50%;
+}
+[data-world-game] .wg-btn[aria-pressed='true'] {
+  background: var(--wg-ink);
+  color: var(--wg-paper);
+  box-shadow: none;
+}
+[data-world-game] .wg-btn[aria-disabled='true'] {
+  cursor: default;
+  opacity: 0.72;
+}
+[data-world-game] .wg-btn[aria-disabled='true']:hover {
+  background: var(--wg-paper);
+}
+[data-world-game] .wg-btn[aria-busy='true'] svg {
+  animation: wg-spin 0.9s linear infinite;
+}
+@keyframes wg-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-world-game] .wg-btn[aria-busy='true'] svg {
+    animation: none;
+  }
+}
+[data-world-game] .wg-count {
+  display: grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 11px;
+  background: var(--wg-alert);
+  color: #fff;
+  font-size: 13px;
+}
+[data-world-game] .wg-count[data-zero='true'] {
+  background: var(--wg-rule);
+  color: var(--wg-muted);
+}
+
+/* ── the top bar: two leather capsules ────────────────────────────────────── */
+[data-world-game] .wg-hud {
+  position: fixed;
+  left: 16px;
+  right: 16px;
+  top: 16px;
+  z-index: 3;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  pointer-events: none;
+}
+[data-world-game] .wg-cap {
+  position: relative;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px;
+  background: var(--wg-leather);
+  border-radius: 16px;
+  box-shadow:
+    inset 0 0 0 1px var(--wg-leather-d),
+    0 8px 22px rgba(30, 16, 24, 0.28);
+}
+[data-world-game] .wg-cap::before,
+[data-world-game] .wg-panel::before {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border: 1.5px dashed var(--wg-stitch);
+  border-radius: inherit;
+  opacity: 0.75;
+  pointer-events: none;
+}
+[data-world-game] .wg-title {
+  margin: 0;
+  padding: 0 14px 0 8px;
+  color: var(--wg-paper);
+  font: 900 20px/1 var(--wg-font);
+}
+
+/* ── the one panel: leather frame, one paper sheet ────────────────────────── */
+[data-world-game] .wg-panel {
+  position: fixed;
+  z-index: 2;
+  width: 448px;
+  padding: 12px;
+  background: var(--wg-leather);
+  border-radius: 20px;
+  box-shadow:
+    inset 0 0 0 1px var(--wg-leather-d),
+    0 24px 60px rgba(25, 12, 20, 0.45);
+}
+[data-world-game] .wg-panel::before {
+  inset: 5px;
+  border-radius: 16px;
+}
+[data-world-game] .wg-panel[data-placement='dock'] {
+  top: 80px;
+  right: 16px;
+}
+[data-world-game] .wg-panel[data-placement='center'] {
+  top: 50%;
+  left: 50%;
+  width: min(560px, calc(100vw - 32px));
+  transform: translate(-50%, -50%);
+}
+[data-world-game] .wg-sheet {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 80px - 16px - 24px);
+  padding: 22px 24px 14px;
+  background: var(--wg-paper);
+  border-radius: 10px;
+  overflow: hidden;
+}
+[data-world-game] .wg-ph {
+  flex: none;
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+[data-world-game] .wg-kind {
+  margin: 0 0 4px;
+  font: 700 14px/1.2 var(--wg-font);
+  color: var(--wg-muted);
+}
+[data-world-game] .wg-h2 {
+  margin: 0;
+  font: 900 26px/1.15 var(--wg-font);
+  letter-spacing: -0.01em;
+}
+[data-world-game] .wg-sub {
+  margin: 6px 0 0;
+  font: 600 15px/1.35 var(--wg-font);
+  color: var(--wg-muted);
+}
+[data-world-game] .wg-pb {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 14px -18px 0 0;
+  padding: 4px 12px 4px 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  font: 600 15px/1.4 var(--wg-font);
+}
+[data-world-game] .wg-pb::-webkit-scrollbar {
+  width: 6px;
+}
+[data-world-game] .wg-pb::-webkit-scrollbar-track {
+  background: transparent;
+}
+[data-world-game] .wg-pb::-webkit-scrollbar-thumb {
+  background: var(--wg-thumb);
+  border-radius: 3px;
+}
+@supports not selector(::-webkit-scrollbar) {
+  [data-world-game] .wg-pb {
+    scrollbar-width: thin;
+    scrollbar-color: var(--wg-thumb) transparent;
+  }
+}
+[data-world-game] .wg-note {
+  flex: none;
+  margin: 10px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--wg-rule);
+  font: 600 13px/1.35 var(--wg-font);
+  color: var(--wg-muted);
+}
+[data-world-game] .wg-errors {
+  margin: 10px 0 0;
+  padding: 0 0 0 18px;
+}
+[data-world-game] .wg-errors li + li {
+  margin-top: 6px;
+}
+[data-world-game] .wg-errors code {
+  font:
+    700 13.5px/1.35 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Consolas,
+    monospace;
+  overflow-wrap: anywhere;
+}
+
+/* ── messages about the source: small paper notes under the left capsule ──── */
+[data-world-game] .wg-notes {
+  position: fixed;
+  left: 16px;
+  top: 80px;
+  z-index: 2;
+  display: grid;
+  gap: 10px;
+  width: min(440px, calc(100vw - 32px));
+  pointer-events: none;
+}
+[data-world-game] .wg-notice {
+  pointer-events: auto;
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 14px 11px 12px;
+  background: var(--wg-paper);
+  border-radius: 12px;
+  border: 3px solid var(--wg-leather);
+  box-shadow: 0 8px 22px rgba(30, 16, 24, 0.22);
+  font: 700 14px/1.35 var(--wg-font);
+}
+[data-world-game] .wg-notice b {
+  display: block;
+  font: 900 15px/1.25 var(--wg-font);
+}
+[data-world-game] .wg-notice small {
+  display: block;
+  margin-top: 3px;
+  font: 600 13px/1.35 var(--wg-font);
+  color: var(--wg-muted);
+}
+[data-world-game] .wg-notice[data-tone='error'] {
+  border-color: var(--wg-alert);
+}
+[data-world-game] .wg-notice .wg-errors {
+  max-height: 30vh;
+  overflow-y: auto;
+}
+
+/* the scene's own loading line, until Phaser has drawn the first frame */
+[data-world-game] .wg-loading {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  padding: 10px 16px;
+  background: var(--wg-paper);
+  border-radius: 12px;
+  border: 3px solid var(--wg-leather);
+  font: 800 16px/1 var(--wg-font);
+}

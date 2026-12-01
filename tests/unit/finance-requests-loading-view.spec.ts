@@ -38,13 +38,13 @@ vi.mock('@refinedev/core', async (importOriginal) => {
   }
 })
 
-import RequestsLoading from '@/app/(platform)/p/finance/requests/loading'
-import { RequestsBoardScreen } from '@/app/(platform)/p/finance/requests/RequestsBoardScreen'
-import { RequestsSkeleton } from '@/app/(platform)/p/finance/requests/RequestsSkeleton'
+import RequestsLoading from '@/app/(platform)/p/(workspace)/finance/requests/loading'
+import { RequestsBoardScreen } from '@/app/(platform)/p/(workspace)/finance/requests/RequestsBoardScreen'
+import { RequestsSkeleton } from '@/app/(platform)/p/(workspace)/finance/requests/RequestsSkeleton'
 import {
   requestsLoadingView,
   REQUESTS_VIEW_STORAGE_KEY,
-} from '@/app/(platform)/p/finance/requests/request-table-model'
+} from '@/app/(platform)/p/(workspace)/finance/requests/request-table-model'
 
 /** The four-column kanban grid, exactly as the live pass read it in the DOM. */
 function boardColumns(root: ParentNode): Element[] {

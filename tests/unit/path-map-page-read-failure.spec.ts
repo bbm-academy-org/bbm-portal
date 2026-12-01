@@ -10,7 +10,9 @@ const loadMock = vi.hoisted(() => vi.fn())
 
 // The edit Server Action (#539) pulls in Auth.js, which needs Next's runtime; the
 // page only passes it through, so a stub stands in.
-vi.mock('@/app/(platform)/p/path/actions', () => ({ savePathMapEditAction: async () => null }))
+vi.mock('@/app/(platform)/p/(workspace)/path/actions', () => ({
+  savePathMapEditAction: async () => null,
+}))
 vi.mock('@/modules/path-map/view/PathMapLayout', () => ({
   PathMapLayout: ({ children }: { children: unknown }) => children,
 }))
@@ -30,7 +32,7 @@ const base = {
 type Child = { type: { name?: string }; props: Record<string, unknown> }
 
 async function children(): Promise<Child[]> {
-  const page = await import('@/app/(platform)/p/path/page')
+  const page = await import('@/app/(platform)/p/(workspace)/path/page')
   const tree = (await page.default()) as unknown as { props: { children: Child[] } }
   return tree.props.children
 }

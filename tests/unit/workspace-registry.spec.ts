@@ -12,6 +12,7 @@ import { okrWorkspaceEntry } from '@/lib/okr'
 import { pathMapWorkspaceEntry } from '@/lib/path-map'
 import { processesWorkspaceEntry } from '@/lib/processes'
 import { voteWorkspaceEntry } from '@/lib/vote'
+import { worldWorkspaceEntry } from '@/lib/world'
 import type {
   ExternalWorkspaceEntry,
   InternalWorkspaceEntry,
@@ -234,6 +235,7 @@ describe('the composition root (spec 311 EARS-402, EARS-403, D-2)', () => {
       'pathMapWorkspaceEntry',
       'processesWorkspaceEntry',
       'voteWorkspaceEntry',
+      'worldWorkspaceEntry',
     ])
 
     const unregistered = declared.filter((d) => !registrySource.includes(d.name))
@@ -250,13 +252,14 @@ describe('the composition root (spec 311 EARS-402, EARS-403, D-2)', () => {
     expect(WORKSPACE_REGISTRY).toContain(pathMapWorkspaceEntry)
     expect(WORKSPACE_REGISTRY).toContain(processesWorkspaceEntry)
     expect(WORKSPACE_REGISTRY).toContain(voteWorkspaceEntry)
+    expect(WORKSPACE_REGISTRY).toContain(worldWorkspaceEntry)
   })
 
   it('EARS-402: the launcher, the top bar and the switcher hold no list of apps of their own', () => {
     const frame = [
-      join(REPO_ROOT, 'src', 'app', '(platform)', 'p', 'page.tsx'),
-      join(REPO_ROOT, 'src', 'app', '(platform)', 'p', 'layout.tsx'),
-      join(REPO_ROOT, 'src', 'app', '(platform)', 'p', 'AppSwitcher.tsx'),
+      join(REPO_ROOT, 'src', 'app', '(platform)', 'p', '(workspace)', 'page.tsx'),
+      join(REPO_ROOT, 'src', 'app', '(platform)', 'p', '(workspace)', 'layout.tsx'),
+      join(REPO_ROOT, 'src', 'app', '(platform)', 'p', '(workspace)', 'AppSwitcher.tsx'),
     ].map((file) => ({ file, source: readFileSync(file, 'utf8') }))
 
     const appNames = WORKSPACE_REGISTRY.map((e) => e.name)

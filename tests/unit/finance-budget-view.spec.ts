@@ -10,7 +10,7 @@ import {
   parseLimitAmount,
   segmentLabel,
   stackLabels,
-} from '@/app/(platform)/p/finance/reports/budget/budget-view'
+} from '@/app/(platform)/p/(workspace)/finance/reports/budget/budget-view'
 
 describe('budget dashboard display helpers', () => {
   it('writes minor units as grouped money, kopecks only on request', () => {

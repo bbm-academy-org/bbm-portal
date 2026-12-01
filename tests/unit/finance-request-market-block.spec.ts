@@ -5,7 +5,7 @@
 // recomputed on the way, only converted per EARS-566 and serialized.
 import { describe, expect, it } from 'vitest'
 
-import { requestMarketBlock } from '@/app/(platform)/p/finance/requests/queue-market'
+import { requestMarketBlock } from '@/app/(platform)/p/(workspace)/finance/requests/queue-market'
 import { measureIntakeItem, type MarketContext, type MarketIntakeFact } from '@/lib/finance'
 
 const PAID_ON = '2026-11-13'

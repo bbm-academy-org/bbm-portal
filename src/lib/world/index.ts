@@ -70,6 +70,31 @@ export {
   type WorkStatus,
 } from './derive'
 export {
+  buildScene,
+  boxesOverlap,
+  distanceToSegment,
+  footprintOf,
+  growScenery,
+  pointOnCurve,
+  problemCount,
+  REGION_PX,
+  ROAD_CLEARANCE,
+  SCENE_CELL,
+  SCENE_TILT,
+  sceneryBox,
+  spreadAxis,
+  wayLines,
+  type SceneBox,
+  type SceneCurve,
+  type SceneLook,
+  type SceneModel,
+  type SceneRegion,
+  type SceneRoad,
+  type SceneScenery,
+  type SceneSprite,
+  type SceneStreet,
+} from './scene'
+export {
   changeWorkStatus,
   conflictMessage,
   workStatuses,
@@ -87,3 +112,4 @@ export {
   type SavedWorkStatus,
   type SeededWorkStatus,
 } from './status-store'
+export { worldWorkspaceEntry } from './workspace'

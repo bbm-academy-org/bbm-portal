@@ -1,5 +1,5 @@
 // Specifies the /p/finance/requests board surface (Stage-A pick D, #339/#388):
-// src/app/(platform)/p/finance/requests/RequestsBoardScreen.tsx and the sheets
+// src/app/(platform)/p/(workspace)/finance/requests/RequestsBoardScreen.tsx and the sheets
 // it opens. The board reads ONE snapshot and writes through the module's own
 // act endpoints, so the Refine hooks are mocked at their boundary the way
 // `member-admin-ui.spec.ts` mocks the cabinet's.
@@ -84,7 +84,7 @@ vi.mock('@refinedev/react-table', async () => {
   const React_ = (await import('react')).default
   const { getCoreRowModel, useReactTable } = await import('@tanstack/react-table')
   const { selectRequestPage } =
-    await import('@/app/(platform)/p/finance/requests/request-table-model')
+    await import('@/app/(platform)/p/(workspace)/finance/requests/request-table-model')
 
   return {
     useTable: <TData>({
@@ -180,8 +180,8 @@ vi.mock('@refinedev/react-table', async () => {
 import type {
   RequestBoardItem,
   RequestsSnapshot,
-} from '@/app/(platform)/p/finance/requests/request-board-contract'
-import { RequestsBoardScreen } from '@/app/(platform)/p/finance/requests/RequestsBoardScreen'
+} from '@/app/(platform)/p/(workspace)/finance/requests/request-board-contract'
+import { RequestsBoardScreen } from '@/app/(platform)/p/(workspace)/finance/requests/RequestsBoardScreen'
 import { withQueueFields } from '../helpers/finance-request-fixture'
 
 function item(overrides: Partial<RequestBoardItem> = {}): RequestBoardItem {
@@ -1100,7 +1100,7 @@ describe('/p/finance/requests — the #473 acceptance defects', () => {
 
   it('item 2: the board read gives up inside the 2 s budget instead of backing off for ~9 s', async () => {
     const { BOARD_READ_ERROR_BUDGET_MS, boardReadWorstCaseErrorMs } =
-      await import('@/app/(platform)/p/finance/requests/request-board-model')
+      await import('@/app/(platform)/p/(workspace)/finance/requests/request-board-model')
     refine.custom.isLoading = true
     refine.custom.data = null
     renderBoard()

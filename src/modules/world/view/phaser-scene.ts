@@ -1,0 +1,481 @@
+import * as Phaser from 'phaser'
+
+import type { SceneCurve, SceneModel, SceneSprite } from '@/lib/world'
+
+import { centreOn, dragPan, wheelZoom, type CameraView } from './camera'
+import { fogCloud, standIns, type StandIn } from './stand-ins'
+
+/**
+ * The Phaser scene of `/p/world` (spec 633 §D/§E, slice 6a, #640). It PAINTS the
+ * scene model the server built (`buildScene`, `src/lib/world/scene.ts`) and owns
+ * the camera; every rule of what is drawn and where lives in that model, not
+ * here. Loaded client-only (`WorldScene` → `dynamic(…, { ssr: false })`), so the
+ * rest of `/p` never pays Phaser's bundle.
+ *
+ * The look follows the approved design (`design-source/world/page.html`, pick
+ * 3b): painted grass, sandy roads, die-cut sticker objects, trees and bushes
+ * between places, a soft cloud for fog. A meaning with no cut art yet is drawn
+ * by its code-drawn style-B stand-in (`./stand-ins`) — EARS-832's placeholder —
+ * until sheet 2 (#636) lands.
+ *
+ * No status colour is painted here (EARS-830): this file reads no status and
+ * imports no status tone; state is shown by the objects themselves.
+ */
+
+// The style-B palette of the scene (design pick 3b).
+const INK = 0x3b2238
+const GRASS = 0x94c463
+const GRASS_BLOBS = [0x86b95a, 0x9ccb66, 0x7aaf50, 0xa9d470]
+const TUFT = 0x5f9a3e
+const FLOWERS = [0xfff7e0, 0xffd25a, 0xf59a3c, 0xffffff]
+const LATER_GROUND = 0xbfc1ae
+const ROAD_EDGE = 0x7d4f2e
+const ROAD = 0xd9a868
+const ROAD_MID = 0xe8c088
+const ROAD_LATER_EDGE = 0x8f8a80
+const ROAD_LATER = 0xd6d3c8
+const PLATE = 0xa8683a
+const CREAM = 0xfff6e2
+const GOAL = 0xf08a24
+const UNLIT = 0x9a93b0
+const GREY = 0xb4b4b4
+
+const FONT = "'WorldNunito', 'Nunito', system-ui, sans-serif"
+const TEXT_RES = 2
+/** Stand-ins are rasterised this much larger than drawn, so they stay crisp up to the camera's top zoom. */
+const STAND_IN_SCALE = 1.6
+/** Fog is all blur: rasterised small and stretched. */
+const FOG_SCALE = 0.2
+
+// Ground, then roads, then everything that stands on the ground in screen-row
+// order (objects and scenery share it, so a tree in front of a house covers it);
+// name tags and plates above every object, the fog above them, and the
+// silhouettes the fog lets through on top.
+const DEPTH = {
+  ground: 0,
+  later: 1,
+  road: 2,
+  object: 100,
+  tag: 50_000,
+  fog: 100_000,
+  silhouette: 100_001,
+}
+/** A name wraps onto a second line past this width — never cut (the tag stays inside its column). */
+const TAG_MAX = 270
+
+export interface WorldSceneOptions {
+  model: SceneModel
+  /** The camera after every change — the host mirrors it into data attributes. */
+  onView?: (view: CameraView) => void
+  /** Called once the first frame with the world is drawn. */
+  onReady?: () => void
+}
+
+/** Deterministic noise, so the same file always paints the same ground. */
+function makeRandom(seed: number) {
+  let s = seed
+  return () => (s = (s * 16807) % 2147483647) / 2147483647
+}
+
+export function createWorldScene(options: WorldSceneOptions): Phaser.Scene {
+  const { model } = options
+  const drawings = standIns()
+  const fog = fogCloud(model.regions[0]?.width ?? 2800, model.regions[0]?.height ?? 2400, 7)
+  const blobUrls: string[] = []
+
+  class WorldScene extends Phaser.Scene {
+    private view: CameraView = { scrollX: 0, scrollY: 0, zoom: 1 }
+
+    constructor() {
+      super('world')
+    }
+
+    preload() {
+      for (const src of new Set(model.sprites.map((s) => s.src).filter(Boolean))) {
+        this.load.image(src, src)
+      }
+      const used = new Set<string>(['castle'])
+      for (const s of model.sprites) if (this.drawingFor(s)) used.add(this.drawingKey(s))
+      for (const s of model.scenery) used.add(`${s.kind}/${s.tone}`)
+      for (const key of used) this.loadDrawing(`d:${key}`, drawings[key], STAND_IN_SCALE)
+      if (model.regions.some((r) => r.fogged)) this.loadDrawing('d:fog', fog, FOG_SCALE)
+      this.load.once('complete', () => blobUrls.forEach((url) => URL.revokeObjectURL(url)))
+    }
+
+    private loadDrawing(key: string, drawing: StandIn | undefined, scale: number) {
+      if (!drawing) return
+      const url = URL.createObjectURL(new Blob([drawing.svg], { type: 'image/svg+xml' }))
+      blobUrls.push(url)
+      this.load.svg(key, url, {
+        width: Math.round(drawing.width * scale),
+        height: Math.round(drawing.height * scale),
+      })
+    }
+
+    /** The stand-in key for a sprite whose meaning has no art yet (or the goal, which is never art). */
+    private drawingKey(s: SceneSprite): string {
+      return s.kind === 'goal' ? 'goal' : s.art
+    }
+
+    private drawingFor(s: SceneSprite): StandIn | undefined {
+      if (s.kind === 'goal') return drawings.goal
+      return s.placeholder ? drawings[s.art] : undefined
+    }
+
+    create() {
+      this.cameras.main.setBackgroundColor(GRASS)
+      this.drawGround()
+      this.drawWays()
+      for (const tree of model.scenery) {
+        this.placeDrawing(`${tree.kind}/${tree.tone}`, tree.x, tree.y, undefined, tree.scale)
+      }
+      for (const region of model.regions) {
+        if (region.landmark) {
+          this.placeDrawing('castle', region.landmark.x, region.landmark.y, 330)
+        }
+      }
+      for (const sprite of model.sprites) this.drawSprite(sprite)
+      for (const region of model.regions) {
+        if (!region.fogged) this.plate(region.plate.x, region.plate.y, region.title, region.later)
+      }
+      this.drawFog()
+      this.setUpCamera()
+      options.onReady?.()
+    }
+
+    // ── ground ──────────────────────────────────────────────────────────────
+    private drawGround() {
+      const margin = 1400
+      const left = -margin
+      const top = -margin
+      const width = model.width + 2 * margin
+      const height = model.height + 2 * margin
+      const area = width * height
+      const rnd = makeRandom(7)
+      const g = this.add.graphics().setDepth(DEPTH.ground)
+      // Patches of lighter and darker grass, as in the design.
+      for (let i = 0, n = Math.round(area / 46_000); i < n; i += 1) {
+        const r = 30 + rnd() * 90
+        g.fillStyle(GRASS_BLOBS[i % 4], 0.55)
+        g.fillEllipse(left + rnd() * width, top + rnd() * height, 2 * r, r * 1.1)
+      }
+      // Grass tufts.
+      g.lineStyle(2.2, TUFT, 0.7)
+      g.beginPath()
+      for (let i = 0, n = Math.round(area / 18_000); i < n; i += 1) {
+        const x = left + rnd() * width
+        const y = top + rnd() * height
+        g.moveTo(x, y)
+        g.lineTo(x - 3, y - 10)
+        g.moveTo(x + 4, y)
+        g.lineTo(x + 5, y - 12)
+        g.moveTo(x + 8, y)
+        g.lineTo(x + 12, y - 9)
+      }
+      g.strokePath()
+      // Flowers.
+      for (let i = 0, n = Math.round(area / 56_000); i < n; i += 1) {
+        const x = left + rnd() * width
+        const y = top + rnd() * height
+        const r = 3 + rnd() * 2
+        g.fillStyle(FLOWERS[i % 4], 1)
+        g.lineStyle(1.2, INK, 1)
+        g.fillCircle(x, y, r)
+        g.strokeCircle(x, y, r)
+      }
+      // A later stage (EARS-837) lies on grey ground.
+      const later = this.add.graphics().setDepth(DEPTH.later)
+      for (const r of model.regions) {
+        if (!r.later) continue
+        later.fillStyle(LATER_GROUND, 0.75)
+        later.fillRoundedRect(r.x + 60, r.y + 60, r.width - 120, r.height - 120, 220)
+      }
+    }
+
+    /** Roads (EARS-836) and the streets the places stand along — sandy, with a brown edge. */
+    private drawWays() {
+      const g = this.add.graphics().setDepth(DEPTH.road)
+      const lanes: Array<{ points: Phaser.Math.Vector2[]; width: number; later: boolean }> = []
+      for (const road of model.roads) {
+        lanes.push({ points: sampleCurve(road), width: 66, later: road.later })
+      }
+      // A fogged region's streets are under the cloud: not drawn, so none shows through.
+      const fogged = new Set(model.regions.filter((r) => r.fogged).map((r) => r.id))
+      for (const street of model.streets) {
+        if (fogged.has(street.region)) continue
+        const a = new Phaser.Math.Vector2(street.from.x, street.from.y)
+        const b = new Phaser.Math.Vector2(street.to.x, street.to.y)
+        const n = Math.max(1, Math.ceil(a.distance(b) / 10))
+        // A street meanders a little, like the design's hand-drawn paths.
+        const normal = new Phaser.Math.Vector2(b.y - a.y, a.x - b.x).normalize()
+        const length = a.distance(b)
+        const points = Array.from({ length: n + 1 }, (_, i) => {
+          const t = i / n
+          const sway = Math.sin(t * Math.PI) * Math.sin((t * length) / 260 + a.x * 0.01) * 14
+          return a.clone().lerp(b, t).add(normal.clone().scale(sway))
+        })
+        lanes.push({ points, width: 54, later: street.later })
+      }
+      // A later stage's grey road runs UNDER a live one where they share a way.
+      lanes.sort((a, b) => Number(b.later) - Number(a.later))
+      // Each layer as a round brush, so joins and ends are smooth: edge, sand, a
+      // lighter dashed middle.
+      for (const lane of lanes) {
+        g.fillStyle(lane.later ? ROAD_LATER_EDGE : ROAD_EDGE, 1)
+        for (const p of lane.points) g.fillCircle(p.x, p.y, lane.width / 2 + 7)
+      }
+      for (const lane of lanes) {
+        g.fillStyle(lane.later ? ROAD_LATER : ROAD, 1)
+        for (const p of lane.points) g.fillCircle(p.x, p.y, lane.width / 2)
+      }
+      for (const lane of lanes) {
+        if (lane.later) continue
+        g.fillStyle(ROAD_MID, 0.55)
+        lane.points.forEach((p, i) => {
+          if (i % 7 < 4) g.fillCircle(p.x, p.y, lane.width * 0.2)
+        })
+      }
+    }
+
+    /** A stand-in or scenery drawing, standing on (x, y). */
+    private placeDrawing(key: string, x: number, y: number, width?: number, scale = 1) {
+      const drawing = drawings[key]
+      if (!drawing || !this.textures.exists(`d:${key}`)) return undefined
+      const image = this.add
+        .image(x, y, `d:${key}`)
+        .setOrigin(drawing.ax / drawing.width, drawing.ay / drawing.height)
+        .setDepth(DEPTH.object + y)
+      image.setScale(((width ?? drawing.width) / drawing.width / STAND_IN_SCALE) * scale)
+      return image
+    }
+
+    // ── objects ─────────────────────────────────────────────────────────────
+    private drawSprite(s: SceneSprite) {
+      if (s.hidden) return
+      const silhouette = s.look === 'silhouette'
+      const depth = (silhouette ? DEPTH.silhouette : DEPTH.object) + s.depth
+      const drawing = this.drawingFor(s)
+      let image: Phaser.GameObjects.Image | undefined
+      if (drawing) {
+        // The stand-in is drawn at the width the model gives the object's body.
+        const key = this.drawingKey(s)
+        image = this.placeDrawing(
+          key,
+          s.x,
+          s.y,
+          (s.width * drawing.width) / bodyWidth(key, drawing),
+        )
+      } else if (s.src) {
+        image = this.add.image(s.x, s.y, s.src).setOrigin(0.5, 1)
+        image.setScale(s.width / Math.max(1, image.width))
+        if (!silhouette) {
+          this.add
+            .ellipse(s.x, s.y - 2, s.width * 0.8, s.width * 0.16, INK, 0.16)
+            .setDepth(depth - 0.1)
+        }
+      }
+      if (image) {
+        image.setDepth(depth)
+        if (silhouette) {
+          // The fog lets the shape through, not the object: a flat ink shadow of it.
+          image.setTint(0x8c78a0).setTintMode(Phaser.TintModes.FILL).setAlpha(0.55)
+        } else if (s.look === 'grey') {
+          image.setTint(GREY).setAlpha(0.85)
+        } else if (s.look === 'unlit' && !drawing) {
+          // A stand-in shows «unlit» by its own dark windows; cut art is dimmed.
+          image.setTint(UNLIT)
+        }
+      }
+      if (s.kind === 'goal') {
+        if (!silhouette && s.label && s.progress) this.goalPlate(s.x, s.y + 14, s.label, s.progress)
+        return
+      }
+      if (s.label) this.tag(s.x, s.y + 10, s.label, DEPTH.tag + s.depth, s.look === 'grey')
+    }
+
+    /** The goal plate (`.goalplate`): the orange «k/n» badge and the title (EARS-844). */
+    private goalPlate(
+      x: number,
+      y: number,
+      label: string,
+      progress: { done: number; total: number },
+    ) {
+      const depth = DEPTH.tag + y
+      const title = this.text(label, 20, '#3b2238', '800').setWordWrapWidth(TAG_MAX, true)
+      const badge = this.text(`${progress.done}/${progress.total}`, 23, '#ffffff', '900')
+      const badgeW = Math.max(54, badge.width + 16)
+      const badgeH = badge.height + 6
+      const h = Math.max(badgeH + 10, title.height + 12)
+      const w = 6 + badgeW + 9 + title.width + 14
+      const left = x - w / 2
+      const g = this.add.graphics().setDepth(depth)
+      g.fillStyle(INK, 0.22)
+      g.fillRoundedRect(left - 4, y + 2, w + 8, h + 8, 14)
+      g.fillStyle(0xffffff, 1)
+      g.fillRoundedRect(left - 4, y - 4, w + 8, h + 8, 14)
+      g.fillStyle(CREAM, 1)
+      g.lineStyle(3.5, INK, 1)
+      g.fillRoundedRect(left, y, w, h, 12)
+      g.strokeRoundedRect(left, y, w, h, 12)
+      g.fillStyle(GOAL, 1)
+      g.lineStyle(3, INK, 1)
+      g.fillRoundedRect(left + 6, y + (h - badgeH) / 2, badgeW, badgeH, 9)
+      g.strokeRoundedRect(left + 6, y + (h - badgeH) / 2, badgeW, badgeH, 9)
+      badge
+        .setPosition(left + 6 + (badgeW - badge.width) / 2, y + (h - badge.height) / 2)
+        .setDepth(depth + 0.1)
+      title.setPosition(left + 6 + badgeW + 9, y + (h - title.height) / 2).setDepth(depth + 0.1)
+    }
+
+    private text(value: string, size: number, color: string, weight: string) {
+      return this.add
+        .text(0, 0, value, {
+          fontFamily: FONT,
+          fontSize: `${size}px`,
+          fontStyle: weight,
+          color,
+          align: 'center',
+        })
+        .setResolution(TEXT_RES)
+    }
+
+    /** The name tag under an object (`.ntag`): cream pill, ink outline, white ring. */
+    private tag(x: number, y: number, value: string, depth: number, grey: boolean) {
+      // A long name wraps to a second line; it is never cut short.
+      const label = this.text(value, 19, grey ? '#76606f' : '#3b2238', '800').setWordWrapWidth(
+        TAG_MAX,
+        true,
+      )
+      const w = label.width + 22
+      const h = label.height + 7
+      const radius = Math.min(h / 2, 16)
+      const g = this.add.graphics().setDepth(depth)
+      g.fillStyle(0xffffff, 1)
+      g.fillRoundedRect(x - w / 2 - 3, y - 3, w + 6, h + 6, radius + 3)
+      g.fillStyle(CREAM, 1)
+      g.lineStyle(3, INK, 1)
+      g.fillRoundedRect(x - w / 2, y, w, h, radius)
+      g.strokeRoundedRect(x - w / 2, y, w, h, radius)
+      label.setPosition(x - label.width / 2, y + 3).setDepth(depth + 0.1)
+    }
+
+    /** The region name plate (`.plate`): leather-brown board, cream lettering. */
+    private plate(x: number, y: number, value: string, grey: boolean) {
+      const depth = DEPTH.tag + y
+      const label = this.text(value, 22, '#fff6e2', '800')
+      label.setShadow(0, 2, '#5b3220', 0, false, true)
+      const w = label.width + 30
+      const h = label.height + 13
+      const left = x - w / 2
+      const g = this.add.graphics().setDepth(depth)
+      g.fillStyle(INK, 0.22)
+      g.fillRoundedRect(left - 4, y + 2, w + 8, h + 8, 11)
+      g.fillStyle(0xffffff, 1)
+      g.fillRoundedRect(left - 4, y - 4, w + 8, h + 8, 11)
+      g.fillStyle(grey ? 0x9a948a : PLATE, 1)
+      g.lineStyle(3.5, INK, 1)
+      g.fillRoundedRect(left, y, w, h, 8)
+      g.strokeRoundedRect(left, y, w, h, 8)
+      label.setPosition(left + 15, y + 6).setDepth(depth + 0.1)
+    }
+
+    // ── fog (EARS-835) ──────────────────────────────────────────────────────
+    private drawFog() {
+      if (!this.textures.exists('d:fog')) return
+      for (const r of model.regions) {
+        if (!r.fogged) continue
+        this.add
+          .image(r.x - fog.ax, r.y - fog.ay, 'd:fog')
+          .setOrigin(0, 0)
+          .setDisplaySize(fog.width, fog.height)
+          .setDepth(DEPTH.fog)
+      }
+    }
+
+    // ── camera (EARS-833) ───────────────────────────────────────────────────
+    private setUpCamera() {
+      const camera = this.cameras.main
+      const size = () => ({ width: this.scale.width, height: this.scale.height })
+      const apply = (view: CameraView) => {
+        this.view = view
+        camera.setZoom(view.zoom)
+        camera.setScroll(view.scrollX, view.scrollY)
+        options.onView?.(view)
+      }
+      // Open on the capital and the start of its first road, at the design's
+      // zoom (objects readable), not on the whole world shrunk to fit.
+      const bar = 80
+      const fit = Math.min(
+        size().width / Math.max(1, model.frame.width),
+        (size().height - bar) / Math.max(1, model.frame.height),
+      )
+      const zoom = Math.min(1, Math.max(0.8, fit * 0.96))
+      apply(centreOn({ x: model.start.x, y: model.start.y - bar / 2 / zoom }, size(), zoom))
+
+      this.input.on('pointermove', (pointer: Phaser.Input.Pointer) => {
+        if (!pointer.isDown) return
+        apply(
+          dragPan(this.view, {
+            x: pointer.x - pointer.prevPosition.x,
+            y: pointer.y - pointer.prevPosition.y,
+          }),
+        )
+      })
+      this.input.on(
+        'wheel',
+        (pointer: Phaser.Input.Pointer, _objects: unknown, _dx: number, dy: number) => {
+          const event = pointer.event as WheelEvent | undefined
+          apply(
+            wheelZoom(
+              this.view,
+              { x: pointer.x, y: pointer.y },
+              dy,
+              size(),
+              event?.ctrlKey === true,
+            ),
+          )
+        },
+      )
+      this.scale.on('resize', () => apply(this.view))
+    }
+  }
+
+  return new WorldScene()
+}
+
+/**
+ * How wide the object's body is inside its stand-in drawing (without the
+ * drawing's margins, chimney smoke or flag), so the model's width means the
+ * same for cut art and for stand-ins.
+ */
+function bodyWidth(key: string, drawing: StandIn): number {
+  if (key === 'goal') return 120
+  if (key.startsWith('place/factory/')) return 400
+  if (key.startsWith('place/studio/') || key.startsWith('place/building/')) return 244
+  if (key.startsWith('place/town/')) return 360
+  return drawing.width * 0.88
+}
+
+function sampleCurve(curve: SceneCurve): Phaser.Math.Vector2[] {
+  const bezier = new Phaser.Curves.CubicBezier(
+    new Phaser.Math.Vector2(curve.from.x, curve.from.y),
+    new Phaser.Math.Vector2(curve.c1.x, curve.c1.y),
+    new Phaser.Math.Vector2(curve.c2.x, curve.c2.y),
+    new Phaser.Math.Vector2(curve.to.x, curve.to.y),
+  )
+  const length = bezier.getLength()
+  return bezier.getSpacedPoints(Math.max(8, Math.ceil(length / 10)))
+}
+
+export function createWorldGame(parent: HTMLElement, options: WorldSceneOptions): Phaser.Game {
+  return new Phaser.Game({
+    type: Phaser.AUTO,
+    parent,
+    backgroundColor: GRASS,
+    banner: false,
+    scale: { mode: Phaser.Scale.RESIZE, width: parent.clientWidth, height: parent.clientHeight },
+    input: { mouse: { preventDefaultWheel: true } },
+    render: { antialias: true },
+    scene: createWorldScene(options),
+  })
+}

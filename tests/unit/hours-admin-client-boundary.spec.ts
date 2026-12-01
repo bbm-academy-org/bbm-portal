@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-const ROOT = join(process.cwd(), 'src', 'app', '(platform)', 'p', 'admin', 'hours')
+const ROOT = join(process.cwd(), 'src', 'app', '(platform)', 'p', '(workspace)', 'admin', 'hours')
 const CLIENT_FILES = [
   'participants/HoursParticipantCreateScreen.tsx',
   'participants/HoursParticipantForm.tsx',

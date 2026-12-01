@@ -1,5 +1,5 @@
 // Specifies the «Курс против рынка» screen (spec 339 §J, EARS-564…566; issue
-// #559): src/app/(platform)/p/finance/reports/market-rate/MarketRateReport.tsx
+// #559): src/app/(platform)/p/(workspace)/finance/reports/market-rate/MarketRateReport.tsx
 // and its words in market-rate-view.ts. The report itself is built for real by
 // `buildMarketReport` (#559's model); the Refine table hook is mocked at its
 // boundary the way finance-requests-queue-ui.spec.ts mocks it, and the List
@@ -46,7 +46,7 @@ vi.mock('@refinedev/react-table', async () => {
   }
 })
 
-import { MarketRateReport } from '@/app/(platform)/p/finance/reports/market-rate/MarketRateReport'
+import { MarketRateReport } from '@/app/(platform)/p/(workspace)/finance/reports/market-rate/MarketRateReport'
 import {
   formatOverpayment,
   leftOutNotes,
@@ -55,8 +55,8 @@ import {
   requestHref,
   splitMeasuredRows,
   unmeasuredReason,
-} from '@/app/(platform)/p/finance/reports/market-rate/market-rate-view'
-import { DISPLAY_CURRENCY_STORAGE_KEY } from '@/app/(platform)/p/finance/requests/request-queue-model'
+} from '@/app/(platform)/p/(workspace)/finance/reports/market-rate/market-rate-view'
+import { DISPLAY_CURRENCY_STORAGE_KEY } from '@/app/(platform)/p/(workspace)/finance/requests/request-queue-model'
 import { measureChain, measureIntakeItem, type MarketContext } from '@/lib/finance/fx/market'
 import {
   buildMarketReport,

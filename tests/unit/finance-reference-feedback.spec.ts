@@ -80,7 +80,7 @@ function expectRussian(notification: Notification | undefined) {
 describe('finance reference cabinet — save feedback (#479)', () => {
   it('names the record in Russian when an edit is saved', async () => {
     const { FinanceReferenceRecordScreen } =
-      await import('@/app/(platform)/p/admin/finance/FinanceReferenceScreens')
+      await import('@/app/(platform)/p/(workspace)/admin/finance/FinanceReferenceScreens')
 
     render(
       React.createElement(FinanceReferenceRecordScreen, {
@@ -101,7 +101,7 @@ describe('finance reference cabinet — save feedback (#479)', () => {
 
   it('names the record in Russian when a new one is created', async () => {
     const { FinanceReferenceCreateScreen } =
-      await import('@/app/(platform)/p/admin/finance/FinanceReferenceScreens')
+      await import('@/app/(platform)/p/(workspace)/admin/finance/FinanceReferenceScreens')
 
     render(React.createElement(FinanceReferenceCreateScreen, { resource: 'categories' }))
     fireEvent.change(screen.getByLabelText(/название/i), { target: { value: 'Маркетинг' } })
@@ -118,7 +118,7 @@ describe('finance reference cabinet — save feedback (#479)', () => {
   it('names the record in Russian when a row is archived or deleted from the list', async () => {
     refine.rows = [{ id: 4, name: 'Старый проект', retiredAt: null }]
     const { FinanceReferenceListScreen } =
-      await import('@/app/(platform)/p/admin/finance/FinanceReferenceListScreen')
+      await import('@/app/(platform)/p/(workspace)/admin/finance/FinanceReferenceListScreen')
 
     render(React.createElement(FinanceReferenceListScreen, { resource: 'projects' }))
     fireEvent.click(screen.getByRole('button', { name: /архивировать старый проект/i }))
@@ -134,7 +134,7 @@ describe('finance reference cabinet — save feedback (#479)', () => {
     // (#479, second UX-sanity round): the notification must carry the SUBMITTED
     // values, never the pre-mutation record.
     const { FinanceReferenceRecordScreen } =
-      await import('@/app/(platform)/p/admin/finance/FinanceReferenceScreens')
+      await import('@/app/(platform)/p/(workspace)/admin/finance/FinanceReferenceScreens')
 
     render(
       React.createElement(FinanceReferenceRecordScreen, {
@@ -158,7 +158,7 @@ describe('finance reference cabinet — save feedback (#479)', () => {
 
   it('keeps the outcome in the toast alone — no inline status box duplicates it', async () => {
     const { FinanceReferenceRecordScreen } =
-      await import('@/app/(platform)/p/admin/finance/FinanceReferenceScreens')
+      await import('@/app/(platform)/p/(workspace)/admin/finance/FinanceReferenceScreens')
 
     render(
       React.createElement(FinanceReferenceRecordScreen, {
@@ -187,7 +187,7 @@ describe('finance reference card — the way out is the register, not its own tw
     refine.navigation.list.mockReset()
     refine.navigation.show.mockReset()
     const { FinanceReferenceRecordScreen } =
-      await import('@/app/(platform)/p/admin/finance/FinanceReferenceScreens')
+      await import('@/app/(platform)/p/(workspace)/admin/finance/FinanceReferenceScreens')
 
     render(
       React.createElement(FinanceReferenceRecordScreen, {

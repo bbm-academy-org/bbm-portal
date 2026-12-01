@@ -98,7 +98,7 @@ vi.mock('@refinedev/react-table', async () => {
 
 vi.mock('sonner', () => ({ toast: refine.toast }))
 
-vi.mock('@/app/(platform)/p/admin/member/members/alias-actions', () => ({
+vi.mock('@/app/(platform)/p/(workspace)/admin/member/members/alias-actions', () => ({
   validateAliasResponse: async (
     _resource: string,
     envelope: string,
@@ -165,7 +165,7 @@ afterEach(() => {
 describe('members cabinet UI (owner Option A, spec 311 EARS-441..445)', () => {
   it('renders the owner-picked searchable list with open/deactivate and no delete', async () => {
     const { MemberListScreen } =
-      await import('@/app/(platform)/p/admin/member/members/MemberListScreen')
+      await import('@/app/(platform)/p/(workspace)/admin/member/members/MemberListScreen')
     render(React.createElement(MemberListScreen))
 
     expect(screen.getByRole('heading', { name: 'Участники' })).toBeTruthy()
@@ -183,7 +183,7 @@ describe('members cabinet UI (owner Option A, spec 311 EARS-441..445)', () => {
   it('pages through every member beyond the first 50 records via the block pager', async () => {
     refine.table.total = 101
     const { MemberListScreen } =
-      await import('@/app/(platform)/p/admin/member/members/MemberListScreen')
+      await import('@/app/(platform)/p/(workspace)/admin/member/members/MemberListScreen')
     render(React.createElement(MemberListScreen))
 
     expect(screen.getByText('Всего записей: 101')).toBeTruthy()
@@ -210,7 +210,7 @@ describe('members cabinet UI (owner Option A, spec 311 EARS-441..445)', () => {
     vi.useFakeTimers()
     refine.table.total = 101
     const { MemberListScreen } =
-      await import('@/app/(platform)/p/admin/member/members/MemberListScreen')
+      await import('@/app/(platform)/p/(workspace)/admin/member/members/MemberListScreen')
     render(React.createElement(MemberListScreen))
     refine.table.setCurrentPage.mockClear()
 
@@ -252,7 +252,7 @@ describe('members cabinet UI (owner Option A, spec 311 EARS-441..445)', () => {
     const mutate = vi.fn()
     refine.update = { mutate, mutation: { isPending: false, error: null } }
     const { MemberListScreen } =
-      await import('@/app/(platform)/p/admin/member/members/MemberListScreen')
+      await import('@/app/(platform)/p/(workspace)/admin/member/members/MemberListScreen')
     render(React.createElement(MemberListScreen))
 
     fireEvent.click(screen.getByRole('button', { name: 'Деактивировать Анна' }))
@@ -277,7 +277,7 @@ describe('members cabinet UI (owner Option A, spec 311 EARS-441..445)', () => {
   // скелетные строки и спиннер, поэтому загрузка читается по ним.
   it('renders loading, empty and readable list-error states', async () => {
     const { MemberListScreen } =
-      await import('@/app/(platform)/p/admin/member/members/MemberListScreen')
+      await import('@/app/(platform)/p/(workspace)/admin/member/members/MemberListScreen')
     refine.table.rows = []
     refine.table.total = 0
     refine.table.isLoading = true
@@ -299,7 +299,7 @@ describe('members cabinet UI (owner Option A, spec 311 EARS-441..445)', () => {
 
   it('keeps create to the profile only and exposes validation/pending failure states', async () => {
     const { MemberCreateScreen } =
-      await import('@/app/(platform)/p/admin/member/members/MemberCreateScreen')
+      await import('@/app/(platform)/p/(workspace)/admin/member/members/MemberCreateScreen')
     render(React.createElement(MemberCreateScreen))
     expect(screen.getByRole('heading', { name: 'Новый участник' })).toBeTruthy()
     expect(screen.queryByRole('heading', { name: 'Алиасы' })).toBeNull()
@@ -314,7 +314,7 @@ describe('members cabinet UI (owner Option A, spec 311 EARS-441..445)', () => {
   it('EARS-443: uses a curated timezone selector and preserves an unlisted saved zone', async () => {
     const submit = vi.fn()
     const { MemberForm, memberFormValue } =
-      await import('@/app/(platform)/p/admin/member/members/MemberForm')
+      await import('@/app/(platform)/p/(workspace)/admin/member/members/MemberForm')
     render(
       React.createElement(MemberForm, {
         initial: memberFormValue({ ...member, timezone: 'America/New_York' }),
@@ -347,7 +347,7 @@ describe('members cabinet UI (owner Option A, spec 311 EARS-441..445)', () => {
 
   it('renders profile left and aliases right, stacking narrowly; existing email is read-only', async () => {
     const { MemberRecordScreen } =
-      await import('@/app/(platform)/p/admin/member/members/MemberRecordScreen')
+      await import('@/app/(platform)/p/(workspace)/admin/member/members/MemberRecordScreen')
     const { container } = render(React.createElement(MemberRecordScreen, { id: 7, mode: 'edit' }))
     expect(screen.getByRole('heading', { name: 'Профиль' })).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'Алиасы' })).toBeTruthy()
@@ -365,7 +365,7 @@ describe('members cabinet UI (owner Option A, spec 311 EARS-441..445)', () => {
     const mutate = vi.fn()
     refine.update = { mutate, mutation: { isPending: false, error: null } }
     const { MemberRecordScreen } =
-      await import('@/app/(platform)/p/admin/member/members/MemberRecordScreen')
+      await import('@/app/(platform)/p/(workspace)/admin/member/members/MemberRecordScreen')
     render(React.createElement(MemberRecordScreen, { id: 7, mode: 'edit' }))
 
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить профиль' }))
@@ -387,7 +387,7 @@ describe('members cabinet UI (owner Option A, spec 311 EARS-441..445)', () => {
       mutation: { isPending: false, error: { message: 'Реестр отказал в записи' } },
     }
     const { MemberRecordScreen } =
-      await import('@/app/(platform)/p/admin/member/members/MemberRecordScreen')
+      await import('@/app/(platform)/p/(workspace)/admin/member/members/MemberRecordScreen')
     render(React.createElement(MemberRecordScreen, { id: 7, mode: 'edit' }))
 
     expect(screen.getByText('Реестр отказал в записи')).toBeTruthy()
@@ -397,7 +397,7 @@ describe('members cabinet UI (owner Option A, spec 311 EARS-441..445)', () => {
     const mutate = vi.fn()
     refine.create = { mutate, mutation: { isPending: false, error: null } }
     const { MemberCreateScreen } =
-      await import('@/app/(platform)/p/admin/member/members/MemberCreateScreen')
+      await import('@/app/(platform)/p/(workspace)/admin/member/members/MemberCreateScreen')
     render(React.createElement(MemberCreateScreen))
 
     fireEvent.change(screen.getByLabelText('Имя'), { target: { value: 'Борис' } })
@@ -427,7 +427,8 @@ describe('members cabinet UI (owner Option A, spec 311 EARS-441..445)', () => {
         { status: 409 },
       ),
     )
-    const { AliasPanel } = await import('@/app/(platform)/p/admin/member/members/AliasPanel')
+    const { AliasPanel } =
+      await import('@/app/(platform)/p/(workspace)/admin/member/members/AliasPanel')
     render(React.createElement(AliasPanel, { memberId: 7, editable: true }))
     await waitFor(() => expect(screen.getByText('Алиасов пока нет')).toBeTruthy())
     // Форма живёт в диалоге (#434): она появляется только после «Добавить алиас».
@@ -454,7 +455,8 @@ describe('members cabinet UI (owner Option A, spec 311 EARS-441..445)', () => {
   it('names each missing alias field under the field itself', async () => {
     const fetchMock = vi.mocked(fetch)
     fetchMock.mockResolvedValueOnce(Response.json({ data: [], total: 0 }))
-    const { AliasPanel } = await import('@/app/(platform)/p/admin/member/members/AliasPanel')
+    const { AliasPanel } =
+      await import('@/app/(platform)/p/(workspace)/admin/member/members/AliasPanel')
     render(React.createElement(AliasPanel, { memberId: 7, editable: true }))
     await waitFor(() => expect(screen.getByText('Алиасов пока нет')).toBeTruthy())
 
@@ -476,7 +478,8 @@ describe('members cabinet UI (owner Option A, spec 311 EARS-441..445)', () => {
     fetchMock
       .mockResolvedValueOnce(Response.json({ data: [legacy], total: 1 }))
       .mockResolvedValueOnce(Response.json({ data: { ...legacy, note: 'Основной аккаунт' } }))
-    const { AliasPanel } = await import('@/app/(platform)/p/admin/member/members/AliasPanel')
+    const { AliasPanel } =
+      await import('@/app/(platform)/p/(workspace)/admin/member/members/AliasPanel')
     render(React.createElement(AliasPanel, { memberId: 7, editable: true }))
     await waitFor(() => expect(screen.getByText('anna', { exact: true })).toBeTruthy())
     fireEvent.click(screen.getByRole('button', { name: 'Изменить алиас anna' }))
@@ -505,7 +508,8 @@ describe('members cabinet UI (owner Option A, spec 311 EARS-441..445)', () => {
     fetchMock
       .mockResolvedValueOnce(Response.json({ data: [aliasA, aliasB], total: 2 }))
       .mockResolvedValueOnce(Response.json({ data: { ...aliasB, note: 'Рабочий' } }))
-    const { AliasPanel } = await import('@/app/(platform)/p/admin/member/members/AliasPanel')
+    const { AliasPanel } =
+      await import('@/app/(platform)/p/(workspace)/admin/member/members/AliasPanel')
     render(React.createElement(AliasPanel, { memberId: 7, editable: true }))
     await waitFor(() => expect(screen.getByText('anna_a', { exact: true })).toBeTruthy())
 
@@ -535,7 +539,8 @@ describe('members cabinet UI (owner Option A, spec 311 EARS-441..445)', () => {
     const alias = { id: 11, memberId: 7, kind: 'telegram', value: 'anna', note: null }
     const fetchMock = vi.mocked(fetch)
     fetchMock.mockResolvedValueOnce(Response.json({ data: [alias], total: 1 }))
-    const { AliasPanel } = await import('@/app/(platform)/p/admin/member/members/AliasPanel')
+    const { AliasPanel } =
+      await import('@/app/(platform)/p/(workspace)/admin/member/members/AliasPanel')
     render(React.createElement(AliasPanel, { memberId: 7, editable: true }))
     await waitFor(() => expect(screen.getByText('anna', { exact: true })).toBeTruthy())
 
@@ -559,7 +564,8 @@ describe('members cabinet UI (owner Option A, spec 311 EARS-441..445)', () => {
     fetchMock
       .mockResolvedValueOnce(Response.json({ data: [alias], total: 1 }))
       .mockResolvedValueOnce(Response.json({ data: { broken: true } }))
-    const { AliasPanel } = await import('@/app/(platform)/p/admin/member/members/AliasPanel')
+    const { AliasPanel } =
+      await import('@/app/(platform)/p/(workspace)/admin/member/members/AliasPanel')
     render(React.createElement(AliasPanel, { memberId: 7, editable: true }))
     await waitFor(() => expect(screen.getByText('anna', { exact: true })).toBeTruthy())
 

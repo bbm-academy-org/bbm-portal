@@ -5,7 +5,7 @@ import type {
   RequestBoardItem,
   RequestBoardReferences,
   RequestMarketBlock,
-} from '@/app/(platform)/p/finance/requests/request-board-contract'
+} from '@/app/(platform)/p/(workspace)/finance/requests/request-board-contract'
 import {
   bulkConfirmLabel,
   bulkGroupOf,
@@ -39,8 +39,8 @@ import {
   toBulkBody,
   toMarkPaidBody,
   toReimburseBody,
-} from '@/app/(platform)/p/finance/requests/request-sheet-model'
-import { ownerFacingText } from '@/app/(platform)/p/finance/requests/constants'
+} from '@/app/(platform)/p/(workspace)/finance/requests/request-sheet-model'
+import { ownerFacingText } from '@/app/(platform)/p/(workspace)/finance/requests/constants'
 import { deriveExpenseRequestStage } from '@/lib/finance/intake/request-queue'
 
 /**

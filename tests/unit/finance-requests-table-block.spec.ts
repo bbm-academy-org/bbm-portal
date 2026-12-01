@@ -9,12 +9,12 @@ import { describe, expect, it } from 'vitest'
 import {
   formatDateTime,
   REQUEST_STATUS_BADGE_VARIANT,
-} from '@/app/(platform)/p/finance/requests/constants'
-import type { RequestBoardItem } from '@/app/(platform)/p/finance/requests/request-board-contract'
+} from '@/app/(platform)/p/(workspace)/finance/requests/constants'
+import type { RequestBoardItem } from '@/app/(platform)/p/(workspace)/finance/requests/request-board-contract'
 import {
   requestAmountTotals,
   selectRequestPage,
-} from '@/app/(platform)/p/finance/requests/request-table-model'
+} from '@/app/(platform)/p/(workspace)/finance/requests/request-table-model'
 import { withQueueFields } from '../helpers/finance-request-fixture'
 
 function item(overrides: Partial<RequestBoardItem> = {}): RequestBoardItem {

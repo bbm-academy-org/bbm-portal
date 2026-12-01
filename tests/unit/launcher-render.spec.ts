@@ -174,12 +174,12 @@ vi.mock('next/navigation', () => ({
 }))
 
 async function renderHome(): Promise<string> {
-  const { default: Page } = await import('@/app/(platform)/p/page')
+  const { default: Page } = await import('@/app/(platform)/p/(workspace)/page')
   return renderToStaticMarkup(await Page())
 }
 
 async function renderBar(): Promise<string> {
-  const { default: Layout } = await import('@/app/(platform)/p/layout')
+  const { default: Layout } = await import('@/app/(platform)/p/(workspace)/layout')
   return renderToStaticMarkup(await Layout({ children: el('div', { id: 'body' }) }))
 }
 
@@ -376,7 +376,7 @@ describe('the shared top bar (spec 311 EARS-425, EARS-429, EARS-469, EARS-470)',
   })
 
   it('EARS-427: the switcher carries the openable entries of THIS session and no placeholder', async () => {
-    const { AppSwitcher } = await import('@/app/(platform)/p/AppSwitcher')
+    const { AppSwitcher } = await import('@/app/(platform)/p/(workspace)/AppSwitcher')
     const links = [
       { key: 'hours', name: 'Часы', href: '/p/hours', external: false },
       { key: 'plane', name: 'Plane', href: 'https://plane.bbm.academy', external: true },

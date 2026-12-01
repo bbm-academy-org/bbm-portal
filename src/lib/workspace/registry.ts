@@ -5,6 +5,7 @@ import { okrWorkspaceEntry } from '@/lib/okr'
 import { pathMapWorkspaceEntry } from '@/lib/path-map'
 import { processesWorkspaceEntry } from '@/lib/processes'
 import { voteWorkspaceEntry } from '@/lib/vote'
+import { worldWorkspaceEntry } from '@/lib/world'
 
 import type { PlannedWorkspaceEntry, WorkspaceEntry } from './contract'
 
@@ -50,6 +51,7 @@ export const WORKSPACE_REGISTRY: readonly WorkspaceEntry[] = [
   pathMapWorkspaceEntry,
   processesWorkspaceEntry,
   voteWorkspaceEntry,
+  worldWorkspaceEntry,
 
   // Cabinet-only modules live in the same composition root but render no tile.
   memberWorkspaceEntry,

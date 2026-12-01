@@ -165,11 +165,11 @@ row and the owner's Stage-A pick — this spec fixes forms and data only, and
 names no colour, font or library.
 
 **Design-source:** the covering provenance row for this route,
-`src/app/(platform)/p/finance/reports/budget/**`, is `finance/BudgetDashboard.html`
+`src/app/(platform)/p/(workspace)/finance/reports/budget/**`, is `finance/BudgetDashboard.html`
 at `fidelity: visual` — the owner's Stage-A pick, Антон, 2026-11-25, recorded on
 #585 — with its research and the proposed `--chart-*` token block in
 `finance/BudgetDashboard.research.md`. It is more specific than the
-`finance/Overview.dc.html` wireframe row for `src/app/(platform)/p/finance/**`, so
+`finance/Overview.dc.html` wireframe row for `src/app/(platform)/p/(workspace)/finance/**`, so
 #586 owes no separate design-fidelity record.
 
 ## Widget → figure map

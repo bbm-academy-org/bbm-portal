@@ -35,7 +35,7 @@ afterEach(cleanup)
 describe('finance reference cabinet (spec 338 acceptance CRUD check)', () => {
   it('renders the intentional categories empty state with the create action', async () => {
     const { FinanceReferenceListScreen } =
-      await import('@/app/(platform)/p/admin/finance/FinanceReferenceListScreen')
+      await import('@/app/(platform)/p/(workspace)/admin/finance/FinanceReferenceListScreen')
 
     render(React.createElement(FinanceReferenceListScreen, { resource: 'categories' }))
 
@@ -54,7 +54,7 @@ describe('finance reference cabinet (spec 338 acceptance CRUD check)', () => {
       },
     ]
     const { FinanceReferenceListScreen } =
-      await import('@/app/(platform)/p/admin/finance/FinanceReferenceListScreen')
+      await import('@/app/(platform)/p/(workspace)/admin/finance/FinanceReferenceListScreen')
 
     render(React.createElement(FinanceReferenceListScreen, { resource: 'accounts' }))
 
@@ -68,7 +68,7 @@ describe('finance reference cabinet (spec 338 acceptance CRUD check)', () => {
   it('allows renaming the fund project but omits archive and delete', async () => {
     refine.rows = [{ id: 1, name: 'Фонд', isFund: true, retiredAt: null }]
     const { FinanceReferenceListScreen } =
-      await import('@/app/(platform)/p/admin/finance/FinanceReferenceListScreen')
+      await import('@/app/(platform)/p/(workspace)/admin/finance/FinanceReferenceListScreen')
 
     render(React.createElement(FinanceReferenceListScreen, { resource: 'projects' }))
 
@@ -90,7 +90,7 @@ describe('finance reference register — one entry point per row (#479, owner UX
   it('opens the editable record from its name and offers no second route to the same card', async () => {
     refine.rows = [{ id: 7, name: 'Аренда зала', allocable: true, retiredAt: null }]
     const { FinanceReferenceListScreen } =
-      await import('@/app/(platform)/p/admin/finance/FinanceReferenceListScreen')
+      await import('@/app/(platform)/p/(workspace)/admin/finance/FinanceReferenceListScreen')
 
     render(React.createElement(FinanceReferenceListScreen, { resource: 'categories' }))
 
@@ -107,7 +107,7 @@ describe('finance reference register — one entry point per row (#479, owner UX
   it('leaves only the acts whose outcome differs — archive and delete', async () => {
     refine.rows = [{ id: 7, name: 'Аренда зала', allocable: true, retiredAt: null }]
     const { FinanceReferenceListScreen } =
-      await import('@/app/(platform)/p/admin/finance/FinanceReferenceListScreen')
+      await import('@/app/(platform)/p/(workspace)/admin/finance/FinanceReferenceListScreen')
 
     render(React.createElement(FinanceReferenceListScreen, { resource: 'categories' }))
 
@@ -122,7 +122,7 @@ describe('finance reference register — one entry point per row (#479, owner UX
   it('sends a record that cannot be edited to the read-only card instead', async () => {
     refine.rows = [{ id: 3, name: 'Старый проект', retiredAt: new Date('2026-01-01') }]
     const { FinanceReferenceListScreen } =
-      await import('@/app/(platform)/p/admin/finance/FinanceReferenceListScreen')
+      await import('@/app/(platform)/p/(workspace)/admin/finance/FinanceReferenceListScreen')
 
     render(React.createElement(FinanceReferenceListScreen, { resource: 'projects' }))
 

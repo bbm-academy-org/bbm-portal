@@ -100,7 +100,7 @@ beforeEach(() => {
 })
 
 async function renderPage(params: Record<string, string> = {}): Promise<string> {
-  const { default: HoursPage } = await import('@/app/(platform)/p/hours/page')
+  const { default: HoursPage } = await import('@/app/(platform)/p/(workspace)/hours/page')
   const element = await HoursPage({ searchParams: Promise.resolve(params) })
   // Неразрывные пробелы разрядов — к обычным, иначе ожидания нечитаемы.
   return renderToStaticMarkup(element).replace(/ /g, ' ')

@@ -1,11 +1,11 @@
 // Specifies the requests board's data provider
-// (src/app/(platform)/p/finance/requests/request-board-provider.ts). The board
+// (src/app/(platform)/p/(workspace)/finance/requests/request-board-provider.ts). The board
 // writes JSON to the act endpoints and MULTIPART to the document endpoint
 // (spec 339 EARS-514) through the same provider, so that both report through
 // the one notification channel Refine gives `useCustomMutation`.
 import { describe, expect, it, vi } from 'vitest'
 
-import { createRequestBoardDataProvider } from '@/app/(platform)/p/finance/requests/request-board-provider'
+import { createRequestBoardDataProvider } from '@/app/(platform)/p/(workspace)/finance/requests/request-board-provider'
 
 function okFetch(body = '{}') {
   return vi.fn(async (_url: string, _init?: RequestInit) => new Response(body, { status: 200 }))

@@ -574,9 +574,13 @@ test (`pnpm lint:ears-test`), and a retirement note is not a requirement.
   open it in a new tab (`target="_blank"` with `rel="noopener noreferrer"`), so
   the member does not lose the workspace.
 - **EARS-425.** The platform shall render a thin shared top bar on **every**
-  `/p/*` page from the `(platform)` layout, carrying: a link to the workspace
+  `/p/*` page except the full-screen game world `/p/world` (spec 633 «The
+  surface»), from the workspace layout, carrying: a link to the workspace
   home, the current app's name, an app switcher fed by the registry, the
-  signed-in member's identity and sign-out.
+  signed-in member's identity and sign-out. _(Since #640 the bar lives in the
+  URL-less route group `p/(workspace)/layout.tsx`; `p/layout.tsx` keeps only the
+  membership gate (EARS-416), so `/p/world`, beside the group, is gated but
+  carries the game's own UI instead of the bar.)_
 - **EARS-427.** The app switcher and the launcher shall never disagree about
   which apps are **open to the session**. _(Both read EARS-402's single list; that
   is the mechanism, and the test asserts the two renderings against one registry

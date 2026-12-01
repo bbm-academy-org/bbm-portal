@@ -104,9 +104,9 @@ const request = {
 // a hook with its own budget; the cases then import from the module cache.
 beforeAll(async () => {
   await Promise.all([
-    import('@/app/(platform)/p/finance/api/requests/route'),
-    import('@/app/(platform)/p/finance/api/requests/[id]/route'),
-    import('@/app/(platform)/p/finance/api/requests/[id]/actions/route'),
+    import('@/app/(platform)/p/(workspace)/finance/api/requests/route'),
+    import('@/app/(platform)/p/(workspace)/finance/api/requests/[id]/route'),
+    import('@/app/(platform)/p/(workspace)/finance/api/requests/[id]/actions/route'),
   ])
 }, 60_000)
 
@@ -195,7 +195,7 @@ beforeEach(() => {
 
 describe('/p/finance/api/requests read model', () => {
   it('EARS-509/527: exposes the four-status board, classification fields and liabilities through the public module API', async () => {
-    const route = await import('@/app/(platform)/p/finance/api/requests/route')
+    const route = await import('@/app/(platform)/p/(workspace)/finance/api/requests/route')
     const response = await route.GET()
 
     expect(response.status).toBe(200)
@@ -254,7 +254,7 @@ describe('/p/finance/api/requests read model', () => {
       { currency: 'USD', rateDate: '2026-11-18', nominal: 1, valueRub: '80' },
     ])
     state.latestRateDate.mockResolvedValue('2026-11-18')
-    const route = await import('@/app/(platform)/p/finance/api/requests/route')
+    const route = await import('@/app/(platform)/p/(workspace)/finance/api/requests/route')
 
     const body = await (await route.GET()).json()
 
@@ -315,7 +315,7 @@ describe('/p/finance/api/requests read model', () => {
       { ...request, id: 41, feeAmount: 50_00n, feeCurrency: 'RUB' },
       { ...request, id: 43 },
     ])
-    const route = await import('@/app/(platform)/p/finance/api/requests/route')
+    const route = await import('@/app/(platform)/p/(workspace)/finance/api/requests/route')
 
     const body = await (await route.GET()).json()
 
@@ -339,7 +339,7 @@ describe('/p/finance/api/requests read model', () => {
     // exhausted by transactions all waiting for an eleventh client.
     const rows = Array.from({ length: 30 }, (_, index) => ({ ...request, id: 100 + index }))
     state.listExpenseRequests.mockResolvedValue(rows)
-    const route = await import('@/app/(platform)/p/finance/api/requests/route')
+    const route = await import('@/app/(platform)/p/(workspace)/finance/api/requests/route')
 
     const response = await route.GET()
 
@@ -373,7 +373,7 @@ describe('/p/finance/api/requests read model', () => {
         status: 'pending',
       },
     ])
-    const route = await import('@/app/(platform)/p/finance/api/requests/route')
+    const route = await import('@/app/(platform)/p/(workspace)/finance/api/requests/route')
 
     const response = await route.GET()
 
@@ -393,7 +393,7 @@ describe('/p/finance/api/requests read model', () => {
 
   it('EARS-502: refuses a handler request before touching finance when the platform claim is absent', async () => {
     state.session = { user: { email: 'outsider@bbm.academy', roles: [] } }
-    const route = await import('@/app/(platform)/p/finance/api/requests/route')
+    const route = await import('@/app/(platform)/p/(workspace)/finance/api/requests/route')
 
     const response = await route.GET()
 
@@ -431,7 +431,7 @@ describe('/p/finance/api/requests read model', () => {
         ],
       },
     ])
-    const route = await import('@/app/(platform)/p/finance/api/requests/route')
+    const route = await import('@/app/(platform)/p/(workspace)/finance/api/requests/route')
 
     const response = await route.GET()
 
@@ -489,7 +489,7 @@ describe('/p/finance/api/requests read model', () => {
         ],
       },
     ])
-    const route = await import('@/app/(platform)/p/finance/api/requests/route')
+    const route = await import('@/app/(platform)/p/(workspace)/finance/api/requests/route')
 
     const response = await route.GET()
     const body = (await response.json()) as {
@@ -530,7 +530,7 @@ describe('/p/finance/api/requests writes', () => {
         'Эта ссылка на источник уже указана в другой заявке.',
       ),
     )
-    const route = await import('@/app/(platform)/p/finance/api/requests/route')
+    const route = await import('@/app/(platform)/p/(workspace)/finance/api/requests/route')
 
     const response = await route.POST(
       new Request(BASE, {
@@ -545,7 +545,7 @@ describe('/p/finance/api/requests writes', () => {
 
   it('#517: stores the source link the form collected', async () => {
     state.createExpenseRequest.mockResolvedValue({ ...request, id: 52, status: 'draft' })
-    const route = await import('@/app/(platform)/p/finance/api/requests/route')
+    const route = await import('@/app/(platform)/p/(workspace)/finance/api/requests/route')
 
     const response = await route.POST(
       new Request(BASE, {
@@ -564,7 +564,7 @@ describe('/p/finance/api/requests writes', () => {
 
   it('#517: files a request with no source link at all — the field is optional', async () => {
     state.createExpenseRequest.mockResolvedValue({ ...request, id: 53, status: 'draft' })
-    const route = await import('@/app/(platform)/p/finance/api/requests/route')
+    const route = await import('@/app/(platform)/p/(workspace)/finance/api/requests/route')
 
     const response = await route.POST(new Request(BASE, { method: 'POST', body: body() }))
 
@@ -576,7 +576,7 @@ describe('/p/finance/api/requests writes', () => {
   })
 
   it('#517: refuses a source that is not an http(s) address, before anything is filed', async () => {
-    const route = await import('@/app/(platform)/p/finance/api/requests/route')
+    const route = await import('@/app/(platform)/p/(workspace)/finance/api/requests/route')
 
     const response = await route.POST(
       new Request(BASE, { method: 'POST', body: body({ sourceRef: 'см. в чате' }) }),
@@ -589,7 +589,7 @@ describe('/p/finance/api/requests writes', () => {
 
   it('EARS-555: an edit leaves the source link out of the patch instead of refusing the edit', async () => {
     state.editExpenseRequest.mockResolvedValue({ ...request, id: 41, status: 'submitted' })
-    const route = await import('@/app/(platform)/p/finance/api/requests/[id]/route')
+    const route = await import('@/app/(platform)/p/(workspace)/finance/api/requests/[id]/route')
 
     // `sourceRef: null` is exactly what the edit form sends (request-form-model
     // clears the field on a reopened request), so it must not cost the edit.
@@ -605,7 +605,7 @@ describe('/p/finance/api/requests writes', () => {
   })
 
   it('EARS-555: an edit that names a source link is refused — provenance is immutable after submit', async () => {
-    const route = await import('@/app/(platform)/p/finance/api/requests/[id]/route')
+    const route = await import('@/app/(platform)/p/(workspace)/finance/api/requests/[id]/route')
 
     const response = await route.PATCH(
       new Request(`${BASE}/41`, {
@@ -623,7 +623,7 @@ describe('/p/finance/api/requests writes', () => {
   it('EARS-508/532: creates an inline counterparty before the draft request', async () => {
     state.createCounterparty.mockResolvedValue({ id: 24, name: 'Новый поставщик' })
     state.createExpenseRequest.mockResolvedValue({ ...request, id: 51, status: 'draft' })
-    const route = await import('@/app/(platform)/p/finance/api/requests/route')
+    const route = await import('@/app/(platform)/p/(workspace)/finance/api/requests/route')
 
     const response = await route.POST(
       new Request(BASE, {
@@ -663,7 +663,7 @@ describe('/p/finance/api/requests writes', () => {
         Object.assign(new Error('Заявку не удалось сохранить.'), { name: 'FinanceRefusal' }),
       )
       .mockResolvedValueOnce({ ...request, id: 51, status: 'draft' })
-    const route = await import('@/app/(platform)/p/finance/api/requests/route')
+    const route = await import('@/app/(platform)/p/(workspace)/finance/api/requests/route')
     const body = JSON.stringify({
       amount: '4500000',
       currency: 'RUB',
@@ -698,7 +698,7 @@ describe('/p/finance/api/requests writes', () => {
       Object.assign(new Error('Контрагент уже создаётся.'), { name: 'FinanceRefusal' }),
     )
     state.createExpenseRequest.mockResolvedValue({ ...request, id: 51, status: 'draft' })
-    const route = await import('@/app/(platform)/p/finance/api/requests/route')
+    const route = await import('@/app/(platform)/p/(workspace)/finance/api/requests/route')
 
     const response = await route.POST(
       new Request(BASE, {
@@ -728,7 +728,7 @@ describe('/p/finance/api/requests writes', () => {
   it('EARS-508/509: files and submits in one act, so the request reaches the approvers’ queue', async () => {
     state.createExpenseRequest.mockResolvedValue({ ...request, id: 55, status: 'draft' })
     state.submitExpenseRequest.mockResolvedValue({ ...request, id: 55, status: 'submitted' })
-    const route = await import('@/app/(platform)/p/finance/api/requests/route')
+    const route = await import('@/app/(platform)/p/(workspace)/finance/api/requests/route')
 
     const response = await route.POST(
       new Request(BASE, {
@@ -756,7 +756,7 @@ describe('/p/finance/api/requests writes', () => {
     state.submitExpenseRequest.mockRejectedValue(
       Object.assign(new Error('Нет платёжного счёта.'), { name: 'FinanceRefusal' }),
     )
-    const route = await import('@/app/(platform)/p/finance/api/requests/route')
+    const route = await import('@/app/(platform)/p/(workspace)/finance/api/requests/route')
 
     const response = await route.POST(
       new Request(BASE, {
@@ -786,7 +786,7 @@ describe('/p/finance/api/requests writes', () => {
       purposeId: null,
     })
     state.createPurposeProposal.mockResolvedValue({ id: 9, intakeItemId: 52, status: 'pending' })
-    const route = await import('@/app/(platform)/p/finance/api/requests/route')
+    const route = await import('@/app/(platform)/p/(workspace)/finance/api/requests/route')
 
     const response = await route.POST(
       new Request(BASE, {
@@ -822,7 +822,7 @@ describe('/p/finance/api/requests writes', () => {
 
   it('EARS-508/526: rejects a request that supplies both a purpose and a proposal', async () => {
     state.createExpenseRequest.mockResolvedValue({ ...request, id: 53, status: 'draft' })
-    const route = await import('@/app/(platform)/p/finance/api/requests/route')
+    const route = await import('@/app/(platform)/p/(workspace)/finance/api/requests/route')
 
     const response = await route.POST(
       new Request(BASE, {
@@ -854,7 +854,7 @@ describe('/p/finance/api/requests writes', () => {
   // picked from the reference OR created inline).
   it('EARS-508/532: rejects a request that supplies both a counterparty and a new name', async () => {
     state.createExpenseRequest.mockResolvedValue({ ...request, id: 55 })
-    const route = await import('@/app/(platform)/p/finance/api/requests/route')
+    const route = await import('@/app/(platform)/p/(workspace)/finance/api/requests/route')
 
     const response = await route.POST(
       new Request(BASE, {
@@ -885,7 +885,7 @@ describe('/p/finance/api/requests writes', () => {
       purposeId: null,
     })
     state.createPurposeProposal.mockRejectedValue(new Error('temporary proposal failure'))
-    const route = await import('@/app/(platform)/p/finance/api/requests/route')
+    const route = await import('@/app/(platform)/p/(workspace)/finance/api/requests/route')
 
     const response = await route.POST(
       new Request(BASE, {
@@ -919,7 +919,7 @@ describe('/p/finance/api/requests writes', () => {
 
   it('EARS-526: PATCH recovery adds only the missing proposal to the existing draft', async () => {
     state.createPurposeProposal.mockResolvedValue({ id: 10, intakeItemId: 54, status: 'pending' })
-    const route = await import('@/app/(platform)/p/finance/api/requests/[id]/route')
+    const route = await import('@/app/(platform)/p/(workspace)/finance/api/requests/[id]/route')
 
     const response = await route.PATCH(
       new Request(`${BASE}/54`, {
@@ -942,7 +942,8 @@ describe('/p/finance/api/requests writes', () => {
     state.approveExpenseRequest.mockResolvedValue({ ...request, status: 'approved' })
     state.confirmExpenseRequest.mockResolvedValue({ ...request, status: 'posted' })
     state.refuseExpenseRequest.mockResolvedValue({ ...request, status: 'refused' })
-    const route = await import('@/app/(platform)/p/finance/api/requests/[id]/actions/route')
+    const route =
+      await import('@/app/(platform)/p/(workspace)/finance/api/requests/[id]/actions/route')
 
     const approve = await route.POST(
       new Request(`${BASE}/41/actions`, {
@@ -987,7 +988,7 @@ describe('/p/finance/api/requests writes', () => {
       decidedBy: null,
       decidedAt: null,
     })
-    const route = await import('@/app/(platform)/p/finance/api/requests/[id]/route')
+    const route = await import('@/app/(platform)/p/(workspace)/finance/api/requests/[id]/route')
 
     const response = await route.PATCH(
       new Request(`${BASE}/41`, {
@@ -1030,7 +1031,7 @@ describe('/p/finance/api/requests writes', () => {
         Object.assign(new Error('Изменения не сохранены.'), { name: 'FinanceRefusal' }),
       )
       .mockResolvedValueOnce({ ...request, status: 'submitted', counterpartyId: 25 })
-    const route = await import('@/app/(platform)/p/finance/api/requests/[id]/route')
+    const route = await import('@/app/(platform)/p/(workspace)/finance/api/requests/[id]/route')
     const body = JSON.stringify({
       amount: '4600000',
       currency: 'RUB',
@@ -1086,7 +1087,7 @@ describe('/p/finance/api/requests — a request is an intent (EARS-508/533)', ()
       accountId: null,
       occurredOn: null,
     })
-    const route = await import('@/app/(platform)/p/finance/api/requests/route')
+    const route = await import('@/app/(platform)/p/(workspace)/finance/api/requests/route')
 
     const response = await route.POST(
       new Request(BASE, {
@@ -1112,7 +1113,7 @@ describe('/p/finance/api/requests — a request is an intent (EARS-508/533)', ()
   })
 
   it('EARS-533: refuses a pre-spend body that names a paying account or a money date anyway', async () => {
-    const route = await import('@/app/(platform)/p/finance/api/requests/route')
+    const route = await import('@/app/(platform)/p/(workspace)/finance/api/requests/route')
     const body = {
       amount: '4500000',
       currency: 'RUB',
@@ -1140,7 +1141,7 @@ describe('/p/finance/api/requests — a request is an intent (EARS-508/533)', ()
   })
 
   it('EARS-508: an «уже потрачено» body still carries the date and how it was paid', async () => {
-    const route = await import('@/app/(platform)/p/finance/api/requests/route')
+    const route = await import('@/app/(platform)/p/(workspace)/finance/api/requests/route')
 
     const response = await route.POST(
       new Request(BASE, {
@@ -1166,7 +1167,8 @@ describe('/p/finance/api/requests — a request is an intent (EARS-508/533)', ()
   it('EARS-533: the posting acts carry the paying account, the money date and the charged amount', async () => {
     state.confirmExpenseRequest.mockResolvedValue({ ...request, status: 'posted' })
     state.approveExpenseRequest.mockResolvedValue({ ...request, status: 'posted' })
-    const route = await import('@/app/(platform)/p/finance/api/requests/[id]/actions/route')
+    const route =
+      await import('@/app/(platform)/p/(workspace)/finance/api/requests/[id]/actions/route')
 
     const confirm = await route.POST(
       new Request(`${BASE}/41/actions`, {
@@ -1204,7 +1206,8 @@ describe('/p/finance/api/requests — a request is an intent (EARS-508/533)', ()
 
   it('EARS-533: refuses a posting act that names the charged amount without its currency', async () => {
     state.confirmExpenseRequest.mockResolvedValue({ ...request, status: 'posted' })
-    const route = await import('@/app/(platform)/p/finance/api/requests/[id]/actions/route')
+    const route =
+      await import('@/app/(platform)/p/(workspace)/finance/api/requests/[id]/actions/route')
 
     async function act(body: Record<string, unknown>) {
       return route.POST(
@@ -1254,7 +1257,7 @@ describe('/p/finance/api/requests — who may say the company paid (decision 36,
 
   it('decision 36: refuses an already-paid create from a role-less submitter that claims company money', async () => {
     roleless()
-    const route = await import('@/app/(platform)/p/finance/api/requests/route')
+    const route = await import('@/app/(platform)/p/(workspace)/finance/api/requests/route')
 
     const response = await route.POST(
       new Request(BASE, {
@@ -1270,7 +1273,7 @@ describe('/p/finance/api/requests — who may say the company paid (decision 36,
 
   it('decision 36: `personal_funds` merely unset is refused too, by the older clause that already owned it', async () => {
     roleless()
-    const route = await import('@/app/(platform)/p/finance/api/requests/route')
+    const route = await import('@/app/(platform)/p/(workspace)/finance/api/requests/route')
 
     const response = await route.POST(
       new Request(BASE, {
@@ -1292,7 +1295,7 @@ describe('/p/finance/api/requests — who may say the company paid (decision 36,
   it('decision 36: a role-less submitter still files an already-paid request on their own money', async () => {
     roleless()
     state.createExpenseRequest.mockResolvedValue({ ...request, id: 91, status: 'draft' })
-    const route = await import('@/app/(platform)/p/finance/api/requests/route')
+    const route = await import('@/app/(platform)/p/(workspace)/finance/api/requests/route')
 
     const response = await route.POST(
       new Request(BASE, {
@@ -1309,7 +1312,7 @@ describe('/p/finance/api/requests — who may say the company paid (decision 36,
   })
 
   it('decision 36: `finance-entry` keeps the company-account path, and so does `finance-approve`', async () => {
-    const route = await import('@/app/(platform)/p/finance/api/requests/route')
+    const route = await import('@/app/(platform)/p/(workspace)/finance/api/requests/route')
     for (const role of ['finance-entry', 'finance-approve']) {
       state.createExpenseRequest.mockResolvedValue({ ...request, id: 92, status: 'draft' })
       state.session = { user: { email: 'entry@bbm.academy', roles: [PLATFORM_USER_ROLE, role] } }
@@ -1328,7 +1331,7 @@ describe('/p/finance/api/requests — who may say the company paid (decision 36,
   it('decision 36: a pre-spend request from a role-less submitter is untouched by the gate', async () => {
     roleless()
     state.createExpenseRequest.mockResolvedValue({ ...request, id: 93, status: 'draft' })
-    const route = await import('@/app/(platform)/p/finance/api/requests/route')
+    const route = await import('@/app/(platform)/p/(workspace)/finance/api/requests/route')
 
     const response = await route.POST(
       new Request(BASE, {
@@ -1351,7 +1354,7 @@ describe('/p/finance/api/requests — who may say the company paid (decision 36,
 
   it('decision 36: the EDIT path carries the same refusal — a create gate a PATCH walks around is none', async () => {
     roleless()
-    const route = await import('@/app/(platform)/p/finance/api/requests/[id]/route')
+    const route = await import('@/app/(platform)/p/(workspace)/finance/api/requests/[id]/route')
 
     const response = await route.PATCH(
       new Request(`${BASE}/41`, {
@@ -1376,17 +1379,18 @@ describe('/p/finance/api/requests — payment queue acts (EARS-543/544/547/548)'
   const BULK = 'http://portal.test/p/finance/api/requests/bulk-mark-paid'
 
   function actOn(body: Record<string, unknown>) {
-    return import('@/app/(platform)/p/finance/api/requests/[id]/actions/route').then((route) =>
-      route.POST(
-        new Request(`${BASE}/41/actions`, { method: 'POST', body: JSON.stringify(body) }),
-        { params: Promise.resolve({ id: '41' }) },
-      ),
+    return import('@/app/(platform)/p/(workspace)/finance/api/requests/[id]/actions/route').then(
+      (route) =>
+        route.POST(
+          new Request(`${BASE}/41/actions`, { method: 'POST', body: JSON.stringify(body) }),
+          { params: Promise.resolve({ id: '41' }) },
+        ),
     )
   }
 
   function bulk(body: unknown) {
-    return import('@/app/(platform)/p/finance/api/requests/bulk-mark-paid/route').then((route) =>
-      route.POST(new Request(BULK, { method: 'POST', body: JSON.stringify(body) })),
+    return import('@/app/(platform)/p/(workspace)/finance/api/requests/bulk-mark-paid/route').then(
+      (route) => route.POST(new Request(BULK, { method: 'POST', body: JSON.stringify(body) })),
     )
   }
 
@@ -1588,7 +1592,7 @@ describe('/p/finance/api/requests — payment queue acts (EARS-543/544/547/548)'
     state.listExpenseRequests.mockResolvedValue([
       { ...request, stage: 'pay', hasDocument: false, settledBy: null, snapshot: 'tok' },
     ])
-    const route = await import('@/app/(platform)/p/finance/api/requests/route')
+    const route = await import('@/app/(platform)/p/(workspace)/finance/api/requests/route')
 
     const response = await route.GET()
 

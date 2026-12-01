@@ -48,7 +48,7 @@ import { breadcrumbFromResources } from './resources'
  * for that.
  *
  * WHAT IS DELIBERATELY ABSENT: a top bar. The workspace's shared bar
- * (EARS-425) comes from `(platform)/p/layout.tsx`, which this shell is inside,
+ * (EARS-425) comes from `(platform)/p/(workspace)/layout.tsx`, which this shell is inside,
  * so the cabinet carries it by existing (EARS-440). A second bar here would be
  * the frame naming the current app twice.
  *

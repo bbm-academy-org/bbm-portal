@@ -64,7 +64,7 @@ Entry format:
 
 <!-- debt-entry-end: 2026-08-11-6583582d65 -->
 
-- [ ] 2026-08-10 the `/p/okr` DASHBOARD surface (`src/app/(platform)/p/okr`)
+- [ ] 2026-08-10 the `/p/okr` DASHBOARD surface (`src/app/(platform)/p/(workspace)/okr`)
       still has no vendored design source in `design-source/` after another touch
       (#181, a geometry-only fix like #79/#180 before it): the design-process rule
       back-fills a pre-#138 surface "on first touch", but the original is a
@@ -76,7 +76,7 @@ Entry format:
       geometry vendors the canvas before building (#181). **Scope narrowed
       2026-09-02 (#440 sweep), because the naked phrase "the OKR surface" was
       about to catch the wrong screen.** `e38de64` (#404) and `7724147` (#416)
-      both touched `src/app/(platform)/p/admin/okr` — the OKR section of the
+      both touched `src/app/(platform)/p/(workspace)/admin/okr` — the OKR section of the
       `/p/admin` cabinet, a DIFFERENT surface which already has its own
       provenance row (`design-source/p-admin-shell.html`, `fidelity: wireframe`,
       #315) and therefore its own, separate readiness question. The `/p/okr`

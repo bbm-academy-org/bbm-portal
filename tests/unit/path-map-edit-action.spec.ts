@@ -27,7 +27,7 @@ vi.mock('@/lib/path-map/source', () => ({
   pathMapSourceFromEnv: () => ({ kind: 'github', marker: 'env-source' }),
 }))
 
-import { savePathMapEditAction } from '@/app/(platform)/p/path/actions'
+import { savePathMapEditAction } from '@/app/(platform)/p/(workspace)/path/actions'
 
 beforeEach(() => {
   state.revalidated = []

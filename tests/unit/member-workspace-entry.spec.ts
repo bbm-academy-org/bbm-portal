@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 
 import { memberWorkspaceEntry } from '@/lib/member'
-import { cabinetResources, cabinetSchemas } from '@/app/(platform)/p/admin/resources'
+import { cabinetResources, cabinetSchemas } from '@/app/(platform)/p/(workspace)/admin/resources'
 import type { CabinetWorkspaceEntry } from '@/lib/workspace/contract'
 import { WORKSPACE_REGISTRY } from '@/lib/workspace/registry'
 import { buildLauncherView, isOpenable, switcherEntries } from '@/lib/workspace'
@@ -56,7 +56,7 @@ describe('cabinet-only workspace entries (spec 311 buildability correction, EARS
     vi.doMock('@/auth', () => ({
       auth: async () => ({ user: { email: 'a@bbm.local', roles: ['platform-admin'] } }),
     }))
-    const { default: AdminIndexPage } = await import('@/app/(platform)/p/admin/page')
+    const { default: AdminIndexPage } = await import('@/app/(platform)/p/(workspace)/admin/page')
     const html = renderToStaticMarkup(await AdminIndexPage())
     expect(html).toContain('data-section="member"')
     expect(html).toContain('data-section-item="member.members"')

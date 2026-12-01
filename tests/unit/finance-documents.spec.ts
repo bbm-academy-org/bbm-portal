@@ -20,7 +20,7 @@ import {
   documentUploadRefusal,
   DOCUMENT_UPLOAD_MAX_BYTES,
   DOCUMENT_UPLOAD_MIME_TYPES,
-} from '@/app/(platform)/p/finance/requests/request-board-model'
+} from '@/app/(platform)/p/(workspace)/finance/requests/request-board-model'
 
 const s3Mock = vi.hoisted(() => ({
   objects: new Map<string, Buffer>(),

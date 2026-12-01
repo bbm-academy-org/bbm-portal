@@ -25,7 +25,7 @@ import { describe, expect, it } from 'vitest'
  */
 
 const root = resolve(import.meta.dirname, '../..')
-const SURFACE = 'src/app/(platform)/p'
+const SURFACE = 'src/app/(platform)/p/(workspace)'
 
 /** Every source file of the `/p` surface itself — not its sub-routes' bodies. */
 function surfaceFiles(): string[] {

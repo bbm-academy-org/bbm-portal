@@ -16,14 +16,14 @@ vi.mock('@/modules/hours/actions', () => ({}))
 
 describe('platform cache gate (force-dynamic route-segment config)', () => {
   it('/p/okr page opts out of static/route caching', async () => {
-    const page = await import('@/app/(platform)/p/okr/page')
+    const page = await import('@/app/(platform)/p/(workspace)/okr/page')
     expect(page.dynamic).toBe('force-dynamic')
   })
 
   // Модуль часов (спека 081 п.27): данные читаются с диска на каждый запрос,
   // а страницы показывают персональные числа — кэшу тут делать нечего.
   it('/p/hours page opts out of static/route caching', async () => {
-    const page = await import('@/app/(platform)/p/hours/page')
+    const page = await import('@/app/(platform)/p/(workspace)/hours/page')
     expect(page.dynamic).toBe('force-dynamic')
   })
 

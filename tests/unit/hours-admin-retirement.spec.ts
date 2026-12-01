@@ -22,14 +22,22 @@ describe('legacy hours admin retirement (spec 311 EARS-421, EARS-452)', () => {
   })
 
   it('EARS-452: removes both old /p/hours/admin entry points', () => {
-    expect(existsSync(join(root, 'src/app/(platform)/p/hours/admin/page.tsx'))).toBe(false)
-    expect(existsSync(join(root, 'src/app/(platform)/p/hours/admin/export/route.ts'))).toBe(false)
+    expect(existsSync(join(root, 'src/app/(platform)/p/(workspace)/hours/admin/page.tsx'))).toBe(
+      false,
+    )
+    expect(
+      existsSync(join(root, 'src/app/(platform)/p/(workspace)/hours/admin/export/route.ts')),
+    ).toBe(false)
   })
 
   it('EARS-449: removes the temporary cabinet export rejected during owner acceptance', () => {
-    expect(existsSync(join(root, 'src/app/(platform)/p/admin/hours/export/page.tsx'))).toBe(false)
     expect(
-      existsSync(join(root, 'src/app/(platform)/p/admin/hours/export/HoursExportScreen.tsx')),
+      existsSync(join(root, 'src/app/(platform)/p/(workspace)/admin/hours/export/page.tsx')),
+    ).toBe(false)
+    expect(
+      existsSync(
+        join(root, 'src/app/(platform)/p/(workspace)/admin/hours/export/HoursExportScreen.tsx'),
+      ),
     ).toBe(false)
     expect(existsSync(join(root, 'src/app/(platform)/api/p/hours/admin/export/route.ts'))).toBe(
       false,
