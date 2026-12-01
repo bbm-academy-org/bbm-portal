@@ -123,10 +123,22 @@ FINANCE_ACCEPTANCE_SEED=1 FINANCE_ACCEPTANCE_ACTOR_EMAIL=<owner@example.com> \
   pnpm platform:finance:acceptance-seed            # the finance acceptance seed
 ```
 
-All three carry the repo's `pre*` Node-22 guard (`node scripts/require-node.mjs`),
+The game world's acceptance stand (spec 633 slice 7, #644) has its own seed of the
+same shape: the work statuses that make scenarios 1, 4 and 6 reproducible. Besides
+the production refusal and the `WORLD_ACCEPTANCE_SEED=1` opt-in it refuses every
+world file but the stand's (`WORLD_FILE=worlds/stand.yaml` of the maps repo). A
+rerun writes nothing that already matches and restores the acceptance start state
+(scenario 4 mutates it), so run it right before an acceptance session:
+
+```bash
+WORLD_ACCEPTANCE_SEED=1 WORLD_ACCEPTANCE_ACTOR_EMAIL=<member@example.com> \
+  pnpm platform:world:acceptance-seed              # the world acceptance seed
+```
+
+All four carry the repo's `pre*` Node-22 guard (`node scripts/require-node.mjs`),
 like the Payload `migrate*` scripts next to them in `package.json`, and run through
 `tsx` rather than as plain `.mjs`, because they go through the module APIs
-(`@/lib/member`, `@/lib/hours`, `@/lib/finance`) instead of SQL of their own — see
+(`@/lib/member`, `@/lib/hours`, `@/lib/finance`, `@/lib/world`) instead of SQL of their own — see
 «Boundaries» below.
 
 ### The integration tier runs in CI
