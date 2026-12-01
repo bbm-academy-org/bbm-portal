@@ -8,7 +8,12 @@ import {
   buildScene,
   characterPlans,
   currentStatuses,
-  fanOut,
+  ART_ASPECT,
+  boxesOverlap,
+  packCharacters,
+  spriteBox,
+  tagBox,
+  type SceneBox,
   parseWorld,
   type SceneModel,
   type SceneSprite,
@@ -269,16 +274,60 @@ describe('asleep, buried, in the capital (EARS-853, EARS-854, EARS-855)', () => 
 })
 
 describe('several characters at one place (EARS-825)', () => {
-  it('EARS-825: fanOut spreads several widths so none covers another, and stays centred', () => {
-    const xs = fanOut([80, 80, 80], 1000)
-    expect(xs[0]).toBeLessThan(xs[1])
-    expect(xs[1]).toBeLessThan(xs[2])
-    expect(xs[0] + xs[2]).toBeCloseTo(0)
-    expect(xs[1] - xs[0]).toBeGreaterThanOrEqual(80)
-    // Squeezed: neighbours overlap a little, but each keeps most of itself in view.
-    const tight = fanOut([80, 80, 80, 80, 80], 200)
-    for (let i = 1; i < tight.length; i += 1)
-      expect(tight[i] - tight[i - 1]).toBeGreaterThanOrEqual(44)
+  it('EARS-825: packCharacters fills the front line first, then a row behind — nothing meets', () => {
+    const figure = { left: -40, right: 40, top: -124, bottom: 0 }
+    const tag = { left: -50, right: 50, top: 7, bottom: 48 }
+    const area = { left: -188, right: 188, top: -243, bottom: 54 }
+    const own = { left: -70, right: 70, top: 7, bottom: 48 }
+    const spots = packCharacters(Array(3).fill({ figure, tag }), area, [own])
+    expect(spots.every(Boolean)).toBe(true)
+    const placed = spots.map((p) => ({
+      figure: { left: p!.x - 40, right: p!.x + 40, top: p!.y - 124, bottom: p!.y },
+      tag: { left: p!.x - 50, right: p!.x + 50, top: p!.y + 7, bottom: p!.y + 48 },
+    }))
+    // The first two stand on the front line, right then left of the own tag;
+    // the third steps back, over the own tag.
+    expect(spots[0]!.y).toBe(4)
+    expect(spots[1]!.y).toBe(4)
+    expect(spots[0]!.x).toBeGreaterThan(0)
+    expect(spots[1]!.x).toBeLessThan(0)
+    expect(spots[2]!.y).toBeLessThan(4)
+    for (const [i, a] of placed.entries()) {
+      for (const b of [a.figure, a.tag]) {
+        expect(b.left).toBeGreaterThanOrEqual(area.left)
+        expect(b.right).toBeLessThanOrEqual(area.right)
+        expect(b.top).toBeGreaterThanOrEqual(area.top)
+        expect(b.bottom).toBeLessThanOrEqual(area.bottom)
+        expect(boxesOverlap(b, own)).toBe(false)
+      }
+      for (const other of placed.slice(i + 1)) {
+        for (const x of [a.figure, a.tag])
+          for (const y of [other.figure, other.tag]) expect(boxesOverlap(x, y)).toBe(false)
+      }
+    }
+    // A crowd larger than the ground is told so, not stacked on itself.
+    expect(packCharacters(Array(12).fill({ figure, tag }), area, [own]).some((p) => !p)).toBe(true)
+  })
+
+  it('EARS-825: the boxes the scene packs by match the cut art', () => {
+    const m = scene(
+      {
+        'line-frame': 'in_progress',
+        'quality-check': 'in_progress',
+        'extra-0': 'in_progress',
+        'extra-1': 'in_progress',
+        'line-belt': 'delivering',
+        'release-content': 'in_progress',
+      },
+      withExtraWorks(2),
+    )
+    const drawn = m.sprites.filter((s) => (s.kind === 'character' || s.kind === 'pile') && s.src)
+    expect(drawn.length).toBeGreaterThan(5)
+    for (const s of drawn) {
+      const png = readFileSync(join(process.cwd(), 'public', s.src))
+      const ratio = png.readUInt32BE(20) / png.readUInt32BE(16)
+      expect(ART_ASPECT[s.art], s.art).toBeCloseTo(ratio, 2)
+    }
   })
 
   it('EARS-825: everyone standing at one spot is fanned out and visible', () => {
@@ -345,6 +394,113 @@ describe('several characters at one place (EARS-825)', () => {
         }
       }
     }
+  })
+})
+
+/** Two more people, so four can be at the factory at once. */
+function crowdedFactory(extraForBoris: number): string {
+  const source = withExtraWorks(extraForBoris).replace(
+    /\npeople:\n/,
+    '\npeople:\n  - id: katya\n    name: Катя\n    look: a\n  - id: fyodor\n    name: Фёдор (стенд)\n    look: b\n',
+  )
+  return source.replace(
+    /\nworks:\n/,
+    '\nworks:\n  - id: katya-work\n    title: Работа Кати\n    place: factory\n    person: katya\n' +
+      '  - id: fyodor-work\n    title: Работа Фёдора\n    place: factory\n    person: fyodor\n',
+  )
+}
+
+describe('a crowd at one place stays readable (EARS-852, EARS-825)', () => {
+  const buried: Seed = {
+    'line-frame': 'in_progress',
+    'quality-check': 'in_progress',
+    'extra-0': 'in_progress',
+    'extra-1': 'in_progress',
+  }
+  const cases: Array<[string, Seed, string[], number]> = [
+    ['2: buried + kneeling', { ...buried, 'line-belt': 'in_progress' }, ['boris', 'anna'], 2],
+    [
+      '3: buried + kneeling + asleep',
+      { ...buried, 'line-belt': 'in_progress', 'katya-work': ['in_progress', 30] },
+      ['boris', 'anna', 'katya'],
+      2,
+    ],
+    [
+      '4: buried + kneeling + asleep + carrying',
+      {
+        ...buried,
+        'line-belt': 'in_progress',
+        'katya-work': ['in_progress', 30],
+        'fyodor-work': 'delivering',
+      },
+      ['boris', 'anna', 'katya', 'fyodor'],
+      2,
+    ],
+    [
+      '3: a tall pile + kneeling + carrying',
+      {
+        ...buried,
+        'extra-2': 'in_progress',
+        'extra-3': 'in_progress',
+        'line-belt': 'in_progress',
+        'fyodor-work': 'delivering',
+      },
+      ['boris', 'anna', 'fyodor'],
+      4,
+    ],
+  ]
+
+  for (const [name, seed, ids, extra] of cases) {
+    it(`EARS-852: ${name} — no figure, pile, bench or tag meets another, all off the street`, () => {
+      const m = scene(seed, crowdedFactory(extra))
+      const factory = anchorOf(m, 'factory')
+      const union = (bs: SceneBox[]): SceneBox =>
+        bs.reduce((a, b) => ({
+          left: Math.min(a.left, b.left),
+          right: Math.max(a.right, b.right),
+          top: Math.min(a.top, b.top),
+          bottom: Math.max(a.bottom, b.bottom),
+        }))
+      const shapes = ids.map((id) => {
+        const c = characterOf(m, id)
+        const parts = m.sprites.filter(
+          (s) =>
+            s.objectId === id &&
+            (s.kind === 'character' || s.kind === 'pile' || s.kind === 'bench'),
+        )
+        return {
+          id,
+          pose: c.pose,
+          figure: union(parts.map(spriteBox)),
+          tag: tagBox(c.label!, c.x, c.labelY ?? c.y + 10),
+        }
+      })
+      expect(shapes.some((s) => s.pose === 'buried')).toBe(true)
+      const ownTag = tagBox(factory.label!, factory.x, factory.y + 10)
+      for (const [i, a] of shapes.entries()) {
+        // On the place's ground: over the street in front (its edge 57 below the
+        // base), under the street behind, within the place's share of the row.
+        for (const b of [a.figure, a.tag]) {
+          expect(b.bottom, a.id).toBeLessThanOrEqual(factory.y + 57)
+          expect(b.top, a.id).toBeGreaterThanOrEqual(factory.y - 360 + 84 + 27)
+          expect(Math.abs((b.left + b.right) / 2 - factory.x), a.id).toBeLessThan(200)
+          expect(boxesOverlap(b, ownTag), `${a.id} / own tag`).toBe(false)
+        }
+        for (const o of shapes.slice(i + 1)) {
+          expect(boxesOverlap(a.figure, o.figure), `${a.id} / ${o.id} figures`).toBe(false)
+          expect(boxesOverlap(a.tag, o.tag), `${a.id} / ${o.id} tags`).toBe(false)
+          expect(boxesOverlap(a.figure, o.tag), `${a.id} figure / ${o.id} tag`).toBe(false)
+          expect(boxesOverlap(a.tag, o.figure), `${a.id} tag / ${o.id} figure`).toBe(false)
+        }
+      }
+    })
+  }
+
+  it('EARS-852: two at a place keep their full size — a crowd is drawn smaller only as a last resort', () => {
+    const m = scene({ 'line-frame': 'in_progress', 'line-belt': 'in_progress' })
+    // Both kneel: the kneeling cut at its full width.
+    expect(characterOf(m, 'boris').width).toBe(100)
+    expect(characterOf(m, 'anna').width).toBe(100)
   })
 })
 

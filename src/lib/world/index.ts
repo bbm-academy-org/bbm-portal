@@ -78,7 +78,11 @@ export {
 } from './characters'
 export {
   buildScene,
-  fanOut,
+  ART_ASPECT,
+  packCharacters,
+  spriteBox,
+  tagBox,
+  type CharacterShape,
   boxesOverlap,
   distanceToSegment,
   footprintOf,
