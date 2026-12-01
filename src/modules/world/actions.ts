@@ -19,6 +19,11 @@ export async function changeWorkStatusAction(input: {
   status: string
   version: number
 }): Promise<WorkStatusChangeResult> {
+  // An action is a public endpoint: a null or non-object body is a refusal,
+  // not a TypeError (500). Field checks are the service's.
+  if (typeof input !== 'object' || input === null) {
+    return { ok: false, error: 'Некорректный запрос.' }
+  }
   const result = await changeWorkStatus(await auth(), await getWorld(), {
     workId: input.workId,
     status: input.status,

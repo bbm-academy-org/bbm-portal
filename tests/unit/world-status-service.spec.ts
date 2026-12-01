@@ -17,7 +17,12 @@ const store = vi.hoisted(() => ({
   writeWorkStatus: vi.fn(),
 }))
 
-vi.mock('@/lib/world/status-store', () => store)
+// Only the two storage calls are mocked; the store's pure helpers
+// (`isWorkStatus`, `NEVER_CHANGED`) stay real — the service imports them.
+vi.mock('@/lib/world/status-store', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/world/status-store')>()),
+  ...store,
+}))
 
 const service = await import('@/lib/world/status-service')
 const { WORK_STATUSES } = await import('@/lib/world/derive')

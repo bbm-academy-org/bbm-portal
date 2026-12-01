@@ -18,9 +18,15 @@ import {
 } from '@/lib/platform/authGate'
 import type { AuditContext } from '@/lib/platform/db/transaction'
 
-import { WORK_STATUS_LABELS, WORK_STATUSES, type WorkStatus } from './derive'
+import { WORK_STATUS_LABELS } from './derive'
 import type { WorldLoad } from './load'
-import { readSavedStatuses, writeWorkStatus, type SavedWorkStatus } from './status-store'
+import {
+  isWorkStatus,
+  NEVER_CHANGED,
+  readSavedStatuses,
+  writeWorkStatus,
+  type SavedWorkStatus,
+} from './status-store'
 
 type Session = SessionLike | null | undefined
 
@@ -45,21 +51,9 @@ function gate(session: Session): Gate {
   return { ok: true, ctx: { actorEmail: email, source: 'portal' } }
 }
 
-function isWorkStatus(value: unknown): value is WorkStatus {
-  return typeof value === 'string' && (WORK_STATUSES as readonly string[]).includes(value)
-}
-
 function isVersion(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0
 }
-
-const NEVER_CHANGED = (workId: string): WorkStatusView => ({
-  workId,
-  status: 'not_started',
-  changedAt: null,
-  version: 0,
-  changedBy: null,
-})
 
 const MOSCOW_TIME = new Intl.DateTimeFormat('ru-RU', {
   timeZone: 'Europe/Moscow',

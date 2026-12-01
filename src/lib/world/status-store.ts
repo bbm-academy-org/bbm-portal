@@ -53,8 +53,9 @@ export type WorkStatusWriteOutcome =
   | { kind: 'unchanged'; current: SavedWorkStatus }
   | { kind: 'conflict'; current: SavedWorkStatus }
 
-function isWorkStatus(value: string): value is WorkStatus {
-  return (WORK_STATUSES as readonly string[]).includes(value)
+/** One of the five statuses — the guard both this door and the service use. */
+export function isWorkStatus(value: unknown): value is WorkStatus {
+  return typeof value === 'string' && (WORK_STATUSES as readonly string[]).includes(value)
 }
 
 type StoredRow = Pick<
@@ -62,7 +63,8 @@ type StoredRow = Pick<
   'workId' | 'status' | 'statusChangedAt' | 'version' | 'updatedBy'
 >
 
-const NEVER_CHANGED = (workId: string): SavedWorkStatus => ({
+/** A work with no saved row: «не начато», version 0, no author, no time. */
+export const NEVER_CHANGED = (workId: string): SavedWorkStatus => ({
   workId,
   status: 'not_started',
   changedAt: null,

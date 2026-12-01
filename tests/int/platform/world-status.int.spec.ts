@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { ensureMemberByEmail } from '@/lib/member'
 import { closePlatformDb, getPlatformDb } from '@/lib/platform/db/client'
+import { platformTransaction } from '@/lib/platform/db/transaction'
 import { readSavedStatuses, writeWorkStatus } from '@/lib/world/status-store'
 
 import { auditEventsFor, auditWatermark } from './audit-helpers'
@@ -150,20 +151,80 @@ describe('writing a work status', () => {
     expect(await rowCount()).toBe(0)
   })
 
-  it('EARS-865: of two racing first writes one is saved and the other refused', async () => {
-    const [a, b] = await Promise.all([
-      write(YULIA, 'w-race', 'in_progress', 0),
-      write(ANTON, 'w-race', 'done', 0),
-    ])
-    expect([a.kind, b.kind].sort()).toEqual(['conflict', 'saved'])
-    expect(await rowCount()).toBe(1)
-    const winner = a.kind === 'saved' ? a : b
-    const loser = a.kind === 'saved' ? b : a
-    expect(loser.current).toMatchObject({
-      status: winner.current.status,
-      version: 1,
-      changedBy: winner.current.changedBy,
+  /**
+   * The lost-insert race, made deterministic: a holder transaction inserts the
+   * work's first row and does NOT commit; the service write then finds no row
+   * under `FOR UPDATE`, passes `decide()` and blocks on the (world_key, work_id)
+   * unique index inside its `ON CONFLICT DO NOTHING` insert. Only after the
+   * database reports it waiting on the holder does the holder commit — so the
+   * write must take the insert-lost branch and re-decide against the winner.
+   */
+  async function raceAgainstUncommittedFirstWrite(
+    holderStatus: string,
+    writerStatus: string,
+  ): ReturnType<typeof write> {
+    let release!: () => void
+    const released = new Promise<void>((resolve) => (release = resolve))
+    let holderPid!: (pid: number) => void
+    const pidKnown = new Promise<number>((resolve) => (holderPid = resolve))
+
+    const holder = fixtureHolder(holderStatus, holderPid, released)
+    const pid = await pidKnown
+    const pending = write(ANTON, 'w-race', writerStatus, 0)
+    try {
+      expect(await isBlockedBy(pid)).toBe(true)
+    } finally {
+      release()
+    }
+    await holder
+    return pending
+  }
+
+  function fixtureHolder(
+    status: string,
+    onPid: (pid: number) => void,
+    released: Promise<void>,
+  ): Promise<void> {
+    return platformTransaction(YULIA, async (tx) => {
+      await tx.execute(sql`insert into core.world_work_status
+          (world_key, work_id, status, status_changed_at, version)
+          values (${KEY}, 'w-race', ${status}, now(), 1)`)
+      const { rows } = await tx.execute<{ pid: number }>(sql`select pg_backend_pid() as pid`)
+      onPid(Number(rows[0].pid))
+      await released
     })
+  }
+
+  async function isBlockedBy(pid: number, timeoutMs = 5_000): Promise<boolean> {
+    const deadline = Date.now() + timeoutMs
+    while (Date.now() < deadline) {
+      const { rows } = await db.execute<{ n: number }>(
+        sql`select count(*)::int as n from pg_stat_activity
+             where ${pid} = any(pg_blocking_pids(pid))`,
+      )
+      if (Number(rows[0].n) > 0) return true
+      await new Promise((resolve) => setTimeout(resolve, 25))
+    }
+    return false
+  }
+
+  it('EARS-865: a first write that loses the insert race to a different status is refused with who and when', async () => {
+    const result = await raceAgainstUncommittedFirstWrite('in_progress', 'done')
+    expect(result.kind).toBe('conflict')
+    expect(result.current).toMatchObject({
+      status: 'in_progress',
+      version: 1,
+      changedBy: 'Юлия Мир',
+    })
+    expect(result.current.changedAt).toBeInstanceOf(Date)
+    expect(await rowCount()).toBe(1)
+  })
+
+  it('EARS-866: a first write that loses the insert race to the same status is unchanged', async () => {
+    const result = await raceAgainstUncommittedFirstWrite('done', 'done')
+    expect(result.kind).toBe('unchanged')
+    expect(result.current).toMatchObject({ status: 'done', version: 1, changedBy: 'Юлия Мир' })
+    expect(await rowCount()).toBe(1)
   })
 
   it('EARS-864: a change is recorded in core.audit_event with its author and old and new status', async () => {
