@@ -79,3 +79,11 @@ export {
   type WorkStatusView,
   type WorldStatusResult,
 } from './status-service'
+// The acceptance-stand seed's doors (#644, tools/platform/world-acceptance-seed.ts)
+// — tooling only; the portal reads and writes statuses through the service above.
+export {
+  overwriteWorkStatuses,
+  readSavedStatuses,
+  type SavedWorkStatus,
+  type SeededWorkStatus,
+} from './status-store'

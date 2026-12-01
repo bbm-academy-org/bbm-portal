@@ -211,6 +211,7 @@ EARS-809, 812, 815, 816 (source fallbacks), 810, 818, 819 (file validity), 820, 
    c. work card, person list, obstacle keys, recipe, index, status writes, polling;
    d. problems list and fly-to.
 7. The starter world (≈20 objects from the brief's sketch) committed to the maps repo as `worlds/bbm.yaml`, and its stand copy `worlds/stand.yaml` with a barrier and its key.
+   Landed in #644: `worlds/stand.yaml` is `worlds/bbm.yaml` plus objects marked «Только стенд» — the barrier (`nmo-barrier`) and its key, four stand people and their works for scenario 6, and a stand-only studio (`stand-studio`), because scenario 1 needs the podcast studio unlit while scenario 6 needs six active works at a studio. The statuses come from `pnpm platform:world:acceptance-seed` (`tools/platform/world-acceptance-seed.ts`): opt-in (`WORLD_ACCEPTANCE_SEED=1`), refuses production and any `WORLD_FILE` but `worlds/stand.yaml`, checks the scenario 1/4/6 preconditions against the loaded stand file with the scene's own derivations before writing, sets staleness through `status_changed_at`, and on a rerun writes nothing or restores the acceptance state (works not in its plan go back to «не начато»).
    **— cut line: the owner's acceptance of the world (scenarios 1–10) runs on the stand in #643 (slice 6d), once 4b's real art and 7's stand world are in.**
 8. Diff animation on a new world version (EARS-872, scenario 11).
 9. The user instruction in the knowledge base (documentation DoD, `bbm-kb`).
