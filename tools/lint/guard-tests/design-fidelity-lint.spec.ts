@@ -37,14 +37,22 @@ import {
  */
 
 /** A synthetic PR: the file list carries the API's `status` (added/modified/…). */
+type PrFile = {
+  path: string
+  status?: string
+  previousPath?: string
+  additions?: number
+  deletions?: number
+  patch?: string
+}
 function pr({
   number = 1,
   body = '',
-  files = [] as { path: string; status?: string }[],
+  files = [] as PrFile[],
 }: {
   number?: number
   body?: string
-  files?: { path: string; status?: string }[]
+  files?: PrFile[]
 }) {
   return { number, body, files: files.map((f) => ({ status: 'modified', ...f })) }
 }
@@ -94,7 +102,14 @@ function makeGh({
           ? {
               status: 0,
               stdout: JSON.stringify(
-                payload.files.map((f) => ({ filename: f.path, status: f.status })),
+                payload.files.map((f) => ({
+                  filename: f.path,
+                  status: f.status,
+                  previous_filename: f.previousPath,
+                  additions: f.additions,
+                  deletions: f.deletions,
+                  patch: f.patch,
+                })),
               ),
               stderr: '',
             }
@@ -655,5 +670,110 @@ describe('design-fidelity-lint: driver contract', () => {
     const run = runDesignFidelityLint({ prNumber: 364, gh: gh.gh, index: '# no index here\n' })
     expect(run.verdict).toBe('error')
     expect(run.exitCode).toBe(1)
+  })
+})
+
+/**
+ * #661: PR #660 `git mv`-ed every `/p/*` page into the URL-less route group
+ * `p/(workspace)/` and this gate BLOCKed it with one `wireframe` finding per
+ * moved file. A move is not a visual change; the shared UI-diff definition now
+ * says so (its own cases are in stage-b-lint.spec.ts), and the gate follows.
+ */
+describe('design-fidelity-lint: a pure move is not a visual change (#661)', () => {
+  const MOVED_INDEX = indexMd([
+    '| `p-launcher.html` | `/p` home launcher | `src/app/(platform)/p/**` | wireframe | **original** — wireframe | #314 |',
+  ])
+  const rows = rowsOf(MOVED_INDEX)
+  const OLD = 'src/app/(platform)/p/TopBar.tsx'
+  const NEW = 'src/app/(platform)/p/(workspace)/TopBar.tsx'
+  const commentPatch = [
+    '@@ -5,3 +5,3 @@',
+    ' /**',
+    '- * `src/app/(platform)/p/layout.tsx` so every `/p/*` page carries it.',
+    '+ * `src/app/(platform)/p/(workspace)/layout.tsx` so every workspace page carries it.',
+    ' */',
+  ].join('\n')
+  const jsxPatch = [
+    '@@ -20,3 +20,3 @@',
+    '   return (',
+    '-    <header className="h-12 border-b">',
+    '+    <header className="h-16 bg-primary">',
+    '       {children}',
+  ].join('\n')
+
+  it('a PR of R100 and comment-only renames under a wireframe row needs no design GO', () => {
+    const result = checkDesignFidelity({
+      pr: pr({
+        number: 660,
+        files: [
+          { path: NEW, previousPath: OLD, status: 'renamed', additions: 0, deletions: 0 },
+          {
+            path: 'src/app/(platform)/p/(workspace)/admin/page.tsx',
+            previousPath: 'src/app/(platform)/p/admin/page.tsx',
+            status: 'renamed',
+            additions: 1,
+            deletions: 1,
+            patch: commentPatch,
+          },
+        ],
+      }),
+      rows,
+    })
+    expect(result.verdict).toBe('skip')
+    expect(result.findings).toEqual([])
+  })
+
+  it('a renamed file with a real JSX edit still BLOCKs as a wireframe surface', () => {
+    const result = checkDesignFidelity({
+      pr: pr({
+        files: [
+          {
+            path: NEW,
+            previousPath: OLD,
+            status: 'renamed',
+            additions: 1,
+            deletions: 1,
+            patch: jsxPatch,
+          },
+        ],
+      }),
+      rows,
+    })
+    expect(result.verdict).toBe('violation')
+    expect(result.findings.map((f) => [f.kind, f.path])).toEqual([['wireframe', NEW]])
+  })
+
+  it('the driver carries the rename source, the counts and the patch through from the files API', () => {
+    const moveOnly = makeGh({
+      prs: {
+        660: pr({
+          number: 660,
+          files: [{ path: NEW, previousPath: OLD, status: 'renamed', additions: 0, deletions: 0 }],
+        }),
+      },
+    })
+    expect(
+      runDesignFidelityLint({ prNumber: 660, gh: moveOnly.gh, index: MOVED_INDEX }).exitCode,
+    ).toBe(0)
+    const edited = makeGh({
+      prs: {
+        661: pr({
+          number: 661,
+          files: [
+            {
+              path: NEW,
+              previousPath: OLD,
+              status: 'renamed',
+              additions: 1,
+              deletions: 1,
+              patch: jsxPatch,
+            },
+          ],
+        }),
+      },
+    })
+    const run = runDesignFidelityLint({ prNumber: 661, gh: edited.gh, index: MOVED_INDEX })
+    expect(run.exitCode).toBe(1)
+    expect(run.lines.join('\n')).toContain(NEW)
   })
 })

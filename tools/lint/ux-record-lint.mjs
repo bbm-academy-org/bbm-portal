@@ -156,7 +156,11 @@ const SHAPE = [
  *            message: string}}
  */
 export function checkUxRecord(pr, issueComments = []) {
-  const files = (pr?.files ?? []).map((f) => (typeof f === 'string' ? f : f?.path)).filter(Boolean)
+  // Whole entries, not just paths: the shared UI-diff definition excuses a pure
+  // move (#661) only from the status / rename source / patch the entry carries.
+  const files = (pr?.files ?? [])
+    .map((f) => (typeof f === 'string' ? { path: f } : f))
+    .filter((f) => f?.path)
   const rendered = renderFiles(files)
   const number = pr?.number ?? '?'
 

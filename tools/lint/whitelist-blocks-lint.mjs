@@ -455,8 +455,8 @@ export function ghPrArgs(prNumber) {
 
 /**
  * ONE page of the PR's changed files, WITH the patch. `lib/gh.mjs`'s
- * `normalizeFilesPage` drops `patch`; this guard reads the diff CONTENT, so it
- * keeps `normalizePatchPage` over the same argv builder and page bound (§8).
+ * `normalizeFilesPage` predates this guard's need for the diff CONTENT (it keeps
+ * `patch` only since #661), so this guard keeps `normalizePatchPage` over the same argv builder and page bound (§8).
  */
 export function ghFilesArgs(prNumber, page, perPage = prFilesPageSize()) {
   return prFilesArgs(prNumber, page, { repo: REPO, perPage })
