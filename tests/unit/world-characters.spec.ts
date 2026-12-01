@@ -9,6 +9,7 @@ import {
   characterPlans,
   currentStatuses,
   ART_ASPECT,
+  ABOVE_PILE,
   boxesOverlap,
   packCharacters,
   spriteBox,
@@ -238,19 +239,45 @@ describe('asleep, buried, in the capital (EARS-853, EARS-854, EARS-855)', () => 
     )
   })
 
-  it('EARS-855: the pile grows with how far over the threshold the person is', () => {
-    const height = (extra: number) => {
+  it('EARS-855: the pile grows with how far over the threshold the person is — wider, never over the shoulders', () => {
+    const pileOf = (extra: number, source?: string) => {
       const seed: Seed = { 'line-frame': 'in_progress', 'quality-check': 'in_progress' }
       for (let i = 0; i < extra; i += 1) seed[`extra-${i}`] = 'in_progress'
-      const m = scene(seed, withExtraWorks(extra))
+      const m = scene(seed, source ?? withExtraWorks(extra))
       const pile = m.sprites.filter((s) => s.kind === 'pile' && s.objectId === 'boris')
       const boris = characterOf(m, 'boris')
-      return { top: boris.y - Math.min(...pile.map((s) => s.y)), count: pile.length }
+      const boxes = pile.map((s) => spriteBox(s))
+      return {
+        boris,
+        arts: pile.map((s) => s.art),
+        count: pile.length,
+        width: Math.max(...boxes.map((b) => b.right)) - Math.min(...boxes.map((b) => b.left)),
+        top: Math.min(...boxes.map((b) => b.top)),
+      }
     }
-    const one = height(2) // 4 active, threshold 3 → over by 1
-    const three = height(4) // over by 3
+    const one = pileOf(2) // 4 active, threshold 3 → over by 1
+    const three = pileOf(4) // over by 3
+    const seven = pileOf(8) // over by 7
     expect(three.count).toBeGreaterThan(one.count)
-    expect(three.top).toBeGreaterThan(one.top)
+    expect(seven.width).toBeGreaterThan(three.width)
+    expect(three.width).toBeGreaterThan(one.width)
+    // Head and shoulders always above every piece, however far over.
+    for (const { boris, top } of [one, three, seven]) {
+      const figure = spriteBox(boris)
+      expect(top, 'pile top').toBeGreaterThanOrEqual(
+        figure.top + ABOVE_PILE * (figure.bottom - figure.top) - 0.5,
+      )
+    }
+    // Under papers too (a place that names its own material).
+    const papers = pileOf(
+      4,
+      withExtraWorks(4).replace(/(\n  - id: factory\n)/, '$1    material: papers\n'),
+    )
+    const figure = spriteBox(papers.boris)
+    expect(papers.arts.every((a) => a === 'item/document')).toBe(true)
+    expect(papers.top).toBeGreaterThanOrEqual(
+      figure.top + ABOVE_PILE * (figure.bottom - figure.top) - 0.5,
+    )
   })
 
   it('EARS-853: a person with no active current work stands in the capital', () => {
@@ -631,18 +658,39 @@ describe('a crowd at one place stays readable (EARS-852, EARS-825)', () => {
     }
   })
 
-  it('EARS-825: a crowded yard moves the street in front and the rows behind it, not the people', () => {
-    const quiet = scene({ 'line-frame': 'in_progress' }, crowdedFactory(0))
-    const crowd = scene(cases[4][1], crowdedFactory(2, 4))
-    const below = (m: SceneModel) => {
-      const factory = anchorOf(m, 'factory')
-      const front = m.streets
-        .filter((s) => s.from.y === s.to.y && s.from.y > factory.y)
-        .map((s) => s.from.y - factory.y)
-      return Math.min(...front)
+  it('EARS-820: places, obstacles, goals and streets stand where the file puts them — whatever the statuses and the time', () => {
+    // The review's case: guests at a second place too, a crowd that turns stale
+    // overnight — the yards are sized from the file, so nothing moves.
+    const source = crowdedFactory(2, 4).replace(
+      /(  - id: guest-work-[0-2]\n    title: [^\n]+\n    place: )factory/g,
+      '$1client-workshop',
+    )
+    const { world, layout } = load(source)
+    const geometry = (m: SceneModel) => ({
+      anchors: m.sprites
+        .filter((s) => s.kind === 'place' || s.kind === 'obstacle' || s.kind === 'goal')
+        .map((s) => `${s.objectId}@${s.x},${s.y}`)
+        .sort(),
+      streets: m.streets.map((st) => [st.region, st.from.x, st.from.y, st.to.x, st.to.y]),
+      roads: m.roads.map((r) => [r.from, r.c1, r.c2, r.to]),
+      landmarks: m.regions.map((r) => r.landmark ?? null),
+    })
+    const statusSets: Seed[] = [
+      {},
+      { ...cases[4][1], 'guest-work-0': ['in_progress', 13], 'guest-work-1': ['delivering', 13] },
+    ]
+    const later = new Date(NOW.getTime() + 2 * 86_400_000)
+    const shots: SceneModel[] = []
+    for (const seed of statusSets) {
+      const statuses = statusesOf(world, seed)
+      for (const now of [NOW, later]) shots.push(buildScene(world, layout, statuses, now))
     }
-    expect(below(crowd)).toBeGreaterThan(below(quiet))
-    expectCharactersClear(quiet)
+    const first = geometry(shots[0])
+    expect(first.anchors.length).toBeGreaterThan(5)
+    for (const shot of shots.slice(1)) expect(geometry(shot)).toEqual(first)
+    // The crowded scene really differs from the empty one — and stays clear.
+    expect(characters(shots[2]).filter((c) => c.pose !== 'stand').length).toBeGreaterThan(5)
+    for (const shot of shots) expectCharactersClear(shot)
   })
 
   it('EARS-852: characters are always drawn at full size — never shrunk to fit', () => {

@@ -96,3 +96,31 @@ export function characterPlans(
     }
   })
 }
+
+/**
+ * EARS-820/825: who can ever be drawn at each place or obstacle — read from the
+ * file alone, never from statuses or the time: a person may stand at the place
+ * of any of their works, and at the obstacle any of them waits on while «жду
+ * другую сторону» (`waitTarget`). The scene sizes each yard for this crowd, so
+ * a status change or a passing day never moves a building or a street.
+ * Person ids per spot id, in file order.
+ */
+export function possibleCrowds(world: World): Map<string, string[]> {
+  const obstacles = new Set(world.obstacles.map((o) => o.id))
+  const spots = new Map<string, Set<string>>()
+  const add = (spot: string, person: string) =>
+    spots.set(spot, (spots.get(spot) ?? new Set()).add(person))
+  for (const work of world.works) {
+    if (!work.person) continue
+    add(work.place, work.person)
+    const target = waitTarget(work)
+    if (target.kind === 'place' || obstacles.has(target.id)) add(target.id, work.person)
+  }
+  const order = new Map(world.people.map((p, i) => [p.id, i]))
+  return new Map(
+    [...spots].map(([spot, who]) => [
+      spot,
+      [...who].filter((id) => order.has(id)).sort((a, b) => order.get(a)! - order.get(b)!),
+    ]),
+  )
+}

@@ -190,19 +190,6 @@ function emptyChair(): StandIn {
 }
 
 /** The goal post (EARS-834): an orange pennant on a pole over a stone base. */
-/** The bench a sleeper lies on (EARS-854) — the 3b mockup's `bench`. */
-function bench(): StandIn {
-  const x = 25
-  const y = 70
-  const body = `
-  ${shadow(x + 90, y + 60, 110, 14)}
-  ${stk(`M${x},${y} h180 v18 h-180 Z`, '#b97a44', 10, 4)}
-  ${stk(`M${x + 14},${y + 18} h12 v40 h-12 Z M${x + 154},${y + 18} h12 v40 h-12 Z`, '#8a5430', 8, 4)}
-  ${stk(`M${x - 4},${y - 50} h188 v16 h-188 Z`, '#c98a4a', 10, 4)}
-  ${stk(`M${x + 20},${y - 34} h10 v34 h-10 Z M${x + 150},${y - 34} h10 v34 h-10 Z`, '#8a5430', 8, 4)}`
-  return { svg: svg(230, 150, body), width: 230, height: 150, ax: x + 90, ay: y + 60 }
-}
-
 function goalPost(): StandIn {
   const x = 70
   const y = 236
@@ -214,6 +201,19 @@ function goalPost(): StandIn {
   <path d="M${x + 20},${y - 186} q34,-8 66,4" stroke="#ffc95a" stroke-width="6" fill="none" stroke-linecap="round"/>
   <circle cx="${x}" cy="${y - 216}" r="10" fill="#ffc95a" stroke="${INK}" stroke-width="4"/>`
   return { svg: svg(196, 260, body), width: 196, height: 260, ax: x, ay: y + 4 }
+}
+
+/** The bench a sleeper lies on (EARS-854) — the 3b mockup's `bench`. */
+function bench(): StandIn {
+  const x = 25
+  const y = 70
+  const body = `
+  ${shadow(x + 90, y + 60, 110, 14)}
+  ${stk(`M${x},${y} h180 v18 h-180 Z`, '#b97a44', 10, 4)}
+  ${stk(`M${x + 14},${y + 18} h12 v40 h-12 Z M${x + 154},${y + 18} h12 v40 h-12 Z`, '#8a5430', 8, 4)}
+  ${stk(`M${x - 4},${y - 50} h188 v16 h-188 Z`, '#c98a4a', 10, 4)}
+  ${stk(`M${x + 20},${y - 34} h10 v34 h-10 Z M${x + 150},${y - 34} h10 v34 h-10 Z`, '#8a5430', 8, 4)}`
+  return { svg: svg(230, 150, body), width: 230, height: 150, ax: x + 90, ay: y + 60 }
 }
 
 // ── scenery ─────────────────────────────────────────────────────────────────

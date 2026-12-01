@@ -18,9 +18,15 @@ import {
   obstacleOpen,
   personState,
   goalProgress,
+  worksOf,
   type CurrentStatuses,
 } from './derive'
-import { characterPlans, type CharacterAction, type CharacterPlan } from './characters'
+import {
+  characterPlans,
+  possibleCrowds,
+  type CharacterAction,
+  type CharacterPlan,
+} from './characters'
 import type { WorldLayout } from './placement'
 import type { World } from './schema'
 
@@ -283,8 +289,12 @@ export function buildScene(
 
   // ── who stands where (EARS-852): each spot's crowd is packed on its yard ──
   // The yard is the ground in front of a place or obstacle, between its base
-  // and the street in front; the street moves down as far as the crowd needs,
-  // so people stand on the ground and never on a building (EARS-825, #641).
+  // and the street in front. It is sized from the FILE (EARS-820): for everyone
+  // who can ever stand there, at their widest shape — so a status change or a
+  // passing day never moves a building or a street, and people stand on the
+  // ground and never on a building (EARS-825, #641).
+  const possible = possibleCrowds(world)
+  const peopleById = new Map(world.people.map((p) => [p.id, p]))
   const plans = characterPlans(world, statuses, now)
   const crowds = new Map<string, CharacterPlan[]>()
   for (const plan of plans) {
@@ -294,14 +304,14 @@ export function buildScene(
   const yardTitles = new Map<string, string>()
   for (const p of world.places) yardTitles.set(p.id, p.title)
   for (const o of world.obstacles) yardTitles.set(o.id, o.title)
-  const packed = new Map<string, PackedCrowd>()
-  // How many things lie at each place (keys until «готово», empty chairs) —
-  // the lane down a region's left side passes beyond the first column's.
+  const yards = new Map<string, Yard>()
+  // How many things can lie at each place (every key work's key, every empty
+  // chair) — the lane down a region's left side passes beyond the first
+  // column's. Counted from the file, so the lane never moves (EARS-820).
   const lyingCount = new Map<string, number>()
   const lies = (placeId: string) => lyingCount.set(placeId, (lyingCount.get(placeId) ?? 0) + 1)
   for (const obstacle of world.obstacles) {
-    for (const work of keyWorks(world, obstacle.id))
-      if (statusOf(work.id) !== 'done') lies(work.place)
+    for (const work of keyWorks(world, obstacle.id)) lies(work.place)
   }
   for (const work of world.works) if (!work.person) lies(work.place)
 
@@ -337,20 +347,25 @@ export function buildScene(
     }
     pitchOf.set(region.id, pitch)
 
-    // Each spot's yard: wide enough for its crowd to stand side by side on one
-    // line where it can; how wide each column's widest yard is, and how deep
-    // each row's deepest.
+    // Each spot's yard, from the file: wide enough for up to four of the people
+    // who can stand there to stand side by side; how wide each column's widest
+    // yard is, and how deep each row's deepest.
     const baseHalf = pitch.x / 2 - 12
     const yardHalf = new Map<number, number>()
     const yardDepth = new Map<number, number>()
     for (const [id, o] of own) {
-      const crowd = crowds.get(id)
-      if (!crowd) continue
+      const who = possible.get(id)
+      if (!who || who.length === 0) continue
       const title = yardTitles.get(id)
-      const fit = packYard(crowd, world, baseHalf, title ? [tagBox(title, 0, 10)] : [])
-      packed.set(id, fit)
-      yardHalf.set(o.local.x, Math.max(yardHalf.get(o.local.x) ?? baseHalf, fit.half))
-      yardDepth.set(o.local.y, Math.max(yardDepth.get(o.local.y) ?? 0, fit.depth))
+      const yard = sizeYard(
+        who.map((p) => peopleById.get(p)!),
+        world,
+        baseHalf,
+        title ? [tagBox(title, 0, 10)] : [],
+      )
+      yards.set(id, yard)
+      yardHalf.set(o.local.x, Math.max(yardHalf.get(o.local.x) ?? baseHalf, yard.half))
+      yardDepth.set(o.local.y, Math.max(yardDepth.get(o.local.y) ?? 0, yard.depth))
     }
     // Neighbouring columns stand the grid's pitch apart, or further when their
     // yards need the room.
@@ -683,7 +698,7 @@ export function buildScene(
   }
 
   // ── characters (EARS-825, EARS-850, EARS-852–857) ─────────────────────────
-  drawCrowds(world, crowds, packed, {
+  drawCrowds(world, crowds, yards, {
     push,
     anchorOf: (id) => anchors.get(id),
     laterOf,
@@ -978,11 +993,16 @@ const PILE_PARTS: ReadonlyArray<readonly [ConveyorPart | 'crate', number]> = [
 const PAPER_WIDTH = 48
 /**
  * How a pile is stacked: `rise` between layers, `step` between pieces of a
- * layer; at most `layers` high (the head stays in view) and `cols` wide (the
- * pile stays on its yard).
+ * layer; at most `layers` high — more overload makes it wider, not higher —
+ * and `cols` wide.
  */
-const PARTS_PILE = { rise: 15, step: 36, layers: 5, cols: 5 }
-const PAPER_PILE = { rise: 14, step: 30, layers: 5, cols: 5 }
+const PARTS_PILE = { rise: 15, step: 36, layers: 3, cols: 8 }
+const PAPER_PILE = { rise: 14, step: 30, layers: 3, cols: 8 }
+/**
+ * How much of a buried figure always stays above its pile, from the top: the
+ * head and the shoulders (#641 review — the pile never covers the face).
+ */
+export const ABOVE_PILE = 0.5
 
 /**
  * The art's height over its width (the cut PNG in `public/p/world/`), so the
@@ -1138,30 +1158,113 @@ export function yardArea(half: number): SceneBox {
   return { left: -half, right: half, top: 4, bottom: YARD_MAX_DEPTH }
 }
 
-/** How far a yard may widen (each side) before its crowd takes a second line. */
-const YARD_MAX_HALF = 560
+/** How far a yard may widen (each side) before its crowd takes a further line. */
+const YARD_MAX_HALF = 640
 const YARD_WIDEN_STEP = 20
+/** At most this many people stand side by side on one line of a yard. */
+const YARD_LINE = 4
 
 /**
- * EARS-825/852: a spot's crowd on its yard — at the column's own share first,
- * widened step by step until everyone stands on the front line (as the design
- * shows them: side by side in front of the place), or the yard is as wide as
- * it may be and the rest take the next lines.
+ * A place's or obstacle's yard, sized from the file (EARS-820): its half-width
+ * and depth below the anchor, the boxes its crowd keeps off (the spot's own
+ * tag), and a reserved foot spot for everyone who can ever stand there.
  */
-function packYard(
-  crowd: readonly CharacterPlan[],
+export interface Yard {
+  half: number
+  depth: number
+  blocked: readonly SceneBox[]
+  slots: ReadonlyMap<string, { x: number; y: number } | null>
+}
+
+/**
+ * The widest a person can ever be drawn (EARS-820/825): the union of every
+ * action's figure and tag — the bench, and the pile at the tallest overload
+ * the file allows (all of the person's works active), of either material.
+ */
+function widestShape(person: World['people'][number], world: World): CharacterShape {
+  const maxOver = Math.max(0, worksOf(world, person.id).length - world.settings.overload_threshold)
+  const plan = (action: CharacterAction, material: CharacterPlan['material'] = null) =>
+    ({
+      personId: person.id,
+      action,
+      spot: { kind: 'capital' },
+      workId: null,
+      material,
+      overBy: action === 'buried' ? maxOver : 0,
+    }) satisfies CharacterPlan
+  const plans: CharacterPlan[] = [plan('kneel'), plan('carry'), plan('wait'), plan('asleep')]
+  if (maxOver > 0) plans.push(plan('buried', 'parts'), plan('buried', 'papers'))
+  const shapes = plans.map((p) => characterShape(p, person))
+  const unite = (bs: SceneBox[]): SceneBox => ({
+    left: Math.min(...bs.map((b) => b.left)),
+    right: Math.max(...bs.map((b) => b.right)),
+    top: Math.min(...bs.map((b) => b.top)),
+    bottom: Math.max(...bs.map((b) => b.bottom)),
+  })
+  return { figure: unite(shapes.map((s) => s.figure)), tag: unite(shapes.map((s) => s.tag)) }
+}
+
+/**
+ * EARS-820/825: a spot's yard from the file — everyone who can stand there at
+ * their widest, packed widest first; widened step by step until up to four
+ * stand side by side on the front line (as the design shows them), or the
+ * yard is as wide as it may be; the rest take further lines forward. Statuses
+ * and the time play no part, so the yard — and every anchor and street that
+ * makes room for it — stays put.
+ */
+function sizeYard(
+  people: ReadonlyArray<World['people'][number]>,
   world: World,
   baseHalf: number,
   blocked: readonly SceneBox[],
-): PackedCrowd & { half: number } {
-  let fit: PackedCrowd | null = null
+): Yard {
+  const members = people
+    .map((person, i) => {
+      const shape = widestShape(person, world)
+      const wide = Math.max(
+        shape.figure.right - shape.figure.left,
+        shape.tag.right - shape.tag.left,
+      )
+      return { person, i, shape, wide }
+    })
+    .sort((a, b) => b.wide - a.wide || a.i - b.i)
+  const want = Math.min(members.length, YARD_LINE)
   let half = baseHalf
-  for (; half <= YARD_MAX_HALF; half += YARD_WIDEN_STEP) {
-    fit = packCrowd(crowd, world, yardArea(half), blocked)
-    const front = Math.min(...fit.spots.map((p) => (p ? p.y : Infinity)))
-    if (fit.spots.every((p) => p && p.y === front)) break
+  let spots: Array<{ x: number; y: number } | null> = []
+  for (; ; half += YARD_WIDEN_STEP) {
+    half = Math.min(half, YARD_MAX_HALF)
+    spots = packCharacters(
+      members.map((m) => m.shape),
+      yardArea(half),
+      blocked,
+    )
+    const front = Math.min(...spots.map((p) => (p ? p.y : Infinity)))
+    const onFront = spots.filter((p) => p && p.y === front).length
+    if ((onFront >= want && spots.every(Boolean)) || half >= YARD_MAX_HALF) break
   }
-  return { ...fit!, half: Math.min(half, YARD_MAX_HALF) }
+  const depth = Math.max(0, ...spots.map((p, i) => (p ? p.y + members[i].shape.tag.bottom : 0)))
+  return {
+    half,
+    depth,
+    blocked,
+    slots: new Map(members.map((m, i) => [m.person.id, spots[i]])),
+  }
+}
+
+/**
+ * EARS-852/825: today's crowd at a spot, packed afresh inside its fixed yard
+ * (side by side, the widest first). Should the greedy packing not fit them all,
+ * each takes the spot reserved for their widest shape — which always fits.
+ */
+function placeCrowd(crowd: readonly CharacterPlan[], world: World, yard: Yard): PackedCrowd {
+  const area = { ...yardArea(yard.half), bottom: yard.depth }
+  const fit = packCrowd(crowd, world, area, yard.blocked)
+  if (fit.spots.every(Boolean)) return fit
+  return {
+    order: [...crowd],
+    spots: crowd.map((p) => yard.slots.get(p.personId) ?? null),
+    depth: yard.depth,
+  }
 }
 
 /**
@@ -1226,7 +1329,7 @@ const CAPITAL_SQUARE: SceneBox = { left: -440, right: 440, top: -140, bottom: 32
 function drawCrowds(
   world: World,
   crowds: ReadonlyMap<string, CharacterPlan[]>,
-  packed: ReadonlyMap<string, PackedCrowd>,
+  yards: ReadonlyMap<string, Yard>,
   ctx: CrowdContext,
 ) {
   const people = new Map(world.people.map((p) => [p.id, p]))
@@ -1259,7 +1362,8 @@ function drawCrowds(
       fit = packCrowd(crowd, world, CAPITAL_SQUARE, blocked)
     } else {
       anchor = ctx.anchorOf(key)
-      fit = packed.get(key)
+      const yard = yards.get(key)
+      fit = yard ? placeCrowd(crowd, world, yard) : undefined
     }
     if (!anchor || !fit) continue
     const at0 = anchor
@@ -1354,9 +1458,12 @@ function characterSprites(
 
   if (plan.action === 'buried') {
     // EARS-855: the standing figure sunk into a pile of the place's material in
-    // front of it — three pieces more and a layer higher for each work over
-    // the threshold, up to the chin: the head always stays in view.
+    // front of it — three pieces more for each work over the threshold, a layer
+    // higher up to three, then only wider: no piece rises past the shoulders,
+    // so the head and shoulders always stay in view.
     const sprites: SpriteInput[] = [{ ...base, ...at, width: k(standWidth), depth }]
+    const figureHeight = standWidth * (ART_ASPECT[meaningKey(meaning)] ?? 1)
+    const pileTop = at.y - (1 - ABOVE_PILE) * figureHeight
     const papers = plan.material !== 'parts'
     const pile = papers ? PAPER_PILE : PARTS_PILE
     const layers = Math.min(pile.layers, 2 + plan.overBy)
@@ -1369,18 +1476,32 @@ function characterSprites(
       const [piece, width] = papers
         ? (['document', PAPER_WIDTH] as const)
         : PILE_PARTS[i % PILE_PARTS.length]
+      const pieceMeaning: Meaning =
+        piece === 'document' || piece === 'crate'
+          ? { kind: 'item', item: piece }
+          : { kind: 'conveyor-part', part: piece }
+      const x = at.x + k(col * pile.step + (layer % 2 === 0 ? -6 : 6))
+      const rotation = ((i * 47) % 61) - 30
+      let y = at.y + k(-8 - layer * pile.rise)
+      // A tall piece (a crate) is set lower so it stays under the shoulders.
+      const top = spriteBox({
+        x,
+        y,
+        width: k(width),
+        kind: 'pile',
+        art: meaningKey(pieceMeaning),
+        rotation,
+      }).top
+      if (top < pileTop) y += Math.ceil(pileTop - top)
       sprites.push({
         key: `pile:${person.id}:${i}`,
         objectId: person.id,
         kind: 'pile',
-        meaning:
-          piece === 'document' || piece === 'crate'
-            ? { kind: 'item', item: piece }
-            : { kind: 'conveyor-part', part: piece },
-        x: at.x + k(col * pile.step + (layer % 2 === 0 ? -6 : 6)),
-        y: at.y + k(-8 - layer * pile.rise),
+        meaning: pieceMeaning,
+        x,
+        y,
         width: k(width),
-        rotation: ((i * 47) % 61) - 30,
+        rotation,
         look,
         // Over the person; the bottom layers in front of the upper ones.
         depth: depth + 0.0001 * (1 + (layers - layer) + i * 0.01),

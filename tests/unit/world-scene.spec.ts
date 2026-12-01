@@ -239,8 +239,10 @@ describe('regions, roads, fog, grey (EARS-834–837)', () => {
 
   it('the places of a region stand along its streets, which meet the roads', () => {
     const model = scene()
+    // A place's street runs along the front of its yard — the ground in front of
+    // the base where its people can stand, sized from the file (#641).
     for (const s of model.sprites.filter((x) => x.kind === 'place' && !x.hidden)) {
-      const near = model.streets.some((st) => distanceToSegment(s, st.from, st.to) < 120)
+      const near = model.streets.some((st) => distanceToSegment(s, st.from, st.to) < 300)
       expect(near, s.objectId).toBe(true)
     }
     for (const road of model.roads) {
