@@ -241,6 +241,9 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
         'gameobjectup',
         (pointer: Phaser.Input.Pointer, object: Phaser.GameObjects.GameObject) => {
           if (pointer.getDistance() > CLICK_SLOP) return
+          // Phaser also hears a release on the page outside the canvas (a
+          // panel's button lying over a sprite): only a click ON the canvas picks.
+          if (pointer.event?.target !== this.game.canvas) return
           const target = object.getData('target') as WorldTarget | undefined
           if (target) options.onPick?.(target)
         },

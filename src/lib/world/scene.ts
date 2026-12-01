@@ -12,11 +12,9 @@ import {
   conveyorParts,
   constructionWorks,
   isActive,
-  isStale,
   isStarted,
   keyWorks,
   obstacleOpen,
-  personState,
   goalProgress,
   worksOf,
   type CurrentStatuses,
@@ -28,6 +26,7 @@ import {
   type CharacterPlan,
 } from './characters'
 import type { WorldLayout } from './placement'
+import { worldProblems } from './problems'
 import type { World } from './schema'
 
 /**
@@ -928,26 +927,11 @@ export function growScenery(
 }
 
 /**
- * The number on «Что мешает» (EARS-881): closed obstacles with a started key,
- * works «жду другую сторону», stale works and overloaded people — each counted
- * once. The list itself is slice 6d.
+ * The number on «Что мешает» (EARS-881): the length of the problems list
+ * (`worldProblems`, slice 6d) — one definition for the number and the rows.
  */
 export function problemCount(world: World, statuses: CurrentStatuses, now: Date): number {
-  let count = 0
-  for (const obstacle of world.obstacles) {
-    const keys = keyWorks(world, obstacle.id)
-    const started = keys.some((w) => isStarted(statuses.get(w.id)?.status ?? 'not_started'))
-    if (started && !obstacleOpen(world, obstacle.id, statuses)) count += 1
-  }
-  for (const work of world.works) {
-    const record = statuses.get(work.id)
-    if (!record) continue
-    if (record.status === 'waiting' || isStale(world, record, now)) count += 1
-  }
-  for (const person of world.people) {
-    if (personState(world, person.id, statuses, now).overloaded) count += 1
-  }
-  return count
+  return worldProblems(world, statuses, now).length
 }
 
 // ── characters (slice 6b, #641) ──────────────────────────────────────────────

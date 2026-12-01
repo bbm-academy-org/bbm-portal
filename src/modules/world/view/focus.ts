@@ -18,11 +18,14 @@ export type WorldTarget =
   | { kind: 'obstacle'; id: string }
   | { kind: 'goal'; id: string }
 
-/** An open panel: an object's, or the atlas (which lights nothing). */
+/**
+ * An open panel: an object's, or a list that lights nothing — the atlas, or the
+ * problems list before a row is shown (slice 6d: a shown row focuses its object).
+ */
 export type WorldFocus =
   | { kind: 'work'; id: string; placeId?: string }
   | { kind: 'person' | 'obstacle' | 'goal'; id: string }
-  | { kind: 'atlas' }
+  | { kind: 'atlas' | 'problems' }
 
 /** The panel's width plus its 16 px inset: the strip at the right the panel covers. */
 export const PANEL_DOCK = 448 + 16
@@ -51,7 +54,7 @@ export function targetOfSprite(s: SceneSprite): WorldTarget | null {
 
 /** The sprites an open panel lights; a work with no sprite of its own lights its place. */
 export function litSprites(sprites: readonly SceneSprite[], focus: WorldFocus): SceneSprite[] {
-  if (focus.kind === 'atlas') return []
+  if (focus.kind === 'atlas' || focus.kind === 'problems') return []
   const visible = sprites.filter((s) => !s.hidden && s.look !== 'silhouette')
   const own = visible.filter((s) => {
     const t = targetOfSprite(s)

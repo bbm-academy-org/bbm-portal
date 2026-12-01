@@ -5,9 +5,10 @@ import {
   buildScene,
   currentStatuses,
   getWorld,
-  problemCount,
   workStatuses,
   worldPanels,
+  worldProblems,
+  type Problem,
   type StatusRecord,
   type WorldPanels,
 } from '@/lib/world'
@@ -35,7 +36,7 @@ export default async function WorldPage() {
   const now = new Date()
 
   let scene = null
-  let problems = 0
+  let problems: Problem[] = []
   let panels: WorldPanels | null = null
   if (load.world && load.layout) {
     const result = await workStatuses(await auth(), load)
@@ -45,7 +46,8 @@ export default async function WorldPage() {
     )
     const statuses = currentStatuses(load.world, saved)
     scene = buildScene(load.world, load.layout, statuses, now)
-    problems = problemCount(load.world, statuses, now)
+    // «Что мешает» and its list (slices 6a/6d, EARS-881): one model for both.
+    problems = worldProblems(load.world, statuses, now)
     // The cards, lists, recipes and atlas of slice 6c (#642), from the same statuses.
     panels = worldPanels(load.world, views, { example: load.example })
   }

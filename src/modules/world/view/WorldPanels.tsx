@@ -6,6 +6,7 @@ import type {
   AtlasModel,
   KeysPanelModel,
   PersonPanelModel,
+  Problem,
   RecipePanelModel,
   WorkCardModel,
   WorkRow,
@@ -14,7 +15,7 @@ import type {
 } from '@/lib/world'
 
 import type { WorldTarget } from './focus'
-import { changeTime, currentWorksCount, worksCount } from './format'
+import { changeTime, currentWorksCount, problemsCount, worksCount } from './format'
 import { STATUS_TONES } from './status-tones'
 import { WorldPanel } from './WorldPanel'
 
@@ -26,6 +27,10 @@ import { WorldPanel } from './WorldPanel'
  * as a 3×2 slot grid (EARS-845) and the atlas (EARS-868). Every entry is a
  * button, so the whole set works from the keyboard (EARS-870). Status colours
  * appear only here, as the one chip (dot + label, EARS-830).
+ *
+ * Slice 6d (#643): the problems list (EARS-881/882) — a row per problem with
+ * its type label, title, one-line reason and «Показать», which flies the
+ * camera to the problem's place and lights it; the shown row reads «Показываю».
  */
 
 type Labels = Record<WorkStatus, string>
@@ -189,8 +194,9 @@ export function WorkCardPanel({
             role="radio"
             aria-checked={checked === status}
             tabIndex={checked === status ? 0 : -1}
-            aria-disabled={!card.editable || undefined}
-            disabled={pending !== null}
+            // Not `disabled` while a save runs: a disabled button drops the
+            // keyboard focus to <body>. `pick` ignores clicks while pending.
+            aria-disabled={!card.editable || pending !== null || undefined}
             onClick={() => pick(status)}
           >
             <StatusChip status={status} labels={labels} />
@@ -441,6 +447,68 @@ export function AtlasPanel({
           ))}
         </ul>
       </div>
+    </WorldPanel>
+  )
+}
+
+export function ProblemsPanel({
+  problems,
+  shown,
+  note,
+  show,
+  onClose,
+}: {
+  problems: Problem[]
+  /** The id of the row whose place the camera shows; null — none yet. */
+  shown: string | null
+  note: string
+  show: (problem: Problem) => void
+  onClose: () => void
+}) {
+  return (
+    <WorldPanel
+      kind="Что мешает"
+      title={problems.length > 0 ? problemsCount(problems.length) : 'Ничего не мешает'}
+      subtitle={problems.length > 0 ? 'Выберите строку, камера покажет место' : undefined}
+      note={note}
+      onClose={onClose}
+      panel="problems"
+    >
+      {problems.length > 0 ? (
+        <ul className="wg-rows">
+          {problems.map((p) => {
+            const on = p.id === shown
+            return (
+              <li key={p.id}>
+                <div
+                  className="wg-row wg-prob"
+                  data-on={on || undefined}
+                  data-world-problem={p.id}
+                  data-kind={p.kind}
+                  data-target={`${p.target.kind}:${p.target.id}`}
+                >
+                  <span>
+                    <small className="wg-plabel">{p.label}</small>
+                    <b>{p.title}</b>
+                    <small>{p.reason}</small>
+                  </span>
+                  <button
+                    type="button"
+                    className="wg-btn"
+                    aria-pressed={on}
+                    aria-label={`${on ? 'Показываю' : 'Показать'}: ${p.title}`}
+                    onClick={() => show(p)}
+                  >
+                    {on ? 'Показываю' : 'Показать'}
+                  </button>
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      ) : (
+        <p className="wg-empty">Сейчас ничего не мешает.</p>
+      )}
     </WorldPanel>
   )
 }

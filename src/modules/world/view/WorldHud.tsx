@@ -9,9 +9,9 @@ import React, { useTransition } from 'react'
  * мир». Nothing else sits on the bar — no portal chrome, no `src/ui`.
  *
  * Slice 6c (#642): «Атлас» opens the atlas (EARS-868) and shows pressed while
- * it is open. «Что мешает» (6d) opens a panel that is not built yet, so it
- * renders inert (`aria-disabled`) with a note saying so — the bar keeps its
- * final shape and the number already counts (EARS-881).
+ * it is open. Slice 6d (#643): «Что мешает» opens the problems list the same
+ * way, its number the length of that list (EARS-881); with no world to list
+ * both render inert (`aria-disabled`).
  */
 export interface WorldHudProps {
   problems: number
@@ -20,11 +20,19 @@ export interface WorldHudProps {
   /** Opens or closes the atlas; absent (inert) with no world to list. */
   onAtlas?: () => void
   atlasOpen?: boolean
+  /** Opens or closes the problems list; absent (inert) with no world to list. */
+  onProblems?: () => void
+  problemsOpen?: boolean
 }
 
-const SOON = 'Откроется в следующем шаге'
-
-export function WorldHud({ problems, reread, onAtlas, atlasOpen = false }: WorldHudProps) {
+export function WorldHud({
+  problems,
+  reread,
+  onAtlas,
+  atlasOpen = false,
+  onProblems,
+  problemsOpen = false,
+}: WorldHudProps) {
   const [pending, startTransition] = useTransition()
 
   return (
@@ -55,8 +63,9 @@ export function WorldHud({ problems, reread, onAtlas, atlasOpen = false }: World
         <button
           type="button"
           className="wg-btn"
-          aria-disabled="true"
-          title={SOON}
+          aria-disabled={onProblems ? undefined : true}
+          aria-pressed={onProblems ? problemsOpen : undefined}
+          onClick={onProblems}
           data-world-problems
         >
           <svg className="wg-li" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">

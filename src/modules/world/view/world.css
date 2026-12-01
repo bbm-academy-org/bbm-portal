@@ -620,6 +620,36 @@
   margin-top: 0;
 }
 
+/* problems list (slice 6d): label, title, reason, then «Показать» right after the text */
+[data-world-game] .wg-prob {
+  align-items: flex-start;
+  justify-content: flex-start;
+  cursor: default;
+}
+[data-world-game] .wg-prob small.wg-plabel {
+  font-size: 13px;
+}
+[data-world-game] .wg-prob .wg-btn {
+  height: 32px;
+  flex: none;
+  align-self: center;
+  font-size: 14px;
+  box-shadow: inset 0 0 0 1.5px var(--wg-rule);
+}
+[data-world-game] .wg-prob .wg-btn[aria-pressed='true'] {
+  box-shadow: none;
+}
+[data-world-game] .wg-prob .wg-btn:focus-visible {
+  outline-color: var(--wg-ink);
+}
+[data-world-game] .wg-prob[data-on] {
+  width: calc(100% + 20px);
+  margin: 0 -10px;
+  padding: 12px 10px;
+  background: #f3e7cb;
+  border-radius: 8px;
+}
+
 /* every entry is a button: keyboard focus shows as the design's ink ring */
 [data-world-game] .wg-row:focus-visible,
 [data-world-game] .wg-slotbtn:focus-visible,
