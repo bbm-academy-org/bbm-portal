@@ -7,10 +7,17 @@ import {
   buildScene,
   currentStatuses,
   parseWorld,
+  boxesOverlap,
+  distanceToSegment,
+  footprintOf,
   problemCount,
-  project,
+  REGION_PX,
+  ROAD_CLEARANCE,
   SCENE_CELL,
   SCENE_TILT,
+  sceneryBox,
+  spreadAxis,
+  wayLines,
   type SceneModel,
   type SceneSprite,
   type StatusRecord,
@@ -61,11 +68,71 @@ describe('the scene projection (EARS-831)', () => {
   it('EARS-831: draws the world top-down with a slight tilt — rows are foreshortened, columns are not', () => {
     expect(SCENE_TILT).toBeGreaterThan(0.6)
     expect(SCENE_TILT).toBeLessThan(1)
-    const a = project({ x: 0, y: 0 })
-    const right = project({ x: 1, y: 0 })
-    const down = project({ x: 0, y: 1 })
-    expect(right.x - a.x).toBe(SCENE_CELL)
-    expect(down.y - a.y).toBeCloseTo(SCENE_CELL * SCENE_TILT)
+    const columns = spreadAxis([3, 4], SCENE_CELL, 2000)
+    const rows = spreadAxis([3, 4], SCENE_CELL * SCENE_TILT, 2000)
+    expect(columns.get(4)! - columns.get(3)!).toBe(SCENE_CELL)
+    expect(rows.get(4)! - rows.get(3)!).toBeCloseTo(SCENE_CELL * SCENE_TILT)
+  })
+
+  it('maps the used grid lines of a region around its centre, in order, with no holes for empty lines', () => {
+    const axis = spreadAxis([0, 3, 3, 7], 400, 2200)
+    expect([...axis.keys()]).toEqual([0, 3, 7])
+    expect(axis.get(0)).toBe(-400)
+    expect(axis.get(3)).toBe(0)
+    expect(axis.get(7)).toBe(400)
+    // A single line stands at the centre.
+    expect(spreadAxis([5], 400, 2200).get(5)).toBe(0)
+  })
+
+  it('compresses a crowded axis to fit the region, never below a pitch wider than any object (EARS-823)', () => {
+    const axis = spreadAxis([0, 1, 2, 3, 4, 5, 6, 7], 400, 2200)
+    const offsets = [...axis.values()]
+    expect(offsets[7] - offsets[0]).toBeLessThanOrEqual(2240)
+    for (let i = 1; i < offsets.length; i += 1) {
+      expect(offsets[i] - offsets[i - 1]).toBeGreaterThanOrEqual(300)
+    }
+    const model = scene()
+    for (const s of model.sprites.filter((x) => x.kind !== 'part')) {
+      expect(s.width).toBeLessThan(320)
+    }
+  })
+
+  it("spreads a region's objects over its own ground, centred on it, not packed into a corner", () => {
+    const model = scene()
+    for (const region of model.regions) {
+      const own = model.sprites.filter(
+        (s) =>
+          (s.kind === 'place' ||
+            s.kind === 'obstacle' ||
+            s.kind === 'goal' ||
+            s.kind === 'conveyor') &&
+          s.x >= region.x &&
+          s.x <= region.x + region.width &&
+          s.y >= region.y &&
+          s.y <= region.y + region.height,
+      )
+      if (own.length === 0) continue
+      const xs = own.map((s) => s.x)
+      const middle = (Math.min(...xs) + Math.max(...xs)) / 2
+      expect(Math.abs(middle - (region.x + region.width / 2))).toBeLessThan(1)
+      for (const s of own) {
+        expect(s.y - 260).toBeGreaterThan(region.y)
+        expect(s.y + 60).toBeLessThan(region.y + region.height)
+      }
+    }
+    expect(REGION_PX.width).toBeGreaterThan(2000)
+  })
+
+  it('no two name tags of one row can meet: neighbouring objects stand further apart than a wrapped tag is wide', () => {
+    const model = scene()
+    const labelled = model.sprites.filter((s) => s.label && !s.hidden && s.kind !== 'goal')
+    for (const a of labelled) {
+      for (const b of labelled) {
+        if (a === b || Math.abs(a.y - b.y) > 1) continue
+        // A tag is at most 270 px of text + 28 px of pill; the column pitch is wider.
+        expect(Math.abs(a.x - b.x)).toBeGreaterThan(300)
+      }
+    }
   })
 
   it('EARS-831: objects further down the map are drawn in front (depth follows the screen row)', () => {
@@ -83,8 +150,13 @@ describe('the scene projection (EARS-831)', () => {
       }
       expect(s.src).toMatch(/^\/p\/world\/[a-z0-9-]+\.png$/)
     }
-    // A `gate` place and the empty chair have no art yet → placeholders (#648 review).
-    expect(one(scene(), 'release-launch', 'chair').placeholder).toBe(true)
+    // A `gate` place and the empty chair have no art yet → placeholders (#648 review),
+    // which the scene paints as the meaning's style-B stand-in.
+    const chair = one(scene(), 'release-launch', 'chair')
+    expect(chair.placeholder).toBe(true)
+    expect(chair.art).toBe('item/empty-chair')
+    const workshop = one(scene(), 'client-workshop')
+    expect(workshop.art).toMatch(/^place\/[a-z]+\/unlit$/)
   })
 })
 
@@ -149,9 +221,67 @@ describe('regions, roads, fog, grey (EARS-834–837)', () => {
     expect(model.roads.map((r) => r.region).sort()).toEqual(
       ['client-land', 'next-stage', 'partner-land', 'workshops'].sort(),
     )
+    const inside = (p: { x: number; y: number }, r: typeof capital) =>
+      p.x >= r.x && p.x <= r.x + r.width && p.y >= r.y && p.y <= r.y + r.height
     for (const road of model.roads) {
-      expect(road.from).toEqual({ x: capital.cx, y: capital.cy })
+      expect(inside(road.from, capital)).toBe(true)
+      expect(
+        inside(
+          road.to,
+          model.regions.find((r) => r.id === road.region)!,
+        ),
+      ).toBe(true)
     }
+  })
+
+  it('the places of a region stand along its streets, which meet the roads', () => {
+    const model = scene()
+    for (const s of model.sprites.filter((x) => x.kind === 'place' && !x.hidden)) {
+      const near = model.streets.some((st) => distanceToSegment(s, st.from, st.to) < 120)
+      expect(near, s.objectId).toBe(true)
+    }
+    for (const road of model.roads) {
+      const meets = (p: { x: number; y: number }) =>
+        model.streets.some((st) => distanceToSegment(p, st.from, st.to) < 1)
+      expect(meets(road.from) || model.streets.every((st) => st.region !== 'capital')).toBe(true)
+    }
+  })
+
+  it('grows trees and bushes on free ground: never on an object or its tag, never on a road, never in fog', () => {
+    const model = scene()
+    expect(model.scenery.length).toBeGreaterThan(40)
+    const lines = wayLines(model.roads, model.streets)
+    for (const tree of model.scenery) {
+      const box = sceneryBox(tree)
+      for (const s of model.sprites) expect(boxesOverlap(footprintOf(s), box)).toBe(false)
+      for (const [a, b] of lines) {
+        expect(distanceToSegment({ x: tree.x, y: tree.y }, a, b)).toBeGreaterThan(ROAD_CLEARANCE)
+      }
+      for (const r of model.regions.filter((x) => x.fogged)) {
+        const inRegion =
+          tree.x > r.x && tree.x < r.x + r.width && tree.y > r.y && tree.y < r.y + r.height
+        expect(inRegion).toBe(false)
+      }
+    }
+    // The same file grows the same wood.
+    expect(scene().scenery).toEqual(model.scenery)
+  })
+
+  it('the first view frames the capital and the start of its first road', () => {
+    const model = scene()
+    const capital = model.regions.find((r) => r.capital)!
+    const f = model.frame
+    for (const s of model.sprites.filter(
+      (x) =>
+        x.kind === 'place' && x.x < capital.x + capital.width && x.y < capital.y + capital.height,
+    )) {
+      expect(s.x).toBeGreaterThanOrEqual(f.x)
+      expect(s.x).toBeLessThanOrEqual(f.x + f.width)
+    }
+    expect(capital.landmark).toBeDefined()
+    expect(model.start).toEqual({ x: f.x + f.width / 2, y: f.y + f.height / 2 })
+    // Small enough to open at a readable zoom on a 1440×900 screen.
+    expect(f.width).toBeLessThan(2400)
   })
 
   it('EARS-837: a later-stage region is grey, with its road and its objects', () => {
@@ -245,6 +375,24 @@ describe('goals, conveyors, empty chairs (EARS-844, EARS-846, EARS-826, EARS-847
     expect(Math.abs(chair.x - town.x)).toBeLessThan(SCENE_CELL)
     // A work with a person has no chair.
     expect(spritesOf(model, 'release-content').filter((s) => s.kind === 'chair')).toHaveLength(0)
+  })
+})
+
+describe('things lying at places never land on each other', () => {
+  it('keys, documents and empty chairs of neighbouring places keep apart', () => {
+    const fixture = readFileSync(
+      join(process.cwd(), 'tests/fixtures/world/stand-mini.yaml'),
+      'utf8',
+    )
+    for (const model of [scene(), scene({}, fixture)]) {
+      const lying = model.sprites.filter((s) => s.kind === 'key' || s.kind === 'chair')
+      for (const a of lying) {
+        for (const b of lying) {
+          if (a === b) continue
+          expect(Math.hypot(a.x - b.x, a.y - b.y), a.key + ' / ' + b.key).toBeGreaterThan(60)
+        }
+      }
+    }
   })
 })
 
