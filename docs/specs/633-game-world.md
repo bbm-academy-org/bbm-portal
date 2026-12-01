@@ -9,7 +9,7 @@ updated: 2026-12-01
 - **Issues:** #633 (epic); slices 1 #634, 2 #638, 3 #639, 4a #635, 4b #636 (owner-produced art), 5 #637, 6a #640, 6b #641, 6c #642, 6d #643, 7 #644, 8 #645, 9 `bbm-academy-org/bbm-kb#222`. Two critical-path heads by design: the data track (#634) and the art track (#635) share no technical dependency.
 - **Go:** Anton, in session on 2026-11-30 («Го») — on this revision, after four independent review rounds.
 - **Product source:** the owner's brief of 2026-11-26 (private HQ repo `bbm`, `outputs/2026-11-26-work-map-game/brief.md`; Plane BBMP-290 / BBMP-292). Not vendored: this repo is public.
-- **Owner rulings recorded here:** Phaser 4 inside the portal (2026-11-26); art style B «paper-doll cut-out» (2026-11-26, BBMP-291); a separate page, not linked to the path map — if the world is accepted the path map is removed later (2026-11-30); **a character's state is read from what the character does, not from badges** — overloaded = buried under a pile of what they work with, stale = asleep on a sofa (2026-11-30). The action ruling supersedes the brief's dictionary row «Значок над головой — ждёт / перегружен / давно не двигалось» and §6 «ждёт — stand + значок»; **the world is a game, not a portal screen** — from the portal it takes only the sign-in (a signed-in member reaches it by a link without signing in again, and it is not reachable without that sign-in); it is not embedded in the portal: no portal header, no portal UI elements, its own game interface (2026-11-30). The game-UI ruling supersedes the earlier design-gate line «the HTML around the scene uses `src/ui`».
+- **Owner rulings recorded here:** Phaser 4 inside the portal (2026-11-26); art style B «paper-doll cut-out» (2026-11-26, BBMP-291); a separate page, not linked to the path map — if the world is accepted the path map is removed later (2026-11-30); **a character's state is read from what the character does, not from badges** — overloaded = buried under a pile of what they work with, stale = asleep on a sofa (2026-11-30). The action ruling supersedes the brief's dictionary row «Значок над головой — ждёт / перегружен / давно не двигалось» and §6 «ждёт — stand + значок»; **the world is a game, not a portal screen** — from the portal it takes only the sign-in (a signed-in member reaches it by a link without signing in again, and it is not reachable without that sign-in); it is not embedded in the portal: no portal header, no portal UI elements, its own game interface (2026-11-30). The game-UI ruling supersedes the earlier design-gate line «the HTML around the scene uses `src/ui`»; **desktop first, desktop only** — the world is built for a computer's browser; no phone or tablet layout and no touch adaptation (2026-12-01). The desktop ruling removes the earlier phone clauses: EARS-833 «on a phone», the design gate's «how it reads at 390 px» and the «Phone» acceptance scenario.
 - **Artifact passports:** brief — `bbm/outputs/2026-11-26-work-map-game/brief.md`, owner Anton (decisions), written by an agent, original. Art — `bbm/outputs/2026-11-26-work-map-game/style-test/b-sheet.png` (sheet) and `b-cutout.png` (scene), owner Anton, original (AI-generated, BBMP-291). The sheet is not secret: sprites cut from it are committed publicly under `public/p/world/` (served at `/p/world/<name>.png`) and the sheet itself under `design-source/world/`.
 - **Independent spec reviews (2026-11-30):** round 1 REQUEST_CHANGES → fixed; round 2 APPROVE with fixes → fixed; round 3 (fresh, full, after the action ruling) REQUEST_CHANGES, 2 blockers + 12 should-fix + 7 nits → addressed; round 4 (delta) APPROVE, 3 should-fix + 6 nits → addressed.
 
@@ -104,7 +104,7 @@ The file carries meaning and placement; it never carries a status. The stand rea
 
 - **EARS-831.** The scene shall draw the world top-down with a slight tilt, using sprites in the approved style B.
 - **EARS-832.** WHERE an object kind, an object state or a character action has no art yet, the scene shall draw a placeholder in the same style (development only — the owner's acceptance runs on real art, slice 4b).
-- **EARS-833.** The scene shall let members pan by dragging and zoom by wheel or pinch, on a computer and on a phone.
+- **EARS-833.** The scene shall let members pan by dragging and zoom by the mouse wheel or a trackpad pinch, in a desktop browser.
 - **EARS-834.** The scene shall always show the capital and every goal outside fogged regions in full.
 - **EARS-835.** WHILE a region marked as fogged has no started current work, the scene shall cover it with fog and show only the silhouettes of its goals and closed obstacles.
 - **EARS-836.** The scene shall draw a road from the capital to each region that declares one.
@@ -174,7 +174,7 @@ The file carries meaning and placement; it never carries a status. The stand rea
 
 ## Design gate (stage 1b)
 
-The visual language is settled: style B for the scene and for the game UI around it («The surface»). The page composition goes to the owner as 2–3 game-UI composition options in style B, full screen and with no portal chrome, before any markup: where and in what diegetic form the work card (a note), the person's list, the obstacle's keys and the recipe (a scroll or sign at the goal) open, where the index, the problems list (a notice board or journal), «Перечитать мир» and the way back to the portal sit, and how it reads at 390 px. `b-cutout.png` is the composition reference for the style. The pick is vendored into `design-source/world/` with its provenance row.
+The visual language is settled: style B for the scene and for the game UI around it («The surface»). The page composition goes to the owner as 2–3 game-UI composition options in style B, full screen and with no portal chrome, before any markup: where and in what diegetic form the work card (a note), the person's list, the obstacle's keys and the recipe (a scroll or sign at the goal) open, where the index, the problems list (a notice board or journal), «Перечитать мир» and the way back to the portal sit. `b-cutout.png` is the composition reference for the style. The pick is vendored into `design-source/world/` with its provenance row.
 
 ## Acceptance scenarios
 
@@ -188,9 +188,8 @@ Live stand, signed in as the seeded member, reading the stand-only world file (t
 6. **How people are doing.** A person seeded with a work «в работе» changed longer ago than the threshold sleeps on a sofa at that place. A person seeded with four active works at the factory sits buried under a pile of parts; one seeded with six works at the studio is buried under a taller pile of papers. A person with a fresh work and a stale one works at the fresh one, and the stale one shows up only in the problems list. No icons over heads; status colours only on the work card and in the problems list. In the problems list click «жду другую сторону»: the camera flies to the place. — EARS-830, 850, 852, 854, 855, 858, 881, 882.
 7. **The world updates.** Ask the agent to add a region with a fortress to the stand file and to remove a building; press «Перечитать мир» (or wait up to two minutes): the new region appears, the building is gone, the other regions do not move. Remove a work and put it back: its status returns. — EARS-817, 824, 867, 871.
 8. **A broken file.** Ask the agent to commit an invalid stand file: the world stays, and an error names the object. — EARS-813, 814, 873.
-9. **Phone.** Open on a phone: pinch, drag, tap a goal. — EARS-833, 845.
-10. **Nothing else touched.** The path map works as before. — EARS-803.
-11. **The world animates (after slice 7).** Repeat scenario 7 with another fortress in a fogged region and a pinned building moved: the fortress rises out of the fog, the removed building fades, the moved one walks over. — EARS-872.
+9. **Nothing else touched.** The path map works as before. — EARS-803.
+10. **The world animates (after slice 7).** Repeat scenario 7 with another fortress in a fogged region and a pinned building moved: the fortress rises out of the fog, the removed building fades, the moved one walks over. — EARS-872.
 
 ### Verified by CI, not by the owner
 
@@ -212,8 +211,8 @@ EARS-809, 812, 815, 816 (source fallbacks), 810, 818, 819 (file validity), 820, 
    d. problems list and fly-to.
 7. The starter world (≈20 objects from the brief's sketch) committed to the maps repo as `worlds/bbm.yaml`, and its stand copy `worlds/stand.yaml` with a barrier and its key.
    Landed in #644: `worlds/stand.yaml` is `worlds/bbm.yaml` plus objects marked «Только стенд» — the barrier (`nmo-barrier`) and its key, four stand people and their works for scenario 6, and a stand-only studio (`stand-studio`), because scenario 1 needs the podcast studio unlit while scenario 6 needs six active works at a studio. The statuses come from `pnpm platform:world:acceptance-seed` (`tools/platform/world-acceptance-seed.ts`): opt-in (`WORLD_ACCEPTANCE_SEED=1`), refuses production and any `WORLD_FILE` but `worlds/stand.yaml`, checks the scenario 1/4/6 preconditions against the loaded stand file with the scene's own derivations before writing, sets staleness through `status_changed_at`, and on a rerun writes nothing or restores the acceptance state (works not in its plan go back to «не начато»).
-   **— cut line: the owner's acceptance of the world (scenarios 1–10) runs on the stand in #643 (slice 6d), once 4b's real art and 7's stand world are in.**
-8. Diff animation on a new world version (EARS-872, scenario 11).
+   **— cut line: the owner's acceptance of the world (scenarios 1–9) runs on the stand in #643 (slice 6d), once 4b's real art and 7's stand world are in.**
+8. Diff animation on a new world version (EARS-872, scenario 10).
 9. The user instruction in the knowledge base (documentation DoD, `bbm-kb`).
 
 Follow-ups, not in this epic: retire `/p/path` after the owner accepts the world; move the path map and the contractor process (PR #546) onto the shared reader.
@@ -223,6 +222,8 @@ Follow-ups, not in this epic: retire `/p/path` after the owner accepts the world
 Retired while Draft, never reused: the clause numbered 843 in the 8xx range.
 
 ## Out of scope
+
+- **Phones, tablets and touch.** No phone or tablet layout, no responsive or narrow-viewport adaptation, no touch gestures; the world targets a desktop browser only (owner ruling 2026-12-01).
 
 Live presence of other people and multiplayer; Plane sync; filling the world from transcripts, Plane and chat (BBMP-293); the controllable facilitator character (BBMP-294); personal characters per colleague (v1 uses the catalogue looks with a name plate); resources travelling along the road from the capital (brief §3 — decoration, after v1); editing the world with the mouse; a UI over the edit journal; points, ratings, rewards; a webhook from GitHub; removing or changing the path map.
 
