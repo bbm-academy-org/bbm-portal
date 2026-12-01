@@ -126,4 +126,17 @@ export {
   type SavedWorkStatus,
   type SeededWorkStatus,
 } from './status-store'
+export {
+  worldPanels,
+  type AtlasModel,
+  type KeysPanelModel,
+  type PanelStatus,
+  type PersonPanelModel,
+  type RecipeItem,
+  type RecipePanelModel,
+  type RecipeSlot,
+  type WorkCardModel,
+  type WorkRow,
+  type WorldPanels,
+} from './panels'
 export { worldWorkspaceEntry } from './workspace'

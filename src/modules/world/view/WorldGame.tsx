@@ -1,13 +1,25 @@
 'use client'
 
 import dynamic from 'next/dynamic'
-import React from 'react'
+import { useRouter } from 'next/navigation'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 
-import type { SceneModel } from '@/lib/world'
+import type { SceneModel, WorldPanels } from '@/lib/world'
 
+import type { WorldFocus, WorldTarget } from './focus'
+import { EXAMPLE_NOTE, freshness } from './format'
 import type { WorldNotices as Notices } from './notices'
+import { pollWorld } from './polling'
 import { WorldHud } from './WorldHud'
 import { WorldNotices } from './WorldNotices'
+import {
+  AtlasPanel,
+  KeysPanel,
+  PersonPanel,
+  RecipePanel,
+  WorkCardPanel,
+  type ChangeStatus,
+} from './WorldPanels'
 
 import './world.css'
 
@@ -26,22 +38,195 @@ const WorldScene = dynamic(() => import('./WorldScene'), {
  * The full-screen game page (spec 633 «The surface», slice 6a, #640): the scene
  * under the game's own top bar and source messages. No portal chrome — the page
  * sits outside the `(workspace)` route group.
+ *
+ * Slice 6c (#642): one panel at a time, docked right — the work card, the
+ * person's works, the obstacle's keys, the goal's recipe or the atlas — opened
+ * by a click in the scene or from another panel; Escape or «Закрыть» closes
+ * it and gives the focus back to where it was. While open, the scene dims
+ * around its object. The page re-reads itself every 30 s and on returning to
+ * the tab (EARS-871); a panel stays open across the re-read and shows the new
+ * data.
  */
 export interface WorldGameProps {
   /** Null when there is no valid world to draw (EARS-815): the error replaces the scene. */
   scene: SceneModel | null
   notices: Notices
   problems: number
+  /** The panels' models; null with no world. */
+  panels: WorldPanels | null
   asOf: string
   reread: () => Promise<{ ok: boolean }>
+  changeStatus: ChangeStatus
 }
 
-export function WorldGame({ scene, notices, problems, asOf, reread }: WorldGameProps) {
+type Open = WorldTarget | { kind: 'atlas' }
+
+export function WorldGame({
+  scene,
+  notices,
+  problems,
+  panels,
+  asOf,
+  reread,
+  changeStatus,
+}: WorldGameProps) {
+  const router = useRouter()
+  const [open, setOpen] = useState<Open | null>(null)
+  const returnFocus = useRef<HTMLElement | null>(null)
+  const [now, setNow] = useState(() => new Date())
+
+  // EARS-871: statuses and a new world version, every 30 s and on tab return.
+  useEffect(
+    () =>
+      pollWorld(() => {
+        setNow(new Date())
+        router.refresh()
+      }, document),
+    [router],
+  )
+
+  const show = useCallback((next: Open) => {
+    // Remember where the keyboard was before the first panel opened.
+    if (!document.querySelector('[data-world-panel]:not([data-placement="center"])')) {
+      returnFocus.current = document.activeElement as HTMLElement | null
+    }
+    setNow(new Date())
+    setOpen(next)
+  }, [])
+
+  const close = useCallback(() => {
+    setOpen(null)
+    const back = returnFocus.current
+    returnFocus.current = null
+    if (back?.isConnected) back.focus()
+  }, [])
+
+  useEffect(() => {
+    if (!open) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') close()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open, close])
+
+  // A panel of an object that left the file is not shown (EARS-867: it is no
+  // longer drawn); it comes back if the object returns while still selected.
+  const panel = open && panels ? panelOf(open, panels) : null
+
+  const note = panels?.example ? EXAMPLE_NOTE : freshness(asOf, now)
+  const focus: WorldFocus | null = !panel
+    ? null
+    : panel.kind === 'work'
+      ? { kind: 'work', id: panel.card.id, placeId: panel.card.placeId }
+      : panel.kind === 'atlas'
+        ? { kind: 'atlas' }
+        : { kind: panel.kind, id: panel.id }
+
   return (
-    <div data-world-game>
-      {scene ? <WorldScene model={scene} /> : null}
-      <WorldHud problems={problems} reread={reread} />
+    <div data-world-game data-panel-open={panel ? panel.kind : undefined}>
+      {scene ? <WorldScene model={scene} focus={focus} onPick={show} /> : null}
+      <WorldHud
+        problems={problems}
+        reread={reread}
+        atlasOpen={panel?.kind === 'atlas'}
+        onAtlas={
+          panels ? () => (panel?.kind === 'atlas' ? close() : show({ kind: 'atlas' })) : undefined
+        }
+      />
       <WorldNotices notices={notices} asOf={asOf} />
+      {panels && panel ? (
+        <PanelView
+          key={panel.kind === 'atlas' ? 'atlas' : `${panel.kind}:${panel.id}`}
+          panel={panel}
+          panels={panels}
+          note={note}
+          open={show}
+          close={close}
+          changeStatus={changeStatus}
+          refresh={() => router.refresh()}
+        />
+      ) : null}
     </div>
   )
+}
+
+type Resolved =
+  | { kind: 'work'; id: string; card: WorldPanels['cards'][string] }
+  | { kind: 'person'; id: string }
+  | { kind: 'obstacle'; id: string }
+  | { kind: 'goal'; id: string }
+  | { kind: 'atlas' }
+
+function panelOf(open: Open, panels: WorldPanels): Resolved | null {
+  switch (open.kind) {
+    case 'atlas':
+      return open
+    case 'work': {
+      const card = panels.cards[open.id]
+      return card ? { kind: 'work', id: open.id, card } : null
+    }
+    case 'person':
+      return panels.people[open.id] ? open : null
+    case 'obstacle':
+      return panels.obstacles[open.id] ? open : null
+    case 'goal':
+      return panels.goals[open.id] ? open : null
+  }
+}
+
+function PanelView({
+  panel,
+  panels,
+  note,
+  open,
+  close,
+  changeStatus,
+  refresh,
+}: {
+  panel: Resolved
+  panels: WorldPanels
+  note: string
+  open: (target: Open) => void
+  close: () => void
+  changeStatus: ChangeStatus
+  refresh: () => void
+}) {
+  switch (panel.kind) {
+    case 'work':
+      return (
+        <WorkCardPanel
+          card={panel.card}
+          labels={panels.labels}
+          note={note}
+          changeStatus={changeStatus}
+          onConflict={refresh}
+          onClose={close}
+        />
+      )
+    case 'person':
+      return (
+        <PersonPanel
+          person={panels.people[panel.id]}
+          labels={panels.labels}
+          note={note}
+          open={open}
+          onClose={close}
+        />
+      )
+    case 'obstacle':
+      return (
+        <KeysPanel
+          obstacle={panels.obstacles[panel.id]}
+          labels={panels.labels}
+          note={note}
+          open={open}
+          onClose={close}
+        />
+      )
+    case 'goal':
+      return <RecipePanel goal={panels.goals[panel.id]} note={note} open={open} onClose={close} />
+    case 'atlas':
+      return <AtlasPanel atlas={panels.atlas} note={note} open={open} onClose={close} />
+  }
 }

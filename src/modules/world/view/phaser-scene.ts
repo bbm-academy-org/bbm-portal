@@ -3,6 +3,14 @@ import * as Phaser from 'phaser'
 import type { SceneCurve, SceneModel, SceneSprite } from '@/lib/world'
 
 import { centreOn, dragPan, wheelZoom, type CameraView } from './camera'
+import {
+  focusBox,
+  focusView,
+  litSprites,
+  targetOfSprite,
+  type WorldFocus,
+  type WorldTarget,
+} from './focus'
 import { fogCloud, standIns, type StandIn } from './stand-ins'
 
 /**
@@ -20,6 +28,16 @@ import { fogCloud, standIns, type StandIn } from './stand-ins'
  *
  * No status colour is painted here (EARS-830): this file reads no status and
  * imports no status tone; state is shown by the objects themselves.
+ *
+ * Slice 6c (#642): a click on a work, a character, an obstacle or a goal is
+ * handed to the page (`onPick`), which opens its panel. While a panel is open
+ * the world is dimmed and desaturated (a colour-matrix filter and a veil on the
+ * main camera) and the opened object is drawn in full colour above it by a
+ * second «lift» camera that sees only that object and its soft ring (design
+ * pick 3b rule 4); the camera flies the object into the free area left of the
+ * panel. A new model (a saved status, a polled change) restarts the scene in
+ * place — same canvas, same camera, same open panel — never a page reload
+ * (EARS-863).
  */
 
 // The style-B palette of the scene (design pick 3b).
@@ -59,7 +77,16 @@ const DEPTH = {
   tag: 50_000,
   fog: 100_000,
   silhouette: 100_001,
+  veil: 200_000,
+  ring: 200_001,
 }
+/** The veil over the dimmed world (`.veil` of the design): ink at 34 %. */
+const VEIL = 0x2b1b26
+const VEIL_ALPHA = 0.34
+const HALO = 0xffe9b8
+/** A press that moves less than this is a click, not a drag. */
+const CLICK_SLOP = 6
+const FLY_MS = 380
 /** A name wraps onto a second line past this width — never cut (the tag stays inside its column). */
 const TAG_MAX = 270
 
@@ -67,8 +94,18 @@ export interface WorldSceneOptions {
   model: SceneModel
   /** The camera after every change — the host mirrors it into data attributes. */
   onView?: (view: CameraView) => void
-  /** Called once the first frame with the world is drawn. */
+  /** Called once the world is drawn — and again after every rebuild. */
   onReady?: () => void
+  /** A click on an object that has a panel (slice 6c). */
+  onPick?: (target: WorldTarget) => void
+}
+
+/** What the page drives on a running scene. */
+export interface WorldSceneControl {
+  /** Repaint with a new model in place: same canvas, camera and focus (EARS-863). */
+  setModel(model: SceneModel): void
+  /** Open (or close, with null) a panel's focus: dim the world, light the object, fly to it. */
+  setFocus(focus: WorldFocus | null): void
 }
 
 /** Deterministic noise, so the same file always paints the same ground. */
@@ -77,14 +114,24 @@ function makeRandom(seed: number) {
   return () => (s = (s * 16807) % 2147483647) / 2147483647
 }
 
-export function createWorldScene(options: WorldSceneOptions): Phaser.Scene {
-  const { model } = options
+export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & WorldSceneControl {
+  let model = options.model
+  // Kept across rebuilds: the member's camera and the open panel's focus.
+  let lastView: CameraView | null = null
+  let focus: WorldFocus | null = null
   const drawings = standIns()
   const fog = fogCloud(model.regions[0]?.width ?? 2800, model.regions[0]?.height ?? 2400, 7)
   const blobUrls: string[] = []
 
-  class WorldScene extends Phaser.Scene {
+  class WorldScene extends Phaser.Scene implements WorldSceneControl {
     private view: CameraView = { scrollX: 0, scrollY: 0, zoom: 1 }
+    /** The game objects each sprite drew (image, shadow, tag), by sprite key. */
+    private objects = new Map<string, Phaser.GameObjects.GameObject[]>()
+    private lift?: Phaser.Cameras.Scene2D.Camera
+    private veil?: Phaser.GameObjects.Rectangle
+    private ring?: Phaser.GameObjects.Graphics
+    private dim?: Phaser.Filters.ColorMatrix
+    private built = false
 
     constructor() {
       super('world')
@@ -92,7 +139,7 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene {
 
     preload() {
       for (const src of new Set(model.sprites.map((s) => s.src).filter(Boolean))) {
-        this.load.image(src, src)
+        if (!this.textures.exists(src)) this.load.image(src, src)
       }
       const used = new Set<string>(['castle'])
       for (const s of model.sprites) if (this.drawingFor(s)) used.add(this.drawingKey(s))
@@ -103,7 +150,7 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene {
     }
 
     private loadDrawing(key: string, drawing: StandIn | undefined, scale: number) {
-      if (!drawing) return
+      if (!drawing || this.textures.exists(key)) return
       const url = URL.createObjectURL(new Blob([drawing.svg], { type: 'image/svg+xml' }))
       blobUrls.push(url)
       this.load.svg(key, url, {
@@ -134,13 +181,141 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene {
           this.placeDrawing('castle', region.landmark.x, region.landmark.y, 330)
         }
       }
-      for (const sprite of model.sprites) this.drawSprite(sprite)
+      this.objects = new Map()
+      for (const sprite of model.sprites) {
+        // Nothing renders inside create(), so the display list is still in
+        // insertion order: what this sprite drew is the tail of it.
+        const before = this.children.list.length
+        this.drawSprite(sprite)
+        const made = this.children.list.slice(before)
+        this.objects.set(sprite.key, made)
+        const target = targetOfSprite(sprite)
+        if (!target) continue
+        for (const object of made) {
+          if (object instanceof Phaser.GameObjects.Image) {
+            object.setInteractive({ useHandCursor: true }).setData('target', target)
+          }
+        }
+      }
       for (const region of model.regions) {
         if (!region.fogged) this.plate(region.plate.x, region.plate.y, region.title, region.later)
       }
       this.drawFog()
       this.setUpCamera()
+      this.setUpFocus()
+      this.built = true
+      this.events.once('shutdown', () => {
+        this.built = false
+      })
       options.onReady?.()
+    }
+
+    // ── panels (slice 6c) ───────────────────────────────────────────────────
+    setModel(next: SceneModel) {
+      model = next
+      if (this.built) this.scene.restart()
+    }
+
+    setFocus(next: WorldFocus | null) {
+      focus = next
+      if (this.built) this.applyFocus(next !== null)
+    }
+
+    private setUpFocus() {
+      const main = this.cameras.main
+      // A WebGL-only filter; under the canvas renderer the veil alone dims.
+      this.dim = main.filters?.internal.addColorMatrix()
+      if (this.dim) {
+        this.dim.colorMatrix.saturate(-0.75)
+        this.dim.colorMatrix.brightness(0.92, true)
+      }
+      this.lift = this.cameras.add(0, 0, this.scale.width, this.scale.height)
+      this.lift.setZoom(this.view.zoom).setScroll(this.view.scrollX, this.view.scrollY)
+      this.veil = this.add
+        .rectangle(0, 0, 1, 1, VEIL, VEIL_ALPHA)
+        .setScrollFactor(0)
+        .setDepth(DEPTH.veil)
+      this.ring = this.add.graphics().setDepth(DEPTH.ring)
+      this.input.on(
+        'gameobjectup',
+        (pointer: Phaser.Input.Pointer, object: Phaser.GameObjects.GameObject) => {
+          if (pointer.getDistance() > CLICK_SLOP) return
+          const target = object.getData('target') as WorldTarget | undefined
+          if (target) options.onPick?.(target)
+        },
+      )
+      this.applyFocus(false)
+    }
+
+    /** Dim everything but the focused object, ring it, and (on a new focus) fly to it. */
+    private applyFocus(fly: boolean) {
+      const main = this.cameras.main
+      const { lift, veil, ring } = this
+      if (!lift || !veil || !ring) return
+      const on = focus !== null
+      const lit = focus ? litSprites(model.sprites, focus) : []
+      const litObjects = new Set(lit.flatMap((s) => this.objects.get(s.key) ?? []))
+      // `cameraFilter` holds the ids of the cameras that do NOT render an object.
+      for (const object of this.children.list) {
+        object.cameraFilter = object === ring || litObjects.has(object) ? main.id : lift.id
+      }
+      // The veil covers the screen at any zoom (it is scaled about the centre).
+      const { width, height } = this.scale
+      veil.setPosition(width / 2, height / 2).setSize(width * 4, height * 4)
+      veil.setOrigin(0.5).setVisible(on)
+      if (this.dim) this.dim.active = on
+      lift.setVisible(on)
+
+      ring.clear()
+      const box = focusBox(lit)
+      if (!box) return
+      const cx = (box.left + box.right) / 2
+      const cy = (box.top + box.bottom) / 2
+      const w = box.right - box.left + 52
+      const h = box.bottom - box.top + 40
+      // A soft warm halo (stacked faint strokes) and a thin cream line, no fill.
+      for (let i = 5; i >= 1; i -= 1) {
+        ring.lineStyle(5 * i, HALO, 0.09)
+        ring.strokeEllipse(cx, cy, w, h)
+      }
+      ring.lineStyle(2.5, CREAM, 0.9)
+      ring.strokeEllipse(cx, cy, w, h)
+      if (fly) this.flyTo({ x: cx, y: cy })
+    }
+
+    private flyTo(point: { x: number; y: number }) {
+      const zoom = Math.min(1.1, Math.max(0.9, this.view.zoom))
+      const to = focusView(point, { width: this.scale.width, height: this.scale.height }, zoom)
+      const from = { ...this.view }
+      const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
+      if (still) {
+        this.applyView(to)
+        return
+      }
+      this.tweens.addCounter({
+        from: 0,
+        to: 1,
+        duration: FLY_MS,
+        ease: 'Sine.easeInOut',
+        onUpdate: (tween) => {
+          const k = tween.getValue() ?? 1
+          this.applyView({
+            zoom: from.zoom + (to.zoom - from.zoom) * k,
+            scrollX: from.scrollX + (to.scrollX - from.scrollX) * k,
+            scrollY: from.scrollY + (to.scrollY - from.scrollY) * k,
+          })
+        },
+      })
+    }
+
+    private applyView(view: CameraView) {
+      this.view = view
+      lastView = view
+      for (const camera of [this.cameras.main, this.lift]) {
+        camera?.setZoom(view.zoom)
+        camera?.setScroll(view.scrollX, view.scrollY)
+      }
+      options.onView?.(view)
     }
 
     // ── ground ──────────────────────────────────────────────────────────────
@@ -434,14 +609,8 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene {
 
     // ── camera (EARS-833) ───────────────────────────────────────────────────
     private setUpCamera() {
-      const camera = this.cameras.main
       const size = () => ({ width: this.scale.width, height: this.scale.height })
-      const apply = (view: CameraView) => {
-        this.view = view
-        camera.setZoom(view.zoom)
-        camera.setScroll(view.scrollX, view.scrollY)
-        options.onView?.(view)
-      }
+      const apply = (view: CameraView) => this.applyView(view)
       // Open on the capital and the start of its first road, at the design's
       // zoom (objects readable), not on the whole world shrunk to fit.
       const bar = 80
@@ -450,7 +619,10 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene {
         (size().height - bar) / Math.max(1, model.frame.height),
       )
       const zoom = Math.min(1, Math.max(0.8, fit * 0.96))
-      apply(centreOn({ x: model.start.x, y: model.start.y - bar / 2 / zoom }, size(), zoom))
+      // A rebuild (a saved status, a polled change) keeps the member's camera.
+      apply(
+        lastView ?? centreOn({ x: model.start.x, y: model.start.y - bar / 2 / zoom }, size(), zoom),
+      )
 
       this.input.on('pointermove', (pointer: Phaser.Input.Pointer) => {
         if (!pointer.isDown) return
@@ -476,7 +648,13 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene {
           )
         },
       )
-      this.scale.on('resize', () => apply(this.view))
+      const onResize = () => {
+        this.lift?.setSize(this.scale.width, this.scale.height)
+        apply(this.view)
+        this.applyFocus(false)
+      }
+      this.scale.on('resize', onResize)
+      this.events.once('shutdown', () => this.scale.off('resize', onResize))
     }
   }
 
@@ -508,8 +686,12 @@ function sampleCurve(curve: SceneCurve): Phaser.Math.Vector2[] {
   return bezier.getSpacedPoints(Math.max(8, Math.ceil(length / 10)))
 }
 
-export function createWorldGame(parent: HTMLElement, options: WorldSceneOptions): Phaser.Game {
-  return new Phaser.Game({
+export function createWorldGame(
+  parent: HTMLElement,
+  options: WorldSceneOptions,
+): { game: Phaser.Game; control: WorldSceneControl } {
+  const scene = createWorldScene(options)
+  const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent,
     backgroundColor: GRASS,
@@ -517,6 +699,7 @@ export function createWorldGame(parent: HTMLElement, options: WorldSceneOptions)
     scale: { mode: Phaser.Scale.RESIZE, width: parent.clientWidth, height: parent.clientHeight },
     input: { mouse: { preventDefaultWheel: true } },
     render: { antialias: true },
-    scene: createWorldScene(options),
+    scene,
   })
+  return { game, control: scene }
 }

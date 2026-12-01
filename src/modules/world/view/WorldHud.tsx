@@ -8,19 +8,23 @@ import React, { useTransition } from 'react'
  * «Что мешает» with the number of current problems, and the round «Перечитать
  * мир». Nothing else sits on the bar — no portal chrome, no `src/ui`.
  *
- * Slice 6a: «Атлас» (6c) and «Что мешает» (6d) open panels that are not built
- * yet, so they render inert (`aria-disabled`) with a note saying so — the bar
- * keeps its final shape and the number already counts (EARS-881).
+ * Slice 6c (#642): «Атлас» opens the atlas (EARS-868) and shows pressed while
+ * it is open. «Что мешает» (6d) opens a panel that is not built yet, so it
+ * renders inert (`aria-disabled`) with a note saying so — the bar keeps its
+ * final shape and the number already counts (EARS-881).
  */
 export interface WorldHudProps {
   problems: number
   /** «Перечитать мир» (EARS-817): the server action; the page re-renders with what it read. */
   reread: () => Promise<{ ok: boolean }>
+  /** Opens or closes the atlas; absent (inert) with no world to list. */
+  onAtlas?: () => void
+  atlasOpen?: boolean
 }
 
 const SOON = 'Откроется в следующем шаге'
 
-export function WorldHud({ problems, reread }: WorldHudProps) {
+export function WorldHud({ problems, reread, onAtlas, atlasOpen = false }: WorldHudProps) {
   const [pending, startTransition] = useTransition()
 
   return (
@@ -35,7 +39,14 @@ export function WorldHud({ problems, reread }: WorldHudProps) {
         <h1 className="wg-title">Мир команды</h1>
       </div>
       <div className="wg-cap">
-        <button type="button" className="wg-btn" aria-disabled="true" title={SOON} data-world-atlas>
+        <button
+          type="button"
+          className="wg-btn"
+          aria-disabled={onAtlas ? undefined : true}
+          aria-pressed={onAtlas ? atlasOpen : undefined}
+          onClick={onAtlas}
+          data-world-atlas
+        >
           <svg className="wg-li" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14" />
           </svg>
