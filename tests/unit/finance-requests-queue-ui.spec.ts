@@ -241,7 +241,13 @@ function kpi(label: RegExp) {
   })
 }
 
+// The fixtures are dated around 18 November 2026 (`fx.today`); the queue measures every age
+// and decides whether to print a year from the real clock, so the clock is pinned to that day.
+// Only `Date` is faked: the async sheet tests still need real timers to settle.
+const NOW = new Date('2026-11-18T12:00:00+03:00')
+
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: NOW })
   window.localStorage.clear()
   refine.custom.data = snapshot()
   refine.custom.isLoading = false
@@ -250,7 +256,10 @@ beforeEach(() => {
   refine.invalidate = vi.fn()
 })
 
-afterEach(() => cleanup())
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
 
 describe('the payment queue groups (EARS-536)', () => {
   it('EARS-536: opens on «В работе» with the four groups in order and the drafts collapsed', () => {
