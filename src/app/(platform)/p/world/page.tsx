@@ -40,7 +40,7 @@ export default async function WorldPage() {
         : [],
     )
     const statuses = currentStatuses(load.world, saved)
-    scene = buildScene(load.world, load.layout, statuses)
+    scene = buildScene(load.world, load.layout, statuses, now)
     problems = problemCount(load.world, statuses, now)
   }
 

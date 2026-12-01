@@ -240,9 +240,9 @@ const DEFERRALS_BY_ISSUE = {
       'spec 633 slice 6a (page, scene, objects, fog). The list is EMPTY because #640 landed: EARS-801/802/803/809/813–817 (page level), 830 and 833 are asserted in tests/unit/world-page.spec.ts (+ tests/unit/world-reread-action.spec.ts for 817, tests/e2e/p-world.e2e.spec.ts for 802/833 on a stand); EARS-826/831/834–839/841/842/844/846–848 — what the scene draws — in tests/unit/world-scene.spec.ts against the scene model the Phaser scene paints.',
   },
   641: {
-    ids: ['EARS-825', 'EARS-850', 'EARS-852', 'EARS-853', 'EARS-854', 'EARS-855', 'EARS-857'],
+    ids: [],
     reason:
-      'spec 633 slice 6b (characters and actions) — implemented and tested in #641; the spec lands before the code by task-cycle stage 1a',
+      'spec 633 slice 6b (characters and actions). The list is EMPTY because #641 landed: EARS-825/850/852–857 are asserted in tests/unit/world-characters.spec.ts against the pure per-person plan (`characterPlans`) and the character sprites of the scene model.',
   },
   642: {
     ids: [

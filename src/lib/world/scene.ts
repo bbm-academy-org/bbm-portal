@@ -1,6 +1,8 @@
 import {
   CONVEYOR_PART_IDS,
   meaningKey,
+  type ConveyorPart,
+  type Look,
   meaningOfPlace,
   spriteFor,
   type Meaning,
@@ -16,8 +18,15 @@ import {
   obstacleOpen,
   personState,
   goalProgress,
+  worksOf,
   type CurrentStatuses,
 } from './derive'
+import {
+  characterPlans,
+  possibleCrowds,
+  type CharacterAction,
+  type CharacterPlan,
+} from './characters'
 import type { WorldLayout } from './placement'
 import type { World } from './schema'
 
@@ -134,7 +143,17 @@ export interface SceneSprite {
   key: string
   /** The world-file object this sprite belongs to (a place, obstacle, goal or work). */
   objectId: string
-  kind: 'place' | 'conveyor' | 'part' | 'obstacle' | 'goal' | 'key' | 'chair'
+  kind:
+    | 'place'
+    | 'conveyor'
+    | 'part'
+    | 'obstacle'
+    | 'goal'
+    | 'key'
+    | 'chair'
+    | 'character'
+    | 'pile'
+    | 'bench'
   /** The image (style-B sprite or its placeholder); empty for a goal, which is a flag drawn by code. */
   src: string
   placeholder: boolean
@@ -159,6 +178,19 @@ export interface SceneSprite {
   label?: string
   /** A goal's «k/n» (EARS-844). */
   progress?: { done: number; total: number }
+  /** A character's action (EARS-852/857): what the character is seen doing. */
+  pose?: CharacterAction
+  /**
+   * Turned by this many degrees (a sleeper lying on the bench, a pile piece).
+   * A rotated sprite's (x, y) is its CENTRE, not its bottom-centre.
+   */
+  rotation?: number
+  /** A character's movement: working at its place, or shifting impatiently at an obstacle. */
+  motion?: 'working' | 'impatient'
+  /** Which way a character looks: −1 left, 1 right — towards its place or obstacle. */
+  toward?: -1 | 1
+  /** Where the name tag hangs when not under (x, y) — a sleeper's, under the bench. */
+  labelY?: number
 }
 
 export interface SceneModel {
@@ -185,7 +217,7 @@ const PLACE_WIDTH: Record<string, number> = {
   construction: 250,
 }
 const OBSTACLE_WIDTH: Record<string, number> = { barrier: 150, fence: 260, wall: 280 }
-const WIDTH = { conveyor: 240, goal: 120, key: 50, chair: 84 }
+const WIDTH = { conveyor: 240, goal: 120, key: 50, chair: 84, bench: 170 }
 /** Loose conveyor parts at the design's scale (cut width × 0.42). */
 const PART_WIDTH: Record<string, number> = {
   belt: 154,
@@ -204,8 +236,13 @@ const PART_WIDTH: Record<string, number> = {
 }
 /** How tall an object stands above its anchor at most — the room labels and scenery keep clear of. */
 const OBJECT_HEIGHT = 250
-/** The name tag hangs under the anchor; the street runs in front of the row below the tags. */
+/**
+ * The name tag hangs under the anchor; the street runs in front of the row below
+ * the tags — at least this far, further when the row's yards hold a crowd.
+ */
 const STREET_OFFSET = 84
+/** Half a street's width, its edge included. */
+const STREET_EDGE = 27
 
 /**
  * Where the things lying at a place go (keys, documents, empty chairs), in
@@ -213,15 +250,19 @@ const STREET_OFFSET = 84
  * neighbours, never on it, its tag, or the row in front.
  */
 const ITEM_SLOTS: ReadonlyArray<readonly [number, number]> = [
-  // Right and left of a place at different heights: a place's right slots and
-  // its right neighbour's left slots share one gap, so they never share a height.
-  [0.5, 0.28],
-  [-0.5, 0],
-  [0.5, -0.3],
-  [-0.5, -0.6],
-  [0.22, 0.3],
-  [-0.22, 0.3],
+  // Beside the place, never on its yard in front where its characters stand
+  // (#641): in the gap to the LEFT of the place first, on the ground by its
+  // base, then a level higher; never up onto the street of the row behind (the
+  // free band above a base holds two items' height — `lieAt` keeps them under
+  // that street). A place's right slot and its right neighbour's left slots
+  // share one gap: it stands higher and a little apart across it.
+  [-0.5, -0.05],
+  [-0.5, -0.36],
+  [0.38, -0.47],
 ]
+
+/** The tallest thing that lies at a place (the empty chair with its dashed figure). */
+const ITEM_HEIGHT = 100
 
 /** A deterministic 0..1 hash, so the same file always grows the same trees. */
 function hash(a: number, b: number, salt: number): number {
@@ -233,6 +274,7 @@ export function buildScene(
   world: World,
   layout: WorldLayout,
   statuses: CurrentStatuses,
+  now: Date,
 ): SceneModel {
   const statusOf = (id: string) => statuses.get(id)?.status ?? 'not_started'
   const regionOf = new Map<string, string>()
@@ -245,45 +287,145 @@ export function buildScene(
     if (region && isStarted(statusOf(work.id))) startedIn.add(region)
   }
 
+  // ── who stands where (EARS-852): each spot's crowd is packed on its yard ──
+  // The yard is the ground in front of a place or obstacle, between its base
+  // and the street in front. It is sized from the FILE (EARS-820): for everyone
+  // who can ever stand there, at their widest shape — so a status change or a
+  // passing day never moves a building or a street, and people stand on the
+  // ground and never on a building (EARS-825, #641).
+  const possible = possibleCrowds(world)
+  const peopleById = new Map(world.people.map((p) => [p.id, p]))
+  const plans = characterPlans(world, statuses, now)
+  const crowds = new Map<string, CharacterPlan[]>()
+  for (const plan of plans) {
+    const key = plan.spot.kind === 'capital' ? '' : plan.spot.id
+    crowds.set(key, [...(crowds.get(key) ?? []), plan])
+  }
+  const yardTitles = new Map<string, string>()
+  for (const p of world.places) yardTitles.set(p.id, p.title)
+  for (const o of world.obstacles) yardTitles.set(o.id, o.title)
+  const yards = new Map<string, Yard>()
+  // How many things can lie at each place (every key work's key, every empty
+  // chair) — the lane down a region's left side passes beyond the first
+  // column's. Counted from the file, so the lane never moves (EARS-820).
+  const lyingCount = new Map<string, number>()
+  const lies = (placeId: string) => lyingCount.set(placeId, (lyingCount.get(placeId) ?? 0) + 1)
+  for (const obstacle of world.obstacles) {
+    for (const work of keyWorks(world, obstacle.id)) lies(work.place)
+  }
+  for (const work of world.works) if (!work.person) lies(work.place)
+
   // ── the grid → scene pixels, region by region ─────────────────────────────
   const anchors = new Map<string, { x: number; y: number }>()
   const pitchOf = new Map<string, { x: number; y: number }>()
+  /** How far the lane runs left of a region's first column, and its streets past the last. */
+  const laneOf = new Map<string, { left: number; right: number }>()
+  /** How far below a row's anchors its street runs, by `${region}:${anchor y}`. */
+  const streetOffsetOf = new Map<string, number>()
   const regions: SceneRegion[] = world.regions.map((region) => {
     const placed = layout.regions[region.id]
     const [col, row] = placed.cell
     const x = col * (REGION_PX.width + REGION_PX.gapX)
     const y = row * (REGION_PX.height + REGION_PX.gapY)
-    const objects = Object.values(layout.objects)
-      .filter((o) => o.region === region.id)
-      .map((o) => o.local)
-    const columns = spreadAxis(
+    const own = Object.entries(layout.objects).filter(([, o]) => o.region === region.id)
+    const objects = own.map(([, o]) => o.local)
+    const baseColumns = spreadAxis(
       objects.map((o) => o.x),
       SCENE_CELL,
       REGION_PX.width - 2 * REGION_PAD,
     )
-    const rows = spreadAxis(
+    const baseRows = spreadAxis(
       objects.map((o) => o.y),
       SCENE_CELL * SCENE_TILT,
       REGION_PX.height - 2 * REGION_PAD - OBJECT_HEIGHT,
     )
-    const xs = [...columns.values()]
-    const ys = [...rows.values()]
-    pitchOf.set(region.id, {
-      x: xs.length > 1 ? xs[1] - xs[0] : SCENE_CELL,
-      y: ys.length > 1 ? ys[1] - ys[0] : SCENE_CELL * SCENE_TILT,
+    const baseXs = [...baseColumns.values()]
+    const baseYs = [...baseRows.values()]
+    const pitch = {
+      x: baseXs.length > 1 ? baseXs[1] - baseXs[0] : SCENE_CELL,
+      y: baseYs.length > 1 ? baseYs[1] - baseYs[0] : SCENE_CELL * SCENE_TILT,
+    }
+    pitchOf.set(region.id, pitch)
+
+    // Each spot's yard, from the file: wide enough for up to four of the people
+    // who can stand there to stand side by side; how wide each column's widest
+    // yard is, and how deep each row's deepest.
+    const baseHalf = pitch.x / 2 - 12
+    const yardHalf = new Map<number, number>()
+    const yardDepth = new Map<number, number>()
+    for (const [id, o] of own) {
+      const who = possible.get(id)
+      if (!who || who.length === 0) continue
+      const title = yardTitles.get(id)
+      const yard = sizeYard(
+        who.map((p) => peopleById.get(p)!),
+        world,
+        baseHalf,
+        title ? [tagBox(title, 0, 10)] : [],
+      )
+      yards.set(id, yard)
+      yardHalf.set(o.local.x, Math.max(yardHalf.get(o.local.x) ?? baseHalf, yard.half))
+      yardDepth.set(o.local.y, Math.max(yardDepth.get(o.local.y) ?? 0, yard.depth))
+    }
+    // Neighbouring columns stand the grid's pitch apart, or further when their
+    // yards need the room.
+    const colLines = [...baseColumns.keys()].sort((a, b) => a - b)
+    const rawX: number[] = []
+    colLines.forEach((line, i) => {
+      if (i === 0) return rawX.push(0)
+      const prev = colLines[i - 1]
+      const base = baseColumns.get(line)! - baseColumns.get(prev)!
+      const need = (yardHalf.get(prev) ?? 0) + (yardHalf.get(line) ?? 0) + 24
+      rawX.push(rawX[i - 1] + Math.max(base, need))
     })
+    const midX = (rawX[rawX.length - 1] ?? 0) / 2
+    const columns = new Map(colLines.map((line, i) => [line, rawX[i] - midX]))
+    const xs = [...columns.values()]
+    // The lane down the left (and the streets' ends) keep clear of the outer
+    // yards and of what lies left of the first column.
+    const firstLying = Math.max(
+      0,
+      ...own.filter(([, o]) => o.local.x === colLines[0]).map(([id]) => lyingCount.get(id) ?? 0),
+    )
+    const rings = Math.max(0, Math.ceil(firstLying / ITEM_SLOTS.length) - 1)
+    laneOf.set(region.id, {
+      left: Math.max(
+        230,
+        (yardHalf.get(colLines[0]) ?? 0) + STREET_EDGE + 33,
+        firstLying > 0 ? (0.5 + rings * 0.18) * pitch.x + ITEM_HEIGHT / 2 + STREET_EDGE + 6 : 0,
+      ),
+      right: Math.max(230, (yardHalf.get(colLines[colLines.length - 1]) ?? 0) + 30),
+    })
+    // A row's street runs under its yard; the next row stands a full object's
+    // height behind that street — never less than the grid's own pitch.
+    const lines = [...baseRows.keys()].sort((a, b) => a - b)
+    const offsets = lines.map((line) =>
+      Math.max(STREET_OFFSET, (yardDepth.get(line) ?? 0) + STREET_EDGE + 10),
+    )
+    const raw: number[] = []
+    lines.forEach((line, i) => {
+      if (i === 0) return raw.push(0)
+      const base = baseRows.get(line)! - baseRows.get(lines[i - 1])!
+      raw.push(raw[i - 1] + Math.max(base, offsets[i - 1] + STREET_EDGE + OBJECT_HEIGHT - 1))
+    })
+    const mid = (raw[raw.length - 1] ?? 0) / 2
+    const rows = new Map(lines.map((line, i) => [line, raw[i] - mid]))
+    const ys = [...rows.values()]
     // The hub (the middle of the region's objects) sits at the region's centre;
     // anchors are bottom-centres, so the block of rows is shifted down by half an
     // object, which keeps the top row's roofs on the region's own ground.
     const hub = { x: x + REGION_PX.width / 2, y: y + REGION_PX.height / 2 + OBJECT_HEIGHT / 2 }
-    for (const [id, o] of Object.entries(layout.objects)) {
-      if (o.region !== region.id) continue
+    for (const [id, o] of own) {
       anchors.set(id, { x: hub.x + columns.get(o.local.x)!, y: hub.y + rows.get(o.local.y)! })
     }
+    lines.forEach((line, i) => {
+      streetOffsetOf.set(`${region.id}:${hub.y + rows.get(line)!}`, offsets[i])
+    })
     const left = hub.x + Math.min(0, ...xs)
     const top = hub.y + Math.min(0, ...ys)
     const capital = region.capital === true
-    const landmark = capital ? { x: left - 520, y: top + 60 } : undefined
+    const lane = laneOf.get(region.id)?.left ?? 230
+    const landmark = capital ? { x: left - Math.max(520, lane + 290), y: top + 60 } : undefined
     return {
       id: region.id,
       title: region.title,
@@ -316,15 +458,18 @@ export function buildScene(
       .map(([, a]) => a)
     if (own.length === 0) continue
     const rowYs = [...new Set(own.map((a) => a.y))].sort((a, b) => a - b)
-    const left = Math.min(...own.map((a) => a.x)) - 230
-    const right = Math.max(...own.map((a) => a.x)) + 230
-    const top = rowYs[0] + STREET_OFFSET
-    const bottom = rowYs[rowYs.length - 1] + STREET_OFFSET
+    const lane = laneOf.get(region.id) ?? { left: 230, right: 230 }
+    const left = Math.min(...own.map((a) => a.x)) - lane.left
+    const right = Math.max(...own.map((a) => a.x)) + lane.right
+    const streetY = (rowY: number) =>
+      rowY + (streetOffsetOf.get(`${region.id}:${rowY}`) ?? STREET_OFFSET)
+    const top = streetY(rowYs[0])
+    const bottom = streetY(rowYs[rowYs.length - 1])
     edges.set(region.id, { left, right, top, bottom })
     const street = (from: { x: number; y: number }, to: { x: number; y: number }) =>
       streets.push({ region: region.id, from, to, later: region.later })
     for (const rowY of rowYs) {
-      street({ x: left, y: rowY + STREET_OFFSET }, { x: right, y: rowY + STREET_OFFSET })
+      street({ x: left, y: streetY(rowY) }, { x: right, y: streetY(rowY) })
     }
     // One lane down the left joins the rows; the roads meet the streets' ends.
     if (bottom > top) street({ x: left, y: top }, { x: left, y: bottom })
@@ -379,21 +524,15 @@ export function buildScene(
   const fogOf = (objectId: string) => regionById.get(regionOf.get(objectId) ?? '')?.fogged === true
   const laterOf = (objectId: string) => regionById.get(regionOf.get(objectId) ?? '')?.later === true
 
-  const push = (
-    sprite: Omit<SceneSprite, 'depth' | 'src' | 'placeholder' | 'hidden' | 'look' | 'art'> & {
-      meaning: Meaning | null
-      look?: SceneLook
-      hidden?: boolean
-    },
-  ) => {
-    const { meaning, ...rest } = sprite
+  const push = (sprite: SpriteInput) => {
+    const { meaning, depth, ...rest } = sprite
     const resolved = meaning ? spriteFor(meaning) : { src: '', placeholder: false }
     sprites.push({
       ...rest,
       src: resolved.src,
       placeholder: resolved.placeholder,
       art: meaning ? meaningKey(meaning) : rest.kind,
-      depth: rest.y,
+      depth: depth ?? rest.y,
       look: sprite.look ?? 'full',
       hidden: sprite.hidden ?? false,
     })
@@ -405,16 +544,36 @@ export function buildScene(
     const n = slotsUsed.get(placeId) ?? 0
     slotsUsed.set(placeId, n + 1)
     const [dx, dy] = ITEM_SLOTS[n % ITEM_SLOTS.length]
-    const ring = Math.floor(n / ITEM_SLOTS.length) * 0.14
+    const ring = Math.floor(n / ITEM_SLOTS.length) * 0.18
     const base = anchorOf(placeId)
     const pitch = pitchOf.get(regionOf.get(placeId) ?? '') ?? {
       x: SCENE_CELL,
       y: SCENE_CELL * SCENE_TILT,
     }
-    return {
-      x: base.x + (dx + Math.sign(dx) * ring) * pitch.x,
-      y: base.y + (dy - ring) * pitch.y,
-    }
+    const at = { x: base.x + (dx + Math.sign(dx) * ring) * pitch.x, y: base.y + dy * pitch.y }
+    // Never on the street of the row behind: under its edge by an item's height.
+    const behind = streets
+      .filter(
+        (st) =>
+          st.from.y === st.to.y &&
+          st.from.y < base.y &&
+          Math.min(st.from.x, st.to.x) <= at.x &&
+          at.x <= Math.max(st.from.x, st.to.x),
+      )
+      .map((st) => st.from.y)
+    const street = Math.max(-Infinity, ...behind)
+    // Nor on the lane down the region's left side, beside the first column.
+    const lane = streets
+      .filter(
+        (st) =>
+          st.from.x === st.to.x &&
+          st.from.x < base.x &&
+          Math.min(st.from.y, st.to.y) - ITEM_HEIGHT <= at.y &&
+          at.y <= Math.max(st.from.y, st.to.y) + ITEM_HEIGHT,
+      )
+      .map((st) => st.from.x)
+    const x = Math.max(at.x, ...lane.map((lx) => lx + STREET_EDGE + ITEM_HEIGHT / 2 + 6))
+    return { x, y: Math.max(at.y, street + STREET_EDGE + ITEM_HEIGHT + 6) }
   }
 
   // ── places ────────────────────────────────────────────────────────────────
@@ -538,6 +697,21 @@ export function buildScene(
     })
   }
 
+  // ── characters (EARS-825, EARS-850, EARS-852–857) ─────────────────────────
+  drawCrowds(world, crowds, yards, {
+    push,
+    anchorOf: (id) => anchors.get(id),
+    laterOf,
+    // A street is 54 wide with its edge; a little more keeps feet off it.
+    streets: streets.map((st) => ({
+      left: Math.min(st.from.x, st.to.x) - STREET_EDGE - 30,
+      right: Math.max(st.from.x, st.to.x) + STREET_EDGE + 30,
+      top: Math.min(st.from.y, st.to.y) - STREET_EDGE - 3,
+      bottom: Math.max(st.from.y, st.to.y) + STREET_EDGE + 3,
+    })),
+    capital,
+  })
+
   // ── goals (EARS-834, EARS-844) ────────────────────────────────────────────
   for (const goal of world.goals) {
     const fogged = fogOf(goal.id)
@@ -625,7 +799,13 @@ export interface SceneBox {
 
 /** The ground a sprite and its tag take: scenery keeps off it. */
 export function footprintOf(s: Pick<SceneSprite, 'x' | 'y' | 'width' | 'kind'>): SceneBox {
-  const small = s.kind === 'key' || s.kind === 'chair' || s.kind === 'part'
+  const small =
+    s.kind === 'key' ||
+    s.kind === 'chair' ||
+    s.kind === 'part' ||
+    s.kind === 'character' ||
+    s.kind === 'pile' ||
+    s.kind === 'bench'
   const half = small ? s.width / 2 + 30 : Math.max(s.width / 2, 150) + 30
   const tall = small ? 120 : OBJECT_HEIGHT + 30
   return { left: s.x - half, right: s.x + half, top: s.y - tall, bottom: s.y + 70 }
@@ -768,4 +948,581 @@ export function problemCount(world: World, statuses: CurrentStatuses, now: Date)
     if (personState(world, person.id, statuses, now).overloaded) count += 1
   }
   return count
+}
+
+// ── characters (slice 6b, #641) ──────────────────────────────────────────────
+
+/** What `buildScene` hands its sprite list: a sprite before its art is resolved. */
+type SpriteInput = Omit<
+  SceneSprite,
+  'depth' | 'src' | 'placeholder' | 'hidden' | 'look' | 'art'
+> & {
+  meaning: Meaning | null
+  look?: SceneLook
+  hidden?: boolean
+  /** Draw order when it is not the screen row (a sleeper on its bench, a pile over its person). */
+  depth?: number
+}
+
+/** A character's display width per action, at the design's scale (`round3/_src/scene.mjs`). */
+const STAND_WIDTH: Record<Look, number> = { a: 76, b: 78, doctor: 64 }
+const ACTION_WIDTH: Partial<Record<CharacterAction, number>> = { kneel: 100, carry: 90 }
+/** The pose whose art draws an action: sleeping, buried and waiting people are the standing cut-out. */
+const ART_POSE: Record<CharacterAction, 'stand' | 'kneel' | 'carry'> = {
+  buried: 'stand',
+  asleep: 'stand',
+  kneel: 'kneel',
+  carry: 'carry',
+  wait: 'stand',
+  stand: 'stand',
+}
+
+/** The pieces of a parts pile, in order (the 3b mockup's pile at the conveyor), with their widths. */
+const PILE_PARTS: ReadonlyArray<readonly [ConveyorPart | 'crate', number]> = [
+  ['panel-2', 93],
+  ['crossbar-2', 94],
+  ['crate', 92],
+  ['panel-1', 98],
+  ['panel-gear', 96],
+  ['roller-2', 48],
+  ['gear', 38],
+  ['panel-3', 99],
+  ['screws', 46],
+  ['roller-1', 64],
+]
+const PAPER_WIDTH = 48
+/**
+ * How a pile is stacked: `rise` between layers, `step` between pieces of a
+ * layer; at most `layers` high — more overload makes it wider, not higher —
+ * and `cols` wide.
+ */
+const PARTS_PILE = { rise: 15, step: 36, layers: 3, cols: 8 }
+const PAPER_PILE = { rise: 14, step: 30, layers: 3, cols: 8 }
+/**
+ * How much of a buried figure always stays above its pile, from the top: the
+ * head and the shoulders (#641 review — the pile never covers the face).
+ */
+export const ABOVE_PILE = 0.5
+
+/**
+ * The art's height over its width (the cut PNG in `public/p/world/`), so the
+ * scene knows the box a sprite covers without loading it. Checked against the
+ * files in world-characters.spec.
+ */
+export const ART_ASPECT: Readonly<Record<string, number>> = {
+  'character/a/stand': 293 / 180,
+  'character/a/kneel': 232 / 213,
+  'character/a/carry': 292 / 216,
+  'character/b/stand': 290 / 187,
+  'character/doctor/stand': 305 / 172,
+  'item/document': 155 / 149,
+  'item/crate': 193 / 225,
+  'item/key': 139 / 137,
+  'conveyor-part/panel-1': 69 / 218,
+  'conveyor-part/panel-2': 68 / 207,
+  'conveyor-part/panel-3': 72 / 219,
+  'conveyor-part/panel-gear': 79 / 214,
+  'conveyor-part/crossbar-2': 65 / 208,
+  'conveyor-part/roller-1': 71 / 135,
+  'conveyor-part/roller-2': 64 / 89,
+  'conveyor-part/gear': 68 / 72,
+  'conveyor-part/screws': 49 / 99,
+}
+
+/**
+ * The box a drawn sprite covers on the scene plane: a cut sprite stands on its
+ * bottom-centre, a turned one is placed by its centre; the code-drawn bench and
+ * empty chair by their stand-in's foot (`view/stand-ins.ts`).
+ */
+export function spriteBox(
+  s: Pick<SceneSprite, 'x' | 'y' | 'width' | 'kind' | 'art'> & { rotation?: number },
+): SceneBox {
+  if (s.kind === 'bench') {
+    // The bench stand-in: seat and back 188 wide over a body of 180, 110 tall.
+    const k = s.width / 180
+    return { left: s.x - 94 * k, right: s.x + 94 * k, top: s.y - 110 * k, bottom: s.y + 10 * k }
+  }
+  if (s.art === 'item/empty-chair') {
+    // The empty-chair stand-in: the stool and the dashed figure, 140 × 165 over a body of 141.
+    const k = s.width / 141
+    return { left: s.x - 70 * k, right: s.x + 70 * k, top: s.y - 160 * k, bottom: s.y + 5 * k }
+  }
+  const h = s.width * (ART_ASPECT[s.art] ?? 1)
+  if (!s.rotation) {
+    return { left: s.x - s.width / 2, right: s.x + s.width / 2, top: s.y - h, bottom: s.y }
+  }
+  const turn = (Math.abs(s.rotation) * Math.PI) / 180
+  const [cos, sin] = [Math.abs(Math.cos(turn)), Math.abs(Math.sin(turn))]
+  const hx = (s.width * cos + h * sin) / 2
+  const hy = (s.width * sin + h * cos) / 2
+  return { left: s.x - hx, right: s.x + hx, top: s.y - hy, bottom: s.y + hy }
+}
+
+/** About how wide a name tag of this text is (19 px heavy lettering, padding, ring). */
+function tagWidth(text: string): number {
+  return Math.min(270, text.length * 10.5) + 28
+}
+
+/**
+ * The box a name tag hanging at (x, y) covers (`.ntag`: the cream pill with its
+ * white ring — 19 px lettering, one line).
+ */
+export function tagBox(label: string, x: number, y: number): SceneBox {
+  const half = tagWidth(label) / 2 + 3
+  return { left: x - half, right: x + half, top: y - 3, bottom: y + 38 }
+}
+
+const shift = (b: SceneBox, x: number, y: number): SceneBox => ({
+  left: b.left + x,
+  right: b.right + x,
+  top: b.top + y,
+  bottom: b.bottom + y,
+})
+
+const grow = (b: SceneBox, by: number): SceneBox => ({
+  left: b.left - by,
+  right: b.right + by,
+  top: b.top - by,
+  bottom: b.bottom + by,
+})
+
+/** A character's shape for packing, relative to its foot. */
+export interface CharacterShape {
+  /** The figure with its pile or bench. */
+  figure: SceneBox
+  /** Its name tag. */
+  tag: SceneBox
+}
+
+/** Space kept between packed boxes, and the packer's search step. */
+const PACK_GAP = 8
+const PACK_STEP = 4
+
+/**
+ * EARS-825/852: where several characters at one spot stand, as foot offsets
+ * from the spot's anchor, in the given order. Everyone stands on one front line
+ * — the nearest line whose figures all clear `area.top` (the spot's base: no
+ * one stands on a building) — nearest the spot's middle, right before left;
+ * when the line is full, the next steps forward, further down the yard. No
+ * figure, pile, bench or tag meets another's or a `blocked` box (the spot's
+ * own tag), and none leaves `area`. A shape that fits nowhere gets `null`.
+ */
+export function packCharacters(
+  shapes: readonly CharacterShape[],
+  area: SceneBox,
+  blocked: readonly SceneBox[],
+): Array<{ x: number; y: number } | null> {
+  const taken: SceneBox[] = blocked.map((b) => grow(b, PACK_GAP))
+  const fits = (b: SceneBox) =>
+    b.left >= area.left &&
+    b.right <= area.right &&
+    b.top >= area.top &&
+    b.bottom <= area.bottom &&
+    !taken.some((t) => boxesOverlap(t, b))
+  const reach = Math.max(-area.left, area.right)
+  // The front line: the tallest figure's head just clear of the base.
+  const front = Math.max(area.top, ...shapes.map((s) => area.top - s.figure.top))
+  return shapes.map((shape) => {
+    for (let y = front; y + shape.tag.bottom <= area.bottom; y += PACK_STEP) {
+      for (let n = 0; n * PACK_STEP <= reach; n += 1) {
+        const d = n * PACK_STEP
+        for (const x of d === 0 ? [0] : [d, -d]) {
+          const boxes = [shift(shape.figure, x, y), shift(shape.tag, x, y)]
+          if (!boxes.every(fits)) continue
+          for (const b of boxes) taken.push(grow(b, PACK_GAP))
+          return { x, y }
+        }
+      }
+    }
+    return null
+  })
+}
+
+/** A spot's crowd as packed on its yard: who, where, and how deep the yard runs. */
+export interface PackedCrowd {
+  order: CharacterPlan[]
+  spots: Array<{ x: number; y: number } | null>
+  /** The lowest edge of any figure or tag below the anchor. */
+  depth: number
+}
+
+/** Room for crowds: a yard runs this deep at most. */
+const YARD_MAX_DEPTH = 1400
+
+/**
+ * A place's or obstacle's yard, relative to its anchor: in front of its base,
+ * within its share of the row and off the lane down the region's left side
+ * (230 left of the first column); as deep as the crowd needs.
+ */
+export function yardArea(half: number): SceneBox {
+  return { left: -half, right: half, top: 4, bottom: YARD_MAX_DEPTH }
+}
+
+/** How far a yard may widen (each side) before its crowd takes a further line. */
+const YARD_MAX_HALF = 640
+const YARD_WIDEN_STEP = 20
+/** At most this many people stand side by side on one line of a yard. */
+const YARD_LINE = 4
+
+/**
+ * A place's or obstacle's yard, sized from the file (EARS-820): its half-width
+ * and depth below the anchor, the boxes its crowd keeps off (the spot's own
+ * tag), and a reserved foot spot for everyone who can ever stand there.
+ */
+export interface Yard {
+  half: number
+  depth: number
+  blocked: readonly SceneBox[]
+  slots: ReadonlyMap<string, { x: number; y: number } | null>
+}
+
+/**
+ * The widest a person can ever be drawn (EARS-820/825): the union of every
+ * action's figure and tag — the bench, and the pile at the tallest overload
+ * the file allows (all of the person's works active), of either material.
+ */
+function widestShape(person: World['people'][number], world: World): CharacterShape {
+  const maxOver = Math.max(0, worksOf(world, person.id).length - world.settings.overload_threshold)
+  const plan = (action: CharacterAction, material: CharacterPlan['material'] = null) =>
+    ({
+      personId: person.id,
+      action,
+      spot: { kind: 'capital' },
+      workId: null,
+      material,
+      overBy: action === 'buried' ? maxOver : 0,
+    }) satisfies CharacterPlan
+  const plans: CharacterPlan[] = [plan('kneel'), plan('carry'), plan('wait'), plan('asleep')]
+  if (maxOver > 0) plans.push(plan('buried', 'parts'), plan('buried', 'papers'))
+  const shapes = plans.map((p) => characterShape(p, person))
+  const unite = (bs: SceneBox[]): SceneBox => ({
+    left: Math.min(...bs.map((b) => b.left)),
+    right: Math.max(...bs.map((b) => b.right)),
+    top: Math.min(...bs.map((b) => b.top)),
+    bottom: Math.max(...bs.map((b) => b.bottom)),
+  })
+  return { figure: unite(shapes.map((s) => s.figure)), tag: unite(shapes.map((s) => s.tag)) }
+}
+
+/**
+ * EARS-820/825: a spot's yard from the file — everyone who can stand there at
+ * their widest, packed widest first; widened step by step until up to four
+ * stand side by side on the front line (as the design shows them), or the
+ * yard is as wide as it may be; the rest take further lines forward. Statuses
+ * and the time play no part, so the yard — and every anchor and street that
+ * makes room for it — stays put.
+ */
+function sizeYard(
+  people: ReadonlyArray<World['people'][number]>,
+  world: World,
+  baseHalf: number,
+  blocked: readonly SceneBox[],
+): Yard {
+  const members = people
+    .map((person, i) => {
+      const shape = widestShape(person, world)
+      const wide = Math.max(
+        shape.figure.right - shape.figure.left,
+        shape.tag.right - shape.tag.left,
+      )
+      return { person, i, shape, wide }
+    })
+    .sort((a, b) => b.wide - a.wide || a.i - b.i)
+  const want = Math.min(members.length, YARD_LINE)
+  let half = baseHalf
+  let spots: Array<{ x: number; y: number } | null> = []
+  for (; ; half += YARD_WIDEN_STEP) {
+    half = Math.min(half, YARD_MAX_HALF)
+    spots = packCharacters(
+      members.map((m) => m.shape),
+      yardArea(half),
+      blocked,
+    )
+    const front = Math.min(...spots.map((p) => (p ? p.y : Infinity)))
+    const onFront = spots.filter((p) => p && p.y === front).length
+    if ((onFront >= want && spots.every(Boolean)) || half >= YARD_MAX_HALF) break
+  }
+  const depth = Math.max(0, ...spots.map((p, i) => (p ? p.y + members[i].shape.tag.bottom : 0)))
+  return {
+    half,
+    depth,
+    blocked,
+    slots: new Map(members.map((m, i) => [m.person.id, spots[i]])),
+  }
+}
+
+/**
+ * EARS-852/825: today's crowd at a spot, packed afresh inside its fixed yard
+ * (side by side, the widest first). Should the greedy packing not fit them all,
+ * each takes the spot reserved for their widest shape — which always fits.
+ */
+function placeCrowd(crowd: readonly CharacterPlan[], world: World, yard: Yard): PackedCrowd {
+  const area = { ...yardArea(yard.half), bottom: yard.depth }
+  const fit = packCrowd(crowd, world, area, yard.blocked)
+  if (fit.spots.every(Boolean)) return fit
+  return {
+    order: [...crowd],
+    spots: crowd.map((p) => yard.slots.get(p.personId) ?? null),
+    depth: yard.depth,
+  }
+}
+
+/**
+ * EARS-852/825: one spot's crowd at full size, the widest (figure or tag) first
+ * so the narrow ones fill the gaps they leave — or the narrow ones first when
+ * that keeps the yard shallower. Characters are never drawn smaller to make
+ * room: the yard grows instead.
+ */
+function packCrowd(
+  crowd: readonly CharacterPlan[],
+  world: World,
+  area: SceneBox,
+  blocked: readonly SceneBox[],
+): PackedCrowd {
+  const people = new Map(world.people.map((p) => [p.id, p]))
+  const widestFirst = crowd
+    .map((plan, i) => {
+      const shape = characterShape(plan, people.get(plan.personId)!)
+      const wide = Math.max(
+        shape.figure.right - shape.figure.left,
+        shape.tag.right - shape.tag.left,
+      )
+      return { plan, i, shape, wide }
+    })
+    .sort((a, b) => b.wide - a.wide || a.i - b.i)
+  let best: PackedCrowd | null = null
+  for (const order of [widestFirst, [...widestFirst].reverse()]) {
+    const spots = packCharacters(
+      order.map((m) => m.shape),
+      area,
+      blocked,
+    )
+    const missing = spots.filter((p) => !p).length
+    const depth =
+      Math.max(0, ...spots.map((p, i) => (p ? p.y + order[i].shape.tag.bottom : 0))) +
+      missing * YARD_MAX_DEPTH
+    if (!best || depth < best.depth) best = { order: order.map((m) => m.plan), spots, depth }
+  }
+  return best!
+}
+
+interface CrowdContext {
+  push: (sprite: SpriteInput) => void
+  anchorOf: (objectId: string) => { x: number; y: number } | undefined
+  laterOf: (objectId: string) => boolean
+  /** The ground every street takes, edges included. */
+  streets: readonly SceneBox[]
+  capital: SceneRegion | undefined
+}
+
+/** The capital's castle (`view/stand-ins.ts`, drawn 330 wide), relative to its foot. */
+export const CASTLE_BOX: SceneBox = { left: -170, right: 170, top: -300, bottom: 4 }
+/** The square around the castle where the capital's people stand. */
+const CAPITAL_SQUARE: SceneBox = { left: -440, right: 440, top: -140, bottom: 320 }
+
+/**
+ * EARS-852/825/853: draws every spot's crowd where its yard was packed, and the
+ * capital's on the square around its castle — off the castle, its plate, its
+ * streets and the region's places. Every action is drawn by what the figure
+ * does and what lies around it (EARS-850): no badge, icon or colour over a head.
+ */
+function drawCrowds(
+  world: World,
+  crowds: ReadonlyMap<string, CharacterPlan[]>,
+  yards: ReadonlyMap<string, Yard>,
+  ctx: CrowdContext,
+) {
+  const people = new Map(world.people.map((p) => [p.id, p]))
+  for (const [key, crowd] of crowds) {
+    let anchor: { x: number; y: number } | undefined
+    let fit: PackedCrowd | undefined
+    if (key === '') {
+      const capital = ctx.capital
+      anchor = capital?.landmark ?? (capital ? { x: capital.cx, y: capital.cy } : undefined)
+      if (!anchor || !capital) continue
+      const blocked: SceneBox[] = capital.landmark ? [CASTLE_BOX] : []
+      if (capital.landmark) {
+        // The capital's plate is set larger (22 px lettering, wider board) than a tag.
+        const half = (capital.title.length * 13 + 40) / 2 + 4
+        const top = capital.plate.y - anchor.y - 4
+        blocked.push({ left: -half, right: half, top, bottom: top + 52 })
+      }
+      for (const b of ctx.streets) blocked.push(shift(b, -anchor.x, -anchor.y))
+      // Any place or obstacle near the square, with its tag.
+      for (const id of [...world.places.map((p) => p.id), ...world.obstacles.map((o) => o.id)]) {
+        const a = ctx.anchorOf(id)
+        if (!a) continue
+        blocked.push({
+          left: a.x - anchor.x - 160,
+          right: a.x - anchor.x + 160,
+          top: a.y - anchor.y - OBJECT_HEIGHT,
+          bottom: a.y - anchor.y + 50,
+        })
+      }
+      fit = packCrowd(crowd, world, CAPITAL_SQUARE, blocked)
+    } else {
+      anchor = ctx.anchorOf(key)
+      const yard = yards.get(key)
+      fit = yard ? placeCrowd(crowd, world, yard) : undefined
+    }
+    if (!anchor || !fit) continue
+    const at0 = anchor
+    const look: SceneLook = key !== '' && ctx.laterOf(key) ? 'grey' : 'full'
+    const done = fit
+    done.order.forEach((plan, i) => {
+      const person = people.get(plan.personId)!
+      // Never expected (the yard is deep enough for any team), but never stacked:
+      // one more step down the yard each.
+      const spot = done.spots[i] ?? { x: 0, y: YARD_MAX_DEPTH + 200 * (i + 1) }
+      const at = { x: at0.x + spot.x, y: at0.y + spot.y }
+      const toward: -1 | 1 = spot.x > 0 ? -1 : 1
+      for (const sprite of characterSprites(plan, person, at, look, toward, at.y)) {
+        ctx.push(sprite)
+      }
+    })
+  }
+}
+
+/** The figure (with its pile or bench) and the tag a character takes, relative to its foot. */
+function characterShape(plan: CharacterPlan, person: World['people'][number]): CharacterShape {
+  const sprites = characterSprites(plan, person, { x: 0, y: 0 }, 'full', 1, 0)
+  const figure = sprites
+    .map((s) => spriteBox({ ...s, art: s.meaning ? meaningKey(s.meaning) : s.kind }))
+    .reduce((a, b) => ({
+      left: Math.min(a.left, b.left),
+      right: Math.max(a.right, b.right),
+      top: Math.min(a.top, b.top),
+      bottom: Math.max(a.bottom, b.bottom),
+    }))
+  const main = sprites.find((s) => s.kind === 'character')!
+  return { figure, tag: tagBox(person.name, main.x, main.labelY ?? main.y + 10) }
+}
+
+/** The sprites that draw one character doing its action, standing on `at`. */
+function characterSprites(
+  plan: CharacterPlan,
+  person: World['people'][number],
+  at: { x: number; y: number },
+  look: SceneLook,
+  toward: -1 | 1,
+  depth: number,
+): SpriteInput[] {
+  const pose = ART_POSE[plan.action]
+  // A look with no cut art for this pose yet borrows look A's (sheet B cuts
+  // kneel and carry for A only) so the action still reads; sheet 2 (#636) adds
+  // the rest. A look's standing figure always exists.
+  const exact: Meaning = { kind: 'character', look: person.look, pose }
+  const meaning: Meaning =
+    pose !== 'stand' && spriteFor(exact).placeholder
+      ? { kind: 'character', look: 'a', pose }
+      : exact
+  const base = {
+    key: `character:${person.id}`,
+    objectId: person.id,
+    kind: 'character' as const,
+    meaning,
+    look,
+    pose: plan.action,
+    toward,
+    label: person.name,
+  }
+  // Always at full size (#641): room is made by the yard, never by shrinking.
+  const k = (n: number) => Math.round(n)
+  const standWidth = STAND_WIDTH[person.look]
+
+  if (plan.action === 'asleep') {
+    // EARS-854: lying on a bench at the place (the 3b mockup: the standing
+    // cut-out turned onto its side over the seat).
+    return [
+      {
+        key: `bench:${person.id}`,
+        objectId: person.id,
+        kind: 'bench',
+        meaning: null,
+        ...at,
+        width: k(WIDTH.bench),
+        look,
+        depth,
+      },
+      {
+        ...base,
+        x: at.x - k(4),
+        y: at.y - k(WIDTH.bench * 0.52),
+        width: k(standWidth - 6),
+        rotation: -84,
+        labelY: at.y + 10,
+        depth: depth + 0.0005,
+      },
+    ]
+  }
+
+  if (plan.action === 'buried') {
+    // EARS-855: the standing figure sunk into a pile of the place's material in
+    // front of it — three pieces more for each work over the threshold, a layer
+    // higher up to three, then only wider: no piece rises past the shoulders,
+    // so the head and shoulders always stay in view.
+    const sprites: SpriteInput[] = [{ ...base, ...at, width: k(standWidth), depth }]
+    const figureHeight = standWidth * (ART_ASPECT[meaningKey(meaning)] ?? 1)
+    const pileTop = at.y - (1 - ABOVE_PILE) * figureHeight
+    const papers = plan.material !== 'parts'
+    const pile = papers ? PAPER_PILE : PARTS_PILE
+    const layers = Math.min(pile.layers, 2 + plan.overBy)
+    const count = Math.min(layers * pile.cols, 9 + 3 * plan.overBy)
+    const cols = Math.ceil(count / layers)
+    for (let i = 0; i < count; i += 1) {
+      const layer = Math.floor(i / cols)
+      const inLayer = Math.min(cols, count - layer * cols)
+      const col = (i % cols) - (inLayer - 1) / 2
+      const [piece, width] = papers
+        ? (['document', PAPER_WIDTH] as const)
+        : PILE_PARTS[i % PILE_PARTS.length]
+      const pieceMeaning: Meaning =
+        piece === 'document' || piece === 'crate'
+          ? { kind: 'item', item: piece }
+          : { kind: 'conveyor-part', part: piece }
+      const x = at.x + k(col * pile.step + (layer % 2 === 0 ? -6 : 6))
+      const rotation = ((i * 47) % 61) - 30
+      let y = at.y + k(-8 - layer * pile.rise)
+      // A tall piece (a crate) is set lower so it stays under the shoulders.
+      const top = spriteBox({
+        x,
+        y,
+        width: k(width),
+        kind: 'pile',
+        art: meaningKey(pieceMeaning),
+        rotation,
+      }).top
+      if (top < pileTop) y += Math.ceil(pileTop - top)
+      sprites.push({
+        key: `pile:${person.id}:${i}`,
+        objectId: person.id,
+        kind: 'pile',
+        meaning: pieceMeaning,
+        x,
+        y,
+        width: k(width),
+        rotation,
+        look,
+        // Over the person; the bottom layers in front of the upper ones.
+        depth: depth + 0.0001 * (1 + (layers - layer) + i * 0.01),
+      })
+    }
+    // The name tag hangs under the whole pile.
+    const bottom = Math.max(
+      ...sprites.slice(1).map((s) => spriteBox({ ...s, art: meaningKey(s.meaning!) }).bottom),
+    )
+    sprites[0].labelY = Math.max(at.y + 10, Math.ceil(bottom) + 4)
+    return sprites
+  }
+
+  return [
+    {
+      ...base,
+      ...at,
+      width: k(ACTION_WIDTH[plan.action] ?? standWidth),
+      depth,
+      ...(plan.action === 'kneel' ? { motion: 'working' as const } : {}),
+      ...(plan.action === 'wait' ? { motion: 'impatient' as const } : {}),
+    },
+  ]
 }

@@ -52,7 +52,7 @@ function scene(statuses: Record<string, WorkStatus> = {}, source = EXAMPLE): Sce
   const saved = new Map<string, StatusRecord>(
     Object.entries(statuses).map(([id, status]) => [id, { status, changedAt: NOW }]),
   )
-  return buildScene(world, layout, currentStatuses(world, saved))
+  return buildScene(world, layout, currentStatuses(world, saved), NOW)
 }
 
 const spritesOf = (model: SceneModel, objectId: string): SceneSprite[] =>
@@ -125,7 +125,10 @@ describe('the scene projection (EARS-831)', () => {
 
   it('no two name tags of one row can meet: neighbouring objects stand further apart than a wrapped tag is wide', () => {
     const model = scene()
-    const labelled = model.sprites.filter((s) => s.label && !s.hidden && s.kind !== 'goal')
+    // Objects only: characters' name tags have their own rule (world-characters.spec.ts).
+    const labelled = model.sprites.filter(
+      (s) => s.label && !s.hidden && s.kind !== 'goal' && s.kind !== 'character',
+    )
     for (const a of labelled) {
       for (const b of labelled) {
         if (a === b || Math.abs(a.y - b.y) > 1) continue
@@ -236,8 +239,10 @@ describe('regions, roads, fog, grey (EARS-834–837)', () => {
 
   it('the places of a region stand along its streets, which meet the roads', () => {
     const model = scene()
+    // A place's street runs along the front of its yard — the ground in front of
+    // the base where its people can stand, sized from the file (#641).
     for (const s of model.sprites.filter((x) => x.kind === 'place' && !x.hidden)) {
-      const near = model.streets.some((st) => distanceToSegment(s, st.from, st.to) < 120)
+      const near = model.streets.some((st) => distanceToSegment(s, st.from, st.to) < 300)
       expect(near, s.objectId).toBe(true)
     }
     for (const road of model.roads) {
