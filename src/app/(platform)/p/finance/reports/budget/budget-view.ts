@@ -137,6 +137,35 @@ export function niceTicks(min: number, max: number, count: number): number[] {
 }
 
 /**
+ * Vertical anchors for the side labels of a chart's reference lines (#629): each
+ * label keeps its line's own `y` unless a neighbour sits closer than `gap`, then
+ * the lower one is pushed down; a stack that would cross `bounds.max` is lifted
+ * back from the bottom — only the labels the bound reaches move — never above
+ * `bounds.min`. Answers in the input order.
+ */
+export function stackLabels(
+  ys: number[],
+  gap: number,
+  bounds: { min: number; max: number } = { min: -Infinity, max: Infinity },
+): number[] {
+  const order = ys.map((_, i) => i).sort((a, b) => ys[a]! - ys[b]! || a - b)
+  const placed = order.map((i) => Math.max(ys[i]!, bounds.min))
+  for (let k = 1; k < placed.length; k++) placed[k] = Math.max(placed[k]!, placed[k - 1]! + gap)
+  const n = placed.length
+  if (n > 0 && placed[n - 1]! > bounds.max) {
+    // Lift from the bottom: only the labels the bound actually reaches move.
+    placed[n - 1] = bounds.max
+    for (let k = n - 2; k >= 0; k--) placed[k] = Math.min(placed[k]!, placed[k + 1]! - gap)
+    // A stack taller than the bounds keeps the top: `min` wins over `max`.
+    placed[0] = Math.max(placed[0]!, bounds.min)
+    for (let k = 1; k < n; k++) placed[k] = Math.max(placed[k]!, placed[k - 1]! + gap)
+  }
+  const out = new Array<number>(ys.length)
+  order.forEach((i, k) => (out[i] = placed[k]!))
+  return out
+}
+
+/**
  * EARS-724 — the limit as typed («1 000 000», «1000000,50») into minor units of
  * a currency with `precision` decimals; null when it is not a positive decimal
  * no finer than that precision.
