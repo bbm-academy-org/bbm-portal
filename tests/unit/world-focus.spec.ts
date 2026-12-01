@@ -8,12 +8,13 @@ import {
   focusView,
   litSprites,
   PANEL_DOCK,
+  ringOf,
   targetOfSprite,
 } from '@/modules/world/view/focus'
 
 /**
  * What a click in the scene opens and what the camera then shows (spec 633
- * slice 6c, #642; EARS-849/845/860/861 and the lit object of EARS-882): pure
+ * slice 6c, #642; EARS-849/845/860/861 and design pick 3b rules 2 and 4): pure
  * helpers between the scene model and the panels.
  */
 
@@ -84,17 +85,21 @@ describe('scene clicks and focus (spec 633 slice 6c)', () => {
     expect(litSprites(all, { kind: 'atlas' })).toEqual([])
   })
 
-  it('the focus box spans the lit sprites', () => {
-    const a = sprite({ x: 100, y: 200, width: 50 })
-    const b = sprite({ x: 300, y: 260, width: 80 })
+  it('the focus box spans the lit objects; the ring is a wide flat ellipse around it', () => {
+    const a = spriteBox(sprite({ x: 100, y: 200, width: 50 }))
+    const b = { left: 280, right: 340, top: 150, bottom: 260 }
     const box = focusBox([a, b])!
-    expect(box.left).toBe(spriteBox(a).left)
-    expect(box.right).toBe(spriteBox(b).right)
-    expect(box.bottom).toBe(spriteBox(b).bottom)
+    expect(box).toEqual({ left: a.left, right: 340, top: Math.min(a.top, 150), bottom: 260 })
     expect(focusBox([])).toBeNull()
+    const ring = ringOf({ left: 0, right: 120, top: 0, bottom: 200 })
+    expect(ring.x).toBe(60)
+    expect(ring.y).toBe(100)
+    expect(ring.width).toBeGreaterThan(ring.height)
+    expect(ring.width).toBeGreaterThanOrEqual(180)
+    expect(ring.height).toBeGreaterThanOrEqual(170)
   })
 
-  it('EARS-882: the camera centres the object in the free area left of the docked panel', () => {
+  it('design rule 2: the camera centres the object in the free area left of the docked panel', () => {
     const size = { width: 1440, height: 900 }
     const view = focusView({ x: 1234, y: 567 }, size, 1.1)
     const freeCentre = { x: (size.width - PANEL_DOCK) / 2, y: size.height * 0.52 }

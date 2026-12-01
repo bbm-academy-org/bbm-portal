@@ -385,6 +385,17 @@
   color: var(--wg-muted);
 }
 
+/* the panel's close: a bare muted cross, no paper disc (design pick 3b) */
+[data-world-game] .wg-ph .wg-btn.wg-round {
+  margin: -6px -8px 0 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--wg-muted);
+}
+[data-world-game] .wg-ph .wg-btn.wg-round:hover {
+  color: var(--wg-ink);
+}
+
 /* the one status chip: dot + label */
 [data-world-game] .wg-chip {
   display: inline-flex;
@@ -550,6 +561,7 @@
 }
 [data-world-game] .wg-slots b {
   display: block;
+  overflow-wrap: anywhere;
   margin-top: 7px;
   font: 800 14px/1.2 var(--wg-font);
 }

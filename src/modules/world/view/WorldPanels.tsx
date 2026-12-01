@@ -128,9 +128,9 @@ export function WorkCardPanel({
         <div>
           <dt>Последним менял</dt>
           <dd data-world-last-change>
-            {shown.changedBy && shown.changedAt
-              ? `${shown.changedBy}, ${shown.changedAt}`
-              : (shown.changedBy ?? shown.changedAt ?? 'ещё никто')}
+            {shown.changedAt
+              ? `${shown.changedBy ?? 'участник'}, ${shown.changedAt}`
+              : (shown.changedBy ?? 'ещё никто')}
           </dd>
         </div>
       </dl>

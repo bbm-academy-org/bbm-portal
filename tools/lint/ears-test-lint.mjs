@@ -245,19 +245,9 @@ const DEFERRALS_BY_ISSUE = {
       'spec 633 slice 6b (characters and actions). The list is EMPTY because #641 landed: EARS-825/850/852–857 are asserted in tests/unit/world-characters.spec.ts against the pure per-person plan (`characterPlans`) and the character sprites of the scene model.',
   },
   642: {
-    ids: [
-      'EARS-845',
-      'EARS-849',
-      'EARS-860',
-      'EARS-861',
-      'EARS-863',
-      'EARS-868',
-      'EARS-870',
-      'EARS-871',
-      'EARS-873',
-    ],
+    ids: [],
     reason:
-      'spec 633 slice 6c (cards, recipe, index, status writes, polling; EARS-873 keeping the drawn world while a newer file is invalid is polling behaviour) — implemented and tested in #642; the spec lands before the code by task-cycle stage 1a',
+      'spec 633 slice 6c (cards, recipe, index, status writes, polling). The list is EMPTY because #642 landed: EARS-845/849/860/861/868 (the panel contents) are asserted in tests/unit/world-panels.spec.ts against the pure `worldPanels`, EARS-862/865/866/869 (the card picker) and EARS-873 (a re-render keeps the last valid world) in tests/unit/world-panels-view.spec.ts, EARS-871 (30 s and tab return) in tests/unit/world-polling.spec.ts, and on a stand EARS-845/849/860 (canvas clicks), 862/863 (no reload), 865 (two windows), 868/870 (keyboard only) and 871 (a change made elsewhere arrives by itself) in tests/e2e/p-world-panels.e2e.spec.ts.',
   },
   643: {
     ids: ['EARS-858', 'EARS-881', 'EARS-882'],

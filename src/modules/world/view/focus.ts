@@ -1,4 +1,6 @@
-import { spriteBox, type SceneBox, type SceneSprite } from '@/lib/world'
+// Types only: the library's index also exports the server-side reader, whose
+// values must never reach the client bundle.
+import type { SceneBox, SceneSprite } from '@/lib/world'
 
 import type { CameraView } from './camera'
 
@@ -62,15 +64,31 @@ export function litSprites(sprites: readonly SceneSprite[], focus: WorldFocus): 
   )
 }
 
-/** The scene box the lit sprites take; null when nothing is lit. */
-export function focusBox(sprites: readonly SceneSprite[]): SceneBox | null {
-  if (sprites.length === 0) return null
-  return sprites.map(spriteBox).reduce((a, b) => ({
+/**
+ * The box the lit objects take on the scene plane — the union of the boxes the
+ * scene measured on the drawn images (cut art and stand-ins alike); null when
+ * nothing is lit.
+ */
+export function focusBox(boxes: readonly SceneBox[]): SceneBox | null {
+  if (boxes.length === 0) return null
+  return boxes.reduce((a, b) => ({
     left: Math.min(a.left, b.left),
     right: Math.max(a.right, b.right),
     top: Math.min(a.top, b.top),
     bottom: Math.max(a.bottom, b.bottom),
   }))
+}
+
+/**
+ * The soft ring around the lit object (design pick 3b rule 4): a wide, flat
+ * ellipse — about 1.9 : 1, like the design's — that holds the whole box.
+ */
+export function ringOf(box: SceneBox): { x: number; y: number; width: number; height: number } {
+  const w = box.right - box.left
+  const h = box.bottom - box.top
+  const width = Math.max(w + 60, (h + 30) * 1.6)
+  const height = Math.max(h * 0.75 + 20, width / 1.9)
+  return { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2, width, height }
 }
 
 /**

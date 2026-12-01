@@ -7,6 +7,7 @@ import {
   focusBox,
   focusView,
   litSprites,
+  ringOf,
   targetOfSprite,
   type WorldFocus,
   type WorldTarget,
@@ -267,12 +268,17 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
       lift.setVisible(on)
 
       ring.clear()
-      const box = focusBox(lit)
+      // Measured on what is drawn, so the ring and the camera fit the art.
+      const box = focusBox(
+        [...litObjects]
+          .filter((o): o is Phaser.GameObjects.Image => o instanceof Phaser.GameObjects.Image)
+          .map((image) => {
+            const r = image.getBounds()
+            return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }
+          }),
+      )
       if (!box) return
-      const cx = (box.left + box.right) / 2
-      const cy = (box.top + box.bottom) / 2
-      const w = box.right - box.left + 52
-      const h = box.bottom - box.top + 40
+      const { x: cx, y: cy, width: w, height: h } = ringOf(box)
       // A soft warm halo (stacked faint strokes) and a thin cream line, no fill.
       for (let i = 5; i >= 1; i -= 1) {
         ring.lineStyle(5 * i, HALO, 0.09)
