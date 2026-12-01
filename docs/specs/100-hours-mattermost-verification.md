@@ -49,7 +49,7 @@ accepted layout is `design-source/p-admin-hours.md`. The route handler re-checks
 - Webhook создаётся и блокируется на канале `BBM Финансы` (`tg-735`); приложение
   отправляет только `{ text }` и не переопределяет канал.
 - Изменение остаётся внутри модуля hours (`src/lib/hours`,
-  `src/modules/hours`, `src/app/(platform)/p/hours`) и не импортирует CMS или
+  `src/modules/hours`, `src/app/(platform)/p/(workspace)/hours`) и не импортирует CMS или
   OKR. Нового deployable по ADR-002 не появляется.
 - Формулы ставок, начислений, округления и сплита не меняются. Денежный источник
   истины — сохранённые снэпшоты `Assessment`.

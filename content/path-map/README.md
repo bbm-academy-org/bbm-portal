@@ -259,7 +259,7 @@ YAML-файла. **Рабочая карта живёт не здесь**, а в
 
 Код: `src/lib/path-map/edit.ts` (команды правки над текстом YAML),
 `save.ts` (перечитать → проверить версию → записать), `source.ts`
-(`write()` — PUT в GitHub contents API), `src/app/(platform)/p/path/actions.ts`
+(`write()` — PUT в GitHub contents API), `src/app/(platform)/p/(workspace)/path/actions.ts`
 (Server Action), `src/modules/path-map/view/PathMapEditor.tsx` и
 `PathMapEditForms.tsx` (интерфейс).
 

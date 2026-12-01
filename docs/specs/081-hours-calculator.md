@@ -316,7 +316,7 @@ BBM переходит на почасовую механику выплат (ц
     формула, hand-written contracts, хранилище — чистые функции + узкий `index.ts`),
     `src/modules/hours/view/` (вью; клиентская интерактивность калькулятора —
     отдельные `'use client'`-компоненты, серверные страницы остаются RSC),
-    `src/app/(platform)/p/hours/…` и `/p/admin/hours/…` (тонкий монтаж,
+    `src/app/(platform)/p/(workspace)/hours/…` и `/p/admin/hours/…` (тонкий монтаж,
     `export const dynamic = 'force-dynamic'` на каждой странице).
 28. Изоляция модулей в `.dependency-cruiser.cjs`: hours не импортирует CMS и
     внутренности OKR; CMS и OKR не импортируют внутренности hours.

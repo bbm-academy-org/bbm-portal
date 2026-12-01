@@ -1170,8 +1170,8 @@ the corpus's «потерялась в канале» case).
   three lines: the rate table is read only inside `src/lib/finance/fx/`,
   where the §J read model also lives; outside that directory the fx
   functions are used only by an explicit allowlist — the module barrel, the
-  sync CLI, the requests queue (`src/app/(platform)/p/finance/requests/`)
-  and the §J report route (`src/app/(platform)/p/finance/reports/market-rate/`)
+  sync CLI, the requests queue (`src/app/(platform)/p/(workspace)/finance/requests/`)
+  and the §J report route (`src/app/(platform)/p/(workspace)/finance/reports/market-rate/`)
   — and never by `operations.ts`, `conversions.ts`, `current-money.ts`,
   `queries.ts` or `intake/posting.ts`; and no file of the fx directory
   imports a ledger write path (`recordOperation`, `recordConversion*`,
