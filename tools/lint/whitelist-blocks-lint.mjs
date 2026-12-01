@@ -67,7 +67,7 @@
 //
 // WHY `Form` IS SHAPED THAT WAY. A raw `<form>` tag is NOT the class. Three
 // shapes live on `main` today that collect no fields at all — the sign-out
-// server-action form (`src/app/(platform)/p/layout.tsx`), the GET period filter
+// server-action form (`src/app/(platform)/p/(workspace)/layout.tsx`), the GET period filter
 // (`src/modules/hours/view/PeriodSelect.tsx`) and the hours `Calculator` — and a
 // one-line diff re-adding any of them would have been a BLOCK whose only exit is
 // an owner interrupt for a sign-out button. `primitives-first` settled the same

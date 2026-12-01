@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import type { RequestBoardItem } from '@/app/(platform)/p/finance/requests/request-board-contract'
+import type { RequestBoardItem } from '@/app/(platform)/p/(workspace)/finance/requests/request-board-contract'
 import {
   boardColumnCounts,
   canAttachDocument,
@@ -17,12 +17,12 @@ import {
   requestCardFlags,
   requestPurposeLabel,
   REQUEST_BOARD_COLUMNS,
-} from '@/app/(platform)/p/finance/requests/request-board-model'
+} from '@/app/(platform)/p/(workspace)/finance/requests/request-board-model'
 import {
   canToggleRequestsView,
   requestTableRows,
   resolveRequestsView,
-} from '@/app/(platform)/p/finance/requests/request-table-model'
+} from '@/app/(platform)/p/(workspace)/finance/requests/request-table-model'
 import { withQueueFields } from '../helpers/finance-request-fixture'
 
 describe('request-board status machine (spec 339 EARS-510/511/512/524)', () => {

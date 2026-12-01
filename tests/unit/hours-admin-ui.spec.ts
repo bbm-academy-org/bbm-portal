@@ -2,12 +2,12 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { HoursParticipantCreateScreen } from '@/app/(platform)/p/admin/hours/participants/HoursParticipantCreateScreen'
-import { HoursParticipantsScreen } from '@/app/(platform)/p/admin/hours/participants/HoursParticipantsScreen'
-import { HoursPeriodCreateScreen } from '@/app/(platform)/p/admin/hours/periods/HoursPeriodCreateScreen'
-import { HoursPeriodRecordScreen } from '@/app/(platform)/p/admin/hours/periods/HoursPeriodRecordScreen'
-import { HoursPeriodsScreen } from '@/app/(platform)/p/admin/hours/periods/HoursPeriodsScreen'
-import { HoursPublicationScreen } from '@/app/(platform)/p/admin/hours/publication/HoursPublicationScreen'
+import { HoursParticipantCreateScreen } from '@/app/(platform)/p/(workspace)/admin/hours/participants/HoursParticipantCreateScreen'
+import { HoursParticipantsScreen } from '@/app/(platform)/p/(workspace)/admin/hours/participants/HoursParticipantsScreen'
+import { HoursPeriodCreateScreen } from '@/app/(platform)/p/(workspace)/admin/hours/periods/HoursPeriodCreateScreen'
+import { HoursPeriodRecordScreen } from '@/app/(platform)/p/(workspace)/admin/hours/periods/HoursPeriodRecordScreen'
+import { HoursPeriodsScreen } from '@/app/(platform)/p/(workspace)/admin/hours/periods/HoursPeriodsScreen'
+import { HoursPublicationScreen } from '@/app/(platform)/p/(workspace)/admin/hours/publication/HoursPublicationScreen'
 import type { HoursPeriodRecord } from '@/lib/hours'
 
 const refine = vi.hoisted(() => ({

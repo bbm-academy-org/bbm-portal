@@ -70,6 +70,18 @@ export {
   type WorkStatus,
 } from './derive'
 export {
+  buildScene,
+  problemCount,
+  project,
+  SCENE_CELL,
+  SCENE_TILT,
+  type SceneLook,
+  type SceneModel,
+  type SceneRegion,
+  type SceneRoad,
+  type SceneSprite,
+} from './scene'
+export {
   changeWorkStatus,
   conflictMessage,
   workStatuses,
@@ -87,3 +99,4 @@ export {
   type SavedWorkStatus,
   type SeededWorkStatus,
 } from './status-store'
+export { worldWorkspaceEntry } from './workspace'

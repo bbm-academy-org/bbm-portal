@@ -2,7 +2,17 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-const ROOT = join(process.cwd(), 'src', 'app', '(platform)', 'p', 'admin', 'member', 'members')
+const ROOT = join(
+  process.cwd(),
+  'src',
+  'app',
+  '(platform)',
+  'p',
+  '(workspace)',
+  'admin',
+  'member',
+  'members',
+)
 const CLIENT_FILES = [
   'AliasPanel.tsx',
   'MemberCreateScreen.tsx',

@@ -1,5 +1,5 @@
-// Specifies the /p/finance overview surface: src/app/(platform)/p/finance/page.tsx
-// and its reporting-currency control src/app/(platform)/p/finance/reporting-currency-select.tsx.
+// Specifies the /p/finance overview surface: src/app/(platform)/p/(workspace)/finance/page.tsx
+// and its reporting-currency control src/app/(platform)/p/(workspace)/finance/reporting-currency-select.tsx.
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -16,7 +16,7 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: vi.fn() }),
 }))
 
-vi.mock('@/app/(platform)/p/finance/reporting-currency-select', () => ({
+vi.mock('@/app/(platform)/p/(workspace)/finance/reporting-currency-select', () => ({
   ReportingCurrencySelect: reportingCurrencySelectMock,
 }))
 
@@ -72,7 +72,7 @@ describe('/p/finance F1b overview (spec 338 EARS-325)', () => {
   })
 
   it('EARS-430: opts the whole finance route into the accepted workspace theme and geometry', async () => {
-    const layout = await import('@/app/(platform)/p/finance/layout')
+    const layout = await import('@/app/(platform)/p/(workspace)/finance/layout')
     const host = document.createElement('div')
     host.innerHTML = renderToStaticMarkup(
       await layout.default({ children: createElement('div', { id: 'finance-child' }) }),
@@ -91,7 +91,7 @@ describe('/p/finance F1b overview (spec 338 EARS-325)', () => {
   })
 
   it('EARS-325: renders compact native account tiles and the complete RUB recorded-cost total', async () => {
-    const page = await import('@/app/(platform)/p/finance/page')
+    const page = await import('@/app/(platform)/p/(workspace)/finance/page')
     const html = renderToStaticMarkup(
       await page.default({ searchParams: Promise.resolve({ currency: 'RUB' }) }),
     )
@@ -138,7 +138,7 @@ describe('/p/finance F1b overview (spec 338 EARS-325)', () => {
       missingCurrencies: [],
       availableReportingCurrencies: ['RUB'],
     }))
-    const page = await import('@/app/(platform)/p/finance/page')
+    const page = await import('@/app/(platform)/p/(workspace)/finance/page')
     const html = renderToStaticMarkup(
       await page.default({ searchParams: Promise.resolve({ currency: 'RUB' }) }),
     )
@@ -151,7 +151,7 @@ describe('/p/finance F1b overview (spec 338 EARS-325)', () => {
   })
 
   it('EARS-325: a switched THB view keeps native rows and renders the exact numeric total', async () => {
-    const page = await import('@/app/(platform)/p/finance/page')
+    const page = await import('@/app/(platform)/p/(workspace)/finance/page')
     const html = renderToStaticMarkup(
       await page.default({ searchParams: Promise.resolve({ currency: 'THB' }) }),
     )
@@ -166,7 +166,7 @@ describe('/p/finance F1b overview (spec 338 EARS-325)', () => {
   })
 
   it('EARS-325: a stale unavailable selector query falls back to RUB and is not offered', async () => {
-    const page = await import('@/app/(platform)/p/finance/page')
+    const page = await import('@/app/(platform)/p/(workspace)/finance/page')
     const html = renderToStaticMarkup(
       await page.default({ searchParams: Promise.resolve({ currency: 'EUR' }) }),
     )
@@ -177,14 +177,14 @@ describe('/p/finance F1b overview (spec 338 EARS-325)', () => {
     expect(html).not.toContain('selector:RUB:RUB,USD,THB,EUR')
   })
   it('EARS-509: leads from the overview to the requests board it belongs with', async () => {
-    const page = await import('@/app/(platform)/p/finance/page')
+    const page = await import('@/app/(platform)/p/(workspace)/finance/page')
     const html = renderToStaticMarkup(await page.default({ searchParams: Promise.resolve({}) }))
 
     expect(html).toContain('href="/p/finance/requests"')
     expect(html).toContain('Заявки')
   })
   it('EARS-564: links «Курс против рынка» from the header, beside «Заявки»', async () => {
-    const page = await import('@/app/(platform)/p/finance/page')
+    const page = await import('@/app/(platform)/p/(workspace)/finance/page')
     const html = renderToStaticMarkup(await page.default({ searchParams: Promise.resolve({}) }))
 
     expect(html).toContain('href="/p/finance/reports/market-rate"')

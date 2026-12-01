@@ -18,9 +18,9 @@ Element.prototype.scrollIntoView ??= () => {}
 import type {
   RequestBoardItem,
   RequestBoardReferences,
-} from '@/app/(platform)/p/finance/requests/request-board-contract'
-import { RequestDetailsSheet } from '@/app/(platform)/p/finance/requests/RequestDetailsSheet'
-import { RequestsToaster } from '@/app/(platform)/p/finance/requests/RequestsToaster'
+} from '@/app/(platform)/p/(workspace)/finance/requests/request-board-contract'
+import { RequestDetailsSheet } from '@/app/(platform)/p/(workspace)/finance/requests/RequestDetailsSheet'
+import { RequestsToaster } from '@/app/(platform)/p/(workspace)/finance/requests/RequestsToaster'
 import { withQueueFields } from '../helpers/finance-request-fixture'
 
 const references: RequestBoardReferences = {

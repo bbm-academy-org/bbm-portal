@@ -18,7 +18,7 @@
    A stock shadcn setup arms two DOCUMENT-LEVEL pieces: Tailwind's preflight
    reset on `*` / `html`, and an `@layer base` block painting `html` / `body` /
    `*` in the theme. Neither may land here as written. `theme.css` is imported by
-   `src/app/(platform)/p/layout.tsx`, so it is loaded on `/p/okr` and `/p/hours`
+   `src/app/(platform)/p/(workspace)/layout.tsx`, so it is loaded on `/p/okr` and `/p/hours`
    too — and spec 311 EARS-429 keeps those two page bodies UNRESKINNED until each
    surface's own first substantive touch. A document-level reset would restyle
    both of them today, which is exactly the clause the re-skin slice must not
@@ -27,8 +27,8 @@
    So the base layer below is the CLI's two pieces plus the preflight rules the
    copied components depend on, every one of them SCOPED to a `[data-bbm-ui]`
    subtree. The attribute is placed by the surfaces that opted in — today the
-   shared top bar (`src/app/(platform)/p/TopBar.tsx`) and the launcher's `<main>`
-   (`src/app/(platform)/p/page.tsx`). A page body that does not carry it, and is
+   shared top bar (`src/app/(platform)/p/(workspace)/TopBar.tsx`) and the launcher's `<main>`
+   (`src/app/(platform)/p/(workspace)/page.tsx`). A page body that does not carry it, and is
    not inside an element that does, is untouched by every rule in this file:
    there is no selector here that can match outside such a subtree, and
    `tests/unit/ui-kit.spec.ts` asserts that property rather than trusting it.

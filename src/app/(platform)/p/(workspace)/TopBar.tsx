@@ -5,7 +5,9 @@ import { Separator } from '@/ui/separator'
 
 /**
  * The shared workspace top bar (spec 311 EARS-425), rendered by
- * `src/app/(platform)/p/layout.tsx` so every `/p/*` page carries it by existing.
+ * `src/app/(platform)/p/(workspace)/layout.tsx` so every workspace page under `/p`
+ * carries it by existing (the full-screen game world of spec 633 sits outside the
+ * group and has its own game UI, spec 633 «The surface»).
  *
  * WHY IT LIVES HERE AND NOT IN `src/ui`. The kit is the copied shadcn/ui
  * neutral theme (#360, owner Stage-A decision by Антон, 2026-08-26) — six

@@ -12,7 +12,7 @@ import {
   cabinetBreadcrumb,
   cabinetResources,
   cabinetSchemas,
-} from '@/app/(platform)/p/admin/resources'
+} from '@/app/(platform)/p/(workspace)/admin/resources'
 import type { WorkspaceEntry } from '@/lib/workspace/contract'
 
 /**
@@ -180,14 +180,14 @@ describe('EARS-436: the resource schema the provider parses with is the module�
     expect(fromRegistry['okr.parameters']).toBe(okrParametersSchema)
 
     const frameFiles = [
-      'src/app/(platform)/p/admin/actions.ts',
-      'src/app/(platform)/p/admin/CabinetShell.tsx',
-      'src/app/(platform)/p/admin/CabinetSidebar.tsx',
-      'src/app/(platform)/p/admin/layout.tsx',
-      'src/app/(platform)/p/admin/page.tsx',
-      'src/app/(platform)/p/admin/resources.ts',
-      'src/app/(platform)/p/admin/schemas.ts',
-      'src/app/(platform)/p/admin/validation.ts',
+      'src/app/(platform)/p/(workspace)/admin/actions.ts',
+      'src/app/(platform)/p/(workspace)/admin/CabinetShell.tsx',
+      'src/app/(platform)/p/(workspace)/admin/CabinetSidebar.tsx',
+      'src/app/(platform)/p/(workspace)/admin/layout.tsx',
+      'src/app/(platform)/p/(workspace)/admin/page.tsx',
+      'src/app/(platform)/p/(workspace)/admin/resources.ts',
+      'src/app/(platform)/p/(workspace)/admin/schemas.ts',
+      'src/app/(platform)/p/(workspace)/admin/validation.ts',
     ]
       .map((file) => resolve(root, file))
       .filter(existsSync)
@@ -229,7 +229,7 @@ describe('EARS-474: the navigation stays usable at the full target portfolio', (
 
 describe('EARS-433: the sidebar renders the nesting visibly, not as a heading over a flat list', () => {
   it('EARS-433: a group node carries its children in a nested list, indented', async () => {
-    const { CabinetSidebar } = await import('@/app/(platform)/p/admin/CabinetSidebar')
+    const { CabinetSidebar } = await import('@/app/(platform)/p/(workspace)/admin/CabinetSidebar')
     const html = renderToStaticMarkup(
       el(CabinetSidebar, {
         selectedKey: 'hours.periods',
@@ -274,16 +274,18 @@ describe('EARS-433: the sidebar renders the nesting visibly, not as a heading ov
     // The wireframe does not depict the empty state; its header lists it as one
     // of the states it does not show. A member who somehow reaches a cabinet
     // with no sections must not see a blank column.
-    return import('@/app/(platform)/p/admin/CabinetSidebar').then(({ CabinetSidebar }) => {
-      const html = renderToStaticMarkup(el(CabinetSidebar, { selectedKey: '', items: [] }))
-      expect(html).toContain('Разделов пока нет')
-    })
+    return import('@/app/(platform)/p/(workspace)/admin/CabinetSidebar').then(
+      ({ CabinetSidebar }) => {
+        const html = renderToStaticMarkup(el(CabinetSidebar, { selectedKey: '', items: [] }))
+        expect(html).toContain('Разделов пока нет')
+      },
+    )
   })
 })
 
 describe('EARS-432: the navigation is a persistent left sidebar grouped by module', () => {
   it('EARS-432: one group per module that declares a section, in registry order', async () => {
-    const { CabinetSidebar } = await import('@/app/(platform)/p/admin/CabinetSidebar')
+    const { CabinetSidebar } = await import('@/app/(platform)/p/(workspace)/admin/CabinetSidebar')
     const second: WorkspaceEntry = {
       ...HOURS,
       slug: 'members',
@@ -318,7 +320,10 @@ describe('EARS-432: the navigation is a persistent left sidebar grouped by modul
     )
     // «Persistent» is the shell's business: the nav is a column of the cabinet
     // grid, not something a screen renders, so every screen has it by existing.
-    const shell = readFileSync(resolve(root, 'src/app/(platform)/p/admin/CabinetShell.tsx'), 'utf8')
+    const shell = readFileSync(
+      resolve(root, 'src/app/(platform)/p/(workspace)/admin/CabinetShell.tsx'),
+      'utf8',
+    )
     expect(shell).toContain('<CabinetSidebar')
     expect(shell).toMatch(/grid-cols-\[248px_minmax\(0,1fr\)\]/)
   })
@@ -352,11 +357,11 @@ describe('#434: the cabinet Toaster is a sibling of the grid, not a cell in it',
     // The Server Function the shell hands its data provider pulls `@/auth`
     // (and next-auth's server entry) into the module graph. It is never called
     // here: no screen under test issues a request.
-    vi.doMock('@/app/(platform)/p/admin/actions', () => ({
+    vi.doMock('@/app/(platform)/p/(workspace)/admin/actions', () => ({
       validateCabinetResponse: async () => ({ ok: true as const, data: null }),
     }))
 
-    const { CabinetShell } = await import('@/app/(platform)/p/admin/CabinetShell')
+    const { CabinetShell } = await import('@/app/(platform)/p/(workspace)/admin/CabinetShell')
     const { container } = render(
       el(CabinetShell, {
         resources: cabinetResources([HOURS]),
@@ -378,7 +383,7 @@ describe('#434: the cabinet Toaster is a sibling of the grid, not a cell in it',
 
     vi.doUnmock('@refinedev/core')
     vi.doUnmock('next/navigation')
-    vi.doUnmock('@/app/(platform)/p/admin/actions')
+    vi.doUnmock('@/app/(platform)/p/(workspace)/admin/actions')
     vi.resetModules()
   })
 })
@@ -393,7 +398,7 @@ describe('EARS-434: /p/admin opens on an index of sections', () => {
     vi.resetModules()
     vi.doMock('@/lib/workspace', () => ({ WORKSPACE_REGISTRY: registry }))
     vi.doMock('@/auth', () => ({ auth: async () => ({ user: { email: 'a@bbm.local', roles } }) }))
-    const { default: AdminIndexPage } = await import('@/app/(platform)/p/admin/page')
+    const { default: AdminIndexPage } = await import('@/app/(platform)/p/(workspace)/admin/page')
     const html = renderToStaticMarkup(await AdminIndexPage())
     vi.doUnmock('@/lib/workspace')
     vi.doUnmock('@/auth')
@@ -469,25 +474,31 @@ describe('EARS-431: the cabinet is `@refinedev/core` plus a router binding, and 
   })
 
   it('EARS-431: the data provider is this repo’s own file, not a Refine package', () => {
-    const shell = readFileSync(resolve(root, 'src/app/(platform)/p/admin/CabinetShell.tsx'), 'utf8')
+    const shell = readFileSync(
+      resolve(root, 'src/app/(platform)/p/(workspace)/admin/CabinetShell.tsx'),
+      'utf8',
+    )
     expect(shell).toContain('@/lib/platform/cabinet')
     expect(shell).not.toMatch(/@refinedev\/(simple-rest|nestjsx|antd|mui|chakra|mantine)/)
   })
 
   it('EARS-440: the cabinet renders no top bar of its own — it inherits the workspace’s', () => {
-    // EARS-425's bar comes from `(platform)/p/layout.tsx`, which the cabinet is
+    // EARS-425's bar comes from `(platform)/p/(workspace)/layout.tsx`, which the cabinet is
     // inside. A second bar here would be the frame naming an app twice.
-    const shell = readFileSync(resolve(root, 'src/app/(platform)/p/admin/CabinetShell.tsx'), 'utf8')
+    const shell = readFileSync(
+      resolve(root, 'src/app/(platform)/p/(workspace)/admin/CabinetShell.tsx'),
+      'utf8',
+    )
     expect(shell).not.toContain('TopBar')
   })
 })
 
 describe('EARS-430: the cabinet is built from the kit, not hand-rolled', () => {
   const files = [
-    'src/app/(platform)/p/admin/CabinetShell.tsx',
-    'src/app/(platform)/p/admin/CabinetSidebar.tsx',
-    'src/app/(platform)/p/admin/page.tsx',
-    'src/app/(platform)/p/admin/okr/parameters/page.tsx',
+    'src/app/(platform)/p/(workspace)/admin/CabinetShell.tsx',
+    'src/app/(platform)/p/(workspace)/admin/CabinetSidebar.tsx',
+    'src/app/(platform)/p/(workspace)/admin/page.tsx',
+    'src/app/(platform)/p/(workspace)/admin/okr/parameters/page.tsx',
   ]
 
   it('EARS-430: no cabinet file writes a colour or an inline style', () => {
@@ -512,7 +523,10 @@ describe('EARS-430: the cabinet is built from the kit, not hand-rolled', () => {
   })
 
   it('EARS-430: it names both of its sources, and which half each licenses', () => {
-    const shell = readFileSync(resolve(root, 'src/app/(platform)/p/admin/CabinetShell.tsx'), 'utf8')
+    const shell = readFileSync(
+      resolve(root, 'src/app/(platform)/p/(workspace)/admin/CabinetShell.tsx'),
+      'utf8',
+    )
     expect(shell).toContain('design-source/p-admin-shell.html')
     expect(shell).toContain('fidelity: wireframe')
     expect(shell).toContain('fidelity: visual')

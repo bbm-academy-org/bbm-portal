@@ -60,19 +60,19 @@ beforeEach(() => {
 })
 
 async function post(form: FormData): Promise<Response> {
-  const route = await import('@/app/(platform)/p/finance/api/documents/route')
+  const route = await import('@/app/(platform)/p/(workspace)/finance/api/documents/route')
   return route.POST(new Request(URL, { method: 'POST', body: form }))
 }
 
 async function resume(id: string, bytes = Buffer.from('%PDF-1.7\nfixture')): Promise<Response> {
-  const route = await import('@/app/(platform)/p/finance/api/documents/[id]/route')
+  const route = await import('@/app/(platform)/p/(workspace)/finance/api/documents/[id]/route')
   return route.PUT(new Request(`${URL}/${id}`, { method: 'PUT', body: bytes }), {
     params: Promise.resolve({ id }),
   })
 }
 
 async function read(id: string, query = ''): Promise<Response> {
-  const route = await import('@/app/(platform)/p/finance/api/documents/[id]/route')
+  const route = await import('@/app/(platform)/p/(workspace)/finance/api/documents/[id]/route')
   return route.GET(new Request(`${URL}/${id}${query}`), { params: Promise.resolve({ id }) })
 }
 
@@ -194,7 +194,7 @@ describe('finance document upload trust boundary (spec 339 EARS-514)', () => {
       body,
       duplex: 'half',
     } as RequestInit & { duplex: 'half' })
-    const route = await import('@/app/(platform)/p/finance/api/documents/route')
+    const route = await import('@/app/(platform)/p/(workspace)/finance/api/documents/route')
 
     const response = await route.POST(request)
 
@@ -226,7 +226,7 @@ describe('finance document upload trust boundary (spec 339 EARS-514)', () => {
     vi.stubGlobal('Request', CapturingRequest)
 
     try {
-      const route = await import('@/app/(platform)/p/finance/api/documents/route')
+      const route = await import('@/app/(platform)/p/(workspace)/finance/api/documents/route')
       const response = await route.POST(request)
 
       expect(response.status).toBe(201)

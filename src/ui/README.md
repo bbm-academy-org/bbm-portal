@@ -26,7 +26,7 @@ dependencies. Those are pinned exactly.
 
 | File                                                                                                                                                                                                                                                                          | What it is                                                                                                                 |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `theme.css`                                                                                                                                                                                                                                                                   | the theme entry — the ONE place a colour value is written. Imported by `src/app/(platform)/p/layout.tsx`                   |
+| `theme.css`                                                                                                                                                                                                                                                                   | the theme entry — the ONE place a colour value is written. Imported by `src/app/(platform)/p/(workspace)/layout.tsx`       |
 | `utils.ts`                                                                                                                                                                                                                                                                    | `cn()` — the `clsx` + `tailwind-merge` helper every copied component imports                                               |
 | `button.tsx` `card.tsx` `badge.tsx` `avatar.tsx` `separator.tsx` `dropdown-menu.tsx`                                                                                                                                                                                          | the launcher and shell primitives                                                                                          |
 | `input.tsx` `label.tsx` `textarea.tsx` `select.tsx` `table.tsx` `alert.tsx` `skeleton.tsx`                                                                                                                                                                                    | the member cabinet CRUD and explicit loading/error/form states (#316)                                                      |
@@ -115,7 +115,7 @@ component's markup or variants are edited on arrival.
 Read [`theme.css`](./theme.css)'s header before touching it. A stock shadcn setup
 installs Tailwind's **preflight** reset and an `@layer base` block painting
 `html` / `body` / `*` in the theme. Neither may land here in that form: this file
-is imported by `src/app/(platform)/p/layout.tsx`, so it is loaded on `/p/okr` and
+is imported by `src/app/(platform)/p/(workspace)/layout.tsx`, so it is loaded on `/p/okr` and
 `/p/hours` too, and spec 311 EARS-429 keeps those two page bodies unreskinned
 until each surface's own first substantive touch.
 

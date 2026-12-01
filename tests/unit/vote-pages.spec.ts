@@ -56,22 +56,22 @@ describe('the vote workspace declaration', () => {
 
 describe('the vote pages render per request', () => {
   it('/p/vote', async () => {
-    const page = await import('@/app/(platform)/p/vote/page')
+    const page = await import('@/app/(platform)/p/(workspace)/vote/page')
     expect(page.dynamic).toBe('force-dynamic')
   })
 
   it('/p/admin/vote/polls', async () => {
-    const page = await import('@/app/(platform)/p/admin/vote/polls/page')
+    const page = await import('@/app/(platform)/p/(workspace)/admin/vote/polls/page')
     expect(page.dynamic).toBe('force-dynamic')
   })
 
   it('/p/admin/vote/polls/show/[id]', async () => {
-    const page = await import('@/app/(platform)/p/admin/vote/polls/show/[id]/page')
+    const page = await import('@/app/(platform)/p/(workspace)/admin/vote/polls/show/[id]/page')
     expect(page.dynamic).toBe('force-dynamic')
   })
 
   it('/p/admin/vote sends the cabinet section to its one resource', async () => {
-    const page = await import('@/app/(platform)/p/admin/vote/page')
+    const page = await import('@/app/(platform)/p/(workspace)/admin/vote/page')
     page.default()
     expect(redirect).toHaveBeenCalledWith('/p/admin/vote/polls')
   })

@@ -5,7 +5,7 @@ import {
   queueQuoteNeeds,
   type QueueDisplayContext,
   type QueueDisplayRequest,
-} from '@/app/(platform)/p/finance/requests/queue-display'
+} from '@/app/(platform)/p/(workspace)/finance/requests/queue-display'
 import type { DisplayRatePostingFacts } from '@/lib/finance/fx/display-rate'
 import { pickRateOn, type FxRate } from '@/lib/finance/fx/rates'
 

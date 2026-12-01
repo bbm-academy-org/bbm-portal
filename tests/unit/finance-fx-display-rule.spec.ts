@@ -238,8 +238,8 @@ describe('CBR rates are a presentation source only (EARS-553)', () => {
   const FX_CONSUMERS_ALLOWED = [
     FX_DIR,
     'src/lib/finance/index.ts',
-    'src/app/(platform)/p/finance/requests/',
-    'src/app/(platform)/p/finance/reports/market-rate/',
+    'src/app/(platform)/p/(workspace)/finance/requests/',
+    'src/app/(platform)/p/(workspace)/finance/reports/market-rate/',
     'tools/platform/finance-fx-sync.ts',
     // Spec 338 EARS-340 item 3 / spec 339 EARS-553 note — the budget read model.
     BUDGET_READING,

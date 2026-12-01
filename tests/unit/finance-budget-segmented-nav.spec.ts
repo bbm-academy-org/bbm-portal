@@ -1,10 +1,10 @@
 // Specifies the budget page's segmented switch:
-// src/app/(platform)/p/finance/reports/budget/SegmentedNav.tsx
+// src/app/(platform)/p/(workspace)/finance/reports/budget/SegmentedNav.tsx
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 
-import { SegmentedNav } from '@/app/(platform)/p/finance/reports/budget/SegmentedNav'
+import { SegmentedNav } from '@/app/(platform)/p/(workspace)/finance/reports/budget/SegmentedNav'
 
 function render(disabledReason: string | null) {
   const host = document.createElement('div')

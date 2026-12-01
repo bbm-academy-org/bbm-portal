@@ -1444,7 +1444,7 @@ describe('runWarnPlane', () => {
 describe('gateConditions — routed by change tier', () => {
   const doc = { path: 'docs/runbooks/deploy.md', status: 'modified', additions: 3, deletions: 1 }
   const view = {
-    path: 'src/app/(platform)/p/okr/OkrBoard.tsx',
+    path: 'src/app/(platform)/p/(workspace)/okr/OkrBoard.tsx',
     status: 'modified',
     additions: 12,
     deletions: 4,
@@ -1500,7 +1500,7 @@ describe('gateConditions — routed by change tier', () => {
   })
 
   it('a Ship declaration on a route file is refused — declared below the minimum', () => {
-    const page = { ...view, path: 'src/app/(platform)/p/okr/page.tsx' }
+    const page = { ...view, path: 'src/app/(platform)/p/(workspace)/okr/page.tsx' }
     const res = gateConditions(withTier('Change-tier: Ship — tiny tweak', [page]))
     expect(res.red.join('\n')).toMatch(/below the minimum show/)
   })

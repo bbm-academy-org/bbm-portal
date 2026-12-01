@@ -1,5 +1,5 @@
 // Specifies the owner's payment queue on /p/finance/requests (spec 339 §I,
-// issue #550): src/app/(platform)/p/finance/requests/RequestsQueue.tsx as the
+// issue #550): src/app/(platform)/p/(workspace)/finance/requests/RequestsQueue.tsx as the
 // default view of RequestsBoardScreen.tsx. The Refine hooks are mocked at their
 // boundary the way finance-requests-ui.spec.ts mocks them; the List block and
 // TanStack render for real.
@@ -90,9 +90,9 @@ import type {
   QueueDisplayAmount,
   RequestBoardItem,
   RequestsSnapshot,
-} from '@/app/(platform)/p/finance/requests/request-board-contract'
-import { DISPLAY_CURRENCY_STORAGE_KEY } from '@/app/(platform)/p/finance/requests/request-queue-model'
-import { RequestsBoardScreen } from '@/app/(platform)/p/finance/requests/RequestsBoardScreen'
+} from '@/app/(platform)/p/(workspace)/finance/requests/request-board-contract'
+import { DISPLAY_CURRENCY_STORAGE_KEY } from '@/app/(platform)/p/(workspace)/finance/requests/request-queue-model'
+import { RequestsBoardScreen } from '@/app/(platform)/p/(workspace)/finance/requests/RequestsBoardScreen'
 
 const same = (minor: string): QueueDisplayAmount => ({
   kind: 'converted',

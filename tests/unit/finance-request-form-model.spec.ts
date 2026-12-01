@@ -1,5 +1,5 @@
 // Specifies the /p/finance/requests form model:
-// src/app/(platform)/p/finance/requests/request-form-model.ts — the EARS-508
+// src/app/(platform)/p/(workspace)/finance/requests/request-form-model.ts — the EARS-508
 // field contract as one schema, and the major↔minor unit conversion the money
 // fields are typed in.
 import { describe, expect, it } from 'vitest'
@@ -14,11 +14,11 @@ import {
   toMinorUnits,
   toRequestBody,
   type RequestFormValue,
-} from '@/app/(platform)/p/finance/requests/request-form-model'
+} from '@/app/(platform)/p/(workspace)/finance/requests/request-form-model'
 import type {
   RequestBoardItem,
   RequestBoardReferences,
-} from '@/app/(platform)/p/finance/requests/request-board-contract'
+} from '@/app/(platform)/p/(workspace)/finance/requests/request-board-contract'
 import { withQueueFields } from '../helpers/finance-request-fixture'
 
 const references: RequestBoardReferences = {

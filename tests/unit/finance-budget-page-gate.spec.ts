@@ -1,4 +1,4 @@
-// Specifies the signed-out render of src/app/(platform)/p/finance/reports/budget/page.tsx.
+// Specifies the signed-out render of src/app/(platform)/p/(workspace)/finance/reports/budget/page.tsx.
 //
 // «Выйти» is a server action; Auth.js clears the session cookie, so Next
 // re-renders the CURRENT route inside that action response before following the
@@ -8,7 +8,7 @@
 // empty actor to the finance module (which refuses it with FinanceAccessRefusal).
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import BudgetDashboardPage from '@/app/(platform)/p/finance/reports/budget/page'
+import BudgetDashboardPage from '@/app/(platform)/p/(workspace)/finance/reports/budget/page'
 
 const authMock = vi.hoisted(() => vi.fn())
 const getLiveBudgetMock = vi.hoisted(() => vi.fn())

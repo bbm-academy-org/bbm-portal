@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { AppSwitcher } from '@/app/(platform)/p/AppSwitcher'
+import { AppSwitcher } from '@/app/(platform)/p/(workspace)/AppSwitcher'
 import type { WorkspaceEntry } from '@/lib/workspace/contract'
 
 /**
@@ -106,7 +106,7 @@ interface SwitcherLink {
  * unobservable in HTML.
  */
 async function switcherLinksFromLayout(): Promise<readonly SwitcherLink[]> {
-  const { default: Layout } = await import('@/app/(platform)/p/layout')
+  const { default: Layout } = await import('@/app/(platform)/p/(workspace)/layout')
   const tree = (await Layout({ children: el('div', { id: 'body' }) })) as React.ReactElement<{
     children: React.ReactNode
   }>

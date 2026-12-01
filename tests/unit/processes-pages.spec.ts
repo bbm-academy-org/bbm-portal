@@ -50,7 +50,7 @@ describe('the workspace entry (spec 553 EARS-601)', () => {
 
 describe('/p/processes (spec 553 EARS-602)', () => {
   it('EARS-602: lists every process of the catalog, «Производство контента DS» first, each a link to its page', async () => {
-    const page = await import('@/app/(platform)/p/processes/page')
+    const page = await import('@/app/(platform)/p/(workspace)/processes/page')
     render(el(page.default))
     const links = screen.getAllByRole('link')
     expect(links).toHaveLength(PROCESS_CATALOG.length)
@@ -62,7 +62,7 @@ describe('/p/processes (spec 553 EARS-602)', () => {
 
 describe('the IDEF0 page around the viewer (spec 553 EARS-606, EARS-607, EARS-608)', () => {
   it('renders per request', async () => {
-    const page = await import('@/app/(platform)/p/processes/ds-content-production/page')
+    const page = await import('@/app/(platform)/p/(workspace)/processes/ds-content-production/page')
     expect(page.dynamic).toBe('force-dynamic')
   })
 

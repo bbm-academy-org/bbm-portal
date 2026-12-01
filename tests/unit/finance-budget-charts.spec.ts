@@ -7,7 +7,7 @@ import {
   MonthlyBurnChart,
   type AverageLevels,
   type MonthlyColumn,
-} from '@/app/(platform)/p/finance/reports/budget/BudgetCharts'
+} from '@/app/(platform)/p/(workspace)/finance/reports/budget/BudgetCharts'
 
 const columns: MonthlyColumn[] = ['июн', 'июл', 'авг', 'сен'].map((label, i) => ({
   key: `2026-0${i + 6}`,

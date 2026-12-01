@@ -1,7 +1,7 @@
 import type {
   QueueDisplayAmount,
   RequestBoardItem,
-} from '@/app/(platform)/p/finance/requests/request-board-contract'
+} from '@/app/(platform)/p/(workspace)/finance/requests/request-board-contract'
 import { deriveExpenseRequestStage } from '@/lib/finance/intake/request-queue'
 
 /**

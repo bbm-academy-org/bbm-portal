@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 
 import { auth } from '@/auth'
+import { hasClaim, PLATFORM_USER_ROLE } from '@/lib/platform/authGate'
 import { changeWorkStatus, getWorld, type WorkStatusChangeResult } from '@/lib/world'
 
 /**
@@ -31,4 +32,19 @@ export async function changeWorkStatusAction(input: {
   })
   if (result.ok && result.outcome === 'saved') revalidatePath('/p/world')
   return result
+}
+
+/**
+ * «Перечитать мир» (spec 633 EARS-817, #640): read the world file again
+ * bypassing the cache — the reader's 10 s floor per file bounds it, and a press
+ * inside the floor returns the current copy without an error — then re-render
+ * `/p/world`. The outcome of the read is deliberately NOT returned: the page
+ * shows whatever `getWorld()` shows, so a failed read surfaces as the page's own
+ * source message (EARS-815/816), never as an error of the press.
+ */
+export async function rereadWorldAction(): Promise<{ ok: boolean }> {
+  if (!hasClaim(await auth(), PLATFORM_USER_ROLE)) return { ok: false }
+  await getWorld({ bypass: true })
+  revalidatePath('/p/world')
+  return { ok: true }
 }

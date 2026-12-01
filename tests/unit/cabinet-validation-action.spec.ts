@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { auth } from '@/auth'
-import { validateCabinetResponse } from '@/app/(platform)/p/admin/actions'
+import { validateCabinetResponse } from '@/app/(platform)/p/(workspace)/admin/actions'
 
 vi.mock('@/auth', () => ({ auth: vi.fn() }))
 

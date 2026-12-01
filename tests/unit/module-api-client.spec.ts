@@ -59,9 +59,9 @@ describe('the shared typed module API client', () => {
 
   it('is the one envelope and error path for nested, singleton and workflow screens', () => {
     const files = [
-      'src/app/(platform)/p/admin/member/members/AliasPanel.tsx',
-      'src/app/(platform)/p/admin/hours/publication/HoursPublicationScreen.tsx',
-      'src/app/(platform)/p/admin/okr/parameters/OkrParametersScreen.tsx',
+      'src/app/(platform)/p/(workspace)/admin/member/members/AliasPanel.tsx',
+      'src/app/(platform)/p/(workspace)/admin/hours/publication/HoursPublicationScreen.tsx',
+      'src/app/(platform)/p/(workspace)/admin/okr/parameters/OkrParametersScreen.tsx',
     ]
 
     for (const file of files) {
