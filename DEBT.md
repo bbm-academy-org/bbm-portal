@@ -980,6 +980,10 @@ Entry format:
 
 <!-- debt-entry-end: 2026-11-26-623-ship-tail-budget -->
 
+- [ ] 2026-12-02 World client bundle (#642, PR #664): client modules under `src/modules/world/view/**` may import only TYPES from `@/lib/world`. The index re-exports the server reader (`getWorld`, status store, `@/lib/member`, the DB client), so a value import pulls the server reader into the client bundle and breaks the `/p/world` Turbopack compile with a misleading build-manifest ENOENT instead of a "server module in client" error. Today it holds only by convention (every view import is `import type`); there is no machine guard. Proposed guard: a `.dependency-cruiser.cjs` rule (run by `pnpm boundaries`) forbidding any non-type dependency from `src/modules/world/view` (and other `'use client'` modules) to `src/lib/world/index.ts`, or an ESLint `no-restricted-imports` override for those files with `allowTypeImports: true`; or a client-safe entry (`@/lib/world/client`) plus `import 'server-only'` in the reader. Return condition: the next client module that needs a runtime value from `@/lib/world`, or the first ENOENT/compile break of `/p/world` traced to such an import, or #643's close — whichever comes first; the guard (or the client-safe entry + `server-only`) lands in that PR.
+
+<!-- debt-entry-end: 2026-12-02-642-world-client-type-only-imports -->
+
 <!-- debt-append-marker -->
 
 _(Swept 2026-09-02 (#440, owner-requested full sweep of the 44 open lines: 43
