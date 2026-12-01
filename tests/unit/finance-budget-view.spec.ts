@@ -9,6 +9,7 @@ import {
   limitText,
   parseLimitAmount,
   segmentLabel,
+  stackLabels,
 } from '@/app/(platform)/p/finance/reports/budget/budget-view'
 
 describe('budget dashboard display helpers', () => {
@@ -68,5 +69,41 @@ describe('budget dashboard display helpers', () => {
     expect(segmentLabel('RUB')).toBe('₽ RUB')
     expect(segmentLabel('USD')).toBe('$ USD')
     expect(segmentLabel('THB')).toBe('THB')
+  })
+})
+
+describe('stackLabels — side labels of the chart reference lines never overlap (#629)', () => {
+  it('keeps anchors that are already far enough apart where they are', () => {
+    expect(stackLabels([40, 120], 32)).toEqual([40, 120])
+  })
+
+  it('pushes the lower of two close averages down to a full label gap', () => {
+    expect(stackLabels([100, 104], 32)).toEqual([100, 132])
+  })
+
+  it('separates equal anchors and answers in the input order', () => {
+    expect(stackLabels([90, 90], 32)).toEqual([90, 122])
+    expect(stackLabels([110, 100], 32)).toEqual([132, 100])
+  })
+
+  it('lifts the stack back inside the bottom bound instead of running off the chart', () => {
+    expect(stackLabels([200, 205], 32, { min: 12, max: 210 })).toEqual([178, 210])
+  })
+
+  it('lifts only the labels the bottom bound reaches, a far label stays on its line', () => {
+    expect(stackLabels([60, 240], 32, { min: 12, max: 222 })).toEqual([60, 222])
+    expect(stackLabels([60, 200, 215], 32, { min: 12, max: 222 })).toEqual([60, 190, 222])
+  })
+
+  it('keeps the top bound when lifting a stack', () => {
+    expect(stackLabels([5, 8], 32, { min: 12, max: 300 })).toEqual([12, 44])
+  })
+
+  it('keeps every gap at least the minimum across three labels', () => {
+    const ys = stackLabels([50, 60, 55], 32)
+    const sorted = [...ys].sort((a, b) => a - b)
+    expect(sorted[1]! - sorted[0]!).toBeGreaterThanOrEqual(32)
+    expect(sorted[2]! - sorted[1]!).toBeGreaterThanOrEqual(32)
+    expect(ys[0]).toBe(50)
   })
 })
