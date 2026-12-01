@@ -1,0 +1,107 @@
+# A minimal stand world for tests/unit/world-acceptance-seed.spec.ts (#644).
+# It carries every work id the acceptance seed plans, in the shapes scenarios
+# 1, 4 and 6 need; the real stand file is worlds/stand.yaml in the private maps
+# repo (bbm-academy-org/path-maps). Names are invented.
+
+settings:
+  stale_days: 14
+  overload_threshold: 3
+
+regions:
+  - { id: capital, title: Столица, cell: [0, 0], capital: true }
+  - { id: doctor-school, title: Школа, cell: [1, 0], road: true }
+  - { id: doctors-land, title: Город, cell: [2, 0], road: true }
+  - { id: pharma-land, title: Крепость, cell: [1, 1], fog: true }
+  - { id: other-schools, title: Позже, cell: [0, 1], road: true, fog: true, stage: later }
+
+people:
+  - { id: anton, name: А, look: a }
+  - { id: katya, name: К, look: b }
+  - { id: eduard, name: Э, look: b }
+  - { id: stand-sonya, name: С, look: a }
+  - { id: stand-fedor, name: Ф, look: b }
+  - { id: stand-polina, name: П, look: a }
+  - { id: stand-dima, name: Д, look: b }
+
+places:
+  - { id: portal, title: Портал, kind: building, region: capital, construction: true }
+  - { id: lessons-factory, title: Цех, kind: factory, region: doctor-school }
+  - { id: lessons-conveyor, title: Конвейер, kind: conveyor, region: doctor-school }
+  - { id: platform-site, title: Стройка, kind: building, region: doctor-school, construction: true }
+  - { id: podcast-studio, title: Студия, kind: studio, region: doctor-school }
+  - { id: stand-studio, title: Студия стенда, kind: studio, region: doctor-school }
+  - { id: outer-gates, title: Ворота, kind: gate, region: doctor-school }
+  - { id: doctors-town, title: Город, kind: town, region: doctors-land }
+  - { id: pharma-hall, title: Переговорная, kind: building, region: pharma-land }
+
+obstacles:
+  - { id: doctors-fence, title: Забор, kind: fence, region: doctors-land }
+  - { id: pharma-wall, title: Стена, kind: wall, region: pharma-land }
+  - { id: nmo-barrier, title: Шлагбаум, kind: barrier, region: doctor-school }
+
+works:
+  - { id: world-game, title: Мир, place: portal, person: anton, builds: portal }
+  - { id: ds-home, title: Главная, place: platform-site, person: anton, builds: platform-site }
+  - {
+      id: ds-new-version-prod,
+      title: Ключ,
+      place: platform-site,
+      person: anton,
+      opens: doctors-fence,
+    }
+  - {
+      id: lesson-1-media,
+      title: Урок,
+      place: lessons-factory,
+      person: katya,
+      part_of: lessons-conveyor,
+    }
+  - { id: lesson-1-prologue, title: Пролог, place: lessons-factory, part_of: lessons-conveyor }
+  - { id: lesson-inserts, title: Вставки, place: lessons-factory, part_of: lessons-conveyor }
+  - {
+      id: lesson-acceptance-criteria,
+      title: Критерии,
+      place: lessons-factory,
+      part_of: lessons-conveyor,
+    }
+  - {
+      id: lesson-patient-cartoon,
+      title: Мультфильм,
+      place: lessons-factory,
+      part_of: lessons-conveyor,
+    }
+  - { id: team-podcasts, title: Подкасты, place: podcast-studio }
+  - {
+      id: biotechnos-meeting,
+      title: Встреча,
+      place: pharma-hall,
+      person: eduard,
+      opens: pharma-wall,
+    }
+  - {
+      id: promomed-podcast,
+      title: Подкаст,
+      place: pharma-hall,
+      person: eduard,
+      waits_on: pharma-wall,
+    }
+  - {
+      id: nmo-accreditation,
+      title: НМО,
+      place: lessons-factory,
+      person: eduard,
+      opens: nmo-barrier,
+    }
+  - { id: stand-sleeper, title: Сон, place: lessons-factory, person: stand-sonya }
+  - { id: stand-factory-1, title: Ц1, place: lessons-factory, person: stand-fedor }
+  - { id: stand-factory-2, title: Ц2, place: lessons-factory, person: stand-fedor }
+  - { id: stand-factory-3, title: Ц3, place: lessons-factory, person: stand-fedor }
+  - { id: stand-factory-4, title: Ц4, place: lessons-factory, person: stand-fedor }
+  - { id: stand-studio-1, title: В1, place: stand-studio, person: stand-polina }
+  - { id: stand-studio-2, title: В2, place: stand-studio, person: stand-polina }
+  - { id: stand-studio-3, title: В3, place: stand-studio, person: stand-polina }
+  - { id: stand-studio-4, title: В4, place: stand-studio, person: stand-polina }
+  - { id: stand-studio-5, title: В5, place: stand-studio, person: stand-polina }
+  - { id: stand-studio-6, title: В6, place: stand-studio, person: stand-polina }
+  - { id: stand-fresh, title: Свежая, place: outer-gates, person: stand-dima }
+  - { id: stand-stale, title: Забытая, place: lessons-factory, person: stand-dima }

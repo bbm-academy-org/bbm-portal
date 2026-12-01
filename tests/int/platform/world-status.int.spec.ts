@@ -5,7 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { ensureMemberByEmail } from '@/lib/member'
 import { closePlatformDb, getPlatformDb } from '@/lib/platform/db/client'
 import { platformTransaction } from '@/lib/platform/db/transaction'
-import { readSavedStatuses, writeWorkStatus } from '@/lib/world/status-store'
+import { overwriteWorkStatuses, readSavedStatuses, writeWorkStatus } from '@/lib/world/status-store'
 
 import { auditEventsFor, auditWatermark } from './audit-helpers'
 import { fixtureWrite } from './hours-core-helpers'
@@ -261,5 +261,22 @@ describe('writing a work status', () => {
     })
     expect(other.kind).toBe('saved')
     expect(await rowCount()).toBe(2)
+  })
+
+  it('the stand seed door puts a status in place with its own change time and raises an existing version (#644)', async () => {
+    const SEED = { actorEmail: YULIA.actorEmail, source: 'cli:world-acceptance-seed' } as const
+    const longAgo = new Date('2026-10-01T09:00:00Z')
+    await write(ANTON, 'w-site', 'done', 0)
+    await overwriteWorkStatuses(SEED, KEY, [
+      { workId: 'w-site', status: 'not_started', statusChangedAt: longAgo },
+      { workId: 'w-deck', status: 'in_progress', statusChangedAt: longAgo },
+    ])
+    const saved = await readSavedStatuses(KEY)
+    expect(saved.get('w-site')).toMatchObject({ status: 'not_started', version: 2 })
+    expect(saved.get('w-deck')).toMatchObject({ status: 'in_progress', version: 1 })
+    expect(saved.get('w-deck')?.changedAt?.toISOString()).toBe(longAgo.toISOString())
+    // A card opened before the seed is refused, not silently overwritten (EARS-865).
+    const stale = await write(ANTON, 'w-site', 'in_progress', 1)
+    expect(stale.kind).toBe('conflict')
   })
 })

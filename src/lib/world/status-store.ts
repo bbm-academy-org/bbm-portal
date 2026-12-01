@@ -110,6 +110,51 @@ export async function readSavedStatuses(worldKey: string): Promise<Map<string, S
   return new Map((await toSaved(rows)).map((s) => [s.workId, s]))
 }
 
+/** One status a stand seed puts in place, with the change time it should carry. */
+export interface SeededWorkStatus {
+  workId: string
+  status: WorkStatus
+  statusChangedAt: Date
+}
+
+/**
+ * The acceptance-stand seed's door (#644, `tools/platform/world-acceptance-seed.ts`):
+ * puts each given status in place with its OWN `status_changed_at` — the one
+ * thing a member's write cannot do, and the reason staleness is a domain column
+ * (spec 633: `updated_at` cannot be seeded). One attributed transaction; an
+ * existing row's version is raised, so a card a tester left open is refused
+ * rather than silently overwritten (EARS-865). Never called by the portal: the
+ * seed's own locks keep it off production and off every file but the stand's.
+ */
+export async function overwriteWorkStatuses(
+  ctx: AuditContext,
+  worldKey: string,
+  rows: readonly SeededWorkStatus[],
+): Promise<void> {
+  if (rows.length === 0) return
+  await platformTransaction(ctx, async (tx) => {
+    for (const row of rows) {
+      await tx
+        .insert(worldWorkStatus)
+        .values({
+          worldKey,
+          workId: row.workId,
+          status: row.status,
+          statusChangedAt: row.statusChangedAt,
+          version: 1,
+        })
+        .onConflictDoUpdate({
+          target: [worldWorkStatus.worldKey, worldWorkStatus.workId],
+          set: {
+            status: row.status,
+            statusChangedAt: row.statusChangedAt,
+            version: sql`${worldWorkStatus.version} + 1`,
+          },
+        })
+    }
+  })
+}
+
 type RawOutcome = { kind: WorkStatusWriteOutcome['kind']; row: StoredRow | null }
 
 /**
