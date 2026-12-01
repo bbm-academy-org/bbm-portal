@@ -216,6 +216,7 @@ EARS-809, 812, 815, 816 (source fallbacks), 810, 818, 819 (file validity), 820, 
 5. Design gate: 2–3 game-UI compositions in style B, no portal chrome → the owner's pick (3b, 2026-12-01) vendored into `design-source/world/` (#637).
 6. The page and the scene, in four reviewable steps:
    a. the `/p` layout split (gate without chrome, «The surface») and the full-screen page, scene, camera, regions, objects, fog, grey, light;
+   Landed in #640: the scene model is built on the server by `buildScene` (`src/lib/world/scene.ts`, pure, no status or colour in it — EARS-830) and painted by a Phaser 4.2.1 scene loaded client-only (`src/modules/world/view/phaser-scene.ts`); «top-down with a slight tilt» is rows foreshortened by `SCENE_TILT`; a goal is a flag drawn by code with its «k/n» plate; a wall's key lies as a document, a gate's or a barrier's as a key; «Атлас» and «Что мешает» render inert until 6c/6d, the number already counts (EARS-881's definition); «Перечитать мир» is the Server Action `rereadWorldAction` (re-read bypassing the cache, then re-render — a failed read shows as the page's own source message).
    b. characters, actions and the per-person precedence;
    c. work card, person list, obstacle keys, recipe, index, status writes, polling;
    d. problems list and fly-to.

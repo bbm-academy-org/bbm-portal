@@ -37,7 +37,19 @@ const GREY = 0xb4b4b4
 const FONT = "'WorldNunito', 'Nunito', system-ui, sans-serif"
 const TEXT_RES = 2
 
-const DEPTH = { zone: 0, road: 1, plate: 2, object: 100, fog: 100_000, silhouette: 100_001 }
+// Name tags sit on their own layer above every object (and below the fog), so a
+// tag is never covered by the object in the row in front of it.
+const DEPTH = {
+  zone: 0,
+  road: 1,
+  plate: 2,
+  object: 100,
+  tag: 50_000,
+  fog: 100_000,
+  silhouette: 100_001,
+}
+/** A tag never runs wider than a cell, so neighbouring tags do not collide. */
+const TAG_MAX = 150
 
 export interface WorldSceneOptions {
   model: SceneModel
@@ -134,14 +146,15 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene {
             .setDepth(depth - 0.1)
         }
         if (s.look === 'silhouette') {
-          image.setTint(INK).setTintMode(Phaser.TintModes.FILL).setAlpha(0.5)
+          // Multiply keeps the sprite's own alpha, so the outline stays the object's.
+          image.setTint(INK).setAlpha(0.45)
         } else if (s.look === 'grey') {
           image.setTint(GREY).setAlpha(0.85)
         } else if (s.look === 'unlit') {
           image.setTint(UNLIT)
         }
       }
-      if (s.label) this.tag(s.x, s.y + 18, s.label, depth + 0.5, s.look === 'grey')
+      if (s.label) this.tag(s.x, s.y - 6, s.label, DEPTH.tag + s.depth, s.look === 'grey')
     }
 
     private drawGoal(s: SceneSprite, depth: number) {
@@ -149,24 +162,25 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene {
       const silhouette = s.look === 'silhouette'
       // A flag on a pole: drawn by code in the style's outline.
       g.fillStyle(SHADOW, silhouette ? 0 : 0.16)
-      g.fillEllipse(s.x, s.y - 2, 60, 14)
-      g.lineStyle(7, INK, silhouette ? 0.5 : 1)
-      g.lineBetween(s.x, s.y, s.x, s.y - 112)
+      g.fillEllipse(s.x, s.y - 2, 44, 10)
+      g.lineStyle(6, INK, silhouette ? 0.5 : 1)
+      g.lineBetween(s.x, s.y, s.x, s.y - 92)
       g.fillStyle(silhouette ? INK : GOAL, silhouette ? 0.5 : 1)
       g.lineStyle(4, INK, silhouette ? 0.5 : 1)
       g.beginPath()
-      g.moveTo(s.x + 3, s.y - 110)
-      g.lineTo(s.x + 58, s.y - 92)
-      g.lineTo(s.x + 3, s.y - 74)
+      g.moveTo(s.x + 3, s.y - 90)
+      g.lineTo(s.x + 48, s.y - 76)
+      g.lineTo(s.x + 3, s.y - 62)
       g.closePath()
       g.fillPath()
       g.strokePath()
       if (silhouette || !s.label || !s.progress) return
-      // The goal plate: title and the «k/n» badge (EARS-844).
+      // The goal plate (`.goalplate`): the «k/n» badge and the title (EARS-844),
+      // hung on the pole under the pennant so it never covers the cell below.
       const title = this.add
         .text(0, 0, s.label, {
           fontFamily: FONT,
-          fontSize: '16px',
+          fontSize: '15px',
           fontStyle: '800',
           color: '#3b2238',
         })
@@ -174,31 +188,31 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene {
       const badge = this.add
         .text(0, 0, `${s.progress.done}/${s.progress.total}`, {
           fontFamily: FONT,
-          fontSize: '19px',
+          fontSize: '17px',
           fontStyle: '900',
           color: '#ffffff',
         })
         .setResolution(TEXT_RES)
-      const badgeW = Math.max(46, badge.width + 16)
-      const w = 6 + badgeW + 8 + title.width + 12
-      const h = 42
-      const x = s.x - w / 2
-      const y = s.y + 12
+      const badgeW = Math.max(40, badge.width + 14)
+      const w = 5 + badgeW + 8 + title.width + 12
+      const h = 36
+      const x = s.x + 8
+      const y = s.y - 54
       const plate = this.add.graphics().setDepth(depth + 0.4)
       plate.fillStyle(0xffffff, 1)
-      plate.fillRoundedRect(x - 4, y - 4, w + 8, h + 8, 15)
+      plate.fillRoundedRect(x - 4, y - 4, w + 8, h + 8, 14)
       plate.fillStyle(CREAM, 1)
       plate.lineStyle(3.5, INK, 1)
-      plate.fillRoundedRect(x, y, w, h, 12)
-      plate.strokeRoundedRect(x, y, w, h, 12)
+      plate.fillRoundedRect(x, y, w, h, 11)
+      plate.strokeRoundedRect(x, y, w, h, 11)
       plate.fillStyle(GOAL, 1)
       plate.lineStyle(3, INK, 1)
-      plate.fillRoundedRect(x + 6, y + 4, badgeW, h - 8, 9)
-      plate.strokeRoundedRect(x + 6, y + 4, badgeW, h - 8, 9)
+      plate.fillRoundedRect(x + 5, y + 4, badgeW, h - 8, 8)
+      plate.strokeRoundedRect(x + 5, y + 4, badgeW, h - 8, 8)
       badge
-        .setPosition(x + 6 + (badgeW - badge.width) / 2, y + (h - badge.height) / 2)
+        .setPosition(x + 5 + (badgeW - badge.width) / 2, y + (h - badge.height) / 2)
         .setDepth(depth + 0.5)
-      title.setPosition(x + 6 + badgeW + 8, y + (h - title.height) / 2).setDepth(depth + 0.5)
+      title.setPosition(x + 5 + badgeW + 8, y + (h - title.height) / 2).setDepth(depth + 0.5)
     }
 
     /** The name tag under an object (`.ntag`): cream pill, ink outline. */
@@ -211,6 +225,14 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene {
           color: grey ? '#76606f' : '#3b2238',
         })
         .setResolution(TEXT_RES)
+      // Ellipsise a long name to the cell; the full name is the panel's (6c).
+      if (label.width > TAG_MAX) {
+        let cut = text
+        while (cut.length > 1 && label.width > TAG_MAX) {
+          cut = cut.slice(0, -1)
+          label.setText(`${cut.trimEnd()}…`)
+        }
+      }
       const w = label.width + 22
       const h = label.height + 8
       const g = this.add.graphics().setDepth(depth)
@@ -256,13 +278,15 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene {
         // Soft cloud edge: overlapping puffs along the border.
         g.fillStyle(FOG, 0.75)
         const step = 70
+        const puff = (x: number, y: number, i: number) =>
+          g.fillCircle(x, y, 26 + 14 * fract(Math.sin(x * 12.9898 + y * 78.233 + i) * 43758.5453))
         for (let x = r.x + 30; x < r.x + r.width - 20; x += step) {
-          g.fillCircle(x, r.y + 18, 34)
-          g.fillCircle(x + step / 2, r.y + r.height - 18, 34)
+          puff(x, r.y + 18, 1)
+          puff(x + step / 2, r.y + r.height - 18, 2)
         }
         for (let y = r.y + 40; y < r.y + r.height - 30; y += step) {
-          g.fillCircle(r.x + 18, y, 34)
-          g.fillCircle(r.x + r.width - 18, y + step / 2, 34)
+          puff(r.x + 18, y, 3)
+          puff(r.x + r.width - 18, y + step / 2, 4)
         }
       }
     }
@@ -277,7 +301,15 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene {
         camera.setScroll(view.scrollX, view.scrollY)
         options.onView?.(view)
       }
-      apply(centreOn(model.start, size(), 0.9))
+      // Open on the whole world, framed: the capital and every region in view.
+      const fit = Math.min(size().width / model.width, (size().height - 80) / model.height) * 0.92
+      apply(
+        centreOn(
+          { x: model.width / 2, y: model.height / 2 - 40 / Math.max(0.35, fit) },
+          size(),
+          Math.min(1, Math.max(0.35, fit)),
+        ),
+      )
 
       this.input.on('pointermove', (pointer: Phaser.Input.Pointer) => {
         if (!pointer.isDown) return

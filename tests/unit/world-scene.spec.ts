@@ -259,7 +259,7 @@ describe('status colours stay off the scene (EARS-830)', () => {
   })
 })
 
-describe('the «Что мешает» count on the top bar (EARS-881 count)', () => {
+describe('the «Что мешает» number on the top bar (its list is slice 6d)', () => {
   it('counts closed obstacles with a started key, waiting and stale works, overloaded people', () => {
     const { world } = load()
     const at = (status: WorkStatus, days = 0): StatusRecord => ({

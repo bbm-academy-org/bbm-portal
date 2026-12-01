@@ -32,7 +32,7 @@ import type { World } from './schema'
  */
 
 /** Screen pixels per world-grid cell along a row. */
-export const SCENE_CELL = 128
+export const SCENE_CELL = 160
 /** «Top-down with a slight tilt» (EARS-831): rows are foreshortened, columns are not. */
 export const SCENE_TILT = 0.78
 
@@ -114,7 +114,8 @@ export interface SceneModel {
   start: { x: number; y: number }
 }
 
-const WIDTH = { place: 176, conveyor: 184, part: 46, obstacle: 150, goal: 96, key: 46, chair: 54 }
+// Every object is narrower than a cell, so objects in neighbouring cells never cover each other (EARS-823).
+const WIDTH = { place: 118, conveyor: 132, part: 40, obstacle: 118, goal: 80, key: 40, chair: 44 }
 
 /** Offsets (in cells) of the things lying at a place, so they never cover it or each other. */
 const ITEM_SLOTS: ReadonlyArray<readonly [number, number]> = [
@@ -253,9 +254,9 @@ export function buildScene(
           const part = CONVEYOR_PART_IDS[i % CONVEYOR_PART_IDS.length]
           // Done parts stand in a row on the conveyor's line, in file order;
           // loose ones lie scattered below it, with gaps between them.
-          const inRow = { x: at.x + (i - (parts.length - 1) / 2) * 58, y: at.y - 14 }
+          const inRow = { x: at.x + (i - (parts.length - 1) / 2) * 46, y: at.y - 14 }
           const scatter = {
-            x: at.x + (i - (parts.length - 1) / 2) * 72 + (i % 2 === 0 ? -10 : 10),
+            x: at.x + (i - (parts.length - 1) / 2) * 58 + (i % 2 === 0 ? -8 : 8),
             y: at.y + 34 + (i % 2) * 22,
           }
           push({
