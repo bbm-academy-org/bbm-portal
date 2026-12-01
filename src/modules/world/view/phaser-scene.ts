@@ -114,11 +114,11 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene {
 
     /** The stand-in key for a sprite whose meaning has no art yet (or the goal, which is never art). */
     private drawingKey(s: SceneSprite): string {
-      return s.kind === 'goal' ? 'goal' : s.art
+      return s.kind === 'goal' || s.kind === 'bench' ? s.kind : s.art
     }
 
     private drawingFor(s: SceneSprite): StandIn | undefined {
-      if (s.kind === 'goal') return drawings.goal
+      if (s.kind === 'goal' || s.kind === 'bench') return drawings[s.kind]
       return s.placeholder ? drawings[s.art] : undefined
     }
 
@@ -266,9 +266,11 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene {
           (s.width * drawing.width) / bodyWidth(key, drawing),
         )
       } else if (s.src) {
-        image = this.add.image(s.x, s.y, s.src).setOrigin(0.5, 1)
+        // A turned sprite (a sleeper, a pile piece) is placed by its centre.
+        image = this.add.image(s.x, s.y, s.src).setOrigin(0.5, s.rotation ? 0.5 : 1)
         image.setScale(s.width / Math.max(1, image.width))
-        if (!silhouette) {
+        if (s.rotation) image.setAngle(s.rotation)
+        if (!silhouette && !s.rotation && s.kind !== 'pile') {
           this.add
             .ellipse(s.x, s.y - 2, s.width * 0.8, s.width * 0.16, INK, 0.16)
             .setDepth(depth - 0.1)
@@ -290,7 +292,45 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene {
         if (!silhouette && s.label && s.progress) this.goalPlate(s.x, s.y + 14, s.label, s.progress)
         return
       }
-      if (s.label) this.tag(s.x, s.y + 10, s.label, DEPTH.tag + s.depth, s.look === 'grey')
+      if (image && s.motion) this.animate(image, s)
+      if (s.label) {
+        this.tag(s.x, s.labelY ?? s.y + 10, s.label, DEPTH.tag + s.depth, s.look === 'grey')
+      }
+    }
+
+    /**
+     * A character's movement (EARS-857) — the action read from the figure, never
+     * from a marker: at work it rocks over the tool; waiting at an obstacle it
+     * shifts from foot to foot and leans towards what it waits for. The phase is
+     * taken from the position, so neighbours never move in step.
+     */
+    private animate(image: Phaser.GameObjects.Image, s: SceneSprite) {
+      const delay = Math.round(Math.abs(Math.sin(s.x * 0.013 + s.y * 0.007)) * 600)
+      if (s.motion === 'working') {
+        this.tweens.add({
+          targets: image,
+          angle: { from: -2, to: 4 },
+          duration: 420,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+          delay,
+        })
+        return
+      }
+      const lean = 5 * (s.toward ?? 1)
+      image.setAngle(lean)
+      this.tweens.add({
+        targets: image,
+        y: { from: s.y, to: s.y - 6 },
+        angle: { from: lean, to: lean * 0.2 },
+        duration: 260,
+        yoyo: true,
+        repeat: -1,
+        repeatDelay: 700,
+        ease: 'Quad.easeOut',
+        delay,
+      })
     }
 
     /** The goal plate (`.goalplate`): the orange «k/n» badge and the title (EARS-844). */
@@ -450,6 +490,7 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene {
  */
 function bodyWidth(key: string, drawing: StandIn): number {
   if (key === 'goal') return 120
+  if (key === 'bench') return 180
   if (key.startsWith('place/factory/')) return 400
   if (key.startsWith('place/studio/') || key.startsWith('place/building/')) return 244
   if (key.startsWith('place/town/')) return 360

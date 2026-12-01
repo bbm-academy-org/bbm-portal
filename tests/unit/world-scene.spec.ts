@@ -52,7 +52,7 @@ function scene(statuses: Record<string, WorkStatus> = {}, source = EXAMPLE): Sce
   const saved = new Map<string, StatusRecord>(
     Object.entries(statuses).map(([id, status]) => [id, { status, changedAt: NOW }]),
   )
-  return buildScene(world, layout, currentStatuses(world, saved))
+  return buildScene(world, layout, currentStatuses(world, saved), NOW)
 }
 
 const spritesOf = (model: SceneModel, objectId: string): SceneSprite[] =>
@@ -125,7 +125,10 @@ describe('the scene projection (EARS-831)', () => {
 
   it('no two name tags of one row can meet: neighbouring objects stand further apart than a wrapped tag is wide', () => {
     const model = scene()
-    const labelled = model.sprites.filter((s) => s.label && !s.hidden && s.kind !== 'goal')
+    // Objects only: characters' name tags have their own rule (world-characters.spec.ts).
+    const labelled = model.sprites.filter(
+      (s) => s.label && !s.hidden && s.kind !== 'goal' && s.kind !== 'character',
+    )
     for (const a of labelled) {
       for (const b of labelled) {
         if (a === b || Math.abs(a.y - b.y) > 1) continue

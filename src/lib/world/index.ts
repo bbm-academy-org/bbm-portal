@@ -70,7 +70,15 @@ export {
   type WorkStatus,
 } from './derive'
 export {
+  CHARACTER_ACTIONS,
+  characterPlans,
+  type CharacterAction,
+  type CharacterPlan,
+  type CharacterSpot,
+} from './characters'
+export {
   buildScene,
+  fanOut,
   boxesOverlap,
   distanceToSegment,
   footprintOf,
