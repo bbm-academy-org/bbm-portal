@@ -116,17 +116,16 @@ describe('placeWorld', () => {
 
   it('EARS-823: a full region still places every object without overlap', () => {
     const world = exampleWorld()
+    // A region no road enters: every one of its cells is free for objects.
+    world.regions.push({ id: 'wilds', title: 'Глушь', cell: [3, 3] })
     const capacity = REGION_SIZE * REGION_SIZE
     const already = world.goals.length + world.places.length + world.obstacles.length
-    let n = 0
-    for (const list of [world.places, world.obstacles, world.goals])
-      n += list.filter((o) => o.region === 'workshops').length
-    for (let i = n; i < capacity; i++) {
-      world.goals.push({ id: `fill-${i}`, title: 'f', region: 'workshops' })
+    for (let i = 0; i < capacity; i++) {
+      world.goals.push({ id: `fill-${i}`, title: 'f', region: 'wilds' })
       world.works.push({ id: `fill-${i}-w`, title: 'w', place: 'factory', fills: `fill-${i}` })
     }
     const layout = layoutOf(world)
-    const inRegion = Object.values(layout.objects).filter((o) => o.region === 'workshops')
+    const inRegion = Object.values(layout.objects).filter((o) => o.region === 'wilds')
     expect(inRegion).toHaveLength(capacity)
     expect(new Set(inRegion.map((o) => `${o.x},${o.y}`)).size).toBe(capacity)
     expect(Object.keys(layout.objects).length).toBeGreaterThan(already)
@@ -144,7 +143,10 @@ describe('placeWorld', () => {
       expect(afterAdd.regions).toEqual(before.regions)
 
       const removed = crowdedWorld()
-      const victim = removed.goals.find((g) => g.region === region && !g.near)
+      // Not a road's stop or end: removing one of those changes the road (a file
+      // with a road to a missing goal is not even valid).
+      const stops = new Set(removed.roads.flatMap((r) => [...r.via, r.to]))
+      const victim = removed.goals.find((g) => g.region === region && !g.near && !stops.has(g.id))
       if (!victim) continue
       removed.goals = removed.goals.filter((g) => g.id !== victim.id && g.near !== victim.id)
       removed.works = removed.works.filter(

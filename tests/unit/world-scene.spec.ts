@@ -231,15 +231,15 @@ describe('regions, roads, fog, grey (EARS-834–837)', () => {
     const model = scene()
     const capital = model.regions.find((r) => r.capital)!
     expect(model.roads.map((r) => r.region).sort()).toEqual(
-      ['client-land', 'next-stage', 'partner-land', 'workshops'].sort(),
+      ['client-land', 'next-stage', 'partner-land'].sort(),
     )
     const inside = (p: { x: number; y: number }, r: typeof capital) =>
       p.x >= r.x && p.x <= r.x + r.width && p.y >= r.y && p.y <= r.y + r.height
     for (const road of model.roads) {
-      expect(inside(road.from, capital)).toBe(true)
+      expect(inside(road.points[0], capital)).toBe(true)
       expect(
         inside(
-          road.to,
+          road.points[road.points.length - 1],
           model.regions.find((r) => r.id === road.region)!,
         ),
       ).toBe(true)
@@ -254,10 +254,14 @@ describe('regions, roads, fog, grey (EARS-834–837)', () => {
       const near = model.streets.some((st) => distanceToSegment(s, st.from, st.to) < 300)
       expect(near, s.objectId).toBe(true)
     }
+    // Each road starts on a capital street, never in the grass beside one (#669).
+    const capital = model.regions.find((r) => r.capital)!
     for (const road of model.roads) {
-      const meets = (p: { x: number; y: number }) =>
-        model.streets.some((st) => distanceToSegment(p, st.from, st.to) < 1)
-      expect(meets(road.from) || model.streets.every((st) => st.region !== 'capital')).toBe(true)
+      const [p] = road.points
+      const meets = model.streets.some(
+        (st) => st.region === capital.id && distanceToSegment(p, st.from, st.to) < 1,
+      )
+      expect(meets, road.id).toBe(true)
     }
   })
 

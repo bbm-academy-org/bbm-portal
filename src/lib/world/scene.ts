@@ -25,7 +25,7 @@ import {
   type CharacterAction,
   type CharacterPlan,
 } from './characters'
-import type { WorldLayout } from './placement'
+import { REGION_SIZE, REGION_STRIDE, type Cell, type WorldLayout } from './placement'
 import { worldProblems } from './problems'
 import type { World } from './schema'
 
@@ -98,18 +98,24 @@ export interface SceneRegion {
   later: boolean
 }
 
-/** A cubic curve on the scene plane. */
-export interface SceneCurve {
-  from: { x: number; y: number }
-  c1: { x: number; y: number }
-  c2: { x: number; y: number }
-  to: { x: number; y: number }
-}
-
-export interface SceneRoad extends SceneCurve {
-  /** The road's end region (EARS-836): its `to` region, or the region of its `to` goal. */
+/**
+ * A road (EARS-836): its routed cell path (`WorldLayout.roads`, EARS-829) as
+ * scene points — one per cell, the cell's centre — from its capital exit to its end.
+ */
+export interface SceneRoad {
+  /** The road's id in the file. */
+  id: string
+  /** The road's end region: its `to` region, or the region of its `to` goal. */
   region: string
   later: boolean
+  /**
+   * The road's line on the scene plane: a point per path cell and, where one
+   * grid step would change both coordinates, an elbow of two more, so the road
+   * only ever runs level or upright.
+   */
+  points: Array<{ x: number; y: number }>
+  /** Each stop of the road (`WorldLayout.roads[].stops`), by its index in `points`. */
+  stops: Array<{ id: string; index: number }>
 }
 
 /** A street inside a region: the places stand along it (scenery, not an object). */
@@ -197,6 +203,8 @@ export interface SceneModel {
   height: number
   regions: SceneRegion[]
   roads: SceneRoad[]
+  /** The world grid on the scene plane — `gridToScene` maps a cell through it. */
+  grid: SceneGrid
   streets: SceneStreet[]
   scenery: SceneScenery[]
   sprites: SceneSprite[]
@@ -316,6 +324,11 @@ export function buildScene(
 
   // ── the grid → scene pixels, region by region ─────────────────────────────
   const anchors = new Map<string, { x: number; y: number }>()
+  /** Each region's grid lines on the scene plane, for the road cells (#669). */
+  const linesOf = new Map<
+    string,
+    { hub: { x: number; y: number }; columns: Map<number, number>; rows: Map<number, number> }
+  >()
   const pitchOf = new Map<string, { x: number; y: number }>()
   /** How far the lane runs left of a region's first column, and its streets past the last. */
   const laneOf = new Map<string, { left: number; right: number }>()
@@ -374,7 +387,8 @@ export function buildScene(
       if (i === 0) return rawX.push(0)
       const prev = colLines[i - 1]
       const base = baseColumns.get(line)! - baseColumns.get(prev)!
-      const need = (yardHalf.get(prev) ?? 0) + (yardHalf.get(line) ?? 0) + 24
+      // A column with no crowd still keeps its base and name tag clear (`baseHalf`).
+      const need = (yardHalf.get(prev) ?? baseHalf) + (yardHalf.get(line) ?? baseHalf) + 24
       rawX.push(rawX[i - 1] + Math.max(base, need))
     })
     const midX = (rawX[rawX.length - 1] ?? 0) / 2
@@ -417,6 +431,7 @@ export function buildScene(
     for (const [id, o] of own) {
       anchors.set(id, { x: hub.x + columns.get(o.local.x)!, y: hub.y + rows.get(o.local.y)! })
     }
+    linesOf.set(region.id, { hub, columns, rows })
     lines.forEach((line, i) => {
       streetOffsetOf.set(`${region.id}:${hub.y + rows.get(line)!}`, offsets[i])
     })
@@ -476,52 +491,90 @@ export function buildScene(
     if (region.landmark) street({ x: region.landmark.x, y: top }, { x: left, y: top })
   }
 
-  // ── roads from the capital (EARS-836): a curve from street end to street end ─
-  // Read from the `roads` list (#668): one curve per road, to its end's region —
-  // the `to` region, or the region of the `to` goal. The old format's
-  // `road: true` regions arrive here already mapped onto that list (`./parse.ts`).
-  // The routed path through the road's stops replaces the curve in #669.
-  const edgeOf = (region: SceneRegion) =>
-    edges.get(region.id) ?? {
-      left: region.cx,
-      right: region.cx,
-      top: region.cy,
-      bottom: region.cy,
-    }
+  // ── roads (EARS-836): the routed cell path on the scene plane ─────────────
+  // The mapping is `gridToScene` over `grid` (exported, on the model, for #670
+  // and #671). Each road starts on the capital's street network: its first
+  // point moves along its exit axis onto the street end it faces, and a lane
+  // joins the street ends where the road meets none.
+  const grid: SceneGrid = {
+    regions: world.regions.flatMap((region) => {
+      const lines = linesOf.get(region.id)
+      const box = regionById.get(region.id)
+      if (!lines || !box) return []
+      const abs = (used: Map<number, number>, hub: number) =>
+        [...used].map(([line, offset]): [number, number] => [line, hub + offset])
+      return [
+        {
+          id: region.id,
+          cell: [region.cell[0], region.cell[1]] as [number, number],
+          x: box.x,
+          y: box.y,
+          width: box.width,
+          height: box.height,
+          columns: abs(lines.columns, lines.hub.x),
+          rows: abs(lines.rows, lines.hub.y),
+        },
+      ]
+    }),
+  }
   const goalRegion = new Map(world.goals.map((g) => [g.id, g.region]))
-  const roads: SceneRoad[] = world.roads
-    .map((road) => regionById.get(goalRegion.get(road.to) ?? road.to))
-    .filter((to): to is SceneRegion => to !== undefined && to.id !== capital?.id)
-    .map((to) => {
-      const a = edgeOf(capital)
-      const b = edgeOf(to)
-      const sideways = Math.abs(to.cx - capital.cx) >= Math.abs(to.cy - capital.cy)
-      let curve: SceneCurve
-      if (sideways) {
-        const east = to.cx > capital.cx
-        const from = { x: east ? a.right : a.left, y: a.top }
-        const end = { x: east ? b.left : b.right, y: b.top }
-        const pull = (end.x - from.x) * 0.45
-        curve = {
-          from,
-          c1: { x: from.x + pull, y: from.y },
-          c2: { x: end.x - pull, y: end.y },
-          to: end,
-        }
-      } else {
-        const south = to.cy > capital.cy
-        const from = { x: a.left, y: south ? a.bottom : a.top }
-        const end = { x: b.left, y: south ? b.top : b.bottom }
-        const pull = (end.y - from.y) * 0.45
-        curve = {
-          from,
-          c1: { x: from.x, y: from.y + pull },
-          c2: { x: end.x, y: end.y - pull },
-          to: end,
-        }
-      }
-      return { region: to.id, ...curve, later: to.later }
-    })
+  const endOf = new Map(world.roads.map((r) => [r.id, goalRegion.get(r.to) ?? r.to]))
+  const capitalEdges = capital ? edges.get(capital.id) : undefined
+  // A road north runs from a street behind the top row's roofs, so it never
+  // climbs through a place of that row.
+  const capitalTop = Math.min(
+    ...[...anchors].filter(([id]) => regionOf.get(id) === capital?.id).map(([, a]) => a.y),
+  )
+  const behind = capitalTop - OBJECT_HEIGHT - 40
+  /** Where the capital's roads meet its street ends, per side: the lanes to add. */
+  const exitAt: Record<'north' | 'east' | 'south' | 'west', number[]> = {
+    north: [],
+    east: [],
+    south: [],
+    west: [],
+  }
+  const roads: SceneRoad[] = layout.roads.map((road) => {
+    const region = endOf.get(road.id) ?? ''
+    const { points, stops } = roadToScene(grid, road.path, road.stops)
+    if (capitalEdges && points.length > 0) {
+      const p = points[0]
+      const side = road.exit.side
+      if (side === 'east') points[0] = { x: capitalEdges.right, y: p.y }
+      else if (side === 'west') points[0] = { x: capitalEdges.left, y: p.y }
+      else if (side === 'north') points[0] = { x: p.x, y: behind }
+      else points[0] = { x: p.x, y: capitalEdges.bottom }
+      exitAt[side].push(side === 'east' || side === 'west' ? p.y : p.x)
+    }
+    return {
+      id: road.id,
+      region,
+      later: regionById.get(region)?.later === true,
+      points,
+      stops,
+    }
+  })
+  if (capital && capitalEdges) {
+    const { left, right, top, bottom } = capitalEdges
+    const lane = (from: { x: number; y: number }, to: { x: number; y: number }) =>
+      streets.push({ region: capital.id, from, to, later: capital.later })
+    const span = (at: number[], low: number, high: number) =>
+      [Math.min(low, ...at), Math.max(high, ...at)] as const
+    if (exitAt.east.length > 0) {
+      const [a, b] = span(exitAt.east, top, bottom)
+      if (b > a) lane({ x: right, y: a }, { x: right, y: b })
+    }
+    const [wa, wb] = span(exitAt.west, top, bottom)
+    if (wa < top) lane({ x: left, y: wa }, { x: left, y: top })
+    if (wb > bottom) lane({ x: left, y: bottom }, { x: left, y: wb })
+    if (exitAt.north.length > 0) {
+      lane({ x: left, y: behind }, { x: left, y: top })
+      const [a, b] = span(exitAt.north, left, left)
+      lane({ x: a, y: behind }, { x: b, y: behind })
+    }
+    const [sa, sb] = span(exitAt.south, left, right)
+    if (sa < left) lane({ x: sa, y: bottom }, { x: left, y: bottom })
+    if (sb > right) lane({ x: right, y: bottom }, { x: sb, y: bottom })
+  }
 
   const sprites: SceneSprite[] = []
   const anchorOf = (objectId: string) => anchors.get(objectId)!
@@ -753,7 +806,7 @@ export function buildScene(
           { x: capital.landmark.x + 220, y: capital.landmark.y + 80 },
         ]
       : []),
-    ...(roads[0] ? [pointOnCurve(roads[0], 0.12)] : []),
+    ...(roads[0] ? [roads[0].points[Math.min(2, roads[0].points.length - 1)]] : []),
   ]
   const frame =
     framePoints.length > 0
@@ -767,6 +820,7 @@ export function buildScene(
     height,
     regions,
     roads,
+    grid,
     streets,
     scenery: growScenery(regions, roads, streets, sprites, width, height),
     sprites,
@@ -775,15 +829,160 @@ export function buildScene(
   }
 }
 
-/** A point of a cubic curve at t ∈ [0, 1]. */
-export function pointOnCurve(curve: SceneCurve, t: number): { x: number; y: number } {
-  const u = 1 - t
-  const mix = (a: number, b: number, c: number, d: number) =>
-    u * u * u * a + 3 * u * u * t * b + 3 * u * t * t * c + t * t * t * d
+/** A region's grid lines on the scene plane: its used columns' x and rows' y. */
+export interface SceneGridRegion {
+  id: string
+  cell: [number, number]
+  x: number
+  y: number
+  width: number
+  height: number
+  columns: Array<[line: number, x: number]>
+  rows: Array<[line: number, y: number]>
+}
+
+/** The world grid on the scene plane (#669): plain data, so it travels with the model. */
+export interface SceneGrid {
+  regions: SceneGridRegion[]
+}
+
+/**
+ * A world-grid cell on the scene plane: the one mapping the scene, the road
+ * art (#670) and the fog's road reveal (#671) share. A cell inside a region
+ * lands on that region's own columns and rows, between them where a line is
+ * unused; a cell between regions is spread evenly over the gap. Along a
+ * region's band of rows (or columns) a cell between regions may `lean` on a
+ * region of that band: it then takes that region's rows (columns), so a road
+ * runs straight on into the region it leaves or enters.
+ */
+export function gridToScene(
+  grid: SceneGrid,
+  cell: Cell,
+  lean: { x?: string; y?: string } = {},
+): { x: number; y: number } {
+  const gx = Math.floor(cell.x / REGION_STRIDE)
+  const gy = Math.floor(cell.y / REGION_STRIDE)
+  const lx = cell.x - gx * REGION_STRIDE
+  const ly = cell.y - gy * REGION_STRIDE
+  const home =
+    lx < REGION_SIZE && ly < REGION_SIZE
+      ? grid.regions.find((r) => r.cell[0] === gx && r.cell[1] === gy)
+      : undefined
+  const byId = (id?: string) => (id ? grid.regions.find((r) => r.id === id) : undefined)
+  const xr = home ?? (lx < REGION_SIZE ? byId(lean.x) : undefined)
+  const yr = home ?? (ly < REGION_SIZE ? byId(lean.y) : undefined)
   return {
-    x: mix(curve.from.x, curve.c1.x, curve.c2.x, curve.to.x),
-    y: mix(curve.from.y, curve.c1.y, curve.c2.y, curve.to.y),
+    x:
+      xr && xr.cell[0] === gx
+        ? alongLines(new Map(xr.columns), 0, xr.x, xr.x + xr.width, lx)
+        : acrossGrid(gx, lx, REGION_PX.width, REGION_PX.gapX),
+    y:
+      yr && yr.cell[1] === gy
+        ? alongLines(new Map(yr.rows), 0, yr.y, yr.y + yr.height, ly)
+        : acrossGrid(gy, ly, REGION_PX.height, REGION_PX.gapY),
   }
+}
+
+type Near = { region: SceneGridRegion; steps: number } | undefined
+
+/**
+ * A routed road's cell path on the scene plane. A cell between regions leans
+ * on the nearer (by steps along the path; the one it leaves on a tie) of the
+ * regions its stretch leaves and enters, where it lies in that region's band;
+ * where one grid step still changes both coordinates, two elbow points at the
+ * step's middle make it a dog-leg. Stop indices are carried over to the points.
+ */
+export function roadToScene(
+  grid: SceneGrid,
+  path: readonly Cell[],
+  stops: ReadonlyArray<{ id: string; index: number }> = [],
+): { points: Array<{ x: number; y: number }>; stops: Array<{ id: string; index: number }> } {
+  const regionOf = (c: Cell) => {
+    const gx = Math.floor(c.x / REGION_STRIDE)
+    const gy = Math.floor(c.y / REGION_STRIDE)
+    if (c.x - gx * REGION_STRIDE >= REGION_SIZE || c.y - gy * REGION_STRIDE >= REGION_SIZE) {
+      return undefined
+    }
+    return grid.regions.find((r) => r.cell[0] === gx && r.cell[1] === gy)
+  }
+  const home = path.map(regionOf)
+  const before: Near[] = []
+  path.forEach((_, i) => {
+    const prev = before[i - 1]
+    const own = home[i]
+    before.push(own ? { region: own, steps: 0 } : prev && { ...prev, steps: prev.steps + 1 })
+  })
+  const after: Near[] = new Array<Near>(path.length)
+  for (let i = path.length - 1; i >= 0; i--) {
+    const next = after[i + 1]
+    const own = home[i]
+    after[i] = own ? { region: own, steps: 0 } : next && { ...next, steps: next.steps + 1 }
+  }
+  const cellPoints = path.map((c, i) => {
+    if (home[i]) return gridToScene(grid, c)
+    const gx = Math.floor(c.x / REGION_STRIDE)
+    const gy = Math.floor(c.y / REGION_STRIDE)
+    const near = [before[i], after[i]]
+      .filter((n): n is NonNullable<Near> => !!n)
+      .sort((a, b) => a.steps - b.steps)
+    return gridToScene(grid, c, {
+      x: near.find((n) => n.region.cell[0] === gx)?.region.id,
+      y: near.find((n) => n.region.cell[1] === gy)?.region.id,
+    })
+  })
+  const points: Array<{ x: number; y: number }> = []
+  const at: number[] = []
+  cellPoints.forEach((q, i) => {
+    const p = points[points.length - 1]
+    if (p && Math.abs(q.x - p.x) > 0.5 && Math.abs(q.y - p.y) > 0.5) {
+      if (path[i].x !== path[i - 1].x) {
+        const mx = (p.x + q.x) / 2
+        points.push({ x: mx, y: p.y }, { x: mx, y: q.y })
+      } else {
+        const my = (p.y + q.y) / 2
+        points.push({ x: p.x, y: my }, { x: q.x, y: my })
+      }
+    }
+    at.push(points.length)
+    points.push(q)
+  })
+  return { points, stops: stops.map((s) => ({ id: s.id, index: at[s.index] })) }
+}
+
+/**
+ * A region-local grid line (`0…7`, fractional between lines) on the scene
+ * plane: the region's used lines where they are, unused ones in between by
+ * straight interpolation, out to the region's edges beyond the outermost.
+ */
+function alongLines(
+  used: ReadonlyMap<number, number>,
+  hub: number,
+  low: number,
+  high: number,
+  line: number,
+): number {
+  const points: Array<[number, number]> = [[-0.5, low]]
+  for (const [l, offset] of [...used].sort((a, b) => a[0] - b[0])) {
+    const at = hub + offset
+    if (at > points[points.length - 1][1]) points.push([l, at])
+  }
+  if (high > points[points.length - 1][1]) points.push([REGION_SIZE - 0.5, high])
+  for (let i = 1; i < points.length; i++) {
+    const [l0, v0] = points[i - 1]
+    const [l1, v1] = points[i]
+    if (line <= l1 || i === points.length - 1) {
+      const t = l1 === l0 ? 0 : (line - l0) / (l1 - l0)
+      return v0 + Math.max(0, Math.min(1, t)) * (v1 - v0)
+    }
+  }
+  return points[0][1]
+}
+
+/** A world-grid line outside any region: regions' ground evenly, a gap's cells evenly over the gap. */
+function acrossGrid(grid: number, line: number, size: number, gap: number): number {
+  const start = grid * (size + gap)
+  if (line < REGION_SIZE) return start + ((line + 0.5) / REGION_SIZE) * size
+  return start + size + ((line - REGION_SIZE + 0.5) / (REGION_STRIDE - REGION_SIZE)) * gap
 }
 
 function boundsOf(points: ReadonlyArray<{ x: number; y: number }>) {
@@ -842,7 +1041,7 @@ export function distanceToSegment(
 /** Clear ground on each side of a road's or street's middle line. */
 export const ROAD_CLEARANCE = 80
 
-/** Roads and streets as straight segments (each road curve in 24 pieces). */
+/** Roads and streets as straight segments (a road cell to the next). */
 export function wayLines(
   roads: readonly SceneRoad[],
   streets: readonly SceneStreet[],
@@ -852,12 +1051,7 @@ export function wayLines(
     s.to,
   ])
   for (const road of roads) {
-    let prev = road.from
-    for (let i = 1; i <= 24; i += 1) {
-      const next = pointOnCurve(road, i / 24)
-      lines.push([prev, next])
-      prev = next
-    }
+    for (let i = 1; i < road.points.length; i += 1) lines.push([road.points[i - 1], road.points[i]])
   }
   return lines
 }

@@ -1,0 +1,86 @@
+# The stand world's GEOMETRY in the new format, for the placement and routing
+# tests of #669. The real file is worlds/stand.yaml in the private maps repo
+# (`bbm-academy-org/path-maps#4`, branch feat/roads-to-goals); this copy keeps
+# exactly what placement reads from it — the regions and their cells, every
+# placeable object in file order with its region, kind, `near` and `pin`, and
+# the roads with their stops — and invents the rest: titles, people and works
+# are not the stand's. A change to the stand file's regions, objects or roads
+# is mirrored here.
+
+settings:
+  stale_days: 14
+  overload_threshold: 3
+
+regions:
+  - { id: capital, title: Столица, cell: [0, 0], capital: true }
+  - { id: doctor-school, title: Школа, cell: [1, 0] }
+  - { id: doctors-land, title: Город, cell: [2, 0] }
+  - { id: pharma-land, title: Крепость, cell: [1, 1] }
+  - { id: other-schools, title: Позже, cell: [0, 1], stage: later }
+
+people:
+  - { id: anna, name: Анна, look: a }
+  - { id: boris, name: Борис, look: b }
+
+places:
+  - { id: treasury, title: Казна, kind: building, region: capital }
+  - {
+      id: portal,
+      title: Портал,
+      kind: building,
+      region: capital,
+      near: treasury,
+      construction: true,
+    }
+  - { id: knowledge-base, title: Библиотека, kind: building, region: capital, near: portal }
+  - { id: tracker, title: Доска, kind: building, region: capital, near: portal }
+  - { id: chat, title: Почта, kind: building, region: capital, near: tracker }
+  - { id: lessons-factory, title: Цех, kind: factory, region: doctor-school }
+  - {
+      id: lessons-conveyor,
+      title: Конвейер,
+      kind: conveyor,
+      region: doctor-school,
+      near: lessons-factory,
+    }
+  - { id: platform-site, title: Стройка, kind: building, region: doctor-school, construction: true }
+  - { id: podcast-studio, title: Студия, kind: studio, region: doctor-school }
+  - { id: outer-gates, title: Ворота, kind: gate, region: doctor-school }
+  - { id: doctors-town, title: Город, kind: town, region: doctors-land }
+  - { id: pharma-hall, title: Зал, kind: building, region: pharma-land }
+  - { id: stand-studio, title: Студия 2, kind: studio, region: doctor-school, near: podcast-studio }
+
+obstacles:
+  - { id: doctors-fence, title: Забор, kind: fence, region: doctors-land }
+  - { id: pharma-wall, title: Стена, kind: wall, region: pharma-land }
+  - { id: nmo-barrier, title: Шлагбаум, kind: barrier, region: doctor-school }
+
+goals:
+  - { id: obs-pilot, title: Пилот, region: doctors-land }
+  - { id: pharma-sponsorship, title: Договор, region: pharma-land }
+
+roads:
+  - id: pilot-road
+    to: obs-pilot
+    via:
+      [
+        lessons-factory,
+        lessons-conveyor,
+        podcast-studio,
+        platform-site,
+        nmo-barrier,
+        doctors-fence,
+        doctors-town,
+      ]
+  - { id: pharma-road, to: pharma-sponsorship, via: [pharma-hall, pharma-wall] }
+  - { id: schools-road, to: other-schools }
+
+works:
+  - { id: portal-work, title: Портал, place: portal, person: anna, builds: portal }
+  - { id: conveyor-part, title: Деталь, place: lessons-conveyor, part_of: lessons-conveyor }
+  - { id: platform-work, title: Стройка, place: platform-site, builds: platform-site }
+  - { id: fence-key, title: Ключ, place: lessons-factory, person: boris, opens: doctors-fence }
+  - { id: wall-key, title: Письмо, place: pharma-hall, opens: pharma-wall }
+  - { id: barrier-key, title: Лампа, place: podcast-studio, opens: nmo-barrier }
+  - { id: pilot-input, title: Вход, place: doctors-town, fills: obs-pilot }
+  - { id: pharma-input, title: Вход 2, place: pharma-hall, fills: pharma-sponsorship }

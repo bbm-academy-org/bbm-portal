@@ -1,0 +1,50 @@
+# Three roads leaving the capital by three sides, for the placement and routing
+# tests of #669 (spec 633 EARS-827–829): a north road entered by its region's
+# south side, an east road through two regions (an obstacle as the first
+# region's last stop, a pinned stop in the second), and a south road whose
+# region's first stop is an obstacle. Names are invented.
+
+settings:
+  stale_days: 14
+  overload_threshold: 3
+
+regions:
+  - { id: capital, title: Столица, cell: [0, 0], capital: true }
+  - { id: hills, title: Холмы, cell: [0, -1] }
+  - { id: market-land, title: Рынок, cell: [1, 0] }
+  - { id: coast, title: Берег, cell: [2, 0] }
+  - { id: lowland, title: Низина, cell: [0, 1] }
+
+people:
+  - { id: anna, name: Анна, look: a }
+
+places:
+  - { id: hall, title: Ратуша, kind: building, region: capital }
+  - { id: mill, title: Мельница, kind: factory, region: hills }
+  - { id: tower, title: Башня, kind: building, region: hills }
+  - { id: hut, title: Хижина, kind: building, region: hills }
+  - { id: market, title: Рынок, kind: town, region: market-land }
+  - { id: stall, title: Лавка, kind: building, region: market-land }
+  - { id: harbor, title: Гавань, kind: building, region: coast, pin: [3, 5] }
+  - { id: lab, title: Лаборатория, kind: studio, region: lowland }
+
+obstacles:
+  - { id: hill-gate, title: Ворота, kind: fence, region: hills }
+  - { id: market-wall, title: Стена, kind: wall, region: market-land }
+  - { id: low-barrier, title: Шлагбаум, kind: barrier, region: lowland }
+
+goals:
+  - { id: beacon, title: Маяк, region: coast }
+  - { id: cure, title: Лекарство, region: lowland }
+
+roads:
+  - { id: north-road, to: hills, via: [mill, hill-gate, tower] }
+  - { id: east-road, to: beacon, via: [market, market-wall, harbor] }
+  - { id: south-road, to: cure, via: [low-barrier, lab] }
+
+works:
+  - { id: gate-key, title: Ключ, place: hall, person: anna, opens: hill-gate }
+  - { id: wall-key, title: Письмо, place: market, opens: market-wall }
+  - { id: barrier-key, title: Лампа, place: hall, opens: low-barrier }
+  - { id: beacon-input, title: Огонь, place: harbor, fills: beacon }
+  - { id: cure-input, title: Опыт, place: lab, fills: cure }

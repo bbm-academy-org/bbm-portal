@@ -13,7 +13,9 @@
 #     `pin: [x, y]` закрепляет объект в клетке региона (от левого верхнего угла);
 #   - дороги — отдельный список `roads`: каждая дорога ведёт из столицы к цели
 #     или региону (`to`), по пути — остановки `via` в порядке файла (места,
-#     препятствия, цели); каждое препятствие стоит на одной дороге;
+#     препятствия, цели); каждое препятствие стоит на одной дороге поперёк неё,
+#     и полоса леса от него режет регион надвое — пройти можно только через
+#     препятствие; дороги сходятся только в столице;
 #   - туман в файле не задаётся — он выводится из работ;
 #   - статусов в файле нет: они меняются в игре и хранятся в портале.
 
@@ -39,7 +41,7 @@ regions:
     cell: [1, 1]
   - id: next-stage
     title: Следующий этап
-    cell: [2, 1]
+    cell: [0, 1]
     stage: later
 
 people:
@@ -92,7 +94,6 @@ obstacles:
     title: Ограда городка
     kind: fence
     region: client-land
-    near: client-town
   - id: partner-wall
     title: Стена партнёра
     kind: wall
@@ -101,23 +102,17 @@ obstacles:
     title: Шлагбаум качества
     kind: barrier
     region: workshops
-    near: assembly-line
 
 goals:
   - id: first-release
     title: Первый выпуск
     region: client-land
-    near: town-fence
 
 roads:
-  - id: workshops-road
-    to: workshops
-    meaning: Дорога к мастерским, через шлагбаум качества
-    via: [quality-barrier]
   - id: release-road
     to: first-release
-    meaning: Дорога к первому выпуску — за оградой городка клиентов
-    via: [town-fence]
+    meaning: Дорога к первому выпуску — через мастерские и шлагбаум качества, за оградой городка клиентов
+    via: [factory, assembly-line, quality-barrier, client-town, town-fence]
   - id: partner-road
     to: partner-land
     via: [partner-wall]
