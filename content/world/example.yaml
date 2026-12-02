@@ -11,6 +11,10 @@
 #   - регион стоит в своей клетке `cell` сетки регионов; объекты внутри региона
 #     портал расставляет сам — по `region` и `near` (рядом с каким объектом);
 #     `pin: [x, y]` закрепляет объект в клетке региона (от левого верхнего угла);
+#   - дороги — отдельный список `roads`: каждая дорога ведёт из столицы к цели
+#     или региону (`to`), по пути — остановки `via` в порядке файла (места,
+#     препятствия, цели); каждое препятствие стоит на одной дороге;
+#   - туман в файле не задаётся — он выводится из работ;
 #   - статусов в файле нет: они меняются в игре и хранятся в портале.
 
 title: Пример мира
@@ -27,21 +31,16 @@ regions:
   - id: workshops
     title: Мастерские
     cell: [1, 0]
-    road: true
   - id: client-land
     title: Земли клиентов
     cell: [2, 0]
-    road: true
   - id: partner-land
     title: Владения партнёра
     cell: [1, 1]
-    road: true
-    fog: true
   - id: next-stage
     title: Следующий этап
     cell: [2, 1]
     stage: later
-    road: true
 
 people:
   - id: anna
@@ -109,6 +108,21 @@ goals:
     title: Первый выпуск
     region: client-land
     near: town-fence
+
+roads:
+  - id: workshops-road
+    to: workshops
+    meaning: Дорога к мастерским, через шлагбаум качества
+    via: [quality-barrier]
+  - id: release-road
+    to: first-release
+    meaning: Дорога к первому выпуску — за оградой городка клиентов
+    via: [town-fence]
+  - id: partner-road
+    to: partner-land
+    via: [partner-wall]
+  - id: next-stage-road
+    to: next-stage
 
 works:
   - id: hall-foundation

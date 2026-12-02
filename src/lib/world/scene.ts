@@ -107,7 +107,7 @@ export interface SceneCurve {
 }
 
 export interface SceneRoad extends SceneCurve {
-  /** The region the road leads to from the capital (EARS-836). */
+  /** The road's end region (EARS-836): its `to` region, or the region of its `to` goal. */
   region: string
   later: boolean
 }
@@ -477,6 +477,10 @@ export function buildScene(
   }
 
   // ── roads from the capital (EARS-836): a curve from street end to street end ─
+  // Read from the `roads` list (#668): one curve per road, to its end's region —
+  // the `to` region, or the region of the `to` goal. The old format's
+  // `road: true` regions arrive here already mapped onto that list (`./parse.ts`).
+  // The routed path through the road's stops replaces the curve in #669.
   const edgeOf = (region: SceneRegion) =>
     edges.get(region.id) ?? {
       left: region.cx,
@@ -484,10 +488,11 @@ export function buildScene(
       top: region.cy,
       bottom: region.cy,
     }
-  const roads: SceneRoad[] = world.regions
-    .filter((r) => r.road === true && r.id !== capital?.id)
-    .map((r) => {
-      const to = regionById.get(r.id)!
+  const goalRegion = new Map(world.goals.map((g) => [g.id, g.region]))
+  const roads: SceneRoad[] = world.roads
+    .map((road) => regionById.get(goalRegion.get(road.to) ?? road.to))
+    .filter((to): to is SceneRegion => to !== undefined && to.id !== capital?.id)
+    .map((to) => {
       const a = edgeOf(capital)
       const b = edgeOf(to)
       const sideways = Math.abs(to.cx - capital.cx) >= Math.abs(to.cy - capital.cy)
@@ -515,7 +520,7 @@ export function buildScene(
           to: end,
         }
       }
-      return { region: r.id, ...curve, later: to.later }
+      return { region: to.id, ...curve, later: to.later }
     })
 
   const sprites: SceneSprite[] = []

@@ -38,6 +38,15 @@ const EXAMPLE = readFileSync(join(process.cwd(), 'content/world/example.yaml'), 
   /\r\n/g,
   '\n',
 )
+/**
+ * The same world in the old format (regions carry `road` and `fog`, #668): the
+ * region fog cases read it until the derived fog (#671) replaces the region
+ * flag — the new format has no fog key.
+ */
+const LEGACY = readFileSync(
+  join(process.cwd(), 'tests/fixtures/world/example-legacy.yaml'),
+  'utf8',
+).replace(/\r\n/g, '\n')
 
 function load(source = EXAMPLE): { world: World; layout: WorldLayout } {
   const parsed = parseWorld(source)
@@ -180,7 +189,7 @@ describe('regions, roads, fog, grey (EARS-834–837)', () => {
   })
 
   it('EARS-835: a fogged region with no started current work is covered, only closed obstacles and goals as silhouettes', () => {
-    const model = scene()
+    const model = scene({}, LEGACY)
     expect(model.regions.find((r) => r.id === 'partner-land')!.fogged).toBe(true)
     const wall = one(model, 'partner-wall')
     expect(wall.look).toBe('silhouette')
@@ -189,7 +198,7 @@ describe('regions, roads, fog, grey (EARS-834–837)', () => {
   })
 
   it('EARS-835: inside fog everything that is not a closed obstacle or a goal is hidden', () => {
-    const source = EXAMPLE.replace(
+    const source = LEGACY.replace(
       '  - id: studio\n    title: Студия\n    kind: studio\n    region: next-stage',
       '  - id: studio\n    title: Студия\n    kind: studio\n    region: next-stage\n  - id: lodge\n    title: Сторожка\n    kind: building\n    region: partner-land',
     )
@@ -198,7 +207,7 @@ describe('regions, roads, fog, grey (EARS-834–837)', () => {
   })
 
   it('EARS-835: the fog lifts once a current work in the region has started', () => {
-    const source = EXAMPLE.replace(
+    const source = LEGACY.replace(
       '  - id: studio\n    title: Студия\n    kind: studio\n    region: next-stage',
       '  - id: studio\n    title: Студия\n    kind: studio\n    region: next-stage\n  - id: lodge\n    title: Сторожка\n    kind: building\n    region: partner-land',
     ).replace(
@@ -214,11 +223,11 @@ describe('regions, roads, fog, grey (EARS-834–837)', () => {
 
   it('EARS-835: an open obstacle inside fog is not drawn (only closed ones show as silhouettes)', () => {
     // The wall's key is in the capital, so «готово» opens it without lifting the fog.
-    const wall = one(scene({ 'partner-key': 'done' }), 'partner-wall')
+    const wall = one(scene({ 'partner-key': 'done' }, LEGACY), 'partner-wall')
     expect(wall.hidden).toBe(true)
   })
 
-  it('EARS-836: a road runs from the capital to each region that declares one, and only to those', () => {
+  it('EARS-836: a road runs from the capital to the end region of each road, and only to those', () => {
     const model = scene()
     const capital = model.regions.find((r) => r.capital)!
     expect(model.roads.map((r) => r.region).sort()).toEqual(

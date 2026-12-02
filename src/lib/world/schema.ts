@@ -100,9 +100,19 @@ export const regionSchema = z.strictObject({
   cell: intPair(),
   /** The capital: where characters with no active work stand (EARS-853). Exactly one. */
   capital: z.literal(true).optional(),
+  /**
+   * OLD FORMAT ONLY (a file with no `roads` list), one release of grace — spec
+   * 633 «Format change of 2026-12-02». The whole-region fog the scene draws
+   * until the derived fog (#671); rejected in a file with a `roads` list
+   * (EARS-807, `./parse.ts`). Leaves the schema in #674.
+   */
   fog: z.boolean().optional(),
   stage: z.literal('later', { error: 'допускается только later' }).optional(),
-  /** A road from the capital to this region (EARS-836). */
+  /**
+   * OLD FORMAT ONLY, as `fog`: a road from the capital to this region. The
+   * parser maps it onto the `roads` list (a road with no stops) and drops it
+   * from the parsed region, so nothing reads it past `./parse.ts`.
+   */
   road: z.boolean().optional(),
 })
 
@@ -154,6 +164,18 @@ export const workSchema = z.strictObject({
   waits_on: id.optional(),
 })
 
+/**
+ * A road from the capital (EARS-836): its end `to` — a goal or a region other
+ * than the capital — and its stops `via`, from the capital outwards in the
+ * file's order (places, obstacles, goals). The rules that need the whole file
+ * (EARS-804–806) are in `./parse.ts`.
+ */
+export const roadSchema = z.strictObject({
+  ...common,
+  to: id,
+  via: listOf(id),
+})
+
 export const settingsSchema = z.strictObject({
   /** «давно не двигалось» after this many days without a status change. */
   stale_days: z.number().int().positive().default(DEFAULT_STALE_DAYS),
@@ -170,6 +192,8 @@ export const worldSchema = z.strictObject({
   works: listOf(workSchema),
   obstacles: listOf(obstacleSchema),
   goals: listOf(goalSchema),
+  /** Absent → the old format (`./parse.ts` maps the region keys onto it). */
+  roads: listOf(roadSchema),
 })
 
 export type Region = z.infer<typeof regionSchema>
@@ -177,6 +201,7 @@ export type Person = z.infer<typeof personSchema>
 export type Place = z.infer<typeof placeSchema>
 export type Obstacle = z.infer<typeof obstacleSchema>
 export type Goal = z.infer<typeof goalSchema>
+export type Road = z.infer<typeof roadSchema>
 export type Work = z.infer<typeof workSchema>
 export type WorldSettings = z.infer<typeof settingsSchema>
 export type World = z.infer<typeof worldSchema>

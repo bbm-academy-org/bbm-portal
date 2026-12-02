@@ -20,6 +20,8 @@ const T0 = new Date('2026-11-30T10:00:00Z')
 const at = (ms: number) => new Date(T0.getTime() + ms)
 const EXAMPLE = readFileSync(join(process.cwd(), 'content/world/example.yaml'), 'utf8')
 const BROKEN = EXAMPLE.replace('look: b', 'look: robot')
+/** The public example in the old format (no `roads` list) — read for one release (#668). */
+const LEGACY = readFileSync(join(process.cwd(), 'tests/fixtures/world/example-legacy.yaml'), 'utf8')
 
 function contents(text: string, etag: string) {
   return new Response(
@@ -140,6 +142,49 @@ describe('getWorld', () => {
     const load = await getWorld({ env, fetch: fetchImpl, now: at(PRIVATE_REPO_CACHE_TTL_MS + 1) })
     expect(load.stale).toBe(true)
     expect(load.world).not.toBeNull()
+  })
+
+  it('an old-format file (no roads list) is read, with a Russian warning naming the file, once per version', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const env = { PATH_MAPS_GITHUB_TOKEN: TOKEN, WORLD_FILE: 'worlds/stand.yaml' }
+    const { fetchImpl } = github([
+      () => contents(LEGACY, 'v1'),
+      () => contents(LEGACY, 'v1'),
+      () => contents(LEGACY.replace('Пример мира', 'Пример мира 2'), 'v2'),
+    ])
+    const load = await getWorld({ env, fetch: fetchImpl, now: T0 })
+    expect(load.world).not.toBeNull()
+    expect(load.errors).toEqual([])
+    expect(load.world?.roads.map((r) => r.to)).toEqual([
+      'workshops',
+      'client-land',
+      'partner-land',
+      'next-stage',
+    ])
+    expect(load.world?.regions.find((r) => r.id === 'partner-land')?.fog).toBe(true)
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(String(warn.mock.calls[0][0])).toMatch(
+      /старом формате.*worlds\/stand\.yaml|worlds\/stand\.yaml.*старом формате/,
+    )
+    expect(String(warn.mock.calls[0][0])).toContain('roads')
+
+    // The same version polled again: no second warning; a new version warns again.
+    await getWorld({ env, fetch: fetchImpl, now: at(1_000), bypass: true })
+    await getWorld({ env, fetch: fetchImpl, now: at(PRIVATE_REPO_CACHE_TTL_MS * 3), bypass: true })
+    const legacyWarnings = warn.mock.calls.filter((c) => String(c[0]).includes('старом формате'))
+    expect(legacyWarnings).toHaveLength(2)
+  })
+
+  it('a new-format file is read with no old-format warning', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { fetchImpl } = github([() => contents(EXAMPLE, 'v1')])
+    const load = await getWorld({
+      env: { PATH_MAPS_GITHUB_TOKEN: TOKEN },
+      fetch: fetchImpl,
+      now: T0,
+    })
+    expect(load.world?.roads.length).toBeGreaterThan(0)
+    expect(warn.mock.calls.filter((c) => String(c[0]).includes('старом формате'))).toEqual([])
   })
 
   it('bypass is forwarded to the reader («Перечитать мир»)', async () => {

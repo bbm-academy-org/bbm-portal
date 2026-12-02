@@ -10,6 +10,7 @@ export {
   PLACE_KINDS,
   PLACEABLE_LISTS,
   WORK_ROLES,
+  roadSchema,
   worldSchema,
   type Goal,
   type Look,
@@ -22,11 +23,12 @@ export {
   type Placeable,
   type PlaceableList,
   type Region,
+  type Road,
   type Work,
   type World,
   type WorldSettings,
 } from './schema'
-export { parseWorld, type WorldParseResult } from './parse'
+export { parseWorld, type WorldFormat, type WorldParseResult } from './parse'
 export {
   placeWorld,
   REGION_GAP,
