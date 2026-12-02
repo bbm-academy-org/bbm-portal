@@ -16,6 +16,7 @@ import {
   problemCount,
   REGION_PX,
   ROAD_CLEARANCE,
+  ROAD_HALF,
   SCENE_CELL,
   SCENE_TILT,
   sceneryBox,
@@ -266,7 +267,9 @@ describe('regions, roads, fog, grey (EARS-834–837)', () => {
         ).toBe(false)
       }
       for (const [a, b] of lines) {
-        expect(distanceToSegment({ x: tree.x, y: tree.y }, a, b)).toBeGreaterThan(ROAD_CLEARANCE)
+        // A band's wood closes in to the road's edge (#670); any other keeps its clearance.
+        const clear = tree.band ? ROAD_HALF + 14 : ROAD_CLEARANCE
+        expect(distanceToSegment({ x: tree.x, y: tree.y }, a, b)).toBeGreaterThan(clear)
       }
     }
     // The same file grows the same wood, and a status grows no other: the

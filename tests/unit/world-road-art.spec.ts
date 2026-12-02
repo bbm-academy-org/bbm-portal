@@ -254,7 +254,7 @@ const FOREST_STEP = 150
  * through the obstacle: the road (66 px) and its clearance — the wood closes
  * in up to the obstacle's posts (the owner's ruling, #670).
  */
-const ROAD_OPENING = 360
+const ROAD_OPENING = 300
 /** How deep the band's wood stands across its line at least: a wall that reads at zoom 0.3. */
 const BAND_DEPTH = 360
 
@@ -364,7 +364,10 @@ describe('EARS-828: the ground between regions is the same wild forest, road cel
       expect(checked).toBeGreaterThan(50)
       for (const t of [...model.scenery, ...forest]) {
         for (const [a, b] of lines) {
-          expect(distanceToSegment(t, a, b)).toBeGreaterThan(ROAD_CLEARANCE)
+          // A band's wood closes in to the road's edge; any other keeps its clearance.
+          expect(distanceToSegment(t, a, b)).toBeGreaterThan(
+            t.band ? ROAD_HALF + 14 : ROAD_CLEARANCE,
+          )
         }
       }
     }, 30_000)
@@ -617,9 +620,9 @@ describe('EARS-835 × EARS-828: the forest under the fog (#671)', () => {
     expect(shown.some((t) => t.band)).toBe(true)
     // Exactly the everywhere-trees that stand on the fogged scene's revealed ground.
     expect(growForest(all.forest, fogged.revealed)).toEqual(shown)
-    expect(fogViolations(fogged).filter((v) => v.startsWith('band') || v.startsWith('wild'))).toEqual(
-      [],
-    )
+    expect(
+      fogViolations(fogged).filter((v) => v.startsWith('band') || v.startsWith('wild')),
+    ).toEqual([])
   })
 })
 

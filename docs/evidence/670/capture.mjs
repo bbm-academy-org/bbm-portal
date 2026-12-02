@@ -44,14 +44,15 @@ async function open(viewport) {
 const read = async (scene, name) => Number(await scene.getAttribute(name))
 
 /**
- * Every person's name tag on the page's scene model, in world px: the model
- * reaches the page in its React Server Components payload, where each
+ * Every person's name tag on the page's scene model, in world px: the page's
+ * React Server Components payload (fetched as a poll's refresh does) carries
+ * the model, where each
  * character sprite is one JSON object (`"key":"character:…"`). The box is
  * `tagBox` of `src/lib/world/scene.ts`, a little wider for safety.
  */
 async function personTags(page) {
-  const flight = await page.evaluate(() =>
-    (self.__next_f ?? []).map((row) => (typeof row[1] === 'string' ? row[1] : '')).join(''),
+  const flight = await page.evaluate(async () =>
+    (await fetch(location.href, { headers: { RSC: '1' } })).text(),
   )
   const tags = []
   const marker = '{"key":"character:'

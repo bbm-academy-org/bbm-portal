@@ -1760,11 +1760,34 @@ export function plantForest(forest: SceneForest): SceneScenery[] {
   const fits = (it: SceneScenery) => {
     const box = sceneryBox(it)
     for (const b of hard.near(box)) if (boxesOverlap(b, box)) return false
-    const probes = [
-      { x: it.x, y: it.y + 20 * it.scale },
-      { x: it.x, y: it.y - (it.kind === 'tree' ? 90 : 25) * it.scale },
-    ]
-    const reach = ROAD_CLEARANCE + (it.kind === 'tree' ? 40 : 30) * it.scale
+    // A band's wood closes in on its road up to the road's edge (the owner's
+    // ruling, #670): its drawing's outline keeps off the road, nothing more.
+    // The wild wood keeps the road's whole clearance.
+    const k = it.scale
+    const probes = it.band
+      ? it.kind === 'tree'
+        ? [
+            [0, 15],
+            [-80, -90],
+            [80, -90],
+            [-60, -150],
+            [60, -150],
+            [0, -170],
+            [-60, -40],
+            [60, -40],
+          ].map(([dx, dy]) => ({ x: it.x + dx * k, y: it.y + dy * k }))
+        : [
+            [0, 15],
+            [-65, -25],
+            [65, -25],
+            [0, -55],
+          ].map(([dx, dy]) => ({ x: it.x + dx * k, y: it.y + dy * k }))
+      : [
+          { x: it.x, y: it.y + 20 * k },
+          { x: it.x, y: it.y - (it.kind === 'tree' ? 90 : 25) * k },
+        ]
+    // The road, its edge and a hand's breadth.
+    const reach = it.band ? ROAD_HALF + 14 : ROAD_CLEARANCE + (it.kind === 'tree' ? 40 : 30) * k
     for (const w of ways.near(box)) {
       const a = { x: w[0], y: w[1] }
       const b = { x: w[2], y: w[3] }
