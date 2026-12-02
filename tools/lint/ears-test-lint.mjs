@@ -259,6 +259,21 @@ const DEFERRALS_BY_ISSUE = {
     reason:
       'spec 633 slice 8 (diff animation on a new world version) — implemented and tested in #645; the spec lands before the code by task-cycle stage 1a',
   },
+  668: {
+    ids: ['EARS-804', 'EARS-805', 'EARS-806', 'EARS-807'],
+    reason:
+      'spec 633 slice 10a (the world-file roads list and its validity rules, owner ruling 2026-12-02) — implemented and tested in #668 (EARS-806 routing clause by #669); the spec lands before the code by task-cycle stage 1a',
+  },
+  669: {
+    ids: ['EARS-827', 'EARS-828', 'EARS-829'],
+    reason:
+      'spec 633 slice 10b (stops in road order, obstacle bands across the region, non-merging road routing) — implemented and tested in #669; the spec lands before the code by task-cycle stage 1a',
+  },
+  671: {
+    ids: ['EARS-808'],
+    reason:
+      'spec 633 slice 10d (roads revealed up to their walked frontier under the derived fog) — implemented and tested in #671; the spec lands before the code by task-cycle stage 1a',
+  },
 }
 
 export const BUILTIN_DEFERRALS = Object.fromEntries(
