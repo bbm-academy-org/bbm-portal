@@ -604,7 +604,7 @@ describe('EARS-828: a straight join from the streets to the road never crosses a
   })
 })
 
-describe('EARS-835 × EARS-828: the forest under the fog (#671)', () => {
+describe('EARS-835/828: the forest under the fog (#671)', () => {
   it('the stand under its derived fog: the same recipe, no band or wild tree on a fogged cell, and on revealed ground the same trees as with everything revealed', () => {
     const statuses: Record<string, WorkStatus> = {
       'fence-key': 'in_progress',
