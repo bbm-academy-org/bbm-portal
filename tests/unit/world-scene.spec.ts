@@ -441,3 +441,18 @@ describe('the «Что мешает» number on the top bar (its list is slice 6
     expect(problemCount(world, currentStatuses(world, saved), NOW)).toBe(3)
   })
 })
+
+describe('a live poll with nothing changed (EARS-871, #667)', () => {
+  it('builds the very same model 30 s later, so the page does not repaint the scene', () => {
+    // `WorldScene` repaints only when the model's JSON differs: a poll that
+    // changed nothing must not rebuild the whole Phaser scene every 30 s.
+    const { world, layout } = load()
+    const saved = new Map<string, StatusRecord>([
+      ['line-belt', { status: 'in_progress', changedAt: new Date('2026-11-20T09:00:00Z') }],
+    ])
+    const first = buildScene(world, layout, currentStatuses(world, saved), NOW)
+    const later = new Date(NOW.getTime() + 30_000)
+    const second = buildScene(world, layout, currentStatuses(world, saved), later)
+    expect(JSON.stringify(second)).toBe(JSON.stringify(first))
+  })
+})

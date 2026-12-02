@@ -3,6 +3,7 @@ import * as Phaser from 'phaser'
 import type { SceneModel, SceneSprite } from '@/lib/world'
 
 import { centreOn, dragPan, wheelZoom, type CameraView } from './camera'
+import { discPoints } from './chunks'
 import {
   focusBox,
   focusView,
@@ -13,6 +14,7 @@ import {
   type WorldTarget,
 } from './focus'
 import { fogCloud, standIns, type StandIn } from './stand-ins'
+import { around, GroundPainter, type GroundLayer } from './ground'
 
 /**
  * The Phaser scene of `/p/world` (spec 633 §D/§E, slice 6a, #640). It PAINTS the
@@ -65,6 +67,14 @@ const TEXT_RES = 2
 const STAND_IN_SCALE = 1.6
 /** Fog is all blur: rasterised small and stretched. */
 const FOG_SCALE = 0.2
+
+/** Baked drawings are painted at twice their size, like the text (`TEXT_RES`). */
+const BAKE_RES = 2
+/** Room around a baked drawing's box for its outline's outer half. */
+const BAKE_PAD = 3
+/** The data flag of a baked drawing's image: not an object's art. */
+const BAKED = 'baked'
+let bakeSeq = 0
 
 // Ground, then roads, then everything that stands on the ground in screen-row
 // order (objects and scenery share it, so a tree in front of a house covers it);
@@ -133,6 +143,10 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
     private ring?: Phaser.GameObjects.Graphics
     private dim?: Phaser.Filters.ColorMatrix
     private built = false
+    /** The ground and roads (`./ground`): drawn by what the camera shows. */
+    private ground?: GroundPainter
+    /** The textures this build baked (`bake`, far ground tiles), freed when the next build starts. */
+    private baked: string[] = []
 
     constructor() {
       super('world')
@@ -172,8 +186,9 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
 
     create() {
       this.cameras.main.setBackgroundColor(GRASS)
-      this.drawGround()
-      this.drawWays()
+      for (const key of this.baked) this.textures.remove(key)
+      this.baked = []
+      this.paintGround()
       for (const tree of model.scenery) {
         this.placeDrawing(`${tree.kind}/${tree.tone}`, tree.x, tree.y, undefined, tree.scale)
       }
@@ -193,7 +208,7 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
         const target = targetOfSprite(sprite)
         if (!target) continue
         for (const object of made) {
-          if (object instanceof Phaser.GameObjects.Image) {
+          if (object instanceof Phaser.GameObjects.Image && !object.getData(BAKED)) {
             object.setInteractive({ useHandCursor: true }).setData('target', target)
           }
         }
@@ -274,7 +289,10 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
       // Measured on what is drawn, so the ring and the camera fit the art.
       const box = focusBox(
         [...litObjects]
-          .filter((o): o is Phaser.GameObjects.Image => o instanceof Phaser.GameObjects.Image)
+          .filter(
+            (o): o is Phaser.GameObjects.Image =>
+              o instanceof Phaser.GameObjects.Image && !o.getData(BAKED),
+          )
           .map((image) => {
             const r = image.getBounds()
             return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }
@@ -324,61 +342,122 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
         camera?.setZoom(view.zoom)
         camera?.setScroll(view.scrollX, view.scrollY)
       }
+      this.ground?.show(view, { width: this.scale.width, height: this.scale.height })
       options.onView?.(view)
     }
 
     // ── ground ──────────────────────────────────────────────────────────────
-    private drawGround() {
+    /**
+     * The grass, a later stage's grey ground, the roads and the streets, as
+     * layers of shapes in paint order, handed to `GroundPainter` (#667), which
+     * draws only what the camera shows.
+     */
+    private paintGround() {
+      const layers = [...this.grass(), this.laterGround(), ...this.ways()]
+      this.ground = new GroundPainter(this, layers, (image, key) => {
+        this.baked.push(key)
+        // A tile made while a panel is open stays off the focus camera too.
+        if (this.lift) image.cameraFilter = this.lift.id
+      })
+    }
+
+    private grass(): GroundLayer[] {
       const margin = 1400
       const left = -margin
       const top = -margin
       const width = model.width + 2 * margin
       const height = model.height + 2 * margin
       const area = width * height
+      // The same random sequence as ever, so the same file paints the same ground.
       const rnd = makeRandom(7)
-      const g = this.add.graphics().setDepth(DEPTH.ground)
       // Patches of lighter and darker grass, as in the design.
+      const patches: GroundLayer = { depth: DEPTH.ground, shapes: [] }
       for (let i = 0, n = Math.round(area / 46_000); i < n; i += 1) {
         const r = 30 + rnd() * 90
-        g.fillStyle(GRASS_BLOBS[i % 4], 0.55)
-        g.fillEllipse(left + rnd() * width, top + rnd() * height, 2 * r, r * 1.1)
+        const x = left + rnd() * width
+        const y = top + rnd() * height
+        const colour = GRASS_BLOBS[i % 4]
+        patches.shapes.push({
+          x,
+          y,
+          bounds: around(x, y, r, r * 0.55),
+          paint: (g) => {
+            g.fillStyle(colour, 0.55)
+            g.fillEllipse(x, y, 2 * r, r * 1.1)
+          },
+        })
       }
-      // Grass tufts.
-      g.lineStyle(2.2, TUFT, 0.7)
-      g.beginPath()
+      // Grass tufts: one shared path per cell, stroked once.
+      const tufts: GroundLayer = {
+        depth: DEPTH.ground + 0.1,
+        begin: (g) => {
+          g.lineStyle(2.2, TUFT, 0.7)
+          g.beginPath()
+        },
+        end: (g) => g.strokePath(),
+        shapes: [],
+      }
       for (let i = 0, n = Math.round(area / 18_000); i < n; i += 1) {
         const x = left + rnd() * width
         const y = top + rnd() * height
-        g.moveTo(x, y)
-        g.lineTo(x - 3, y - 10)
-        g.moveTo(x + 4, y)
-        g.lineTo(x + 5, y - 12)
-        g.moveTo(x + 8, y)
-        g.lineTo(x + 12, y - 9)
+        tufts.shapes.push({
+          x,
+          y,
+          bounds: { left: x - 5, top: y - 14, right: x + 14, bottom: y + 2 },
+          paint: (g) => {
+            g.moveTo(x, y)
+            g.lineTo(x - 3, y - 10)
+            g.moveTo(x + 4, y)
+            g.lineTo(x + 5, y - 12)
+            g.moveTo(x + 8, y)
+            g.lineTo(x + 12, y - 9)
+          },
+        })
       }
-      g.strokePath()
       // Flowers.
+      const flowers: GroundLayer = { depth: DEPTH.ground + 0.2, shapes: [] }
       for (let i = 0, n = Math.round(area / 56_000); i < n; i += 1) {
         const x = left + rnd() * width
         const y = top + rnd() * height
         const r = 3 + rnd() * 2
-        g.fillStyle(FLOWERS[i % 4], 1)
-        g.lineStyle(1.2, INK, 1)
-        g.fillCircle(x, y, r)
-        g.strokeCircle(x, y, r)
+        const colour = FLOWERS[i % 4]
+        const outline = discOutline(x, y, r)
+        flowers.shapes.push({
+          x,
+          y,
+          bounds: around(x, y, r, r, 1),
+          paint: (g) => {
+            g.fillStyle(colour, 1)
+            g.lineStyle(1.2, INK, 1)
+            g.fillPoints(outline, true)
+            g.strokePoints(outline, true, true)
+          },
+        })
       }
-      // A later stage (EARS-837) lies on grey ground.
-      const later = this.add.graphics().setDepth(DEPTH.later)
+      return [patches, tufts, flowers]
+    }
+
+    /** A later stage (EARS-837) lies on grey ground. */
+    private laterGround(): GroundLayer {
+      const layer: GroundLayer = { depth: DEPTH.later, shapes: [] }
       for (const r of model.regions) {
         if (!r.later) continue
-        later.fillStyle(LATER_GROUND, 0.75)
-        later.fillRoundedRect(r.x + 60, r.y + 60, r.width - 120, r.height - 120, 220)
+        const box = { x: r.x + 60, y: r.y + 60, w: r.width - 120, h: r.height - 120 }
+        layer.shapes.push({
+          x: box.x + box.w / 2,
+          y: box.y + box.h / 2,
+          bounds: { left: box.x, top: box.y, right: box.x + box.w, bottom: box.y + box.h },
+          paint: (g) => {
+            g.fillStyle(LATER_GROUND, 0.75)
+            g.fillRoundedRect(box.x, box.y, box.w, box.h, 220)
+          },
+        })
       }
+      return layer
     }
 
     /** Roads (EARS-836) and the streets the places stand along — sandy, with a brown edge. */
-    private drawWays() {
-      const g = this.add.graphics().setDepth(DEPTH.road)
+    private ways(): GroundLayer[] {
       const lanes: Array<{ points: Phaser.Math.Vector2[]; width: number; later: boolean }> = []
       for (const road of model.roads) {
         lanes.push({ points: samplePath(road.points), width: 66, later: road.later })
@@ -400,25 +479,38 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
         })
         lanes.push({ points, width: 54, later: street.later })
       }
-      // A later stage's grey road runs UNDER a live one where they share a way.
-      lanes.sort((a, b) => Number(b.later) - Number(a.later))
       // Each layer as a round brush, so joins and ends are smooth: edge, sand, a
-      // lighter dashed middle.
-      for (const lane of lanes) {
-        g.fillStyle(lane.later ? ROAD_LATER_EDGE : ROAD_EDGE, 1)
-        for (const p of lane.points) g.fillCircle(p.x, p.y, lane.width / 2 + 7)
-      }
-      for (const lane of lanes) {
-        g.fillStyle(lane.later ? ROAD_LATER : ROAD, 1)
-        for (const p of lane.points) g.fillCircle(p.x, p.y, lane.width / 2)
-      }
-      for (const lane of lanes) {
-        if (lane.later) continue
-        g.fillStyle(ROAD_MID, 0.55)
-        lane.points.forEach((p, i) => {
-          if (i % 7 < 4) g.fillCircle(p.x, p.y, lane.width * 0.2)
+      // lighter dashed middle. A later stage's grey road runs UNDER a live one
+      // where they share a way, so each has its later and its live layer.
+      const layer = (step: number, colour: number, alpha = 1): GroundLayer => ({
+        depth: DEPTH.road + step / 10,
+        begin: (g) => g.fillStyle(colour, alpha),
+        shapes: [],
+      })
+      const brush = (on: GroundLayer, p: Phaser.Math.Vector2, r: number) => {
+        const outline = discOutline(p.x, p.y, r)
+        on.shapes.push({
+          x: p.x,
+          y: p.y,
+          bounds: around(p.x, p.y, r),
+          paint: (g) => g.fillPoints(outline, true),
         })
       }
+      const edge = { later: layer(0, ROAD_LATER_EDGE), live: layer(1, ROAD_EDGE) }
+      const sand = { later: layer(2, ROAD_LATER), live: layer(3, ROAD) }
+      const mid = layer(4, ROAD_MID, 0.55)
+      for (const lane of lanes) {
+        for (const p of lane.points) {
+          brush(lane.later ? edge.later : edge.live, p, lane.width / 2 + 7)
+          brush(lane.later ? sand.later : sand.live, p, lane.width / 2)
+        }
+        if (!lane.later) {
+          lane.points.forEach((p, i) => {
+            if (i % 7 < 4) brush(mid, p, lane.width * 0.2)
+          })
+        }
+      }
+      return [edge.later, edge.live, sand.later, sand.live, mid]
     }
 
     /** A stand-in or scenery drawing, standing on (x, y). */
@@ -532,23 +624,56 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
       const h = Math.max(badgeH + 10, title.height + 12)
       const w = 6 + badgeW + 9 + title.width + 14
       const left = x - w / 2
-      const g = this.add.graphics().setDepth(depth)
-      g.fillStyle(INK, 0.22)
-      g.fillRoundedRect(left - 4, y + 2, w + 8, h + 8, 14)
-      g.fillStyle(0xffffff, 1)
-      g.fillRoundedRect(left - 4, y - 4, w + 8, h + 8, 14)
-      g.fillStyle(CREAM, 1)
-      g.lineStyle(3.5, INK, 1)
-      g.fillRoundedRect(left, y, w, h, 12)
-      g.strokeRoundedRect(left, y, w, h, 12)
-      g.fillStyle(GOAL, 1)
-      g.lineStyle(3, INK, 1)
-      g.fillRoundedRect(left + 6, y + (h - badgeH) / 2, badgeW, badgeH, 9)
-      g.strokeRoundedRect(left + 6, y + (h - badgeH) / 2, badgeW, badgeH, 9)
+      this.bake({ left: left - 4, top: y - 4, width: w + 8, height: h + 14 }, depth, (g) => {
+        g.fillStyle(INK, 0.22)
+        g.fillRoundedRect(left - 4, y + 2, w + 8, h + 8, 14)
+        g.fillStyle(0xffffff, 1)
+        g.fillRoundedRect(left - 4, y - 4, w + 8, h + 8, 14)
+        g.fillStyle(CREAM, 1)
+        g.lineStyle(3.5, INK, 1)
+        g.fillRoundedRect(left, y, w, h, 12)
+        g.strokeRoundedRect(left, y, w, h, 12)
+        g.fillStyle(GOAL, 1)
+        g.lineStyle(3, INK, 1)
+        g.fillRoundedRect(left + 6, y + (h - badgeH) / 2, badgeW, badgeH, 9)
+        g.strokeRoundedRect(left + 6, y + (h - badgeH) / 2, badgeW, badgeH, 9)
+      })
       badge
         .setPosition(left + 6 + (badgeW - badge.width) / 2, y + (h - badge.height) / 2)
         .setDepth(depth + 0.1)
       title.setPosition(left + 6 + badgeW + 9, y + (h - title.height) / 2).setDepth(depth + 0.1)
+    }
+
+    /**
+     * A static vector drawing (a name tag's pill, a plate) painted ONCE into a
+     * texture (#667): a live `Graphics` is re-triangulated every frame, and
+     * each rounded corner is a hundred-point arc. Painted at `BAKE_RES`, like
+     * the text, so it stays crisp up to the camera's top zoom. The image is
+     * marked, so it is neither clickable nor measured as an object's art.
+     */
+    private bake(
+      box: { left: number; top: number; width: number; height: number },
+      depth: number,
+      draw: (g: Phaser.GameObjects.Graphics) => void,
+    ) {
+      const left = Math.floor(box.left) - BAKE_PAD
+      const top = Math.floor(box.top) - BAKE_PAD
+      const width = Math.ceil(box.width) + 2 * BAKE_PAD + 1
+      const height = Math.ceil(box.height) + 2 * BAKE_PAD + 1
+      const g = this.make.graphics({}, false)
+      g.scaleCanvas(BAKE_RES, BAKE_RES)
+      g.translateCanvas(-left, -top)
+      draw(g)
+      const key = `bake:${(bakeSeq += 1)}`
+      g.generateTexture(key, width * BAKE_RES, height * BAKE_RES)
+      g.destroy()
+      this.baked.push(key)
+      return this.add
+        .image(left, top, key)
+        .setOrigin(0)
+        .setScale(1 / BAKE_RES)
+        .setDepth(depth)
+        .setData(BAKED, true)
     }
 
     private text(value: string, size: number, color: string, weight: string) {
@@ -573,13 +698,14 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
       const w = label.width + 22
       const h = label.height + 7
       const radius = Math.min(h / 2, 16)
-      const g = this.add.graphics().setDepth(depth)
-      g.fillStyle(0xffffff, 1)
-      g.fillRoundedRect(x - w / 2 - 3, y - 3, w + 6, h + 6, radius + 3)
-      g.fillStyle(CREAM, 1)
-      g.lineStyle(3, INK, 1)
-      g.fillRoundedRect(x - w / 2, y, w, h, radius)
-      g.strokeRoundedRect(x - w / 2, y, w, h, radius)
+      this.bake({ left: x - w / 2 - 3, top: y - 3, width: w + 6, height: h + 6 }, depth, (g) => {
+        g.fillStyle(0xffffff, 1)
+        g.fillRoundedRect(x - w / 2 - 3, y - 3, w + 6, h + 6, radius + 3)
+        g.fillStyle(CREAM, 1)
+        g.lineStyle(3, INK, 1)
+        g.fillRoundedRect(x - w / 2, y, w, h, radius)
+        g.strokeRoundedRect(x - w / 2, y, w, h, radius)
+      })
       label.setPosition(x - label.width / 2, y + 3).setDepth(depth + 0.1)
     }
 
@@ -591,15 +717,16 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
       const w = label.width + 30
       const h = label.height + 13
       const left = x - w / 2
-      const g = this.add.graphics().setDepth(depth)
-      g.fillStyle(INK, 0.22)
-      g.fillRoundedRect(left - 4, y + 2, w + 8, h + 8, 11)
-      g.fillStyle(0xffffff, 1)
-      g.fillRoundedRect(left - 4, y - 4, w + 8, h + 8, 11)
-      g.fillStyle(grey ? 0x9a948a : PLATE, 1)
-      g.lineStyle(3.5, INK, 1)
-      g.fillRoundedRect(left, y, w, h, 8)
-      g.strokeRoundedRect(left, y, w, h, 8)
+      this.bake({ left: left - 4, top: y - 4, width: w + 8, height: h + 14 }, depth, (g) => {
+        g.fillStyle(INK, 0.22)
+        g.fillRoundedRect(left - 4, y + 2, w + 8, h + 8, 11)
+        g.fillStyle(0xffffff, 1)
+        g.fillRoundedRect(left - 4, y - 4, w + 8, h + 8, 11)
+        g.fillStyle(grey ? 0x9a948a : PLATE, 1)
+        g.lineStyle(3.5, INK, 1)
+        g.fillRoundedRect(left, y, w, h, 8)
+        g.strokeRoundedRect(left, y, w, h, 8)
+      })
       label.setPosition(left + 15, y + 6).setDepth(depth + 0.1)
     }
 
@@ -695,6 +822,10 @@ function samplePath(points: ReadonlyArray<{ x: number; y: number }>): Phaser.Mat
     for (let k = 1; k <= n; k += 1) out.push(from.clone().lerp(a, k / n))
   })
   return out
+}
+
+function discOutline(x: number, y: number, r: number): Phaser.Math.Vector2[] {
+  return discPoints(x, y, r).map((p) => new Phaser.Math.Vector2(p.x, p.y))
 }
 
 export function createWorldGame(
