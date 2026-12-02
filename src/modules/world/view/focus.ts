@@ -30,9 +30,11 @@ export type WorldFocus =
 /** The panel's width plus its 16 px inset: the strip at the right the panel covers. */
 export const PANEL_DOCK = 448 + 16
 
-/** The object a clicked sprite stands for; null — nothing to open (a place, fog, a silhouette). */
+/**
+ * The object a clicked sprite stands for; null — nothing to open (a place).
+ * Fogged ground has no sprites (EARS-835), so nothing in fog is ever picked.
+ */
 export function targetOfSprite(s: SceneSprite): WorldTarget | null {
-  if (s.hidden || s.look === 'silhouette') return null
   switch (s.kind) {
     case 'part':
       return { kind: 'work', id: s.key.slice('part:'.length) }
@@ -52,10 +54,14 @@ export function targetOfSprite(s: SceneSprite): WorldTarget | null {
   }
 }
 
-/** The sprites an open panel lights; a work with no sprite of its own lights its place. */
+/**
+ * The sprites an open panel lights; a work with no sprite of its own lights its
+ * place. An object on fogged ground has no sprite (EARS-835), so its panel
+ * lights nothing and the camera stays (EARS-868).
+ */
 export function litSprites(sprites: readonly SceneSprite[], focus: WorldFocus): SceneSprite[] {
   if (focus.kind === 'atlas' || focus.kind === 'problems') return []
-  const visible = sprites.filter((s) => !s.hidden && s.look !== 'silhouette')
+  const visible = sprites
   const own = visible.filter((s) => {
     const t = targetOfSprite(s)
     return t !== null && t.kind === focus.kind && t.id === focus.id

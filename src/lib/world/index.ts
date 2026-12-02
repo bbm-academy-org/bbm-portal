@@ -86,6 +86,10 @@ export {
 } from './characters'
 export {
   buildScene,
+  cellBox,
+  clipStreets,
+  gapLean,
+  revealedRuns,
   ART_ASPECT,
   packCharacters,
   ABOVE_PILE,
@@ -112,6 +116,7 @@ export {
   type SceneLook,
   type SceneModel,
   type SceneRegion,
+  type SceneRevealedCell,
   type SceneRoad,
   type SceneScenery,
   type SceneSprite,
@@ -148,5 +153,13 @@ export {
   type WorkRow,
   type WorldPanels,
 } from './panels'
+export {
+  cellsWithin,
+  REVEAL_GOAL_RADIUS,
+  REVEAL_WORK_RADIUS,
+  revealedGround,
+  walkedFrontiers,
+  type RevealedGround,
+} from './fog'
 export { worldProblems, type Problem, type ProblemKind, type ProblemTarget } from './problems'
 export { worldWorkspaceEntry } from './workspace'

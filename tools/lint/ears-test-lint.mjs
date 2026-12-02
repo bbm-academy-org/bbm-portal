@@ -270,9 +270,9 @@ const DEFERRALS_BY_ISSUE = {
       'spec 633 slice 10b (stops in road order, obstacle bands across the region, non-merging road routing). The list is EMPTY because #669 landed: EARS-827/828/829 and the routing clause of EARS-806 are asserted in tests/unit/world-routing.spec.ts against `parseWorld` and the layout it returns.',
   },
   671: {
-    ids: ['EARS-808'],
+    ids: [],
     reason:
-      'spec 633 slice 10d (roads revealed up to their walked frontier under the derived fog) — implemented and tested in #671; the spec lands before the code by task-cycle stage 1a',
+      'spec 633 slice 10d (the derived fog: revealed ground, walked frontiers, roads clipped to revealed cells). The list is EMPTY because #671 landed: EARS-808/834/835 and the fog parts of EARS-868/882 are asserted in tests/unit/world-fog.spec.ts against `revealedGround`, `buildScene`, `worldPanels` and `worldProblems`.',
   },
 }
 

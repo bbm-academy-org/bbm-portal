@@ -1,7 +1,14 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 
-import { worldPanels, worldSchema, type PanelStatus, type World } from '@/lib/world'
+import {
+  placeWorld,
+  worldPanels,
+  worldSchema,
+  type PanelStatus,
+  type World,
+  type WorldLayout,
+} from '@/lib/world'
 
 /**
  * The game panels' models (spec 633 slice 6c, #642): pure functions from the
@@ -50,6 +57,14 @@ const world: World = worldSchema.parse({
   ],
 })
 
+/** The world's layout: the atlas lists only the obstacles on revealed ground (#671). */
+function layoutOf(w: World): WorldLayout {
+  const placed = placeWorld(w)
+  if (!placed.ok) throw new Error(placed.errors.join(' / '))
+  return placed.layout
+}
+const layout = layoutOf(world)
+
 const at = (iso: string) => new Date(iso)
 const saved = (
   status: PanelStatus['status'],
@@ -67,7 +82,7 @@ const statuses = new Map<string, PanelStatus>([
   ['pilot', saved('waiting', 2)],
 ])
 
-const panels = worldPanels(world, statuses, { example: false })
+const panels = worldPanels(world, statuses, { example: false, layout })
 
 describe('world panels (spec 633 slice 6c)', () => {
   it('EARS-861: a work card shows title, place, person, status and who changed it last and when', () => {
@@ -95,7 +110,7 @@ describe('world panels (spec 633 slice 6c)', () => {
   })
 
   it('EARS-869: in the public example no card is editable', () => {
-    const example = worldPanels(world, statuses, { example: true })
+    const example = worldPanels(world, statuses, { example: true, layout })
     expect(Object.values(example.cards).every((c) => !c.editable)).toBe(true)
     expect(example.example).toBe(true)
   })
@@ -125,7 +140,7 @@ describe('world panels (spec 633 slice 6c)', () => {
 
   it('EARS-867: a saved status of a work no longer in the file is left out', () => {
     const withGone = new Map(statuses).set('gone', saved('in_progress', 7))
-    const p = worldPanels(world, withGone, { example: false })
+    const p = worldPanels(world, withGone, { example: false, layout })
     expect(p.cards.gone).toBeUndefined()
     expect(p.people.ilya.works.map((w) => w.id)).toEqual(['frame', 'script'])
   })
@@ -207,7 +222,8 @@ describe('world panels (spec 633 slice 6c)', () => {
         { ...world.places[2], kind: 'town' },
       ],
     })
-    const slots = worldPanels(w, statuses, { example: false }).goals.launch.slots
+    const slots = worldPanels(w, statuses, { example: false, layout: layoutOf(w) }).goals.launch
+      .slots
     expect(slots.map((s) => s.item)).toEqual([
       'conveyor-assembled',
       'doctor-stand',

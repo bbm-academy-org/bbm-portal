@@ -7,6 +7,8 @@ import { stringify } from 'yaml'
 
 import { buildScene, currentStatuses, parseWorld, type SceneModel } from '@/lib/world'
 
+import { revealEverything } from './fixtures/world-reveal'
+
 /**
  * The `roads` list and its validity rules (spec 633 «The world file», EARS-804,
  * 805, 806 except routing, 807, #668), and the one-release grace for the old
@@ -319,7 +321,14 @@ describe('the scene reads roads from the roads list', () => {
   function sceneOf(source: string): SceneModel {
     const parsed = parseWorld(source)
     if (!parsed.ok) throw new Error(parsed.errors.join('\n'))
-    return buildScene(parsed.world, parsed.layout, currentStatuses(parsed.world, new Map()), NOW)
+    // On ground revealed everywhere: these read the roads' geometry, not the fog (#671).
+    return buildScene(
+      parsed.world,
+      parsed.layout,
+      currentStatuses(parsed.world, new Map()),
+      NOW,
+      revealEverything(parsed.layout),
+    )
   }
 
   it('an old-format road is drawn from its own capital exit into its region, a point per path cell and elbows only where a step turns', () => {

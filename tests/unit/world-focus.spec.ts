@@ -30,7 +30,7 @@ const sprite = (over: Partial<SceneSprite>): SceneSprite => ({
   width: 50,
   depth: 0,
   look: 'full',
-  hidden: false,
+  cell: { x: 0, y: 0 },
   ...over,
 })
 
@@ -59,7 +59,7 @@ describe('scene clicks and focus (spec 633 slice 6c)', () => {
     }
   })
 
-  it('an obstacle opens its keys, a goal its recipe; a place, fog and silhouettes open nothing', () => {
+  it('an obstacle opens its keys, a goal its recipe; a place opens nothing', () => {
     expect(targetOfSprite(sprite({ kind: 'obstacle', objectId: 'gate' }))).toEqual({
       kind: 'obstacle',
       id: 'gate',
@@ -69,8 +69,16 @@ describe('scene clicks and focus (spec 633 slice 6c)', () => {
       id: 'launch',
     })
     expect(targetOfSprite(sprite({ kind: 'place' }))).toBeNull()
-    expect(targetOfSprite(sprite({ kind: 'goal', hidden: true }))).toBeNull()
-    expect(targetOfSprite(sprite({ kind: 'goal', look: 'silhouette' }))).toBeNull()
+  })
+
+  it('EARS-868: a work whose place is fogged (no sprite of it or its place) lights nothing', () => {
+    // Fogged ground has no sprites (EARS-835): the card opens, nothing is lit,
+    // so the scene neither rings nor flies (the ring and the flight follow the lit box).
+    const hall = sprite({ kind: 'place', key: 'place:hall', objectId: 'hall' })
+    expect(litSprites([hall], { kind: 'work', id: 'pharma-deal', placeId: 'pharma-hall' })).toEqual(
+      [],
+    )
+    expect(litSprites([hall], { kind: 'obstacle', id: 'pharma-wall' })).toEqual([])
   })
 
   it('lights the opened object; a work with no own sprite lights its place', () => {

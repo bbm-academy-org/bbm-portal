@@ -12,7 +12,6 @@ import {
   conveyorParts,
   constructionWorks,
   isActive,
-  isStarted,
   keyWorks,
   obstacleOpen,
   goalProgress,
@@ -25,6 +24,7 @@ import {
   type CharacterAction,
   type CharacterPlan,
 } from './characters'
+import { revealedGround, type RevealedGround } from './fog'
 import { REGION_SIZE, REGION_STRIDE, type Cell, type WorldLayout } from './placement'
 import { worldProblems } from './problems'
 import type { World } from './schema'
@@ -92,15 +92,19 @@ export interface SceneRegion {
   /** The capital's landmark — the castle the roads leave from (scenery, not an object). */
   landmark?: { x: number; y: number }
   capital: boolean
-  /** Covered by fog now (EARS-835): marked `fog` and no started current work in it. */
-  fogged: boolean
+  /** The name plate stands on revealed ground (EARS-835: nothing is drawn on fogged ground). */
+  plateRevealed: boolean
   /** Marked as a later stage (EARS-837): drawn grey. */
   later: boolean
 }
 
 /**
  * A road (EARS-836): its routed cell path (`WorldLayout.roads`, EARS-829) as
- * scene points — one per cell, the cell's centre — from its capital exit to its end.
+ * scene points — one per cell, the cell's centre — clipped to revealed ground
+ * (EARS-808, #671): one entry per revealed run of the path, so a road walked
+ * to its frontier is one entry from its capital exit, and a revealed patch
+ * further along that crosses it is an entry of its own. A run's ends reach
+ * its outer cells' edges, where the fog begins.
  */
 export interface SceneRoad {
   /** The road's id in the file. */
@@ -114,8 +118,18 @@ export interface SceneRoad {
    * only ever runs level or upright.
    */
   points: Array<{ x: number; y: number }>
-  /** Each stop of the road (`WorldLayout.roads[].stops`), by its index in `points`. */
+  /** Each stop of the road on this run (`WorldLayout.roads[].stops`), by its index in `points`. */
   stops: Array<{ id: string; index: number }>
+  /** The revealed path cells this run draws, in path order (#671). */
+  cells: Cell[]
+}
+
+/**
+ * A revealed world-grid cell and the ground it takes on the scene plane — the
+ * fog's holes (EARS-835, #671). A road cell takes the box its road maps it to.
+ */
+export interface SceneRevealedCell extends Cell {
+  box: SceneBox
 }
 
 /** A street inside a region: the places stand along it (scenery, not an object). */
@@ -137,11 +151,11 @@ export interface SceneScenery {
 }
 
 /**
- * How a sprite is painted: in full colour, as a dark silhouette in the fog
- * (EARS-835), grey in a later stage (EARS-837), or dimmed as an unlit place
- * (EARS-838).
+ * How a sprite is painted: in full colour, grey in a later stage (EARS-837),
+ * or dimmed as an unlit place (EARS-838). Fogged ground has no sprites at all
+ * (EARS-835), so there is no fog look.
  */
-export type SceneLook = 'full' | 'silhouette' | 'grey' | 'unlit'
+export type SceneLook = 'full' | 'grey' | 'unlit'
 
 export interface SceneSprite {
   /** Stable, unique within the scene. */
@@ -175,8 +189,8 @@ export interface SceneSprite {
   /** Draw order: further down the map is in front. */
   depth: number
   look: SceneLook
-  /** Under fog and not one of the silhouettes the fog lets through (EARS-835). */
-  hidden: boolean
+  /** The world-grid cell of the object it stands at — always revealed (EARS-835, #671). */
+  cell: Cell
   /** Object state the sprite shows (lit/unlit/construction, closed/open, loose/assembled/in-place). */
   state?: string
   /** The name plate, drawn by code in the style's lettering. */
@@ -205,6 +219,11 @@ export interface SceneModel {
   roads: SceneRoad[]
   /** The world grid on the scene plane — `gridToScene` maps a cell through it. */
   grid: SceneGrid
+  /**
+   * The revealed ground (spec 633 «Terms», #671): every other cell is fogged,
+   * covered by the fog with nothing drawn on it (EARS-835).
+   */
+  revealed: SceneRevealedCell[]
   streets: SceneStreet[]
   scenery: SceneScenery[]
   sprites: SceneSprite[]
@@ -277,21 +296,26 @@ function hash(a: number, b: number, salt: number): number {
   return n - Math.floor(n)
 }
 
+/**
+ * @param ground the revealed ground; derived from the statuses unless given —
+ *   a test of a drawing rule (which applies on revealed ground) hands in
+ *   ground that reveals the objects it reads.
+ */
 export function buildScene(
   world: World,
   layout: WorldLayout,
   statuses: CurrentStatuses,
   now: Date,
+  ground: RevealedGround = revealedGround(world, layout, statuses),
 ): SceneModel {
   const statusOf = (id: string) => statuses.get(id)?.status ?? 'not_started'
   const regionOf = new Map<string, string>()
   for (const [id, placed] of Object.entries(layout.objects)) regionOf.set(id, placed.region)
 
-  // EARS-835: a fogged region lifts once any current work AT A PLACE IN IT has started.
-  const startedIn = new Set<string>()
-  for (const work of world.works) {
-    const region = regionOf.get(work.place)
-    if (region && isStarted(statusOf(work.id))) startedIn.add(region)
+  // EARS-835/834/808 (#671): the revealed ground (`ground`) is derived, never stored.
+  const cellOf = (objectId: string): Cell => {
+    const o = layout.objects[objectId]
+    return { x: o.x, y: o.y }
   }
 
   // ── who stands where (EARS-852): each spot's crowd is packed on its yard ──
@@ -456,7 +480,7 @@ export function buildScene(
         : { x: left - 250, y: top - OBJECT_HEIGHT - 70 },
       ...(landmark ? { landmark } : {}),
       capital,
-      fogged: region.fog === true && !startedIn.has(region.id),
+      plateRevealed: false,
       later: region.stage === 'later',
     }
   })
@@ -533,9 +557,16 @@ export function buildScene(
     south: [],
     west: [],
   }
-  const roads: SceneRoad[] = layout.roads.map((road) => {
+  /** A road cell's box follows its road's lean (#671): the fog's hole is where the road is drawn. */
+  const roadCellBoxes = new Map<string, SceneBox>()
+  /** Every road's whole line, fogged stretches too: the scenery keeps off it, so trees never move with the fog. */
+  const wholeRoads: SceneRoad[] = []
+  const roads: SceneRoad[] = layout.roads.flatMap((road) => {
     const region = endOf.get(road.id) ?? ''
-    const { points, stops } = roadToScene(grid, road.path, road.stops)
+    const { points, at, leans } = roadToScene(grid, road.path, road.stops)
+    road.path.forEach((c, i) => {
+      if (ground.has(c)) roadCellBoxes.set(`${c.x},${c.y}`, cellBox(grid, c, leans[i]))
+    })
     if (capitalEdges && points.length > 0) {
       const p = points[0]
       const side = road.exit.side
@@ -545,14 +576,37 @@ export function buildScene(
       else points[0] = { x: p.x, y: capitalEdges.bottom }
       exitAt[side].push(side === 'east' || side === 'west' ? p.y : p.x)
     }
-    return {
-      id: road.id,
-      region,
-      later: regionById.get(region)?.later === true,
-      points,
-      stops,
-    }
+    const later = regionById.get(region)?.later === true
+    wholeRoads.push({ id: road.id, region, later, points, stops: [], cells: [] })
+    // EARS-808: only the road's revealed cells, run by run.
+    return revealedRuns(road.path, (c) => ground.has(c)).map(([a, b]) => {
+      // A run reaches its outer cells' edges: the elbow on that edge, or halfway to the next cell.
+      const first = a > 0 ? edgePoint(points, at[a], at[a - 1]) : undefined
+      const last = b < road.path.length - 1 ? edgePoint(points, at[b], at[b + 1]) : undefined
+      const shift = first ? 1 : 0
+      return {
+        id: road.id,
+        region,
+        later,
+        points: [
+          ...(first ? [first] : []),
+          ...points.slice(at[a], at[b] + 1),
+          ...(last ? [last] : []),
+        ],
+        stops: road.stops
+          .filter((st) => st.index >= a && st.index <= b)
+          .map((st) => ({ id: st.id, index: at[st.index] - at[a] + shift })),
+        cells: road.path.slice(a, b + 1).map((c) => ({ x: c.x, y: c.y })),
+      }
+    })
   })
+  const revealed: SceneRevealedCell[] = [...ground.keys].map((key) => {
+    const [x, y] = key.split(',').map(Number)
+    return { x, y, box: roadCellBoxes.get(key) ?? cellBox(grid, { x, y }) }
+  })
+  for (const region of regions) {
+    region.plateRevealed = region.capital || onRevealedBox(revealed, region.plate.x, region.plate.y)
+  }
   if (capital && capitalEdges) {
     const { left, right, top, bottom } = capitalEdges
     const lane = (from: { x: number; y: number }, to: { x: number; y: number }) =>
@@ -577,22 +631,29 @@ export function buildScene(
   }
 
   const sprites: SceneSprite[] = []
+  /** Every sprite, fogged ones too: the scenery keeps off them, so trees never move with the fog. */
+  const everySprite: SceneSprite[] = []
   const anchorOf = (objectId: string) => anchors.get(objectId)!
-  const fogOf = (objectId: string) => regionById.get(regionOf.get(objectId) ?? '')?.fogged === true
   const laterOf = (objectId: string) => regionById.get(regionOf.get(objectId) ?? '')?.later === true
 
-  const push = (sprite: SpriteInput) => {
+  // EARS-835: a sprite is drawn only when the object it stands at is on
+  // revealed ground, and only where it is drawn on revealed ground too (a
+  // crowd that overflows its square never stands out in the fog) — fog
+  // overrides every other drawing rule.
+  const push = (sprite: SpriteInput, cell: Cell) => {
     const { meaning, depth, ...rest } = sprite
     const resolved = meaning ? spriteFor(meaning) : { src: '', placeholder: false }
-    sprites.push({
+    const out: SceneSprite = {
       ...rest,
       src: resolved.src,
       placeholder: resolved.placeholder,
       art: meaning ? meaningKey(meaning) : rest.kind,
       depth: depth ?? rest.y,
       look: sprite.look ?? 'full',
-      hidden: sprite.hidden ?? false,
-    })
+      cell: { x: cell.x, y: cell.y },
+    }
+    everySprite.push(out)
+    if (ground.has(cell) && onRevealedBox(revealed, out.x, out.y)) sprites.push(out)
   }
 
   // Things lying at a place (keys, documents, empty chairs) take the next free slot.
@@ -636,7 +697,7 @@ export function buildScene(
   // ── places ────────────────────────────────────────────────────────────────
   for (const place of world.places) {
     const at = anchorOf(place.id)
-    const fogged = fogOf(place.id)
+    const cell = cellOf(place.id)
     const later = laterOf(place.id)
     const lit = world.works.some((w) => w.place === place.id && isActive(statusOf(w.id)))
     const building =
@@ -648,20 +709,22 @@ export function buildScene(
     if (place.kind === 'conveyor') {
       const parts = conveyorParts(world, place.id)
       const assembled = parts.length > 0 && parts.every((w) => statusOf(w.id) === 'done')
-      push({
-        key: `place:${place.id}`,
-        objectId: place.id,
-        kind: 'conveyor',
-        // Assembled (EARS-826): the whole conveyor. Loose (EARS-846): no image —
-        // only its parts are drawn — and this entry carries the name plate.
-        meaning: assembled ? meaningOfPlace('conveyor', state) : null,
-        ...at,
-        width: WIDTH.conveyor,
-        look,
-        hidden: fogged,
-        state: assembled ? 'assembled' : 'loose',
-        label: place.title,
-      })
+      push(
+        {
+          key: `place:${place.id}`,
+          objectId: place.id,
+          kind: 'conveyor',
+          // Assembled (EARS-826): the whole conveyor. Loose (EARS-846): no image —
+          // only its parts are drawn — and this entry carries the name plate.
+          meaning: assembled ? meaningOfPlace('conveyor', state) : null,
+          ...at,
+          width: WIDTH.conveyor,
+          look,
+          state: assembled ? 'assembled' : 'loose',
+          label: place.title,
+        },
+        cell,
+      )
       if (!assembled) {
         parts.forEach((work, i) => {
           const done = statusOf(work.id) === 'done'
@@ -674,89 +737,103 @@ export function buildScene(
             x: at.x + (i - (parts.length - 1) / 2) * (step + 8) + (i % 2 === 0 ? -10 : 10),
             y: at.y - 14 - (i % 2) * 40,
           }
-          push({
-            key: `part:${work.id}`,
-            objectId: place.id,
-            kind: 'part',
-            meaning: { kind: 'conveyor-part', part },
-            ...(done ? inRow : scatter),
-            width: PART_WIDTH[part] ?? 60,
-            look: later ? 'grey' : 'full',
-            hidden: fogged,
-            state: done ? 'in-place' : 'loose',
-          })
+          push(
+            {
+              key: `part:${work.id}`,
+              objectId: place.id,
+              kind: 'part',
+              meaning: { kind: 'conveyor-part', part },
+              ...(done ? inRow : scatter),
+              width: PART_WIDTH[part] ?? 60,
+              look: later ? 'grey' : 'full',
+              state: done ? 'in-place' : 'loose',
+            },
+            cell,
+          )
         })
       }
       continue
     }
 
-    push({
-      key: `place:${place.id}`,
-      objectId: place.id,
-      kind: 'place',
-      meaning: meaningOfPlace(place.kind, state),
-      ...at,
-      width: PLACE_WIDTH[state === 'construction' ? 'construction' : place.kind] ?? 220,
-      look,
-      hidden: fogged,
-      state,
-      label: place.title,
-    })
+    push(
+      {
+        key: `place:${place.id}`,
+        objectId: place.id,
+        kind: 'place',
+        meaning: meaningOfPlace(place.kind, state),
+        ...at,
+        width: PLACE_WIDTH[state === 'construction' ? 'construction' : place.kind] ?? 220,
+        look,
+        state,
+        label: place.title,
+      },
+      cell,
+    )
   }
 
   // ── obstacles and their keys ──────────────────────────────────────────────
   for (const obstacle of world.obstacles) {
     const open = obstacleOpen(world, obstacle.id, statuses)
-    const fogged = fogOf(obstacle.id)
     const state = open ? 'open' : 'closed'
-    push({
-      key: `obstacle:${obstacle.id}`,
-      objectId: obstacle.id,
-      kind: 'obstacle',
-      meaning: { kind: 'obstacle', obstacle: obstacle.kind, state },
-      ...anchorOf(obstacle.id),
-      width: OBSTACLE_WIDTH[obstacle.kind] ?? 220,
-      // EARS-835: in fog only a CLOSED obstacle shows, as a silhouette.
-      look: fogged ? 'silhouette' : laterOf(obstacle.id) ? 'grey' : 'full',
-      hidden: fogged && open,
-      state,
-      ...(fogged ? {} : { label: obstacle.title }),
-    })
+    push(
+      {
+        key: `obstacle:${obstacle.id}`,
+        objectId: obstacle.id,
+        kind: 'obstacle',
+        meaning: { kind: 'obstacle', obstacle: obstacle.kind, state },
+        ...anchorOf(obstacle.id),
+        width: OBSTACLE_WIDTH[obstacle.kind] ?? 220,
+        // EARS-841: drawn, closed or open, as soon as its cell is revealed.
+        look: laterOf(obstacle.id) ? 'grey' : 'full',
+        state,
+        label: obstacle.title,
+      },
+      cellOf(obstacle.id),
+    )
     // EARS-848: each key work lies at its place until «готово».
     for (const work of keyWorks(world, obstacle.id)) {
       if (statusOf(work.id) === 'done') continue
-      push({
-        key: `key:${work.id}`,
-        objectId: work.id,
-        kind: 'key',
-        // A wall is opened by a letter to the other side; a gate or a barrier by a key.
-        meaning: { kind: 'item', item: obstacle.kind === 'wall' ? 'document' : 'key' },
-        ...lieAt(work.place),
-        width: WIDTH.key,
-        look: laterOf(work.place) ? 'grey' : 'full',
-        hidden: fogOf(work.place),
-      })
+      push(
+        {
+          key: `key:${work.id}`,
+          objectId: work.id,
+          kind: 'key',
+          // A wall is opened by a letter to the other side; a gate or a barrier by a key.
+          meaning: { kind: 'item', item: obstacle.kind === 'wall' ? 'document' : 'key' },
+          ...lieAt(work.place),
+          width: WIDTH.key,
+          look: laterOf(work.place) ? 'grey' : 'full',
+        },
+        cellOf(work.place),
+      )
     }
   }
 
   // ── empty chairs (EARS-847) ───────────────────────────────────────────────
   for (const work of world.works) {
     if (work.person) continue
-    push({
-      key: `chair:${work.id}`,
-      objectId: work.id,
-      kind: 'chair',
-      meaning: { kind: 'item', item: 'empty-chair' },
-      ...lieAt(work.place),
-      width: WIDTH.chair,
-      look: laterOf(work.place) ? 'grey' : 'full',
-      hidden: fogOf(work.place),
-    })
+    push(
+      {
+        key: `chair:${work.id}`,
+        objectId: work.id,
+        kind: 'chair',
+        meaning: { kind: 'item', item: 'empty-chair' },
+        ...lieAt(work.place),
+        width: WIDTH.chair,
+        look: laterOf(work.place) ? 'grey' : 'full',
+      },
+      cellOf(work.place),
+    )
   }
 
   // ── characters (EARS-825, EARS-850, EARS-852–857) ─────────────────────────
   drawCrowds(world, crowds, yards, {
     push,
+    // The capital's people stand on its square, which is always revealed.
+    cellOf: (spot) =>
+      spot === '' && capital
+        ? { x: layout.regions[capital.id].x + 3, y: layout.regions[capital.id].y + 3 }
+        : cellOf(spot),
     anchorOf: (id) => anchors.get(id),
     laterOf,
     // A street is 54 wide with its edge; a little more keeps feet off it.
@@ -771,18 +848,21 @@ export function buildScene(
 
   // ── goals (EARS-834, EARS-844) ────────────────────────────────────────────
   for (const goal of world.goals) {
-    const fogged = fogOf(goal.id)
-    push({
-      key: `goal:${goal.id}`,
-      objectId: goal.id,
-      kind: 'goal',
-      meaning: null,
-      ...anchorOf(goal.id),
-      width: WIDTH.goal,
-      // Outside fog a goal is always shown in full — never greyed, never hidden.
-      look: fogged ? 'silhouette' : 'full',
-      ...(fogged ? {} : { label: goal.title, progress: goalProgress(world, goal.id, statuses) }),
-    })
+    push(
+      {
+        key: `goal:${goal.id}`,
+        objectId: goal.id,
+        kind: 'goal',
+        meaning: null,
+        ...anchorOf(goal.id),
+        width: WIDTH.goal,
+        // A goal is always shown in full on its patch (EARS-834) — never greyed.
+        look: 'full',
+        label: goal.title,
+        progress: goalProgress(world, goal.id, statuses),
+      },
+      cellOf(goal.id),
+    )
   }
 
   sprites.sort((a, b) => a.depth - b.depth || a.key.localeCompare(b.key))
@@ -821,8 +901,10 @@ export function buildScene(
     regions,
     roads,
     grid,
-    streets,
-    scenery: growScenery(regions, roads, streets, sprites, width, height),
+    revealed,
+    // EARS-835: a street is drawn only on revealed ground.
+    streets: clipStreets(streets, revealed),
+    scenery: growScenery(regions, wholeRoads, streets, everySprite, width, height, revealed),
     sprites,
     frame,
     start: { x: frame.x + frame.width / 2, y: frame.y + frame.height / 2 },
@@ -896,7 +978,14 @@ export function roadToScene(
   grid: SceneGrid,
   path: readonly Cell[],
   stops: ReadonlyArray<{ id: string; index: number }> = [],
-): { points: Array<{ x: number; y: number }>; stops: Array<{ id: string; index: number }> } {
+): {
+  points: Array<{ x: number; y: number }>
+  stops: Array<{ id: string; index: number }>
+  /** Each path cell's index in `points` (#671 clips a road cell by cell). */
+  at: number[]
+  /** The region each path cell leans on (`gridToScene`'s `lean`), so its box maps like its point. */
+  leans: Array<{ x?: string; y?: string }>
+} {
   const regionOf = (c: Cell) => {
     const gx = Math.floor(c.x / REGION_STRIDE)
     const gy = Math.floor(c.y / REGION_STRIDE)
@@ -918,18 +1007,19 @@ export function roadToScene(
     const own = home[i]
     after[i] = own ? { region: own, steps: 0 } : next && { ...next, steps: next.steps + 1 }
   }
-  const cellPoints = path.map((c, i) => {
-    if (home[i]) return gridToScene(grid, c)
+  const leans = path.map((c, i): { x?: string; y?: string } => {
+    if (home[i]) return {}
     const gx = Math.floor(c.x / REGION_STRIDE)
     const gy = Math.floor(c.y / REGION_STRIDE)
     const near = [before[i], after[i]]
       .filter((n): n is NonNullable<Near> => !!n)
       .sort((a, b) => a.steps - b.steps)
-    return gridToScene(grid, c, {
+    return {
       x: near.find((n) => n.region.cell[0] === gx)?.region.id,
       y: near.find((n) => n.region.cell[1] === gy)?.region.id,
-    })
+    }
   })
+  const cellPoints = path.map((c, i) => gridToScene(grid, c, leans[i]))
   const points: Array<{ x: number; y: number }> = []
   const at: number[] = []
   cellPoints.forEach((q, i) => {
@@ -946,7 +1036,70 @@ export function roadToScene(
     at.push(points.length)
     points.push(q)
   })
-  return { points, stops: stops.map((s) => ({ id: s.id, index: at[s.index] })) }
+  return { points, stops: stops.map((s) => ({ id: s.id, index: at[s.index] })), at, leans }
+}
+
+/** The runs `[first, last]` of consecutive path cells `keep` accepts, in path order. */
+export function revealedRuns(
+  path: readonly Cell[],
+  keep: (c: Cell) => boolean,
+): Array<[number, number]> {
+  const runs: Array<[number, number]> = []
+  path.forEach((c, i) => {
+    if (!keep(c)) return
+    const run = runs[runs.length - 1]
+    if (run && run[1] === i - 1) run[1] = i
+    else runs.push([i, i])
+  })
+  return runs
+}
+
+/** Where a road run ends towards a neighbour cell: the elbow on the cells' edge, or halfway. */
+function edgePoint(
+  points: ReadonlyArray<{ x: number; y: number }>,
+  own: number,
+  next: number,
+): { x: number; y: number } {
+  if (Math.abs(next - own) > 1) return points[own + Math.sign(next - own)]
+  return { x: (points[own].x + points[next].x) / 2, y: (points[own].y + points[next].y) / 2 }
+}
+
+/**
+ * The ground a world-grid cell takes on the scene plane: between its edges
+ * (half a cell either side) through `gridToScene`, with the same `lean` its
+ * point takes — so a road cell's box is around its road point, and a cell
+ * inside a region follows that region's own columns and rows.
+ */
+export function cellBox(
+  grid: SceneGrid,
+  cell: Cell,
+  lean: { x?: string; y?: string } = gapLean(grid, cell),
+): SceneBox {
+  const at = (dx: number, dy: number) => gridToScene(grid, { x: cell.x + dx, y: cell.y + dy }, lean)
+  return { left: at(-0.5, 0).x, right: at(0.5, 0).x, top: at(0, -0.5).y, bottom: at(0, 0.5).y }
+}
+
+/**
+ * The region a cell between regions leans on when it is on no road: in a
+ * region's band of rows (columns), the nearer of the two regions across the
+ * gap — the one before it on a tie — so the ground beside a region follows its
+ * rows (columns), as a road cell there does.
+ */
+export function gapLean(grid: SceneGrid, cell: Cell): { x?: string; y?: string } {
+  const gx = Math.floor(cell.x / REGION_STRIDE)
+  const gy = Math.floor(cell.y / REGION_STRIDE)
+  const lx = cell.x - gx * REGION_STRIDE
+  const ly = cell.y - gy * REGION_STRIDE
+  const at = (x: number, y: number) =>
+    grid.regions.find((r) => r.cell[0] === x && r.cell[1] === y)?.id
+  const across = (local: number, low: string | undefined, high: string | undefined) => {
+    const toLow = local - (REGION_SIZE - 1)
+    const toHigh = REGION_STRIDE - local
+    return toLow <= toHigh ? (low ?? high) : (high ?? low)
+  }
+  if (lx >= REGION_SIZE && ly < REGION_SIZE) return { y: across(lx, at(gx, gy), at(gx + 1, gy)) }
+  if (ly >= REGION_SIZE && lx < REGION_SIZE) return { x: across(ly, at(gx, gy), at(gx, gy + 1)) }
+  return {}
 }
 
 /**
@@ -1069,9 +1222,11 @@ export function growScenery(
   sprites: readonly SceneSprite[],
   width: number,
   height: number,
+  revealed: readonly SceneRevealedCell[],
 ): SceneScenery[] {
   const blocked: SceneBox[] = sprites.map(footprintOf)
   for (const r of regions) {
+    // Every plate, revealed or not, so trees never move with the fog.
     blocked.push({
       left: r.plate.x - 200,
       right: r.plate.x + 200,
@@ -1087,7 +1242,6 @@ export function growScenery(
       })
     }
   }
-  const fog = regions.filter((r) => r.fogged)
   const lines = wayLines(roads, streets)
   const STEP = 200
   const MARGIN = 900
@@ -1104,12 +1258,9 @@ export function growScenery(
         scale: Math.round((0.85 + hash(gx, gy, 6) * 0.4) * 100) / 100,
       }
       const { x, y } = item
-      const inFog = fog.some(
-        (r) =>
-          x > r.x - 250 && x < r.x + r.width + 250 && y > r.y - 250 && y < r.y + r.height + 250,
-      )
-      if (inFog) continue
       const box = sceneryBox(item)
+      // EARS-835: the whole tree stands on revealed ground, nothing of it over the fog.
+      if (!onGround(revealed, box)) continue
       if (blocked.some((b) => boxesOverlap(b, box))) continue
       // Neither the trunk nor the crown on a road.
       const probes = [
@@ -1125,6 +1276,73 @@ export function growScenery(
   return out.sort((a, b) => a.y - b.y || a.x - b.x)
 }
 
+/** Whether a point lies on one of the revealed cells' boxes. */
+function onRevealedBox(revealed: readonly SceneRevealedCell[], x: number, y: number): boolean {
+  return revealed.some(
+    ({ box }) => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom,
+  )
+}
+
+/** Whether a box's corners and middle all lie on revealed ground. */
+function onGround(revealed: readonly SceneRevealedCell[], b: SceneBox): boolean {
+  const mx = (b.left + b.right) / 2
+  const my = (b.top + b.bottom) / 2
+  return [
+    [b.left, b.top],
+    [b.right, b.top],
+    [b.left, b.bottom],
+    [b.right, b.bottom],
+    [mx, my],
+  ].every(([x, y]) => onRevealedBox(revealed, x, y))
+}
+
+/**
+ * EARS-835: the streets cut to revealed ground. A street is level or upright,
+ * the cells' boxes are upright rectangles: each street keeps the stretches of
+ * it that lie inside the union of the boxes, exactly.
+ */
+export function clipStreets(
+  streets: readonly SceneStreet[],
+  revealed: readonly SceneRevealedCell[],
+): SceneStreet[] {
+  const out: SceneStreet[] = []
+  for (const street of streets) {
+    const level = street.from.y === street.to.y
+    const at = level ? street.from.y : street.from.x
+    const lo = level ? Math.min(street.from.x, street.to.x) : Math.min(street.from.y, street.to.y)
+    const hi = level ? Math.max(street.from.x, street.to.x) : Math.max(street.from.y, street.to.y)
+    // The stretches of the line the boxes cover, merged.
+    const spans = revealed
+      .map(({ box }) =>
+        level
+          ? at >= box.top && at <= box.bottom
+            ? ([box.left, box.right] as const)
+            : null
+          : at >= box.left && at <= box.right
+            ? ([box.top, box.bottom] as const)
+            : null,
+      )
+      .filter((s): s is readonly [number, number] => s !== null)
+      .map(([a, b]) => [Math.max(a, lo), Math.min(b, hi)] as [number, number])
+      .filter(([a, b]) => b > a)
+      .sort((p, q) => p[0] - q[0])
+    const merged: Array<[number, number]> = []
+    for (const span of spans) {
+      const last = merged[merged.length - 1]
+      if (last && span[0] <= last[1] + 0.5) last[1] = Math.max(last[1], span[1])
+      else merged.push([...span])
+    }
+    for (const [a, b] of merged) {
+      out.push({
+        ...street,
+        from: level ? { x: a, y: at } : { x: at, y: a },
+        to: level ? { x: b, y: at } : { x: at, y: b },
+      })
+    }
+  }
+  return out
+}
+
 /**
  * The number on «Что мешает» (EARS-881): the length of the problems list
  * (`worldProblems`, slice 6d) — one definition for the number and the rows.
@@ -1136,13 +1354,9 @@ export function problemCount(world: World, statuses: CurrentStatuses, now: Date)
 // ── characters (slice 6b, #641) ──────────────────────────────────────────────
 
 /** What `buildScene` hands its sprite list: a sprite before its art is resolved. */
-type SpriteInput = Omit<
-  SceneSprite,
-  'depth' | 'src' | 'placeholder' | 'hidden' | 'look' | 'art'
-> & {
+type SpriteInput = Omit<SceneSprite, 'depth' | 'src' | 'placeholder' | 'cell' | 'look' | 'art'> & {
   meaning: Meaning | null
   look?: SceneLook
-  hidden?: boolean
   /** Draw order when it is not the screen row (a sleeper on its bench, a pile over its person). */
   depth?: number
 }
@@ -1490,7 +1704,9 @@ function packCrowd(
 }
 
 interface CrowdContext {
-  push: (sprite: SpriteInput) => void
+  push: (sprite: SpriteInput, cell: Cell) => void
+  /** The cell of a spot (a place or obstacle id; '' — the capital's square). */
+  cellOf: (spot: string) => Cell
   anchorOf: (objectId: string) => { x: number; y: number } | undefined
   laterOf: (objectId: string) => boolean
   /** The ground every street takes, edges included. */
@@ -1552,6 +1768,7 @@ function drawCrowds(
     const at0 = anchor
     const look: SceneLook = key !== '' && ctx.laterOf(key) ? 'grey' : 'full'
     const done = fit
+    const cell = ctx.cellOf(key)
     done.order.forEach((plan, i) => {
       const person = people.get(plan.personId)!
       // Never expected (the yard is deep enough for any team), but never stacked:
@@ -1560,7 +1777,7 @@ function drawCrowds(
       const at = { x: at0.x + spot.x, y: at0.y + spot.y }
       const toward: -1 | 1 = spot.x > 0 ? -1 : 1
       for (const sprite of characterSprites(plan, person, at, look, toward, at.y)) {
-        ctx.push(sprite)
+        ctx.push(sprite, cell)
       }
     })
   }

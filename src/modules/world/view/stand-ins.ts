@@ -286,38 +286,6 @@ function castle(): StandIn {
 }
 
 /**
- * The fog cloud over a region (EARS-835): soft overlapping puffs, blurred —
- * one texture per region size, drawn small and stretched (it is all blur).
- */
-export function fogCloud(width: number, height: number, seed: number): StandIn {
-  let s = seed
-  const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647
-  const puffs: string[] = []
-  const cols = 9
-  const rows = 8
-  for (let r = 0; r < rows; r += 1) {
-    for (let c = 0; c < cols; c += 1) {
-      const cx = 160 + (c / (cols - 1)) * (width - 320) + (rnd() - 0.5) * 120
-      const cy = 160 + (r / (rows - 1)) * (height - 320) + (rnd() - 0.5) * 120
-      const radius = 260 + rnd() * 140
-      puffs.push(
-        `<circle cx="${cx.toFixed(0)}" cy="${cy.toFixed(0)}" r="${radius.toFixed(0)}" fill="${(r + c) % 3 ? '#ede4f2' : '#ddd0e8'}"/>`,
-      )
-    }
-  }
-  const pad = 400
-  const w = width + 2 * pad
-  const h = height + 2 * pad
-  return {
-    svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${-pad} ${-pad} ${w} ${h}"><defs><filter id="fb" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="70"/></filter></defs><g filter="url(#fb)" opacity=".97">${puffs.join('')}</g></svg>`,
-    width: w,
-    height: h,
-    ax: pad,
-    ay: pad,
-  }
-}
-
-/**
  * The stand-in for each catalogue meaning that has no art yet (`meaningKey`),
  * plus the goal post and the scenery. A meaning missing here falls back to the
  * catalogue's category placeholder image.
