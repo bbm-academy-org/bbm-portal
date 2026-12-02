@@ -322,14 +322,15 @@ describe('the scene reads roads from the roads list', () => {
     return buildScene(parsed.world, parsed.layout, currentStatuses(parsed.world, new Map()), NOW)
   }
 
-  it('an old-format road is drawn from its own capital exit into its region, one point per path cell', () => {
+  it('an old-format road is drawn from its own capital exit into its region, a point per path cell and elbows only where a step turns', () => {
     const parsed = parseWorld(LEGACY_EXAMPLE)
     if (!parsed.ok) throw new Error(parsed.errors.join('\n'))
     const model = sceneOf(LEGACY_EXAMPLE)
     expect(model.roads.map((r) => r.region)).toEqual(parsed.world.roads.map((r) => r.to))
     model.roads.forEach((road, i) => {
       expect(road.id).toBe(parsed.layout.roads[i].id)
-      expect(road.points).toHaveLength(parsed.layout.roads[i].path.length)
+      expect(road.points.length).toBeGreaterThanOrEqual(parsed.layout.roads[i].path.length)
+      expect(road.points.length).toBeLessThanOrEqual(3 * parsed.layout.roads[i].path.length)
     })
     expect(new Set(model.roads.map((r) => `${r.points[0].x},${r.points[0].y}`)).size).toBe(
       model.roads.length,

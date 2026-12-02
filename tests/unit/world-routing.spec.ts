@@ -8,11 +8,13 @@ import { parse as parseYaml, stringify } from 'yaml'
 import {
   buildScene,
   currentStatuses,
+  distanceToSegment,
   floodFromCapital,
   parseWorld,
   REGION_GAP,
   REGION_SIZE,
   REGION_STRIDE,
+  roadToScene,
   STOP_STEP,
   type Cell,
   type World,
@@ -576,7 +578,7 @@ describe('EARS-829: every road routed from its own capital exit, sharing and tou
 })
 
 describe('the scene paints each road as its cell path (#669)', () => {
-  it("a scene road carries the road's id and one point per path cell, from inside the capital, each road from its own exit", () => {
+  it("a scene road carries the road's id, its stops by point index and a point per path cell, from inside the capital, each road from its own exit", () => {
     const { world, layout } = parsed(SOURCES.stand)
     const model = buildScene(
       world,
@@ -592,7 +594,11 @@ describe('the scene paints each road as its cell path (#669)', () => {
     ])
     const capital = model.regions.find((r) => r.capital)!
     model.roads.forEach((road, i) => {
-      expect(road.points).toHaveLength(layout.roads[i].path.length)
+      expect(road.points.length).toBeGreaterThanOrEqual(layout.roads[i].path.length)
+      expect(road.stops.map((st) => st.id)).toEqual(layout.roads[i].stops.map((st) => st.id))
+      // Each scene stop is the point of its path cell: the shared mapping, leaned as the road leans.
+      const { points } = roadToScene(model.grid, layout.roads[i].path, layout.roads[i].stops)
+      for (const st of road.stops) expect(road.points[st.index]).toEqual(points[st.index])
       const [p] = road.points
       expect(
         p.x >= capital.x &&
@@ -611,9 +617,57 @@ describe('the scene paints each road as its cell path (#669)', () => {
             (s.kind === 'place' || s.kind === 'obstacle' || s.kind === 'conveyor'),
         )
         if (!sprite) continue
-        const p = model.roads[i].points[stop.index]
+        const at = model.roads[i].stops.find((st) => st.id === stop.id)!.index
+        const p = model.roads[i].points[at]
         expect(Math.hypot(p.x - sprite.x, p.y - sprite.y), stop.id).toBeLessThan(700)
       }
     }
   })
+
+  for (const name of Object.keys(SOURCES) as Source[]) {
+    it(`${name}: every road starts on a capital street and runs only level or upright — no grid step becomes a diagonal`, () => {
+      const { world, layout } = parsed(SOURCES[name])
+      const model = buildScene(
+        world,
+        layout,
+        currentStatuses(world, new Map()),
+        new Date('2026-12-02T12:00:00Z'),
+      )
+      const capital = model.regions.find((r) => r.capital)!
+      const streets = model.streets.filter((st) => st.region === capital.id)
+      for (const road of model.roads) {
+        const [start] = road.points
+        const onStreet = streets.some((st) => distanceToSegment(start, st.from, st.to) < 1)
+        expect(onStreet, road.id).toBe(true)
+        for (let i = 1; i < road.points.length; i++) {
+          const p = road.points[i - 1]
+          const q = road.points[i]
+          const level = Math.abs(q.y - p.y) < 0.5
+          const upright = Math.abs(q.x - p.x) < 0.5
+          expect(level || upright, `${road.id} step ${i}`).toBe(true)
+        }
+      }
+      // A road runs straight on through a region's door: the step between a
+      // cell between regions and a region's cell never needs an elbow.
+      for (const road of layout.roads) {
+        const every = road.path.map((_, i) => ({ id: String(i), index: i }))
+        const at = roadToScene(model.grid, road.path, every).stops.map((st) => st.index)
+        for (let i = 1; i < road.path.length; i++) {
+          const door = !!regionAt(layout, road.path[i]) !== !!regionAt(layout, road.path[i - 1])
+          if (door) expect(at[i] - at[i - 1], `${road.id} door at ${i}`).toBe(1)
+        }
+      }
+      // The capital's street network is one piece: every street touches another.
+      for (const st of streets) {
+        const touches = streets.some(
+          (o) =>
+            o !== st &&
+            (distanceToSegment(st.from, o.from, o.to) < 1 ||
+              distanceToSegment(st.to, o.from, o.to) < 1 ||
+              distanceToSegment(o.from, st.from, st.to) < 1),
+        )
+        expect(touches || streets.length === 1).toBe(true)
+      }
+    })
+  }
 })

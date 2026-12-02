@@ -246,7 +246,7 @@ describe('regions, roads, fog, grey (EARS-834–837)', () => {
     }
   })
 
-  it('the places of a region stand along its streets; each road leaves from inside the capital', () => {
+  it('the places of a region stand along its streets, which meet the roads', () => {
     const model = scene()
     // A place's street runs along the front of its yard — the ground in front of
     // the base where its people can stand, sized from the file (#641).
@@ -254,12 +254,14 @@ describe('regions, roads, fog, grey (EARS-834–837)', () => {
       const near = model.streets.some((st) => distanceToSegment(s, st.from, st.to) < 300)
       expect(near, s.objectId).toBe(true)
     }
-    // Streets branching off the road (EARS-828) are #670; the road starts at its capital exit (#669).
+    // Each road starts on a capital street, never in the grass beside one (#669).
     const capital = model.regions.find((r) => r.capital)!
     for (const road of model.roads) {
       const [p] = road.points
-      expect(p.x >= capital.x && p.x <= capital.x + capital.width).toBe(true)
-      expect(p.y >= capital.y && p.y <= capital.y + capital.height).toBe(true)
+      const meets = model.streets.some(
+        (st) => st.region === capital.id && distanceToSegment(p, st.from, st.to) < 1,
+      )
+      expect(meets, road.id).toBe(true)
     }
   })
 
