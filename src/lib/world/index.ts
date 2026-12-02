@@ -90,6 +90,10 @@ export {
   clipStreets,
   gapLean,
   revealedRuns,
+  onRevealedGround,
+  plateBox,
+  spriteOnRevealed,
+  standsOnRevealed,
   ART_ASPECT,
   packCharacters,
   ABOVE_PILE,
@@ -155,6 +159,7 @@ export {
 } from './panels'
 export {
   cellsWithin,
+  FOG_EDGE,
   REVEAL_GOAL_RADIUS,
   REVEAL_WORK_RADIUS,
   revealedGround,

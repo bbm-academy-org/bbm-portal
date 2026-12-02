@@ -8,6 +8,16 @@ statuses were written directly to the branch DB: «Портал» work in the ca
 lessons factory, the podcast studio, the platform site and the НМО
 accreditation key (after). Every person's name tag is blurred (public repo).
 
+**Retaken for the #678 review** (own stand `:3001`, same DB and file) with
+`capture.ts` (in this folder; credentials from the environment): each shot
+writes its camera next to it, and every person's name tag is blurred from its
+box in the scene model. The earlier shot 2 showed «Полина (стенд)» in plain fog
+below the capital: the capital's crowd overflows its square (#679) and that
+frame was taken before the drawn-point check. Now nothing whose body or tag is
+off revealed ground is drawn, and a road that runs into fog ends `FOG_EDGE`
+(45 px) short of it, so its rounded end no longer lies on the fog's soft edge
+(shots 3 and 4).
+
 | File                                            | What it shows                                                                                                                                                                                                                                                                                             |
 | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `1-opening-view.png`                            | The opening view (1440×900): the capital, always revealed.                                                                                                                                                                                                                                                |

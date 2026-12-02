@@ -1,6 +1,7 @@
 import * as Phaser from 'phaser'
 
 import type { SceneModel, SceneSprite } from '@/lib/world'
+import { FOG_EDGE } from '@/lib/world/fog'
 
 import { centreOn, dragPan, wheelZoom, type CameraView } from './camera'
 import { discPoints } from './chunks'
@@ -68,11 +69,12 @@ const STAND_IN_SCALE = 1.6
 /**
  * Fog is all blur (#671): one texture over the whole world, rasterised this
  * small (scene px to texture px) and stretched; its edge is softened over
- * `FOG_SOFT` scene px, half of it inside the revealed ground.
+ * `FOG_SOFT` scene px, half of it (`FOG_EDGE`) inside the revealed ground —
+ * where the scene model ends a road that runs into fog.
  */
 const FOG_SCALE = 1 / 16
 const FOG_MAX_SIDE = 2048
-const FOG_SOFT = 90
+const FOG_SOFT = 2 * FOG_EDGE
 /** The cloud's even mist and its puffs (the design's lavender fog). */
 const FOG = '#e6dcec'
 const FOG_PUFFS = ['#ede4f2', '#ddd0e8', '#f3edf6']

@@ -4,6 +4,13 @@ import type { WorldLayout } from './placement'
 import type { World } from './schema'
 
 /**
+ * How far the fog's soft edge reaches into the revealed ground, in scene px
+ * (#671): half its blur (`FOG_SOFT` of the view is twice this). A road run that
+ * runs into fog ends this far short of the fogged cell's edge.
+ */
+export const FOG_EDGE = 45
+
+/**
  * The derived fog of spec 633 («Terms», EARS-834/835/808, #671): which world-grid
  * cells are revealed, as a pure function of the shown file, its layout and the
  * current statuses. There is no stored «revealed» flag (CRUD check): set the

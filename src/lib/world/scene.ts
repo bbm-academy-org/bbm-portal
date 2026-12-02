@@ -24,7 +24,7 @@ import {
   type CharacterAction,
   type CharacterPlan,
 } from './characters'
-import { revealedGround, type RevealedGround } from './fog'
+import { FOG_EDGE, revealedGround, type RevealedGround } from './fog'
 import { REGION_SIZE, REGION_STRIDE, type Cell, type WorldLayout } from './placement'
 import { worldProblems } from './problems'
 import type { World } from './schema'
@@ -581,8 +581,10 @@ export function buildScene(
     // EARS-808: only the road's revealed cells, run by run.
     return revealedRuns(road.path, (c) => ground.has(c)).map(([a, b]) => {
       // A run reaches its outer cells' edges: the elbow on that edge, or halfway to the next cell.
-      const first = a > 0 ? edgePoint(points, at[a], at[a - 1]) : undefined
-      const last = b < road.path.length - 1 ? edgePoint(points, at[b], at[b + 1]) : undefined
+      // An end that runs into fog stops `FOG_EDGE` short of that edge, so its
+      // rounded cap never lies on the fog's soft edge.
+      const first = a > 0 ? fogEnd(points, at[a], at[a - 1]) : undefined
+      const last = b < road.path.length - 1 ? fogEnd(points, at[b], at[b + 1]) : undefined
       const shift = first ? 1 : 0
       return {
         id: road.id,
@@ -600,12 +602,17 @@ export function buildScene(
       }
     })
   })
+  // A road's elbow sits on its cells' shared edge, where the two boxes can
+  // leave a fogged corner beside it: each revealed road cell's ground also
+  // takes in its stretch of the drawn line, `FOG_EDGE` either side, so no part
+  // of a road lies on the fog's soft edge (#678 review).
+  for (const run of roads) widenRoadGround(run, roadCellBoxes)
   const revealed: SceneRevealedCell[] = [...ground.keys].map((key) => {
     const [x, y] = key.split(',').map(Number)
     return { x, y, box: roadCellBoxes.get(key) ?? cellBox(grid, { x, y }) }
   })
   for (const region of regions) {
-    region.plateRevealed = region.capital || onRevealedBox(revealed, region.plate.x, region.plate.y)
+    region.plateRevealed = standsOnRevealed(revealed, plateBox(region.plate))
   }
   if (capital && capitalEdges) {
     const { left, right, top, bottom } = capitalEdges
@@ -637,9 +644,10 @@ export function buildScene(
   const laterOf = (objectId: string) => regionById.get(regionOf.get(objectId) ?? '')?.later === true
 
   // EARS-835: a sprite is drawn only when the object it stands at is on
-  // revealed ground, and only where it is drawn on revealed ground too (a
-  // crowd that overflows its square never stands out in the fog) — fog
-  // overrides every other drawing rule.
+  // revealed ground, and only when everything it draws — its whole body and
+  // its name tag — lies on revealed ground too (a crowd that overflows its
+  // square never stands out in the fog, #679) — fog overrides every other
+  // drawing rule.
   const push = (sprite: SpriteInput, cell: Cell) => {
     const { meaning, depth, ...rest } = sprite
     const resolved = meaning ? spriteFor(meaning) : { src: '', placeholder: false }
@@ -653,7 +661,7 @@ export function buildScene(
       cell: { x: cell.x, y: cell.y },
     }
     everySprite.push(out)
-    if (ground.has(cell) && onRevealedBox(revealed, out.x, out.y)) sprites.push(out)
+    if (ground.has(cell) && spriteOnRevealed(revealed, out)) sprites.push(out)
   }
 
   // Things lying at a place (keys, documents, empty chairs) take the next free slot.
@@ -1064,6 +1072,59 @@ function edgePoint(
   return { x: (points[own].x + points[next].x) / 2, y: (points[own].y + points[next].y) / 2 }
 }
 
+/** A run's end towards a fogged neighbour: `edgePoint`, pulled back `FOG_EDGE` along the road. */
+function fogEnd(
+  points: ReadonlyArray<{ x: number; y: number }>,
+  own: number,
+  next: number,
+): { x: number; y: number } {
+  const edge = edgePoint(points, own, next)
+  const from = points[own]
+  const length = Math.hypot(edge.x - from.x, edge.y - from.y)
+  if (length === 0) return edge
+  const k = Math.max(0, length - FOG_EDGE) / length
+  return { x: from.x + (edge.x - from.x) * k, y: from.y + (edge.y - from.y) * k }
+}
+
+/**
+ * Widens a road run's cell boxes to its drawn line: every point of the line
+ * (sampled along each segment) widens the nearest of the run's own cell boxes
+ * to reach `FOG_EDGE` to either SIDE of the line — never along it, so a run's
+ * end towards fog (pulled back by `fogEnd`) stays where it is.
+ */
+function widenRoadGround(run: SceneRoad, boxes: Map<string, SceneBox>): void {
+  const keys = run.cells.map((c) => `${c.x},${c.y}`).filter((k) => boxes.has(k))
+  if (keys.length === 0) return
+  const away = (b: SceneBox, p: { x: number; y: number }) =>
+    Math.hypot(Math.max(b.left - p.x, 0, p.x - b.right), Math.max(b.top - p.y, 0, p.y - b.bottom))
+  const take = (p: { x: number; y: number }, side: { x: number; y: number }) => {
+    let best = keys[0]
+    for (const k of keys) if (away(boxes.get(k)!, p) < away(boxes.get(best)!, p)) best = k
+    const b = boxes.get(best)!
+    boxes.set(best, {
+      left: Math.min(b.left, p.x - side.x),
+      right: Math.max(b.right, p.x + side.x),
+      top: Math.min(b.top, p.y - side.y),
+      bottom: Math.max(b.bottom, p.y + side.y),
+    })
+  }
+  run.points.forEach((p, i) => {
+    const q = run.points[i + 1]
+    if (!q) return
+    const length = Math.hypot(q.x - p.x, q.y - p.y)
+    if (length === 0) return
+    // The line's sideways reach: across a level segment up and down, across an upright one left and right.
+    const side = {
+      x: (FOG_EDGE * Math.abs(q.y - p.y)) / length,
+      y: (FOG_EDGE * Math.abs(q.x - p.x)) / length,
+    }
+    const steps = Math.ceil(length / FOG_EDGE)
+    for (let s = 0; s <= steps; s += 1) {
+      take({ x: p.x + ((q.x - p.x) * s) / steps, y: p.y + ((q.y - p.y) * s) / steps }, side)
+    }
+  })
+}
+
 /**
  * The ground a world-grid cell takes on the scene plane: between its edges
  * (half a cell either side) through `gridToScene`, with the same `lean` its
@@ -1227,12 +1288,7 @@ export function growScenery(
   const blocked: SceneBox[] = sprites.map(footprintOf)
   for (const r of regions) {
     // Every plate, revealed or not, so trees never move with the fog.
-    blocked.push({
-      left: r.plate.x - 200,
-      right: r.plate.x + 200,
-      top: r.plate.y - 40,
-      bottom: r.plate.y + 90,
-    })
+    blocked.push(plateBox(r.plate))
     if (r.landmark) {
       blocked.push({
         left: r.landmark.x - 270,
@@ -1260,7 +1316,7 @@ export function growScenery(
       const { x, y } = item
       const box = sceneryBox(item)
       // EARS-835: the whole tree stands on revealed ground, nothing of it over the fog.
-      if (!onGround(revealed, box)) continue
+      if (!standsOnRevealed(revealed, box)) continue
       if (blocked.some((b) => boxesOverlap(b, box))) continue
       // Neither the trunk nor the crown on a road.
       const probes = [
@@ -1276,15 +1332,44 @@ export function growScenery(
   return out.sort((a, b) => a.y - b.y || a.x - b.x)
 }
 
-/** Whether a point lies on one of the revealed cells' boxes. */
-function onRevealedBox(revealed: readonly SceneRevealedCell[], x: number, y: number): boolean {
+/**
+ * The ONE revealed-ground clip of the scene model (#671, EARS-835): whether a
+ * point lies on one of the revealed cells' boxes (`SceneModel.revealed`). Every
+ * drawer that puts something on the ground — sprites, plates, streets, trees,
+ * and #670's forest and obstacle drawings — clips itself with this or
+ * `standsOnRevealed`: the fog lies below them all and hides nothing.
+ */
+export function onRevealedGround(
+  revealed: readonly SceneRevealedCell[],
+  x: number,
+  y: number,
+): boolean {
   return revealed.some(
     ({ box }) => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom,
   )
 }
 
-/** Whether a box's corners and middle all lie on revealed ground. */
-function onGround(revealed: readonly SceneRevealedCell[], b: SceneBox): boolean {
+/** The ground a region's name plate takes around its foot. */
+export function plateBox(plate: { x: number; y: number }): SceneBox {
+  return { left: plate.x - 200, right: plate.x + 200, top: plate.y - 40, bottom: plate.y + 90 }
+}
+
+/**
+ * Whether a sprite's whole drawing stands on revealed ground: its body
+ * (`spriteBox`) and, when it has one, its name tag (`tagBox`).
+ */
+export function spriteOnRevealed(
+  revealed: readonly SceneRevealedCell[],
+  s: Pick<SceneSprite, 'x' | 'y' | 'width' | 'kind' | 'art' | 'label' | 'labelY'> & {
+    rotation?: number
+  },
+): boolean {
+  if (!standsOnRevealed(revealed, spriteBox(s))) return false
+  return !s.label || standsOnRevealed(revealed, tagBox(s.label, s.x, s.labelY ?? s.y + 10))
+}
+
+/** Whether a box's corners and middle all lie on revealed ground (see `onRevealedGround`). */
+export function standsOnRevealed(revealed: readonly SceneRevealedCell[], b: SceneBox): boolean {
   const mx = (b.left + b.right) / 2
   const my = (b.top + b.bottom) / 2
   return [
@@ -1293,7 +1378,7 @@ function onGround(revealed: readonly SceneRevealedCell[], b: SceneBox): boolean 
     [b.left, b.bottom],
     [b.right, b.bottom],
     [mx, my],
-  ].every(([x, y]) => onRevealedBox(revealed, x, y))
+  ].every(([x, y]) => onRevealedGround(revealed, x, y))
 }
 
 /**

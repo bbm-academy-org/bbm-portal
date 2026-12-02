@@ -7,6 +7,10 @@ import { describe, expect, it } from 'vitest'
 import {
   buildScene,
   currentStatuses,
+  FOG_EDGE,
+  spriteBox,
+  spriteOnRevealed,
+  tagBox,
   parseWorld,
   personState,
   REVEAL_GOAL_RADIUS,
@@ -24,6 +28,9 @@ import {
   type WorldLayout,
   type WorkStatus,
 } from '@/lib/world'
+
+import { fogViolations } from './fixtures/world-fog-invariant'
+import { revealEverything } from './fixtures/world-reveal'
 
 /**
  * The derived fog of spec 633 slice 10d (#671; «Terms», EARS-834/835/808/868/882):
@@ -321,6 +328,109 @@ describe('nothing is drawn on fogged ground (EARS-835)', () => {
     }
   })
 
+  it('EARS-835: a person overflowing the capital past its revealed ground is not drawn at all — body and tag (#679 placement, #678 review P1)', () => {
+    // The stand's case: more people idle in the capital than its square holds,
+    // so `drawCrowds` puts the last ones a step further down each, past the
+    // capital and out into the fog (the placement itself is #679).
+    const people = Array.from(
+      { length: 12 },
+      (_, i) => `  - { id: p${i}, name: Человек ${i}, look: a }`,
+    )
+    const crowded = load(
+      STAND.replace(
+        '  - { id: boris, name: Борис, look: b }',
+        ['  - { id: boris, name: Борис, look: b }', ...people].join('\n'),
+      ),
+    )
+    const statuses = statusesOf(crowded.world, {})
+    const open = buildScene(
+      crowded.world,
+      crowded.layout,
+      statuses,
+      NOW,
+      revealEverything(crowded.layout),
+    )
+    const model = buildScene(crowded.world, crowded.layout, statuses, NOW)
+    const capital = crowded.layout.regions[crowded.world.regions.find((r) => r.capital)!.id]
+    const inCapital = (c: Cell) =>
+      c.x >= capital.x &&
+      c.x < capital.x + capital.size &&
+      c.y >= capital.y &&
+      c.y < capital.y + capital.size
+    // The case is reproduced: someone of the capital's crowd stands off its revealed ground.
+    const strays = open.sprites.filter(
+      (s) => s.kind === 'character' && inCapital(s.cell) && !spriteOnRevealed(model.revealed, s),
+    )
+    expect(strays.length).toBeGreaterThan(0)
+    for (const stray of strays) {
+      expect(
+        model.sprites.some((s) => s.key === stray.key),
+        stray.key,
+      ).toBe(false)
+    }
+    // Whatever is drawn has its whole body and tag on revealed ground.
+    expect(fogViolations(model).filter((v) => v.startsWith('sprite'))).toEqual([])
+  })
+
+  it('EARS-835: a sprite whose drawn point is revealed but whose body or tag hangs over fog is not drawn', () => {
+    const { world, layout } = load(STAND)
+    const statuses = statusesOf(world, {})
+    // Only the portal's cell is revealed: the house's feet and tag are on it,
+    // its roof rises past the cell's top edge into the fog.
+    const keys = new Set([key(cellOf(layout, 'portal'))])
+    const ground = {
+      keys,
+      has: (c: Cell) => keys.has(key(c)),
+      frontiers: new Map(layout.roads.map((r) => [r.id, -1])),
+    }
+    const open = buildScene(world, layout, statuses, NOW, revealEverything(layout))
+    const portal = open.sprites.find((s) => s.key === 'place:portal')!
+    const model = buildScene(world, layout, statuses, NOW, ground)
+    const [cell] = model.revealed
+    expect(portal.x >= cell.box.left && portal.x <= cell.box.right).toBe(true)
+    expect(portal.y >= cell.box.top && portal.y <= cell.box.bottom).toBe(true)
+    expect(spriteBox(portal).top).toBeLessThan(cell.box.top)
+    expect(model.sprites.some((s) => s.key === 'place:portal')).toBe(false)
+    expect(fogViolations(model)).toEqual([])
+    // The same check covers the tag alone: feet and body inside, tag past the bottom edge.
+    const revealed = [{ x: 0, y: 0, box: { left: 0, right: 400, top: 0, bottom: 300 } }]
+    const person = { x: 200, y: 200, width: 60, kind: 'character' as const, art: 'person/a' }
+    expect(spriteOnRevealed(revealed, person)).toBe(true)
+    expect(tagBox('Полина', 200, 290).bottom).toBeGreaterThan(300)
+    expect(spriteOnRevealed(revealed, { ...person, y: 280, label: 'Полина' })).toBe(false)
+  })
+
+  it('EARS-835: nothing in the scene model lies on fogged ground — sprites, tags, plates, trees, streets, roads (#670 extends `fogViolations`)', () => {
+    for (const [name, source, seeds] of [
+      ['stand', STAND, SEEDS],
+      ['example', EXAMPLE, [{}, { 'town-key': 'waiting' }]],
+      ['legacy', LEGACY, [{}]],
+    ] as const) {
+      const { world, layout } = load(source)
+      for (const seed of seeds as readonly Seed[]) {
+        expect(
+          fogViolations(scene(world, layout, seed)),
+          `${name} ${JSON.stringify(seed)}`,
+        ).toEqual([])
+      }
+    }
+  })
+
+  it(`EARS-808: a road run that runs into fog ends ${FOG_EDGE} px short of it, so its rounded end never lies on the fog's soft edge`, () => {
+    const { world, layout } = load(STAND)
+    for (const seed of SEEDS) {
+      const model = scene(world, layout, seed)
+      const g = revealedGround(world, layout, statusesOf(world, seed))
+      // The runs that end at a fogged neighbour are there to check.
+      const intoFog = layout.roads.filter((road) =>
+        road.path.some((c, i) => g.has(c) && i + 1 < road.path.length && !g.has(road.path[i + 1])),
+      )
+      expect(intoFog.length).toBeGreaterThan(0)
+      const roadViolations = fogViolations(model).filter((v) => v.startsWith('road'))
+      expect(roadViolations, JSON.stringify(seed)).toEqual([])
+    }
+  })
+
   it('EARS-835: the model carries the revealed cells, each with its ground on the scene plane', () => {
     const { world, layout } = load(STAND)
     const seed: Seed = { 'barrier-key': 'in_progress' }
@@ -423,6 +533,14 @@ describe('the atlas and the problems on revealed ground (EARS-868, EARS-882)', (
         .map((o) => o.id)
         .sort()
       expect(listed).toEqual(expected)
+      // The atlas and the scene agree: every listed obstacle is drawn (#678 review P3).
+      const drawn = buildScene(world, layout, statusesOf(world, seed), NOW).sprites
+      for (const id of listed) {
+        expect(
+          drawn.some((s) => s.objectId === id),
+          id,
+        ).toBe(true)
+      }
       expect(atlas.goals).toHaveLength(world.goals.length)
       expect(atlas.people).toHaveLength(world.people.length)
     }
