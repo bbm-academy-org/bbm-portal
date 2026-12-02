@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { placeWorld } from '@/lib/world/placement'
 import { worldSchema, type World } from '@/lib/world/schema'
 
 /**
@@ -40,6 +41,8 @@ const world: World = worldSchema.parse({
     { id: 'deck', title: 'Презентация', place: 'hall', fills: 'launch' },
   ],
 })
+const placed = placeWorld(world)
+if (!placed.ok) throw new Error(placed.errors.join(' / '))
 const shown = { world, example: false, file: 'stand · world.yaml' }
 const session = { user: { email: 'reader@bbm.academy', roles: ['platform-user'] } }
 
@@ -64,7 +67,7 @@ describe('the author of a saved status sent to the client', () => {
     const result = await workStatuses(session as never, shown)
     expect(result.ok).toBe(true)
     if (!result.ok) return
-    const panels = worldPanels(world, result.value, { example: false })
+    const panels = worldPanels(world, result.value, { example: false, layout: placed.layout })
     const payload = JSON.stringify(panels)
 
     expect(payload).not.toContain(EMAIL)
@@ -80,8 +83,8 @@ describe('the author of a saved status sent to the client', () => {
     const result = await workStatuses(session as never, shown)
     if (!result.ok) throw new Error('read refused')
     expect(result.value.get('script')?.changedBy).toBeNull()
-    expect(JSON.stringify(worldPanels(world, result.value, { example: false }))).not.toContain(
-      EMAIL,
-    )
+    expect(
+      JSON.stringify(worldPanels(world, result.value, { example: false, layout: placed.layout })),
+    ).not.toContain(EMAIL)
   })
 })

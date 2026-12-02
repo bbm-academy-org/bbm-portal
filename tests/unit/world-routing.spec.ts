@@ -21,6 +21,8 @@ import {
   type WorldLayout,
 } from '@/lib/world'
 
+import { revealEverything } from './fixtures/world-reveal'
+
 /**
  * Placement, routing and the road paths of slice 10b (spec 633 §C, #669):
  * stops in road order at the EARS-827 distances, each obstacle across its road
@@ -585,6 +587,7 @@ describe('the scene paints each road as its cell path (#669)', () => {
       layout,
       currentStatuses(world, new Map()),
       new Date('2026-12-02T12:00:00Z'),
+      revealEverything(layout),
     )
     expect(model.roads.map((r) => r.id)).toEqual(['pilot-road', 'pharma-road', 'schools-road'])
     expect(model.roads.map((r) => r.region)).toEqual([
@@ -632,6 +635,7 @@ describe('the scene paints each road as its cell path (#669)', () => {
         layout,
         currentStatuses(world, new Map()),
         new Date('2026-12-02T12:00:00Z'),
+        revealEverything(layout),
       )
       const capital = model.regions.find((r) => r.capital)!
       const streets = model.streets.filter((st) => st.region === capital.id)

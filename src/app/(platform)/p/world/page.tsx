@@ -49,7 +49,7 @@ export default async function WorldPage() {
     // «Что мешает» and its list (slices 6a/6d, EARS-881): one model for both.
     problems = worldProblems(load.world, statuses, now)
     // The cards, lists, recipes and atlas of slice 6c (#642), from the same statuses.
-    panels = worldPanels(load.world, views, { example: load.example })
+    panels = worldPanels(load.world, views, { example: load.example, layout: load.layout })
   }
 
   return (

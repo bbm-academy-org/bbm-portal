@@ -7,6 +7,8 @@ import {
   WORK_STATUS_LABELS,
   type WorkStatus,
 } from './derive'
+import { revealedGround } from './fog'
+import type { WorldLayout } from './placement'
 import type { Place, Work, World } from './schema'
 
 /**
@@ -152,13 +154,19 @@ function itemOf(place: Place | undefined): RecipeItem {
 export function worldPanels(
   world: World,
   saved: ReadonlyMap<string, PanelStatus>,
-  options: { example: boolean },
+  options: { example: boolean; layout: WorldLayout },
 ): WorldPanels {
   const statusOf = (id: string): PanelStatus => saved.get(id) ?? NEVER
   const current = currentStatuses(
     world,
     new Map(world.works.map((w) => [w.id, { status: statusOf(w.id).status, changedAt: null }])),
   )
+  // EARS-868: the atlas lists only the obstacles on revealed ground (#671).
+  const ground = revealedGround(world, options.layout, current)
+  const revealed = (id: string) => {
+    const o = options.layout.objects[id]
+    return o !== undefined && ground.has(o)
+  }
   const places = new Map(world.places.map((p) => [p.id, p]))
   const regions = new Map(world.regions.map((r) => [r.id, r.title]))
   const people = new Map(world.people.map((p) => [p.id, p.name]))
@@ -252,11 +260,13 @@ export function worldPanels(
         done: goals[g.id].done,
         total: goals[g.id].total,
       })),
-      obstacles: world.obstacles.map((o) => ({
-        id: o.id,
-        title: o.title,
-        open: obstacles[o.id].open,
-      })),
+      obstacles: world.obstacles
+        .filter((o) => revealed(o.id))
+        .map((o) => ({
+          id: o.id,
+          title: o.title,
+          open: obstacles[o.id].open,
+        })),
       people: world.people.map((p) => ({
         id: p.id,
         name: p.name,

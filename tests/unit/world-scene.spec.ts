@@ -36,6 +36,8 @@ const createWorldGame = vi.fn(() => ({
 }))
 vi.mock('@/modules/world/view/phaser-scene', () => ({ createWorldGame }))
 
+import { revealEverything } from './fixtures/world-reveal'
+
 /**
  * The world → scene mapping of slice 6a (spec 633 §D/§E, #640): what the
  * Phaser scene draws, as plain data. The scene itself only paints this model,
@@ -48,16 +50,6 @@ const EXAMPLE = readFileSync(join(process.cwd(), 'content/world/example.yaml'), 
   /\r\n/g,
   '\n',
 )
-/**
- * The same world in the old format (regions carry `road` and `fog`, #668): the
- * region fog cases read it until the derived fog (#671) replaces the region
- * flag — the new format has no fog key.
- */
-const LEGACY = readFileSync(
-  join(process.cwd(), 'tests/fixtures/world/example-legacy.yaml'),
-  'utf8',
-).replace(/\r\n/g, '\n')
-
 function load(source = EXAMPLE): { world: World; layout: WorldLayout } {
   const parsed = parseWorld(source)
   if (!parsed.ok) throw new Error(parsed.errors.join('\n'))
@@ -66,7 +58,21 @@ function load(source = EXAMPLE): { world: World; layout: WorldLayout } {
 
 const NOW = new Date('2026-12-01T12:00:00Z')
 
+/**
+ * The scene on ground revealed everywhere: the drawing rules below apply on
+ * revealed ground (spec 633 §D), so they are read on every object whatever the
+ * statuses. The derived fog is `world-fog.spec.ts`; `fogged` here builds on it.
+ */
 function scene(statuses: Record<string, WorkStatus> = {}, source = EXAMPLE): SceneModel {
+  const { world, layout } = load(source)
+  const saved = new Map<string, StatusRecord>(
+    Object.entries(statuses).map(([id, status]) => [id, { status, changedAt: NOW }]),
+  )
+  return buildScene(world, layout, currentStatuses(world, saved), NOW, revealEverything(layout))
+}
+
+/** The scene on the ground the statuses reveal (#671). */
+function fogged(statuses: Record<string, WorkStatus> = {}, source = EXAMPLE): SceneModel {
   const { world, layout } = load(source)
   const saved = new Map<string, StatusRecord>(
     Object.entries(statuses).map(([id, status]) => [id, { status, changedAt: NOW }]),
@@ -146,7 +152,7 @@ describe('the scene projection (EARS-831)', () => {
     const model = scene()
     // Objects only: characters' name tags have their own rule (world-characters.spec.ts).
     const labelled = model.sprites.filter(
-      (s) => s.label && !s.hidden && s.kind !== 'goal' && s.kind !== 'character',
+      (s) => s.label && s.kind !== 'goal' && s.kind !== 'character',
     )
     for (const a of labelled) {
       for (const b of labelled) {
@@ -183,58 +189,17 @@ describe('the scene projection (EARS-831)', () => {
 })
 
 describe('regions, roads, fog, grey (EARS-834–837)', () => {
-  it('EARS-834: the capital and its buildings are always shown in full', () => {
-    const model = scene()
+  it('EARS-834: the capital and its buildings are always shown in full, whatever the statuses', () => {
+    const model = fogged()
     const capital = model.regions.find((r) => r.capital)!
-    expect(capital.fogged).toBe(false)
-    expect(one(model, 'town-hall').look).not.toBe('silhouette')
-    expect(one(model, 'town-hall').hidden).toBe(false)
+    expect(capital.plateRevealed).toBe(true)
+    expect(one(model, 'town-hall').state).toBe('construction')
   })
 
-  it('EARS-834: a goal outside fogged regions is shown in full, with its label', () => {
-    const goal = one(scene(), 'first-release', 'goal')
+  it('EARS-834: a goal is shown in full on its patch with its label, whatever the statuses', () => {
+    const goal = one(fogged(), 'first-release', 'goal')
     expect(goal.look).toBe('full')
-    expect(goal.hidden).toBe(false)
     expect(goal.label).toBe('Первый выпуск')
-  })
-
-  it('EARS-835: a fogged region with no started current work is covered, only closed obstacles and goals as silhouettes', () => {
-    const model = scene({}, LEGACY)
-    expect(model.regions.find((r) => r.id === 'partner-land')!.fogged).toBe(true)
-    const wall = one(model, 'partner-wall')
-    expect(wall.look).toBe('silhouette')
-    expect(wall.hidden).toBe(false)
-    expect(wall.label).toBeUndefined()
-  })
-
-  it('EARS-835: inside fog everything that is not a closed obstacle or a goal is hidden', () => {
-    const source = LEGACY.replace(
-      '  - id: studio\n    title: Студия\n    kind: studio\n    region: next-stage',
-      '  - id: studio\n    title: Студия\n    kind: studio\n    region: next-stage\n  - id: lodge\n    title: Сторожка\n    kind: building\n    region: partner-land',
-    )
-    const model = scene({}, source)
-    expect(one(model, 'lodge').hidden).toBe(true)
-  })
-
-  it('EARS-835: the fog lifts once a current work in the region has started', () => {
-    const source = LEGACY.replace(
-      '  - id: studio\n    title: Студия\n    kind: studio\n    region: next-stage',
-      '  - id: studio\n    title: Студия\n    kind: studio\n    region: next-stage\n  - id: lodge\n    title: Сторожка\n    kind: building\n    region: partner-land',
-    ).replace(
-      '  - id: partner-key\n    title: Письмо партнёру\n    place: town-hall',
-      '  - id: partner-key\n    title: Письмо партнёру\n    place: lodge',
-    )
-    expect(scene({}, source).regions.find((r) => r.id === 'partner-land')!.fogged).toBe(true)
-    const lifted = scene({ 'partner-key': 'waiting' }, source)
-    expect(lifted.regions.find((r) => r.id === 'partner-land')!.fogged).toBe(false)
-    expect(one(lifted, 'partner-wall').look).toBe('full')
-    expect(one(lifted, 'lodge').hidden).toBe(false)
-  })
-
-  it('EARS-835: an open obstacle inside fog is not drawn (only closed ones show as silhouettes)', () => {
-    // The wall's key is in the capital, so «готово» opens it without lifting the fog.
-    const wall = one(scene({ 'partner-key': 'done' }, LEGACY), 'partner-wall')
-    expect(wall.hidden).toBe(true)
   })
 
   it('EARS-836: a road runs from the capital to the end region of each road, and only to those', () => {
@@ -260,7 +225,7 @@ describe('regions, roads, fog, grey (EARS-834–837)', () => {
     const model = scene()
     // A place's street runs along the front of its yard — the ground in front of
     // the base where its people can stand, sized from the file (#641).
-    for (const s of model.sprites.filter((x) => x.kind === 'place' && !x.hidden)) {
+    for (const s of model.sprites.filter((x) => x.kind === 'place')) {
       const near = model.streets.some((st) => distanceToSegment(s, st.from, st.to) < 300)
       expect(near, s.objectId).toBe(true)
     }
@@ -275,7 +240,7 @@ describe('regions, roads, fog, grey (EARS-834–837)', () => {
     }
   })
 
-  it('grows trees and bushes on free ground: never on an object or its tag, never on a road, never in fog', () => {
+  it('grows trees and bushes on free ground: never on an object or its tag, never on a road', () => {
     const model = scene()
     expect(model.scenery.length).toBeGreaterThan(40)
     const lines = wayLines(model.roads, model.streets)
@@ -284,11 +249,6 @@ describe('regions, roads, fog, grey (EARS-834–837)', () => {
       for (const s of model.sprites) expect(boxesOverlap(footprintOf(s), box)).toBe(false)
       for (const [a, b] of lines) {
         expect(distanceToSegment({ x: tree.x, y: tree.y }, a, b)).toBeGreaterThan(ROAD_CLEARANCE)
-      }
-      for (const r of model.regions.filter((x) => x.fogged)) {
-        const inRegion =
-          tree.x > r.x && tree.x < r.x + r.width && tree.y > r.y && tree.y < r.y + r.height
-        expect(inRegion).toBe(false)
       }
     }
     // The same file grows the same wood.

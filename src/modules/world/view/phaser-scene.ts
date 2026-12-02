@@ -1,6 +1,7 @@
 import * as Phaser from 'phaser'
 
 import type { SceneModel, SceneSprite } from '@/lib/world'
+import { FOG_EDGE } from '@/lib/world/fog'
 
 import { centreOn, dragPan, wheelZoom, type CameraView } from './camera'
 import { discPoints } from './chunks'
@@ -13,7 +14,7 @@ import {
   type WorldFocus,
   type WorldTarget,
 } from './focus'
-import { fogCloud, standIns, type StandIn } from './stand-ins'
+import { standIns, type StandIn } from './stand-ins'
 import { around, GroundPainter, type GroundLayer } from './ground'
 
 /**
@@ -25,7 +26,7 @@ import { around, GroundPainter, type GroundLayer } from './ground'
  *
  * The look follows the approved design (`design-source/world/page.html`, pick
  * 3b): painted grass, sandy roads, die-cut sticker objects, trees and bushes
- * between places, a soft cloud for fog. A meaning with no cut art yet is drawn
+ * between places, a soft cloud for fog over all ground not revealed (#671). A meaning with no cut art yet is drawn
  * by its code-drawn style-B stand-in (`./stand-ins`) — EARS-832's placeholder —
  * until sheet 2 (#636) lands.
  *
@@ -65,8 +66,20 @@ const FONT = "'WorldNunito', 'Nunito', system-ui, sans-serif"
 const TEXT_RES = 2
 /** Stand-ins are rasterised this much larger than drawn, so they stay crisp up to the camera's top zoom. */
 const STAND_IN_SCALE = 1.6
-/** Fog is all blur: rasterised small and stretched. */
-const FOG_SCALE = 0.2
+/**
+ * Fog is all blur (#671): one texture over the whole world, rasterised this
+ * small (scene px to texture px) and stretched; its edge is softened over
+ * `FOG_SOFT` scene px, half of it (`FOG_EDGE`) inside the revealed ground —
+ * where the scene model ends a road that runs into fog.
+ */
+const FOG_SCALE = 1 / 16
+const FOG_MAX_SIDE = 2048
+const FOG_SOFT = 2 * FOG_EDGE
+/** The cloud's even mist and its puffs (the design's lavender fog). */
+const FOG = '#e6dcec'
+const FOG_PUFFS = ['#ede4f2', '#ddd0e8', '#f3edf6']
+/** Around the world the fog covers as far as the grass runs. */
+const FOG_MARGIN = 1400
 
 /** Baked drawings are painted at twice their size, like the text (`TEXT_RES`). */
 const BAKE_RES = 2
@@ -76,18 +89,18 @@ const BAKE_PAD = 3
 const BAKED = 'baked'
 let bakeSeq = 0
 
-// Ground, then roads, then everything that stands on the ground in screen-row
-// order (objects and scenery share it, so a tree in front of a house covers it);
-// name tags and plates above every object, the fog above them, and the
-// silhouettes the fog lets through on top.
+// Ground, then the fog over every cell not revealed (#671), then roads, then
+// everything that stands on the ground in screen-row order (objects and
+// scenery share it, so a tree in front of a house covers it); name tags and
+// plates above every object. Nothing above the fog is drawn on fogged ground:
+// the scene model holds only what lies on revealed ground (EARS-835).
 const DEPTH = {
   ground: 0,
   later: 1,
+  fog: 1.5,
   road: 2,
   object: 100,
   tag: 50_000,
-  fog: 100_000,
-  silhouette: 100_001,
   veil: 200_000,
   ring: 200_001,
 }
@@ -133,7 +146,6 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
   let lastView: CameraView | null = null
   let focus: WorldFocus | null = null
   const drawings = standIns()
-  const fog = fogCloud(model.regions[0]?.width ?? 2800, model.regions[0]?.height ?? 2400, 7)
   const blobUrls: string[] = []
 
   class WorldScene extends Phaser.Scene implements WorldSceneControl {
@@ -164,7 +176,6 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
       for (const s of model.sprites) if (this.drawingFor(s)) used.add(this.drawingKey(s))
       for (const s of model.scenery) used.add(`${s.kind}/${s.tone}`)
       for (const key of used) this.loadDrawing(`d:${key}`, drawings[key], STAND_IN_SCALE)
-      if (model.regions.some((r) => r.fogged)) this.loadDrawing('d:fog', fog, FOG_SCALE)
       this.load.once('complete', () => blobUrls.forEach((url) => URL.revokeObjectURL(url)))
     }
 
@@ -222,7 +233,9 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
         }
       }
       for (const region of model.regions) {
-        if (!region.fogged) this.plate(region.plate.x, region.plate.y, region.title, region.later)
+        if (region.plateRevealed) {
+          this.plate(region.plate.x, region.plate.y, region.title, region.later)
+        }
       }
       this.drawFog()
       this.setUpCamera()
@@ -484,10 +497,8 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
       for (const road of model.roads) {
         lanes.push({ points: samplePath(road.points), width: 66, later: road.later })
       }
-      // A fogged region's streets are under the cloud: not drawn, so none shows through.
-      const fogged = new Set(model.regions.filter((r) => r.fogged).map((r) => r.id))
+      // The model's streets are already cut to revealed ground (EARS-835).
       for (const street of model.streets) {
-        if (fogged.has(street.region)) continue
         const a = new Phaser.Math.Vector2(street.from.x, street.from.y)
         const b = new Phaser.Math.Vector2(street.to.x, street.to.y)
         const n = Math.max(1, Math.ceil(a.distance(b) / 10))
@@ -549,9 +560,7 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
 
     // ── objects ─────────────────────────────────────────────────────────────
     private drawSprite(s: SceneSprite) {
-      if (s.hidden) return
-      const silhouette = s.look === 'silhouette'
-      const depth = (silhouette ? DEPTH.silhouette : DEPTH.object) + s.depth
+      const depth = DEPTH.object + s.depth
       const drawing = this.drawingFor(s)
       let image: Phaser.GameObjects.Image | undefined
       if (drawing) {
@@ -568,7 +577,7 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
         image = this.add.image(s.x, s.y, s.src).setOrigin(0.5, s.rotation ? 0.5 : 1)
         image.setScale(s.width / Math.max(1, image.width))
         if (s.rotation) image.setAngle(s.rotation)
-        if (!silhouette && !s.rotation && s.kind !== 'pile') {
+        if (!s.rotation && s.kind !== 'pile') {
           this.add
             .ellipse(s.x, s.y - 2, s.width * 0.8, s.width * 0.16, INK, 0.16)
             .setDepth(depth - 0.1)
@@ -576,10 +585,7 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
       }
       if (image) {
         image.setDepth(depth)
-        if (silhouette) {
-          // The fog lets the shape through, not the object: a flat ink shadow of it.
-          image.setTint(0x8c78a0).setTintMode(Phaser.TintModes.FILL).setAlpha(0.55)
-        } else if (s.look === 'grey') {
+        if (s.look === 'grey') {
           image.setTint(GREY).setAlpha(0.85)
         } else if (s.look === 'unlit' && !drawing) {
           // A stand-in shows «unlit» by its own dark windows; cut art is dimmed.
@@ -587,7 +593,7 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
         }
       }
       if (s.kind === 'goal') {
-        if (!silhouette && s.label && s.progress) this.goalPlate(s.x, s.y + 14, s.label, s.progress)
+        if (s.label && s.progress) this.goalPlate(s.x, s.y + 14, s.label, s.progress)
         return
       }
       if (image && s.motion) this.animate(image, s)
@@ -752,17 +758,79 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
       label.setPosition(left + 15, y + 6).setDepth(depth + 0.1)
     }
 
-    // ── fog (EARS-835) ──────────────────────────────────────────────────────
+    // ── fog (EARS-835, #671) ────────────────────────────────────────────────
+    /**
+     * One soft cloud over the whole world with a hole for every revealed cell
+     * (`model.revealed`): painted once per build into a small canvas and
+     * stretched, so a frame costs one image whatever the camera shows. The
+     * holes are cut as ONE blurred mask: cut box by box, two neighbouring
+     * cells would each leave half their shared edge, a seam of fog.
+     */
     private drawFog() {
-      if (!this.textures.exists('d:fog')) return
-      for (const r of model.regions) {
-        if (!r.fogged) continue
-        this.add
-          .image(r.x - fog.ax, r.y - fog.ay, 'd:fog')
-          .setOrigin(0, 0)
-          .setDisplaySize(fog.width, fog.height)
-          .setDepth(DEPTH.fog)
+      const boxes = model.revealed.map((c) => c.box)
+      const left = Math.min(
+        -FOG_MARGIN,
+        ...model.regions.map((r) => r.x - FOG_MARGIN),
+        ...boxes.map((b) => b.left),
+      )
+      const top = Math.min(
+        -FOG_MARGIN,
+        ...model.regions.map((r) => r.y - FOG_MARGIN),
+        ...boxes.map((b) => b.top),
+      )
+      const right = Math.max(model.width + FOG_MARGIN, ...boxes.map((b) => b.right))
+      const bottom = Math.max(model.height + FOG_MARGIN, ...boxes.map((b) => b.bottom))
+      const k = Math.min(FOG_SCALE, FOG_MAX_SIDE / (right - left), FOG_MAX_SIDE / (bottom - top))
+      const width = Math.ceil((right - left) * k)
+      const height = Math.ceil((bottom - top) * k)
+      const canvas = document.createElement('canvas')
+      canvas.width = width
+      canvas.height = height
+      const ctx = canvas.getContext('2d')
+      if (!ctx) return
+      // The cloud: an even mist with soft puffs in it, the same for the same world.
+      ctx.fillStyle = FOG
+      ctx.fillRect(0, 0, width, height)
+      const rnd = makeRandom(11)
+      for (let i = 0, n = Math.round((width * height) / 260); i < n; i += 1) {
+        ctx.globalAlpha = 0.35 + rnd() * 0.4
+        ctx.fillStyle = FOG_PUFFS[i % FOG_PUFFS.length]
+        ctx.beginPath()
+        ctx.arc(rnd() * width, rnd() * height, (120 + rnd() * 220) * k, 0, Math.PI * 2)
+        ctx.fill()
       }
+      ctx.globalAlpha = 1
+      // The holes: every revealed cell's box, as one mask, cut with a soft edge.
+      const mask = document.createElement('canvas')
+      mask.width = width
+      mask.height = height
+      const m = mask.getContext('2d')
+      if (m) {
+        m.fillStyle = '#000'
+        for (const b of boxes) {
+          // A texel over each side, so neighbouring boxes always meet.
+          m.fillRect(
+            (b.left - left) * k - 1,
+            (b.top - top) * k - 1,
+            (b.right - b.left) * k + 2,
+            (b.bottom - b.top) * k + 2,
+          )
+        }
+        ctx.globalCompositeOperation = 'destination-out'
+        ctx.filter = `blur(${Math.max(1, (FOG_SOFT / 2) * k)}px)`
+        ctx.drawImage(mask, 0, 0)
+        ctx.filter = 'none'
+        ctx.globalCompositeOperation = 'source-over'
+      }
+      const key = `fog:${(bakeSeq += 1)}`
+      this.textures.addCanvas(key, canvas)
+      this.baked.push(key)
+      this.add
+        .image(left, top, key)
+        .setOrigin(0)
+        .setScale(1 / k)
+        .setDepth(DEPTH.fog)
+        .setData(BAKED, true)
     }
 
     // ── camera (EARS-833) ───────────────────────────────────────────────────

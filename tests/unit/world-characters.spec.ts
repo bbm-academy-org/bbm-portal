@@ -24,6 +24,8 @@ import {
   type WorkStatus,
 } from '@/lib/world'
 
+import { revealEverything } from './fixtures/world-reveal'
+
 /**
  * Characters of slice 6b (spec 633 §F, #641): each person once, at the place of
  * the shown work or the obstacle it waits on, doing ONE action chosen by the
@@ -63,9 +65,10 @@ function plans(seed: Seed, source = EXAMPLE) {
   return new Map(characterPlans(world, statusesOf(world, seed), NOW).map((p) => [p.personId, p]))
 }
 
+/** On ground revealed everywhere: the drawing rules apply on revealed ground (#671). */
 function scene(seed: Seed, source = EXAMPLE): SceneModel {
   const { world, layout } = load(source)
-  return buildScene(world, layout, statusesOf(world, seed), NOW)
+  return buildScene(world, layout, statusesOf(world, seed), NOW, revealEverything(layout))
 }
 
 const characters = (m: SceneModel) => m.sprites.filter((s) => s.kind === 'character')
@@ -412,7 +415,7 @@ describe('several characters at one place (EARS-825)', () => {
         'town-key': 'waiting',
       }),
     ]) {
-      const tagged = m.sprites.filter((s) => s.label && !s.hidden && s.kind !== 'goal')
+      const tagged = m.sprites.filter((s) => s.label && s.kind !== 'goal')
       for (const c of characters(m)) {
         const a = tagBox(c)
         for (const other of tagged) {
@@ -499,7 +502,7 @@ function expectCharactersClear(m: SceneModel) {
         .map(spriteBox),
     )
   const tagOf = (s: SceneSprite) => tagBox(s.label!, s.x, s.labelY ?? s.y + 10)
-  const art = m.sprites.filter((s) => !s.hidden && !['character', 'pile', 'bench'].includes(s.kind))
+  const art = m.sprites.filter((s) => !['character', 'pile', 'bench'].includes(s.kind))
   const objectTags = art
     .filter((s) => s.label && s.kind !== 'goal')
     .map((s) => ({ key: s.key, box: tagOf(s) }))
@@ -683,7 +686,9 @@ describe('a crowd at one place stays readable (EARS-852, EARS-825)', () => {
     const shots: SceneModel[] = []
     for (const seed of statusSets) {
       const statuses = statusesOf(world, seed)
-      for (const now of [NOW, later]) shots.push(buildScene(world, layout, statuses, now))
+      for (const now of [NOW, later]) {
+        shots.push(buildScene(world, layout, statuses, now, revealEverything(layout)))
+      }
     }
     const first = geometry(shots[0])
     expect(first.anchors.length).toBeGreaterThan(5)
