@@ -8,6 +8,7 @@ import {
   worldSchema,
   type Placeable,
   type PlaceableList,
+  type Road,
   type World,
 } from './schema'
 
@@ -22,12 +23,23 @@ import {
  * YAML syntax → the schema (strict, catalogue enums) → cross-checks over the
  * whole file (ids, cells, references, `near` chains, roles, served objects)
  * → placement (pins, fitting — `./placement.ts`).
+ *
+ * Two formats for one release (spec 633 «Format change of 2026-12-02», #668):
+ * a file with a `roads` list is the new format — the road rules EARS-804–806
+ * (all but routing, which is the placement engine's) and EARS-807 apply; a file
+ * with no `roads` list is the old format — its regions' `road: true` become
+ * roads with no stops, `fog` stays on the region for the scene, and the road
+ * rules are not applied. The result says which, so the loader can warn.
  */
 
-export type WorldParseResult =
-  { ok: true; world: World; layout: WorldLayout } | { ok: false; errors: string[] }
+/** `roads` — the file has a `roads` list; `legacy` — it has none (read for one release, #674 drops it). */
+export type WorldFormat = 'roads' | 'legacy'
 
-const LISTS = ['regions', 'people', 'places', 'works', 'obstacles', 'goals'] as const
+export type WorldParseResult =
+  | { ok: true; world: World; layout: WorldLayout; format: WorldFormat }
+  | { ok: false; errors: string[] }
+
+const LISTS = ['regions', 'people', 'places', 'works', 'obstacles', 'goals', 'roads'] as const
 type ListName = (typeof LISTS)[number]
 
 const LIST_RU: Record<ListName, string> = {
@@ -37,6 +49,7 @@ const LIST_RU: Record<ListName, string> = {
   works: 'работа',
   obstacles: 'препятствие',
   goals: 'цель',
+  roads: 'дорога',
 }
 
 const TYPE_RU: Record<string, string> = {
@@ -296,6 +309,176 @@ function crossChecks(world: World, locator: Locator): string[] {
   return errors
 }
 
+/**
+ * The new format's road rules (EARS-804, 805, 806 except routing, 807) — only
+ * for a file with a `roads` list. Every error names the road, the obstacle or
+ * the region it is about, with the line of the file.
+ */
+function roadChecks(world: World, locator: Locator): string[] {
+  const errors: string[] = []
+  const at = (list: ListName, index: number, id: string) =>
+    where(locator.objectLine(list, index), `${LIST_RU[list]} «${id}»`)
+  const quote = (ids: readonly string[]) => ids.map((id) => `«${id}»`).join(', ')
+
+  // EARS-807: the region keys the new format retired.
+  world.regions.forEach((region, index) => {
+    const retired = (['fog', 'road'] as const).filter((key) => key in region)
+    if (retired.length === 0) return
+    errors.push(
+      `${at('regions', index, region.id)}: поле ${quote(retired)} больше не задаётся в регионе — туман теперь выводится из работ, а дороги задаются списком roads (to, via)`,
+    )
+  })
+
+  const capital = world.regions.find((r) => r.capital)?.id
+  const regions = new Set(world.regions.map((r) => r.id))
+  const objects = new Map<string, { list: PlaceableList; index: number; object: Placeable }>()
+  for (const list of PLACEABLE_LISTS) {
+    ;(world[list] as Placeable[]).forEach((object, index) => {
+      objects.set(object.id, { list, index, object })
+    })
+  }
+
+  /** The roads that stop at (or end at) each object, in road order. */
+  const stopsOf = new Map<string, string[]>()
+  const addStop = (objectId: string, roadId: string) => {
+    const roads = stopsOf.get(objectId) ?? []
+    if (!roads.includes(roadId)) roads.push(roadId)
+    stopsOf.set(objectId, roads)
+  }
+  /** The roads that have a stop in (or end at) each region. */
+  const roadsIn = new Map<string, string[]>()
+
+  world.roads.forEach((road: Road, index) => {
+    const here = at('roads', index, road.id)
+    /** The regions of the road's stops, its end last — in road order. */
+    const visits: string[] = []
+
+    road.via.forEach((stop, i) => {
+      const object = objects.get(stop)
+      if (!object) {
+        errors.push(
+          regions.has(stop)
+            ? `${here}: via «${stop}» — это регион, а остановка — место, препятствие или цель; регион бывает только концом дороги (to)`
+            : `${here}: via «${stop}» не найден среди places, obstacles и goals`,
+        )
+        return
+      }
+      const first = road.via.indexOf(stop)
+      if (first !== i) {
+        // Reported once, at the second mention; the stop is counted at the first.
+        if (road.via.indexOf(stop, first + 1) === i) {
+          errors.push(`${here}: остановка «${stop}» указана в via дважды`)
+        }
+        return
+      }
+      if (object.object.region === capital) {
+        errors.push(
+          `${here}: остановка «${stop}» стоит в столице «${capital}» — объекты столицы не бывают остановками дороги`,
+        )
+      }
+      if (stop === road.to) {
+        errors.push(
+          `${here}: остановка «${stop}» — это и конец дороги (to); конец не повторяют в via`,
+        )
+      }
+      addStop(stop, road.id)
+      visits.push(object.object.region)
+    })
+
+    // The end: a goal, or a region other than the capital. An obstacle is EARS-805's.
+    const end = objects.get(road.to)
+    if (end?.list === 'obstacles') {
+      errors.push(
+        `${at('obstacles', end.index, road.to)}: препятствие — конец дороги «${road.id}» (to); препятствие ставят на дорогу остановкой в via, а дорога ведёт к цели или региону`,
+      )
+    } else if (end?.list === 'places') {
+      errors.push(
+        `${here}: to «${road.to}» — это место, а дорога ведёт к цели или к региону; место ставят остановкой в via`,
+      )
+    } else if (end?.list === 'goals') {
+      if (end.object.region === capital) {
+        errors.push(
+          `${here}: to «${road.to}» — цель стоит в столице «${capital}», а дорога ведёт из столицы`,
+        )
+      }
+      addStop(road.to, road.id)
+      visits.push(end.object.region)
+    } else if (regions.has(road.to)) {
+      if (road.to === capital) {
+        errors.push(`${here}: to «${road.to}» — это столица, а дорога ведёт из столицы`)
+      } else visits.push(road.to)
+    } else {
+      errors.push(`${here}: to «${road.to}» не найден среди goals и regions`)
+    }
+
+    // EARS-806: a road enters a region once — its stops there are consecutive.
+    const left = new Set<string>()
+    const reported = new Set<string>()
+    visits.forEach((region, i) => {
+      if (i > 0 && visits[i - 1] !== region) left.add(visits[i - 1])
+      if (left.has(region) && !reported.has(region)) {
+        reported.add(region)
+        errors.push(
+          `${here}: остановки дороги в регионе «${region}» идут не подряд — дорога входит в регион один раз`,
+        )
+      }
+    })
+    for (const region of new Set(visits)) {
+      if (region === capital) continue
+      const roads = roadsIn.get(region) ?? []
+      roads.push(road.id)
+      roadsIn.set(region, roads)
+    }
+  })
+
+  // EARS-804: an object is a stop (via or to) of at most one road — an obstacle included.
+  for (const [objectId, roads] of stopsOf) {
+    if (roads.length < 2) continue
+    const { list, index } = objects.get(objectId)!
+    errors.push(
+      `${at(list, index, objectId)}: остановка двух дорог и более — ${quote(roads)}; объект стоит только на одной дороге`,
+    )
+  }
+
+  // EARS-805: every obstacle is a via stop of a road (one that is a road's end is reported above).
+  const ends = new Set(world.roads.map((r) => r.to))
+  world.obstacles.forEach((obstacle, index) => {
+    if (stopsOf.has(obstacle.id) || ends.has(obstacle.id)) return
+    errors.push(
+      `${at('obstacles', index, obstacle.id)}: препятствие не стоит ни на одной дороге — добавьте его в via той дороги, которую оно перекрывает`,
+    )
+  })
+
+  // EARS-806: a region other than the capital is entered by at most one road.
+  world.regions.forEach((region, index) => {
+    const roads = roadsIn.get(region.id) ?? []
+    if (roads.length < 2) return
+    errors.push(
+      `${at('regions', index, region.id)}: в регион входят две дороги и более — ${quote(roads)}; в регион ведёт только одна дорога`,
+    )
+  })
+
+  return errors
+}
+
+/**
+ * The old format onto the new model: each region's `road: true` (the capital's
+ * aside, which never drew a road) becomes a road to that region with no stops,
+ * in region order; `road` leaves the parsed region, `fog` stays for the scene.
+ */
+function mapLegacyRoads(world: World): World {
+  const capital = world.regions.find((r) => r.capital)?.id
+  const roads: Road[] = world.regions
+    .filter((r) => r.road === true && r.id !== capital)
+    .map((r) => ({ id: `road-${r.id}`, to: r.id, via: [] }))
+  const regions = world.regions.map((region) => {
+    const { road, ...rest } = region
+    void road
+    return rest
+  })
+  return { ...world, regions, roads }
+}
+
 /** Name the placement errors' objects with their lines too. */
 function locatePlacementErrors(errors: string[], world: World, locator: Locator): string[] {
   const lineOf = new Map<string, number | null>()
@@ -338,12 +521,16 @@ export function parseWorld(source: string): WorldParseResult {
     return { ok: false, errors: parsed.error.issues.map((i) => formatIssue(i, data, locator)) }
   }
 
+  // A `roads` key — even an empty list — makes the file the new format.
+  const format: WorldFormat = Object.hasOwn(data as object, 'roads') ? 'roads' : 'legacy'
   const errors = crossChecks(parsed.data, locator)
+  if (format === 'roads') errors.push(...roadChecks(parsed.data, locator))
   if (errors.length > 0) return { ok: false, errors }
 
-  const placed = placeWorld(parsed.data)
+  const world = format === 'legacy' ? mapLegacyRoads(parsed.data) : parsed.data
+  const placed = placeWorld(world)
   if (!placed.ok) {
-    return { ok: false, errors: locatePlacementErrors(placed.errors, parsed.data, locator) }
+    return { ok: false, errors: locatePlacementErrors(placed.errors, world, locator) }
   }
-  return { ok: true, world: parsed.data, layout: placed.layout }
+  return { ok: true, world, layout: placed.layout, format }
 }

@@ -27,6 +27,10 @@ import type { World } from './schema'
  * (EARS-813/814). It is a regenerable view, never a master; after a restart on
  * an invalid file there is none, and the result carries the Russian error
  * naming the repository and the file instead (EARS-815). Never throws.
+ *
+ * A file in the old format (no `roads` list, spec 633 «Format change of
+ * 2026-12-02», #668) is read for one release and logged with a Russian warning
+ * naming the file, once per version of it; #674 drops that format.
  */
 
 export const WORLD_FILE_DEFAULT = 'worlds/bbm.yaml'
@@ -78,12 +82,25 @@ interface LastValid {
 
 const globalStore = globalThis as typeof globalThis & {
   __worldLastValid?: Map<string, LastValid>
+  __worldLegacyWarned?: Set<string>
 }
 const lastValid: Map<string, LastValid> = (globalStore.__worldLastValid ??= new Map())
+
+/**
+ * Files already warned about as the old format, by label and blob sha: the
+ * warning is logged once per version of a file, not on every poll.
+ */
+const legacyWarned: Set<string> = (globalStore.__worldLegacyWarned ??= new Set())
 
 /** Forget every kept world — tests, and nothing else. */
 export function resetLastValidWorlds(): void {
   lastValid.clear()
+  legacyWarned.clear()
+}
+
+/** The old-format warning (spec 633 «Format change of 2026-12-02»), in Russian, naming the file. */
+export function legacyFormatWarning(label: string): string {
+  return `[world] файл мира ${label} в старом формате: нет списка roads — дороги взяты из полей road регионов, туман из полей fog. Старый формат читается один релиз (до #674): перенесите дороги в список roads и уберите из регионов поля road и fog.`
 }
 
 /** The file the reader is asked for, and the label errors name. */
@@ -140,6 +157,13 @@ export async function getWorld(options: GetWorldOptions = {}): Promise<WorldLoad
   }
 
   const parsed = parseWorld(read.doc.content)
+  if (parsed.ok && parsed.format === 'legacy') {
+    const key = `${label}@${read.doc.sha ?? ''}`
+    if (!legacyWarned.has(key)) {
+      legacyWarned.add(key)
+      console.warn(legacyFormatWarning(label))
+    }
+  }
   if (parsed.ok) {
     lastValid.set(label, {
       world: parsed.world,
