@@ -15,13 +15,15 @@ regions:
     title: Столица
     cell: [0, 0]
     capital: true
-  - id: workshops
-    title: Мастерские
-    cell: [1, 0]
-    road: true
+  # Земли клиентов listed before the workshops: their road leaves the capital
+  # first (north of the workshops' road) and goes round the workshops (#669).
   - id: client-land
     title: Земли клиентов
     cell: [2, 0]
+    road: true
+  - id: workshops
+    title: Мастерские
+    cell: [1, 0]
     road: true
   - id: partner-land
     title: Владения партнёра
@@ -30,7 +32,7 @@ regions:
     fog: true
   - id: next-stage
     title: Следующий этап
-    cell: [2, 1]
+    cell: [0, 1]
     stage: later
     road: true
 

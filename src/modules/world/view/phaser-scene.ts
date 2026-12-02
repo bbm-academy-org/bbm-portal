@@ -1,6 +1,6 @@
 import * as Phaser from 'phaser'
 
-import type { SceneCurve, SceneModel, SceneSprite } from '@/lib/world'
+import type { SceneModel, SceneSprite } from '@/lib/world'
 
 import { centreOn, dragPan, wheelZoom, type CameraView } from './camera'
 import {
@@ -381,7 +381,7 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
       const g = this.add.graphics().setDepth(DEPTH.road)
       const lanes: Array<{ points: Phaser.Math.Vector2[]; width: number; later: boolean }> = []
       for (const road of model.roads) {
-        lanes.push({ points: sampleCurve(road), width: 66, later: road.later })
+        lanes.push({ points: samplePath(road.points), width: 66, later: road.later })
       }
       // A fogged region's streets are under the cloud: not drawn, so none shows through.
       const fogged = new Set(model.regions.filter((r) => r.fogged).map((r) => r.id))
@@ -684,15 +684,17 @@ function bodyWidth(key: string, drawing: StandIn): number {
   return drawing.width * 0.88
 }
 
-function sampleCurve(curve: SceneCurve): Phaser.Math.Vector2[] {
-  const bezier = new Phaser.Curves.CubicBezier(
-    new Phaser.Math.Vector2(curve.from.x, curve.from.y),
-    new Phaser.Math.Vector2(curve.c1.x, curve.c1.y),
-    new Phaser.Math.Vector2(curve.c2.x, curve.c2.y),
-    new Phaser.Math.Vector2(curve.to.x, curve.to.y),
-  )
-  const length = bezier.getLength()
-  return bezier.getSpacedPoints(Math.max(8, Math.ceil(length / 10)))
+/** A road's cell path as a plain polyline through the cells' centres, a brush dab every ~10 px (#669; the road art is #670). */
+function samplePath(points: ReadonlyArray<{ x: number; y: number }>): Phaser.Math.Vector2[] {
+  const out: Phaser.Math.Vector2[] = []
+  points.forEach((p, i) => {
+    const a = new Phaser.Math.Vector2(p.x, p.y)
+    if (i === 0) return out.push(a)
+    const from = new Phaser.Math.Vector2(points[i - 1].x, points[i - 1].y)
+    const n = Math.max(1, Math.ceil(from.distance(a) / 10))
+    for (let k = 1; k <= n; k += 1) out.push(from.clone().lerp(a, k / n))
+  })
+  return out
 }
 
 export function createWorldGame(

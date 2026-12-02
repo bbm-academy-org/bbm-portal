@@ -265,9 +265,9 @@ const DEFERRALS_BY_ISSUE = {
       'spec 633 slice 10a (the world-file roads list and its validity rules, owner ruling 2026-12-02). The list is EMPTY because #668 landed: EARS-804/805/807 and EARS-806 without its routing clause are asserted in tests/unit/world-roads.spec.ts against `parseWorld`; the routing clause of EARS-806 is tested with EARS-827–829 in #669.',
   },
   669: {
-    ids: ['EARS-827', 'EARS-828', 'EARS-829'],
+    ids: [],
     reason:
-      'spec 633 slice 10b (stops in road order, obstacle bands across the region, non-merging road routing) — implemented and tested in #669; the spec lands before the code by task-cycle stage 1a',
+      'spec 633 slice 10b (stops in road order, obstacle bands across the region, non-merging road routing). The list is EMPTY because #669 landed: EARS-827/828/829 and the routing clause of EARS-806 are asserted in tests/unit/world-routing.spec.ts against `parseWorld` and the layout it returns.',
   },
   671: {
     ids: ['EARS-808'],

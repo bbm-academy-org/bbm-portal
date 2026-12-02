@@ -371,17 +371,19 @@ function roadChecks(world: World, locator: Locator): string[] {
         }
         return
       }
-      if (object.object.region === capital) {
-        errors.push(
-          `${here}: остановка «${stop}» стоит в столице «${capital}» — объекты столицы не бывают остановками дороги`,
-        )
-      }
       if (stop === road.to) {
         errors.push(
           `${here}: остановка «${stop}» — это и конец дороги (to); конец не повторяют в via`,
         )
       }
       addStop(stop, road.id)
+      if (object.object.region === capital) {
+        // Reported here only — not counted as a visit, so it adds no «не подряд» error.
+        errors.push(
+          `${here}: остановка «${stop}» стоит в столице «${capital}» — объекты столицы не бывают остановками дороги`,
+        )
+        return
+      }
       visits.push(object.object.region)
     })
 
@@ -391,6 +393,8 @@ function roadChecks(world: World, locator: Locator): string[] {
       errors.push(
         `${at('obstacles', end.index, road.to)}: препятствие — конец дороги «${road.id}» (to); препятствие ставят на дорогу остановкой в via, а дорога ведёт к цели или региону`,
       )
+      // Counted as this road's stop too, so a `via` of another road names both (EARS-804).
+      addStop(road.to, road.id)
     } else if (end?.list === 'places') {
       errors.push(
         `${here}: to «${road.to}» — это место, а дорога ведёт к цели или к региону; место ставят остановкой в via`,
@@ -468,9 +472,17 @@ function roadChecks(world: World, locator: Locator): string[] {
  */
 function mapLegacyRoads(world: World): World {
   const capital = world.regions.find((r) => r.capital)?.id
+  // A generated id never clashes with the file's own ids (one id space, EARS-810).
+  const used = new Set<string>(LISTS.flatMap((list) => world[list].map((o) => o.id)))
+  const freshId = (base: string) => {
+    let id = base
+    for (let n = 2; used.has(id); n++) id = `${base}-${n}`
+    used.add(id)
+    return id
+  }
   const roads: Road[] = world.regions
     .filter((r) => r.road === true && r.id !== capital)
-    .map((r) => ({ id: `road-${r.id}`, to: r.id, via: [] }))
+    .map((r) => ({ id: freshId(`road-${r.id}`), to: r.id, via: [] }))
   const regions = world.regions.map((region) => {
     const { road, ...rest } = region
     void road
@@ -479,11 +491,21 @@ function mapLegacyRoads(world: World): World {
   return { ...world, regions, roads }
 }
 
-/** Name the placement errors' objects with their lines too. */
-function locatePlacementErrors(errors: string[], world: World, locator: Locator): string[] {
+/** Name the placement errors' objects, roads and regions with their lines too. */
+function locatePlacementErrors(
+  errors: string[],
+  world: World,
+  locator: Locator,
+  format: WorldFormat,
+): string[] {
   const lineOf = new Map<string, number | null>()
   for (const list of PLACEABLE_LISTS) {
     ;(world[list] as Placeable[]).forEach((o, i) => lineOf.set(o.id, locator.objectLine(list, i)))
+  }
+  world.regions.forEach((r, i) => lineOf.set(r.id, locator.objectLine('regions', i)))
+  // An old-format file has no roads list: its generated roads have no line.
+  if (format === 'roads') {
+    world.roads.forEach((r, i) => lineOf.set(r.id, locator.objectLine('roads', i)))
   }
   return errors.map((error) => {
     const first = /«([^»]+)»/.exec(error)?.[1]
@@ -530,7 +552,7 @@ export function parseWorld(source: string): WorldParseResult {
   const world = format === 'legacy' ? mapLegacyRoads(parsed.data) : parsed.data
   const placed = placeWorld(world)
   if (!placed.ok) {
-    return { ok: false, errors: locatePlacementErrors(placed.errors, world, locator) }
+    return { ok: false, errors: locatePlacementErrors(placed.errors, world, locator, format) }
   }
   return { ok: true, world, layout: placed.layout, format }
 }

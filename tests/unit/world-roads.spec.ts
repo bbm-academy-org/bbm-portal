@@ -49,7 +49,7 @@ function base() {
     ],
     roads: [
       { id: 'east-road', to: 'launch', via: ['mill', 'gate'] },
-      { id: 'south-road', to: 'south', via: ['wall'] },
+      { id: 'south-road', to: 'south', via: ['farm', 'wall'] },
     ] as Array<Record<string, unknown>>,
   }
 }
@@ -72,7 +72,7 @@ describe('the roads list — a valid new-format file', () => {
     expect(result.format).toBe('roads')
     expect(result.world.roads).toEqual([
       { id: 'east-road', to: 'launch', via: ['mill', 'gate'] },
-      { id: 'south-road', to: 'south', via: ['wall'] },
+      { id: 'south-road', to: 'south', via: ['farm', 'wall'] },
     ])
   })
 
@@ -168,6 +168,22 @@ describe('EARS-804: what a road may end at and stop at', () => {
     const w = base()
     w.roads[1] = { id: 'south-road', to: 'south', via: ['wall', 'gate'] }
     expect(joined(w)).toMatch(/препятствие «gate».*остановка двух дорог.*«east-road».*«south-road»/)
+  })
+
+  it('an obstacle that ends one road and is a stop of another is reported by EARS-804, naming both roads', () => {
+    const w = base()
+    w.roads[1] = { id: 'south-road', to: 'gate', via: ['farm', 'wall'] }
+    expect(joined(w)).toMatch(/препятствие «gate».*остановка двух дорог.*«east-road».*«south-road»/)
+  })
+
+  it('two stops in the capital, apart, are reported as capital stops only — not as stops out of order', () => {
+    const w = base()
+    w.places.push({ id: 'hall-2', title: 'Ратуша 2', kind: 'building', region: 'capital' })
+    w.roads[1].via = ['hall', 'farm', 'hall-2', 'wall']
+    const errors = joined(w)
+    expect(errors).toMatch(/«south-road».*«hall».*столиц/)
+    expect(errors).toMatch(/«south-road».*«hall-2».*столиц/)
+    expect(errors).not.toMatch(/не подряд/)
   })
 
   it('a goal that is the end of one road and a stop of another is rejected, naming both roads', () => {
@@ -267,6 +283,23 @@ describe('the old format, read for one release (no roads list)', () => {
     expect(result.world.regions.find((r) => r.id === 'south')!.fog).toBe(true)
   })
 
+  it('a generated road id never takes an id the file already uses', () => {
+    const w = legacy()
+    w.places.push({ id: 'road-east', title: 'Дорожная', kind: 'building', region: 'east' })
+    const result = parseWorld(stringify(w))
+    expect(result.ok ? [] : result.errors).toEqual([])
+    if (!result.ok) return
+    expect(result.world.roads.map((r) => r.id)).toEqual(['road-east-2', 'road-south'])
+    const ids = [
+      ...result.world.places,
+      ...result.world.obstacles,
+      ...result.world.goals,
+      ...result.world.roads,
+      ...result.world.regions,
+    ].map((o) => o.id)
+    expect(new Set(ids).size).toBe(ids.length)
+  })
+
   it('does not apply EARS-804–806: its obstacles stand on no road', () => {
     // `gate` and `wall` are on no road at all — fine in the old format.
     expect(parseWorld(stringify(legacy())).ok).toBe(true)
@@ -289,11 +322,18 @@ describe('the scene reads roads from the roads list', () => {
     return buildScene(parsed.world, parsed.layout, currentStatuses(parsed.world, new Map()), NOW)
   }
 
-  it('the old example and the same world in the new format draw the same roads', () => {
-    const legacy = sceneOf(LEGACY_EXAMPLE)
-    const current = sceneOf(EXAMPLE)
-    expect(current.roads).toEqual(legacy.roads)
-    expect(current.streets).toEqual(legacy.streets)
+  it('an old-format road is drawn from its own capital exit into its region, one point per path cell', () => {
+    const parsed = parseWorld(LEGACY_EXAMPLE)
+    if (!parsed.ok) throw new Error(parsed.errors.join('\n'))
+    const model = sceneOf(LEGACY_EXAMPLE)
+    expect(model.roads.map((r) => r.region)).toEqual(parsed.world.roads.map((r) => r.to))
+    model.roads.forEach((road, i) => {
+      expect(road.id).toBe(parsed.layout.roads[i].id)
+      expect(road.points).toHaveLength(parsed.layout.roads[i].path.length)
+    })
+    expect(new Set(model.roads.map((r) => `${r.points[0].x},${r.points[0].y}`)).size).toBe(
+      model.roads.length,
+    )
   })
 
   it("a road to a goal is drawn to the goal's region", () => {

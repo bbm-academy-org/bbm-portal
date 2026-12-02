@@ -156,8 +156,8 @@ describe('getWorld', () => {
     expect(load.world).not.toBeNull()
     expect(load.errors).toEqual([])
     expect(load.world?.roads.map((r) => r.to)).toEqual([
-      'workshops',
       'client-land',
+      'workshops',
       'partner-land',
       'next-stage',
     ])

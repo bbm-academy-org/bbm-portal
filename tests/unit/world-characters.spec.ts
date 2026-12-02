@@ -672,7 +672,7 @@ describe('a crowd at one place stays readable (EARS-852, EARS-825)', () => {
         .map((s) => `${s.objectId}@${s.x},${s.y}`)
         .sort(),
       streets: m.streets.map((st) => [st.region, st.from.x, st.from.y, st.to.x, st.to.y]),
-      roads: m.roads.map((r) => [r.from, r.c1, r.c2, r.to]),
+      roads: m.roads.map((r) => r.points),
       landmarks: m.regions.map((r) => r.landmark ?? null),
     })
     const statusSets: Seed[] = [
