@@ -157,9 +157,7 @@ export class ForestPainter {
     }
     // A tile not baked yet keeps the last level's tiles over it in view meanwhile.
     for (const [key, { image, rect }] of this.images) {
-      image.setVisible(
-        this.needed.has(key) || this.pending.some((p) => intersects(p.rect, rect)),
-      )
+      image.setVisible(this.needed.has(key) || this.pending.some((p) => intersects(p.rect, rect)))
     }
   }
 

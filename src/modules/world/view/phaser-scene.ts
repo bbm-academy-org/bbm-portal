@@ -435,7 +435,13 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
         const drawing = drawings[key]
         if (!drawing || !this.textures.exists(`d:${key}`)) return undefined
         const source = this.textures.get(`d:${key}`).getSourceImage() as CanvasImageSource
-        return { source, width: drawing.width, height: drawing.height, ax: drawing.ax, ay: drawing.ay }
+        return {
+          source,
+          width: drawing.width,
+          height: drawing.height,
+          ax: drawing.ax,
+          ay: drawing.ay,
+        }
       }
       this.forest = new ForestPainter(
         this,
