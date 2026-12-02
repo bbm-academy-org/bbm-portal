@@ -17,7 +17,7 @@ import {
 } from './focus'
 import { standIns, type StandIn } from './stand-ins'
 import { around, GroundPainter, type GroundLayer } from './ground'
-import { ForestPainter, ForestTiles, type TreeArt } from './forest-painter'
+import { ForestPainter, ForestTiles, forestKey, type TreeArt } from './forest-painter'
 import { barrierArm, barrierFoot, endOn, TURNED, wingRuns } from './obstacle-lines'
 import { roundedPath } from './road-path'
 
@@ -379,9 +379,11 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
     }
 
     update() {
-      this.ground?.step()
-      this.roads?.step()
-      this.forest?.step()
+      // One frame bakes the ground's and the roads' next tiles, or else the
+      // forest's: never all three rasters in one frame (the re-review of #681).
+      const ground = this.ground?.step() ?? false
+      const roads = this.roads?.step() ?? false
+      if (!ground && !roads) this.forest?.step()
       const tiles = (this.ground?.tileCount ?? 0) + (this.roads?.tileCount ?? 0)
       if (tiles !== this.tileCount) {
         this.tileCount = tiles
@@ -428,8 +430,7 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
     private paintForest() {
       this.forest?.destroy()
       const seed = plantedFor(model.forest)
-      const revealed = model.revealed.map((c) => `${c.x},${c.y}`).join(';')
-      forestTiles.use(this, `${seed.key}|${revealed}`)
+      forestTiles.use(this, forestKey(model.forest, model.revealed))
       const art = (tree: SceneScenery): TreeArt | undefined => {
         const key = `${tree.kind}/${tree.tone}`
         const drawing = drawings[key]

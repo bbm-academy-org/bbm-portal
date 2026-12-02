@@ -1,9 +1,9 @@
 import type * as Phaser from 'phaser'
 
-import type { SceneScenery } from '@/lib/world'
+import type { SceneForest, SceneRevealedCell, SceneScenery } from '@/lib/world'
 
-import type { CameraView } from './camera'
-import { intersects, tileRange, tileRect, worldView, type Rect } from './chunks'
+import { MIN_ZOOM, type CameraView } from './camera'
+import { intersects, tileBudget, tileRange, tileRect, worldView, type Rect } from './chunks'
 
 /**
  * The forest of the bands and between regions (spec 633 EARS-828, #670),
@@ -14,14 +14,17 @@ import { intersects, tileRange, tileRect, worldView, type Rect } from './chunks'
  * The trees are flattened into canvas textures, tile by tile, at one of three
  * levels by zoom (`LEVELS`): a level's texture is never magnified past its
  * resolution, so the wood looks the same as single images at every zoom. Only
- * the tiles the camera shows are baked (at most `BAKE_PER_FRAME` a frame) and
- * kept (at most `TILE_BUDGET`, the least recently needed freed first).
+ * the tiles the camera shows are baked (at most `BAKE_PER_FRAME` a frame, and
+ * none in a frame where the ground or the roads baked — the scene's `update`)
+ * and kept (at most `tileBudget` for the screen at the lowest zoom, as the
+ * ground keeps, the least recently needed freed first).
  *
  * The baked textures live in a `ForestTiles` the scene keeps across its
  * restarts: a status change restarts the scene with the same forest (its
  * recipe is the file's alone), so the new build finds its tiles already baked
  * and only places them. The tiles are dropped when the forest itself changes
- * — another file, or the fog moving (the forest grows on revealed ground only).
+ * — another file, or the fog moving (the forest grows on revealed ground only):
+ * `forestKey`.
  *
  * The forest is one layer under every object (`depth`): it never stands on an
  * object or a person's yard, so nothing it covers needs the screen-row order
@@ -34,9 +37,22 @@ const LEVELS = [
   { upTo: 1, tile: 1024, res: 1 },
   { upTo: Infinity, tile: 512, res: 2 },
 ] as const
-const BAKE_PER_FRAME = 2
-/** Baked tiles kept at most, over all levels (each a 1024² texture). */
-const TILE_BUDGET = 40
+/** Tiles baked per frame: a far tile is a 1024² raster of a few hundred trees. */
+const BAKE_PER_FRAME = 1
+/** The far level's tile: the budget counts tiles as the screen needs them at the lowest zoom. */
+const FAR_TILE = LEVELS[0].tile
+
+/**
+ * The key of one forest's baked tiles (#670): its recipe and the revealed
+ * ground it grows on. Same key, same trees: a status change that leaves the
+ * fog alone keeps every tile; the fog moving or another file drops them all.
+ */
+export function forestKey(
+  forest: SceneForest,
+  revealed: readonly Pick<SceneRevealedCell, 'x' | 'y'>[],
+): string {
+  return `${JSON.stringify(forest)}|${revealed.map((c) => `${c.x},${c.y}`).join(';')}`
+}
 
 /** A tree's or bush's drawing: its source raster and its size and foot at scale 1. */
 export interface TreeArt {
@@ -161,16 +177,17 @@ export class ForestPainter {
     }
   }
 
-  /** Bake the next tiles the view waits for; call once a frame. */
-  step() {
-    if (!this.last || this.pending.length === 0) return
+  /** Bake the next tile the view waits for; call once a frame, when nothing else baked. Returns whether it baked. */
+  step(): boolean {
+    if (!this.last || this.pending.length === 0) return false
     for (const { key, rect, res } of this.pending.slice(0, BAKE_PER_FRAME)) {
       const texture = this.tiles.nextKey()
       this.scene.textures.addCanvas(texture, this.bake(rect, res))
       this.tiles.textures.set(key, texture)
     }
-    this.evict()
+    this.evict(tileBudget(this.last.size, MIN_ZOOM, FAR_TILE))
     this.show(this.last.view, this.last.size)
+    return true
   }
 
   /** This build's images; the baked textures stay with `ForestTiles`. */
@@ -206,8 +223,9 @@ export class ForestPainter {
     const canvas = document.createElement('canvas')
     canvas.width = Math.round((rect.right - rect.left) * res)
     canvas.height = Math.round((rect.bottom - rect.top) * res)
+    // The default (cheaper) smoothing: a far tile downscales a few hundred
+    // trees, and 'high' made the zoom-out's longest task (the re-review of #681).
     const ctx = canvas.getContext('2d')!
-    ctx.imageSmoothingQuality = 'high'
     ctx.setTransform(res, 0, 0, res, -rect.left * res, -rect.top * res)
     for (const i of this.treesIn(rect)) {
       const tree = this.trees[i]
@@ -220,9 +238,9 @@ export class ForestPainter {
   }
 
   /** Free the least recently needed tiles over the budget; a needed one is never freed. */
-  private evict() {
+  private evict(budget: number) {
     for (const [key, texture] of this.tiles.textures) {
-      if (this.tiles.textures.size <= TILE_BUDGET) return
+      if (this.tiles.textures.size <= budget) return
       if (this.needed.has(key)) continue
       this.images.get(key)?.image.destroy()
       this.images.delete(key)

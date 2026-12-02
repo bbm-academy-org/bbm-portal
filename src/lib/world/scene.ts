@@ -695,6 +695,40 @@ export function buildScene(
   const wholeById = new Map(wholeRoads.map((r) => [r.id, r]))
   const stopIds = new Set(world.roads.flatMap((r) => [...r.via, r.to]))
   const obstacleIds = new Set(world.obstacles.map((o) => o.id))
+  // Each stop place's drive to its own road (EARS-827, #670): a stop stands by
+  // its road, and a short way from its base meets the road square on. Built
+  // before the streets, so a street's join can keep off them or end on one
+  // (the re-review of #681): two lanes side by side read as a branch road.
+  const objectBox = (a: { x: number; y: number }): SceneBox => ({
+    left: a.x - 130,
+    right: a.x + 130,
+    top: a.y - OBJECT_HEIGHT,
+    bottom: a.y + 40,
+  })
+  const drives: Drive[] = []
+  for (const road of wholeRoads) {
+    for (const stop of road.stops) {
+      const a = anchors.get(stop.id)
+      if (!a || obstacleIds.has(stop.id) || !world.places.some((p) => p.id === stop.id)) continue
+      const region = regionById.get(regionOf.get(stop.id) ?? '')
+      if (!region) continue
+      const blocked = [
+        ...[...anchors.entries()].filter(([id]) => id !== stop.id).map(([, b]) => objectBox(b)),
+        // Another place's yard, where its people stand.
+        ...[...yards.entries()]
+          .filter(([id, y]) => id !== stop.id && !y.area && anchors.has(id))
+          .map(([id, y]) => {
+            const b = anchors.get(id)!
+            return { left: b.x - y.half, right: b.x + y.half, top: b.y, bottom: b.y + y.depth }
+          }),
+        ...bands.map((b) => b.box),
+        ...drives.flatMap((d) => d.legs.map(([p, q]) => laneZone(p, q))),
+      ]
+      const legs = driveTo(a, road.points, stop.index, blocked)
+      if (legs.length === 0) continue
+      drives.push({ region: region.id, stop: stop.id, road: road.id, index: stop.index, legs })
+    }
+  }
   for (const region of regions) {
     const routed = roadInto.get(region.id)
     const road = routed && wholeById.get(routed.id)
@@ -716,28 +750,51 @@ export function buildScene(
         streetY: (rowY) => rowY + (streetOffsetOf.get(`${region.id}:${rowY}`) ?? STREET_OFFSET),
         road: road.points.slice(0, firstObstacle),
         bands: bands.filter((b) => b.region === region.id && !b.gate).map((b) => b.cell),
+        // Its objects and their yards, where people stand.
         objects: [...anchors.entries()]
           .filter(([id]) => regionOf.get(id) === region.id)
-          .map(([, a]) => ({
-            left: a.x - 130,
-            right: a.x + 130,
-            top: a.y - OBJECT_HEIGHT,
-            bottom: a.y + 40,
+          .flatMap(([id, a]) => {
+            const y = yards.get(id)
+            const yard =
+              y && !y.area
+                ? [{ left: a.x - y.half, right: a.x + y.half, top: a.y, bottom: a.y + y.depth }]
+                : []
+            return [objectBox(a), ...yard]
+          }),
+        // A drive meeting the road before the first obstacle may take the join.
+        drives: drives
+          .filter((d) => d.region === region.id)
+          .map((d) => ({
+            legs: d.legs,
+            joins: d.road === road.id && d.index < firstObstacle,
           })),
       }),
     )
   }
-  // Each stop place's drive to its own road (EARS-827, #670): a stop stands by
-  // its road, and a short way from its base meets the road square on.
-  for (const road of wholeRoads) {
-    for (const stop of road.stops) {
-      const a = anchors.get(stop.id)
-      if (!a || obstacleIds.has(stop.id) || !world.places.some((p) => p.id === stop.id)) continue
-      const region = regionById.get(regionOf.get(stop.id) ?? '')
-      if (!region) continue
-      for (const [from, to] of driveTo(a, road.points, stop.index)) {
-        streets.push({ region: region.id, from, to, later: region.later, minor: 'drive' })
-      }
+  // A drive a street already runs beside (a stop in the row of a street's
+  // places) is that street's: the stop is on a lane to its road without it.
+  for (const d of drives) {
+    const glued = d.legs.some(([p, q]) =>
+      streets.some((st) => st.minor === 'street' && lanesGlued([p, q], [st.from, st.to])),
+    )
+    const a = anchors.get(d.stop)!
+    // Served: a level street runs in front of the stop's foot.
+    const served = streets.some(
+      (st) =>
+        st.minor === 'street' &&
+        Math.abs(st.from.y - st.to.y) < 0.5 &&
+        st.from.y > a.y &&
+        distanceToSegment(a, st.from, st.to) < GLUE_GAP,
+    )
+    if (glued && served) continue
+    for (const [from, to] of d.legs) {
+      streets.push({
+        region: d.region,
+        from,
+        to,
+        later: regionById.get(d.region)!.later,
+        minor: 'drive',
+      })
     }
   }
   /** Each obstacle's line on its road: square to the road's run through it (EARS-828). */
@@ -770,6 +827,10 @@ export function buildScene(
   for (const [id, approach] of approachOf) {
     const who = possible.get(id)
     const a = anchors.get(id)
+    // Nobody can ever wait there: no yard beside it either, so the band's
+    // trees close up to it there too (the re-review of #681: the fence's
+    // south side was a bush hedge on that empty yard).
+    if (!who || who.length === 0) yards.delete(id)
     if (!who || who.length === 0 || !a) continue
     const across = acrossOf.get(id)!
     const length = Math.min(ROAD_YARD_MAX, approach.run - 40)
@@ -1416,6 +1477,62 @@ interface BandBox {
   gate: boolean
 }
 
+/** A stop's drive while the scene is built: its legs, and the road point it meets. */
+interface Drive {
+  region: string
+  stop: string
+  road: string
+  index: number
+  legs: Array<[{ x: number; y: number }, { x: number; y: number }]>
+}
+
+/**
+ * Two lanes closer than this, centre to centre, read as one wide lane or a
+ * branch road glued to another (the re-review of #681): two lanes and the
+ * grass between.
+ */
+export const GLUE_GAP = 150
+/** How far a lane may run beside another within `GLUE_GAP` (a crossing or a joint is not a run). */
+export const GLUE_RUN = 100
+/** A lane's drawn width (`phaser-scene.ts`'s `LANE_WIDTH`), its edges included. */
+const LANE_DRAWN = 36
+
+/** The ground a lane keeps others off: its line, `LANE_DRAWN + 100` each side. */
+function laneZone(a: { x: number; y: number }, b: { x: number; y: number }): SceneBox {
+  const pad = LANE_DRAWN + 100
+  return {
+    left: Math.min(a.x, b.x) - pad,
+    right: Math.max(a.x, b.x) + pad,
+    top: Math.min(a.y, b.y) - pad,
+    bottom: Math.max(a.y, b.y) + pad,
+  }
+}
+
+/**
+ * Whether two straight lanes run side by side: both level or both upright,
+ * their lines nearer than `GLUE_GAP`, beside each other for over `GLUE_RUN`.
+ * One lane going on from the other's end is not side by side.
+ */
+export function lanesGlued(
+  [a, b]: readonly [{ x: number; y: number }, { x: number; y: number }],
+  [c, d]: readonly [{ x: number; y: number }, { x: number; y: number }],
+): boolean {
+  const level = (p: { x: number; y: number }, q: { x: number; y: number }) =>
+    Math.abs(q.y - p.y) < 0.5 && Math.abs(q.x - p.x) >= 0.5
+  const upright = (p: { x: number; y: number }, q: { x: number; y: number }) =>
+    Math.abs(q.x - p.x) < 0.5 && Math.abs(q.y - p.y) >= 0.5
+  const run = (lo1: number, hi1: number, lo2: number, hi2: number) =>
+    Math.min(Math.max(lo1, hi1), Math.max(lo2, hi2)) -
+    Math.max(Math.min(lo1, hi1), Math.min(lo2, hi2))
+  if (level(a, b) && level(c, d)) {
+    return Math.abs(a.y - c.y) < GLUE_GAP && run(a.x, b.x, c.x, d.x) > GLUE_RUN
+  }
+  if (upright(a, b) && upright(c, d)) {
+    return Math.abs(a.x - c.x) < GLUE_GAP && run(a.y, b.y, c.y, d.y) > GLUE_RUN
+  }
+  return false
+}
+
 /**
  * Each obstacle's band (EARS-828) on the scene plane: a box per band cell, and
  * the obstacle's own cell, whose wood closes up to the road through it.
@@ -1507,8 +1624,18 @@ export function branchStreets(input: {
   bands: SceneBox[]
   /** The region's objects: a joining street keeps off them where it can. */
   objects: SceneBox[]
+  /**
+   * The region's stops' drives, built first: the join keeps off them, or ends
+   * on the foot of one that meets the road before the first obstacle (`joins`)
+   * where it would otherwise run beside one or across an object.
+   */
+  drives?: Array<{
+    legs: ReadonlyArray<readonly [{ x: number; y: number }, { x: number; y: number }]>
+    joins: boolean
+  }>
 }): SceneStreet[] {
   const { region, loose, lane, streetY, bands, objects } = input
+  const drives = input.drives ?? []
   if (loose.length === 0) return []
   const box = regionBox(region)
   const first = input.road.findIndex((p) => insideBox(p, box))
@@ -1552,37 +1679,71 @@ export function branchStreets(input: {
   }
   if (stretch.length === 0) return trim()
 
-  // The join: from the network's nearest street end to the nearest road point,
-  // straight or with one elbow — the elbow that crosses fewer objects.
+  // The join: from a street end to the road, straight or with one elbow. It
+  // keeps off the bands (EARS-828), the objects and the drives' lanes — a join
+  // beside a drive reads as a branch road glued to it (the re-review of #681).
+  // Where every way to the road meets one of those, it ends on the foot of a
+  // drive instead: one shared lane up to the road, not two side by side.
+  type P = { x: number; y: number }
   const ends = out.flatMap((s) => [s.from, s.to])
-  let pick = { from: ends[0], to: nearestOn(ends[0], stretch), d: Infinity }
+  const cost = (legs: Array<[P, P]>, skip?: number) =>
+    legs.reduce(
+      (sum, [p, q]) =>
+        sum +
+        100 * bands.filter((b) => segmentHitsBox(p, q, b, 0)).length +
+        10 * objects.filter((o) => segmentHitsBox(p, q, o, 0)).length +
+        drives.filter(
+          (d, i) => i !== skip && d.legs.some(([c, e]) => segmentHitsBox(p, q, laneZone(c, e), 0)),
+        ).length,
+      0,
+    )
+  const length = (legs: Array<[P, P]>) =>
+    legs.reduce((sum, [p, q]) => sum + Math.abs(q.x - p.x) + Math.abs(q.y - p.y), 0)
+  /** Straight when it can be, else each elbow: every way from `from` to `to`. */
+  const ways = (from: P, to: P): Array<Array<[P, P]>> =>
+    Math.abs(from.x - to.x) < 0.5 || Math.abs(from.y - to.y) < 0.5
+      ? [[[from, to]]]
+      : [
+          [
+            [from, { x: from.x, y: to.y }],
+            [{ x: from.x, y: to.y }, to],
+          ],
+          [
+            [from, { x: to.x, y: from.y }],
+            [{ x: to.x, y: from.y }, to],
+          ],
+        ]
+  type Pick = { from: P; legs: Array<[P, P]>; cost: number; length: number }
+  const better = (a: Pick | undefined, b: Pick) =>
+    !a || b.cost < a.cost || (b.cost === a.cost && b.length < a.length - 0.5) ? b : a
+  // The road: from the nearest street end to its nearest point (ties: the first end).
+  let near = { from: ends[0], to: nearestOn(ends[0], stretch), d: Infinity }
   for (const e of ends) {
     const to = nearestOn(e, stretch)
     const d = Math.hypot(e.x - to.x, e.y - to.y)
-    if (d < pick.d - 0.5) pick = { from: e, to, d }
+    if (d < near.d - 0.5) near = { from: e, to, d }
   }
-  const { from, to } = pick
-  if (pick.d < 0.5) return trim(from)
-  const hits = (elbow: { x: number; y: number }) =>
-    objects.filter((o) => segmentHitsBox(from, elbow, o, 0) || segmentHitsBox(elbow, to, o, 0))
-      .length +
-    100 *
-      bands.filter((b) => segmentHitsBox(from, elbow, b, 0) || segmentHitsBox(elbow, to, b, 0))
-        .length
-  // Straight when it can be — never across a band (EARS-828): then the elbow.
-  if ((Math.abs(from.x - to.x) < 0.5 || Math.abs(from.y - to.y) < 0.5) && hits(to) < 100) {
-    trim(from)
-    street(from, to)
-    return out
+  if (near.d < 0.5) return trim(near.from)
+  let pick: Pick | undefined
+  for (const legs of ways(near.from, near.to)) {
+    pick = better(pick, { from: near.from, legs, cost: cost(legs), length: length(legs) })
   }
-  const upright = { x: from.x, y: to.y }
-  const level = { x: to.x, y: from.y }
-  const elbow = hits(level) < hits(upright) ? level : upright
+  // A drive's foot, from any street end.
+  if (pick && pick.cost > 0) {
+    drives.forEach((d, i) => {
+      if (!d.joins || d.legs.length === 0) return
+      const foot = d.legs[0][0]
+      for (const e of ends) {
+        for (const legs of ways(e, foot)) {
+          pick = better(pick, { from: e, legs, cost: cost(legs, i), length: length(legs) })
+        }
+      }
+    })
+  }
   // No way round a band: no join (the band test then fails loudly).
-  if (hits(elbow) >= 100) return trim()
-  trim(from)
-  street(from, elbow)
-  street(elbow, to)
+  if (!pick || pick.cost >= 100) return trim()
+  trim(pick.from)
+  for (const [p, q] of pick.legs) street(p, q)
   return out
 }
 
@@ -1701,6 +1862,8 @@ function forestRecipe(
 
 /** The wild wood's planting step: a tree is ~190 px wide, so neighbours overlap into one wood. */
 const FOREST_STEP = { x: 118, y: 84 }
+/** A band tree that does not fit at its size beside a road grows at these scales before it is a bush. */
+const BAND_SMALL_TREES = [0.6, 0.45] as const
 /** A band's planting step: denser still, so its trees stand shoulder to shoulder. */
 const BAND_STEP = { x: 84, y: 60 }
 
@@ -1820,10 +1983,21 @@ export function plantForest(forest: SceneForest): SceneScenery[] {
         }
       }
     }
-    // Where a tree does not fit (a road's or an obstacle's edge), a bush may:
-    // the wood closes right up to them.
+    // Where a tree does not fit (a road's or an obstacle's edge), a smaller
+    // band tree or else a bush may: the wood closes right up to them. A band
+    // south of a west–east road keeps trees, not a bush hedge, so it reads as
+    // wood from the lowest zoom (the re-review of #681): their crowns, smaller,
+    // stay off the road.
     if (!fits(item)) {
       if (item.kind === 'bush') return undefined
+      const scale = item.scale
+      if (band) {
+        for (const small of BAND_SMALL_TREES) {
+          item.scale = small
+          if (fits(item)) return item
+        }
+        item.scale = scale
+      }
       item.kind = 'bush'
       if (!fits(item)) return undefined
     }
@@ -2466,6 +2640,14 @@ function obstacleBody(kind: string): SceneBox {
  * On a west–east road the people stand side by side with their feet on the
  * road; on a north–south road one behind the other.
  */
+/**
+ * How far under a west–east road's middle a crowd on it reaches: a person's
+ * tag hangs under their feet, to about the road's near verge — the tallest
+ * tag (a carrier's) reaches 82 px (the stand's fence crowd fell back to a yard
+ * beside the road by one pixel, the re-review of #681).
+ */
+const ROAD_YARD_VERGE = ROAD_HALF + 56
+
 export function roadYardArea(
   across: 'x' | 'y',
   side: -1 | 1,
@@ -2478,8 +2660,8 @@ export function roadYardArea(
     // Feet on the road's middle line: the area's top is the tallest head
     // (`head` above the feet), its bottom only the tag under the near verge.
     return side < 0
-      ? { left: -far, right: -near, top: -head, bottom: ROAD_HALF + 48 }
-      : { left: near, right: far, top: -head, bottom: ROAD_HALF + 48 }
+      ? { left: -far, right: -near, top: -head, bottom: ROAD_YARD_VERGE }
+      : { left: near, right: far, top: -head, bottom: ROAD_YARD_VERGE }
   }
   // One behind the other on a north–south road, nearest the obstacle first.
   return side < 0
@@ -2518,19 +2700,17 @@ function sizeRoadYard(
   }
 }
 
-/**
- * A stop's drive to its road (#670): from the stop's base square onto the
- * road's run nearest it (the runs next to the stop's own point), level or
- * upright, with one elbow when it must. None when the road passes its door.
- */
-export function driveTo(
-  a: { x: number; y: number },
-  road: ReadonlyArray<{ x: number; y: number }>,
+type Point = { x: number; y: number }
+type Leg = [Point, Point]
+
+/** The point of `road`'s runs next to its point `index` nearest `from`: square onto a run where it can. */
+function nearestRun(
+  from: Point,
+  road: ReadonlyArray<Point>,
   index: number,
-): Array<[{ x: number; y: number }, { x: number; y: number }]> {
-  const from = { x: a.x, y: a.y - 30 }
+): { q: Point; d: number; level: boolean } | undefined {
   const near = road.slice(Math.max(0, index - 2), index + 3)
-  let best: { q: { x: number; y: number }; d: number; level: boolean } | undefined
+  let best: { q: Point; d: number; level: boolean } | undefined
   for (let i = 1; i < near.length; i += 1) {
     const p = near[i - 1]
     const r = near[i]
@@ -2543,15 +2723,61 @@ export function driveTo(
     const d = Math.hypot(q.x - from.x, q.y - from.y)
     if (!best || d < best.d) best = { q, d, level }
   }
-  if (!best || best.d < ROAD_HALF + 40) return []
-  const { q, level } = best
+  return best
+}
+
+/** Level or upright from `from` to the run at `q`, with one elbow so the last leg meets the run square on. */
+function legsTo(from: Point, { q, level }: { q: Point; level: boolean }): Leg[] {
   if (Math.abs(q.x - from.x) < 0.5 || Math.abs(q.y - from.y) < 0.5) return [[from, q]]
-  // Meet the road square on: the drive's last leg crosses the run.
   const elbow = level ? { x: q.x, y: from.y } : { x: from.x, y: q.y }
   return [
     [from, elbow],
     [elbow, q],
   ]
+}
+
+/** How far beside its anchor a drive runs past a building: its footprint's half (`footprintOf`). */
+export const DRIVE_SIDE = 180
+/** How far above its anchor (the building's base line) a drive beside it starts: half a lane, its edge clear of the yard. */
+const DRIVE_FOOT = STREET_EDGE - 3
+
+/**
+ * A stop's drive to its road (#670): from the stop's base onto the road's run
+ * nearest it (the runs next to the stop's own point), level or upright, with
+ * one elbow when it must. None when the road passes its door.
+ *
+ * Where the road runs behind the roof, the drive does not come out of the
+ * back of the building (the re-review of #681): it starts beside the
+ * building at its foot (`DRIVE_SIDE`), so it reads as the way in running
+ * along the house to its yard — on the side nearer the road's run (the side
+ * the road comes from when both are as near), or the other side when the
+ * first would cross something in `blocked` (another object, a band's wood,
+ * another drive's lane).
+ */
+export function driveTo(
+  a: Point,
+  road: ReadonlyArray<Point>,
+  index: number,
+  blocked: readonly SceneBox[] = [],
+  side = DRIVE_SIDE,
+): Leg[] {
+  const centre = { x: a.x, y: a.y - 30 }
+  const best = nearestRun(centre, road, index)
+  if (!best || best.d < ROAD_HALF + 40) return []
+  if (best.q.y >= a.y - OBJECT_HEIGHT) return legsTo(centre, best)
+  const comesFrom = (road[0]?.x ?? a.x) < a.x ? -1 : 1
+  const options = ([comesFrom, -comesFrom] as const).map((s) => {
+    // At the base's level, its lane's edge just above the yard (`yardArea`
+    // starts 4 px under the anchor), where the people stand.
+    const from = { x: a.x + s * side, y: a.y - DRIVE_FOOT }
+    const run = nearestRun(from, road, index)!
+    return { run, legs: legsTo(from, run) }
+  })
+  if (options[1].run.d < options[0].run.d - 1) options.reverse()
+  const clear = options.find(({ legs }) =>
+    legs.every(([p, q]) => !blocked.some((b) => segmentHitsBox(p, q, b, 0))),
+  )
+  return (clear ?? options[0]).legs
 }
 
 /**

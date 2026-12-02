@@ -184,15 +184,16 @@ export class GroundPainter {
     for (const [key, tile] of this.tiles) tile.image.setVisible(this.needed.has(key))
   }
 
-  /** Bake the next tiles the view waits for; call once a frame. */
-  step() {
-    if (!this.last || this.pending.length === 0) return
+  /** Bake the next tiles the view waits for; call once a frame. Returns whether it baked. */
+  step(): boolean {
+    if (!this.last || this.pending.length === 0) return false
     for (const key of this.pending.slice(0, BAKE_PER_FRAME)) {
       const [tx, ty] = key.split(':').map(Number)
       this.bake(key, tileRect(tx, ty, FAR_TILE))
     }
     this.evict(tileBudget(this.last.size, MIN_ZOOM, FAR_TILE))
     this.show(this.last.view, this.last.size)
+    return true
   }
 
   /** Free every tile's texture. */

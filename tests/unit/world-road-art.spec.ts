@@ -10,8 +10,12 @@ import {
   cellBox as sceneCellBox,
   currentStatuses,
   distanceToSegment,
+  DRIVE_SIDE,
   driveTo,
+  GLUE_GAP,
+  GLUE_RUN,
   growForest,
+  lanesGlued,
   parseWorld,
   plantForest,
   REGION_GAP,
@@ -120,6 +124,12 @@ function regionAt(layout: WorldLayout, c: Cell): string | undefined {
     ([, r]) => c.x >= r.x && c.y >= r.y && c.x < r.x + r.size && c.y < r.y + r.size,
   )?.[0]
 }
+
+/** The region a sprite stands in. */
+const regionOfStop = (model: SceneModel, p: { x: number; y: number }) =>
+  model.regions.find(
+    (r) => p.x >= r.x && p.x <= r.x + r.width && p.y >= r.y && p.y <= r.y + r.height,
+  )?.id
 
 /** The scene road's line as segments. */
 const segmentsOf = (points: ReadonlyArray<{ x: number; y: number }>) =>
@@ -308,6 +318,15 @@ describe('EARS-828: dense forest on every band cell, from region edge to region 
           })
           expect(flank.length, `${obstacle}: trees on side ${side}`).toBeGreaterThan(2)
         }
+        // South of a west–east road the crowns would cover the road: smaller
+        // trees stand there, not a bush hedge (the re-review of #681).
+        if (column) {
+          const south = trees.filter((t) => t.y - roadAt > 100 && t.y - roadAt <= 215)
+          const tall = south.filter((t) => t.kind === 'tree').length
+          expect(tall, `${obstacle}: trees, not bushes, south of the road`).toBeGreaterThan(
+            south.length - tall,
+          )
+        }
         for (let i = 1; i < along.length; i++) {
           const gap = along[i] - along[i - 1]
           // The one opening is the road through the obstacle: trunk to trunk at
@@ -415,9 +434,20 @@ describe("EARS-828: a region's streets branch off its road before the first obst
           .map((s) => s.index)
         const end = first.length > 0 ? Math.min(...first) : road.points.length
         const before = segmentsOf(road.points.slice(0, end))
-        const meets = streets.some((st) =>
-          [st.from, st.to].some((p) => before.some(([a, b]) => distanceToSegment(p, a, b) < 1)),
-        )
+        const onBefore = (p: { x: number; y: number }) =>
+          before.some(([a, b]) => distanceToSegment(p, a, b) < 1)
+        // Straight onto the road, or onto the foot of a stop's drive that
+        // meets it there (one shared lane, the re-review of #681).
+        const drives = model.streets.filter((s) => s.region === region.id && s.minor === 'drive')
+        const same = (a: { x: number; y: number }, b: { x: number; y: number }) =>
+          Math.hypot(a.x - b.x, a.y - b.y) < 1
+        /** The far ends of the drive legs that touch `p` (either way round). */
+        const across = (p: { x: number; y: number }) =>
+          drives.flatMap((d) => (same(d.from, p) ? [d.to] : same(d.to, p) ? [d.from] : []))
+        // A drive is one leg, or two with an elbow between.
+        const viaDrive = (p: { x: number; y: number }) =>
+          across(p).some((o) => onBefore(o) || across(o).some(onBefore))
+        const meets = streets.some((st) => [st.from, st.to].some((p) => onBefore(p) || viaDrive(p)))
         expect(meets, `${region.id}: a street meets ${road.id} before its first obstacle`).toBe(
           true,
         )
@@ -448,12 +478,26 @@ describe('EARS-827: every stop place has a drive to its own road', () => {
           const onRoad = (p: { x: number; y: number }) =>
             Math.min(...line.map(([a, b]) => distanceToSegment(p, a, b))) < 1
           const atDoor = Math.min(...line.map(([a, b]) => distanceToSegment(s, a, b))) < 120
+          // From its base: under it, or beside it at its foot (DRIVE_SIDE).
           const drive = model.streets.filter(
             (st) =>
               st.minor === 'drive' &&
-              [st.from, st.to].some((p) => Math.hypot(p.x - s.x, p.y - s.y) < 40),
+              [st.from, st.to].some(
+                (p) => Math.abs(p.x - s.x) <= DRIVE_SIDE + 1 && Math.abs(p.y - s.y) <= 40,
+              ),
           )
           if (atDoor) continue
+          // A stop in the row of a street's places stands on that street (a
+          // level street in front of its foot), which meets the road.
+          const onStreet = model.streets.some(
+            (st) =>
+              st.minor === 'street' &&
+              st.region === regionOfStop(model, s) &&
+              Math.abs(st.from.y - st.to.y) < 0.5 &&
+              st.from.y > s.y &&
+              distanceToSegment(s, st.from, st.to) < GLUE_GAP,
+          )
+          if (drive.length === 0 && onStreet) continue
           expect(drive.length, `${stop.id}: a drive from its base`).toBeGreaterThan(0)
           // The drive's far end is on the stop's own road (an elbow at most between).
           const ends = model.streets
@@ -475,7 +519,7 @@ describe('EARS-827: every stop place has a drive to its own road', () => {
     })
   }
 
-  it('a drive meets a road behind the roof square on, and none is drawn where the road passes the door', () => {
+  it('a drive to a road behind the roof leaves beside the building at its foot, on the side the road comes from, and meets the road square on; none is drawn where the road passes the door', () => {
     const road = [
       { x: 0, y: 0 },
       { x: 1000, y: 0 },
@@ -483,10 +527,23 @@ describe('EARS-827: every stop place has a drive to its own road', () => {
     ]
     expect(driveTo({ x: 800, y: 360 }, road, 1)).toEqual([
       [
-        { x: 800, y: 330 },
-        { x: 800, y: 0 },
+        { x: 800 - DRIVE_SIDE, y: 336 },
+        { x: 800 - DRIVE_SIDE, y: 0 },
       ],
     ])
+    // That side blocked (another object): the other side.
+    const blocked = [{ left: 560, right: 640, top: 100, bottom: 300 }]
+    expect(driveTo({ x: 800, y: 360 }, road, 1, blocked)).toEqual([
+      [
+        { x: 800 + DRIVE_SIDE, y: 336 },
+        { x: 800 + DRIVE_SIDE, y: 0 },
+      ],
+    ])
+    // Its lane never runs under the drawing: it starts at the foot, beside it.
+    for (const [from] of driveTo({ x: 800, y: 360 }, road, 1)) {
+      expect(Math.abs(from.x - 800)).toBeGreaterThanOrEqual(DRIVE_SIDE)
+      expect(from.y).toBeGreaterThan(360 - 30)
+    }
     expect(driveTo({ x: 800, y: 90 }, road, 1)).toEqual([])
   })
 })
@@ -565,6 +622,90 @@ describe("the painter's obstacle lines close the road and run into the band's wo
       }
     })
   }
+})
+
+describe('EARS-828/827: no lane reads as a branch road glued to another (the re-review of #681)', () => {
+  for (const name of NAMES) {
+    it(`${name}: no two lanes (streets, drives), and no lane and a road, run side by side within ${GLUE_GAP} px centre to centre over more than ${GLUE_RUN} px`, () => {
+      const { model } = sceneOf(name)
+      const lanes = model.streets.filter((s) => s.minor)
+      for (const [i, a] of lanes.entries()) {
+        for (const b of lanes.slice(i + 1)) {
+          expect(
+            lanesGlued([a.from, a.to], [b.from, b.to]),
+            `${a.minor} ${JSON.stringify([a.from, a.to])} x ${b.minor} ${JSON.stringify([b.from, b.to])}`,
+          ).toBe(false)
+        }
+        for (const road of model.roads) {
+          for (const [p, q] of segmentsOf(road.points)) {
+            expect(
+              lanesGlued([a.from, a.to], [p, q]),
+              `${a.minor} ${JSON.stringify([a.from, a.to])} x ${road.id}`,
+            ).toBe(false)
+          }
+        }
+      }
+    })
+  }
+
+  it("branchStreets: a join that would cross an object or run beside a drive ends on that drive's foot instead", () => {
+    const region: SceneRegion = {
+      id: 'r',
+      title: 'R',
+      x: 0,
+      y: 0,
+      width: 2800,
+      height: 2400,
+      cx: 1400,
+      cy: 1200,
+      plate: { x: 0, y: 0 },
+      capital: false,
+      plateRevealed: true,
+      later: false,
+    }
+    const drive = [
+      [
+        { x: 780, y: 700 },
+        { x: 780, y: 100 },
+      ],
+    ] as const
+    const streets = branchStreets({
+      region,
+      loose: [{ x: 1000, y: 1000 }],
+      lane: { left: 230, right: 230 },
+      streetY: (y) => y + 84,
+      road: [
+        { x: 100, y: 100 },
+        { x: 2000, y: 100 },
+      ],
+      bands: [],
+      // The place itself, straight above the street's left end.
+      objects: [{ left: 870, right: 1130, top: 750, bottom: 1040 }],
+      drives: [{ legs: drive, joins: true }],
+    })
+    expect(streets.some((st) => st.to.x === 780 && st.to.y === 700)).toBe(true)
+    for (const st of streets) {
+      expect(lanesGlued([st.from, st.to], drive[0]), JSON.stringify(st)).toBe(false)
+      expect(
+        segmentMeetsBox(st.from, st.to, { left: 870, right: 1130, top: 750, bottom: 1040 }, 0),
+        JSON.stringify(st),
+      ).toBe(false)
+    }
+  })
+
+  it('lanesGlued: side by side within the gap is glued; one going on from the other, crossing it, or far apart is not', () => {
+    const at = (x1: number, y1: number, x2: number, y2: number) =>
+      [
+        { x: x1, y: y1 },
+        { x: x2, y: y2 },
+      ] as const
+    // The stand's old Doctor.School join beside the podcast studio's drive: 70 px apart over 330 px.
+    expect(lanesGlued(at(4530, 872, 4530, 1862), at(4600, 872, 4600, 1202))).toBe(true)
+    expect(lanesGlued(at(0, 0, 0, 500), at(0, 500, 0, 900))).toBe(false)
+    expect(lanesGlued(at(0, 0, 0, 500), at(-200, 250, 200, 250))).toBe(false)
+    expect(lanesGlued(at(0, 0, 0, 500), at(GLUE_GAP, 0, GLUE_GAP, 500))).toBe(false)
+    expect(lanesGlued(at(0, 0, 0, 500), at(100, 450, 100, 900))).toBe(false)
+  })
 })
 
 describe('EARS-828: a straight join from the streets to the road never crosses a band', () => {
