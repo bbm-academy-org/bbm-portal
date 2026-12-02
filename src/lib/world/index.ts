@@ -85,8 +85,15 @@ export {
   type CharacterSpot,
 } from './characters'
 export {
+  acrossTagDrop,
+  branchStreets,
   buildScene,
   cellBox,
+  driveTo,
+  growForest,
+  plantForest,
+  ROAD_HALF,
+  roadYardArea,
   clipStreets,
   gapLean,
   revealedRuns,
@@ -115,6 +122,7 @@ export {
   spreadAxis,
   wayLines,
   type SceneBox,
+  type SceneForest,
   type SceneGrid,
   type SceneGridRegion,
   type SceneLook,

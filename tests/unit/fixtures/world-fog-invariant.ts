@@ -1,5 +1,6 @@
 import {
   FOG_EDGE,
+  growForest,
   plateBox,
   sceneryBox,
   spriteBox,
@@ -16,9 +17,9 @@ import {
  * revealed boxes on its own, not through those helpers.
  *
  * It lists every violation as a readable line; `[]` means the model is clean.
- * A slice that adds something drawn on the ground (#670: forest bands, gap
- * forest, obstacles across a road) adds its boxes here, so the one test in
- * `world-fog.spec.ts` covers it too.
+ * A slice that adds something drawn on the ground adds its boxes here, so the
+ * one test in `world-fog.spec.ts` covers it too: #670's forest of the bands
+ * and between regions is grown from the model's recipe, as the painter grows it.
  */
 export function fogViolations(model: SceneModel): string[] {
   // Neighbouring boxes can leave a sub-pixel seam (rows lean on different
@@ -49,6 +50,10 @@ export function fogViolations(model: SceneModel): string[] {
   }
   for (const t of model.scenery) {
     if (!covered(sceneryBox(t))) out.push(`${t.kind} at ${t.x},${t.y} on fog`)
+  }
+  for (const t of growForest(model.forest, model.revealed)) {
+    const what = t.band ? `band ${t.band}` : 'wild'
+    if (!covered(sceneryBox(t))) out.push(`${what} ${t.kind} at ${t.x},${t.y} on fog`)
   }
   for (const st of model.streets) {
     for (const t of [0, 0.25, 0.5, 0.75, 1]) {

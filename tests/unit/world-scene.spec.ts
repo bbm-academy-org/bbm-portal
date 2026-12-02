@@ -12,6 +12,7 @@ import {
   boxesOverlap,
   distanceToSegment,
   footprintOf,
+  growForest,
   problemCount,
   REGION_PX,
   ROAD_CLEARANCE,
@@ -224,10 +225,16 @@ describe('regions, roads, fog, grey (EARS-834–837)', () => {
   it('the places of a region stand along its streets, which meet the roads', () => {
     const model = scene()
     // A place's street runs along the front of its yard — the ground in front of
-    // the base where its people can stand, sized from the file (#641).
+    // the base where its people can stand, sized from the file (#641). A road's
+    // stop stands by its road and a short drive joins the two (#670); the
+    // streets serve the rest.
     for (const s of model.sprites.filter((x) => x.kind === 'place')) {
-      const near = model.streets.some((st) => distanceToSegment(s, st.from, st.to) < 300)
-      expect(near, s.objectId).toBe(true)
+      const ways = [
+        ...model.roads.flatMap((r) => r.points.slice(1).map((p, i) => [r.points[i], p] as const)),
+        ...model.streets.map((st) => [st.from, st.to] as const),
+      ]
+      const near = Math.min(...ways.map(([a, b]) => distanceToSegment(s, a, b)))
+      expect(near, s.objectId).toBeLessThan(300)
     }
     // Each road starts on a capital street, never in the grass beside one (#669).
     const capital = model.regions.find((r) => r.capital)!
@@ -243,17 +250,30 @@ describe('regions, roads, fog, grey (EARS-834–837)', () => {
   it('grows trees and bushes on free ground: never on an object or its tag, never on a road', () => {
     const model = scene()
     expect(model.scenery.length).toBeGreaterThan(40)
+    const forest = growForest(model.forest, model.revealed)
+    expect(forest.length).toBeGreaterThan(400)
     const lines = wayLines(model.roads, model.streets)
-    for (const tree of model.scenery) {
+    for (const tree of [...model.scenery, ...forest]) {
       const box = sceneryBox(tree)
-      for (const s of model.sprites) expect(boxesOverlap(footprintOf(s), box)).toBe(false)
+      for (const s of model.sprites) {
+        // The forest of the bands and the gaps (EARS-828, #670) closes up to an
+        // obstacle across its road — kept off the road by the clearance below —
+        // and the people waiting there stand on the road in front of it.
+        if ((tree.band || tree.wild) && (s.kind === 'obstacle' || s.kind === 'character')) continue
+        expect(
+          boxesOverlap(footprintOf(s), box),
+          `${tree.kind} at ${tree.x},${tree.y} × ${s.key}`,
+        ).toBe(false)
+      }
       for (const [a, b] of lines) {
         expect(distanceToSegment({ x: tree.x, y: tree.y }, a, b)).toBeGreaterThan(ROAD_CLEARANCE)
       }
     }
-    // The same file grows the same wood.
+    // The same file grows the same wood, and a status grows no other: the
+    // forest's recipe holds nothing a status sets (#670).
     expect(scene().scenery).toEqual(model.scenery)
-  })
+    expect(scene({ 'town-key': 'done', 'quality-check': 'waiting' }).forest).toEqual(model.forest)
+  }, 30_000)
 
   it('the first view frames the capital and the start of its first road', () => {
     const model = scene()

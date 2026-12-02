@@ -25,7 +25,13 @@ import {
   type CharacterPlan,
 } from './characters'
 import { FOG_EDGE, revealedGround, type RevealedGround } from './fog'
-import { REGION_SIZE, REGION_STRIDE, type Cell, type WorldLayout } from './placement'
+import {
+  REGION_SIZE,
+  REGION_STRIDE,
+  type Cell,
+  type RoutedRoad,
+  type WorldLayout,
+} from './placement'
 import { worldProblems } from './problems'
 import type { World } from './schema'
 
@@ -138,6 +144,12 @@ export interface SceneStreet {
   from: { x: number; y: number }
   to: { x: number; y: number }
   later: boolean
+  /**
+   * A lane off a road (#670): a road region's street or a stop's drive. Drawn
+   * narrower than a road and without its dashed middle, so it never reads as
+   * a road of its own.
+   */
+  minor?: 'street' | 'drive'
 }
 
 /** A tree or a bush on free ground between places. */
@@ -148,6 +160,13 @@ export interface SceneScenery {
   x: number
   y: number
   scale: number
+  /**
+   * Forest of an obstacle's band (EARS-828): the obstacle's id. The band's wood
+   * is drawn from the file alone, so it stays when the obstacle opens (EARS-842).
+   */
+  band?: string
+  /** The wild forest of the ground between regions (EARS-828): roads cross it, nothing else. */
+  wild?: boolean
 }
 
 /**
@@ -210,6 +229,12 @@ export interface SceneSprite {
   toward?: -1 | 1
   /** Where the name tag hangs when not under (x, y) — a sleeper's, under the bench. */
   labelY?: number
+  /**
+   * An obstacle on its road (EARS-828, 841): the scene axis its line runs
+   * along — square to the road's run through it. `y` across a west–east road,
+   * `x` across a north–south one.
+   */
+  across?: 'x' | 'y'
 }
 
 export interface SceneModel {
@@ -225,7 +250,14 @@ export interface SceneModel {
    */
   revealed: SceneRevealedCell[]
   streets: SceneStreet[]
+  /** The sparse trees and bushes inside the regions. */
   scenery: SceneScenery[]
+  /**
+   * The forest of the bands and between the regions (EARS-828, #670): not the
+   * trees themselves but what grows them, from the file alone, so a status
+   * change never touches it. `growForest(forest, revealed)` grows the trees.
+   */
+  forest: SceneForest
   sprites: SceneSprite[]
   /** What the camera frames first: the capital and the start of its first road. */
   frame: { x: number; y: number; width: number; height: number }
@@ -488,9 +520,21 @@ export function buildScene(
   const capital = regions.find((r) => r.capital) ?? regions[0]
 
   // ── streets: one in front of each row of places, joined down the left ──────
+  // A region a road runs into gets its streets from the road later (EARS-828,
+  // #670): only for its places that are not stops, branching off the road
+  // before the region's first obstacle. Here: the capital and the regions no
+  // road enters.
+  const roadInto = new Map<string, RoutedRoad>()
+  for (const road of layout.roads) {
+    for (const c of road.path) {
+      const at = regionAtCell(layout, c)
+      if (at && !roadInto.has(at)) roadInto.set(at, road)
+    }
+  }
   const streets: SceneStreet[] = []
   const edges = new Map<string, { left: number; right: number; top: number; bottom: number }>()
   for (const region of regions) {
+    if (!region.capital && roadInto.has(region.id)) continue
     const own = [...anchors.entries()]
       .filter(([id]) => regionOf.get(id) === region.id)
       .map(([, a]) => a)
@@ -563,7 +607,7 @@ export function buildScene(
   const wholeRoads: SceneRoad[] = []
   const roads: SceneRoad[] = layout.roads.flatMap((road) => {
     const region = endOf.get(road.id) ?? ''
-    const { points, at, leans } = roadToScene(grid, road.path, road.stops)
+    const { points, at, leans, stops } = roadToScene(grid, road.path, road.stops)
     road.path.forEach((c, i) => {
       if (ground.has(c)) roadCellBoxes.set(`${c.x},${c.y}`, cellBox(grid, c, leans[i]))
     })
@@ -577,7 +621,14 @@ export function buildScene(
       exitAt[side].push(side === 'east' || side === 'west' ? p.y : p.x)
     }
     const later = regionById.get(region)?.later === true
-    wholeRoads.push({ id: road.id, region, later, points, stops: [], cells: [] })
+    wholeRoads.push({
+      id: road.id,
+      region,
+      later,
+      points,
+      stops,
+      cells: road.path.map((c) => ({ x: c.x, y: c.y })),
+    })
     // EARS-808: only the road's revealed cells, run by run.
     return revealedRuns(road.path, (c) => ground.has(c)).map(([a, b]) => {
       // A run reaches its outer cells' edges: the elbow on that edge, or halfway to the next cell.
@@ -637,6 +688,114 @@ export function buildScene(
     if (sb > right) lane({ x: right, y: bottom }, { x: sb, y: bottom })
   }
 
+  // ── the bands (EARS-828) and the ways off each road (#670) ───────────────
+  // All from the whole roads (fogged stretches too) and the file: nothing here
+  // moves with the fog or a status.
+  const bands = bandBoxes(grid, layout)
+  const wholeById = new Map(wholeRoads.map((r) => [r.id, r]))
+  const stopIds = new Set(world.roads.flatMap((r) => [...r.via, r.to]))
+  const obstacleIds = new Set(world.obstacles.map((o) => o.id))
+  for (const region of regions) {
+    const routed = roadInto.get(region.id)
+    const road = routed && wholeById.get(routed.id)
+    if (region.capital || !road) continue
+    const loose = world.places
+      .filter((p) => p.region === region.id && !stopIds.has(p.id) && anchors.has(p.id))
+      .map((p) => ({ ...anchors.get(p.id)!, yard: yards.get(p.id)?.half ?? 0 }))
+    const firstObstacle = Math.min(
+      road.points.length,
+      ...road.stops
+        .filter((s) => world.obstacles.some((o) => o.id === s.id && o.region === region.id))
+        .map((s) => s.index),
+    )
+    streets.push(
+      ...branchStreets({
+        region,
+        loose,
+        lane: laneOf.get(region.id) ?? { left: 230, right: 230 },
+        streetY: (rowY) => rowY + (streetOffsetOf.get(`${region.id}:${rowY}`) ?? STREET_OFFSET),
+        road: road.points.slice(0, firstObstacle),
+        bands: bands.filter((b) => b.region === region.id && !b.gate).map((b) => b.cell),
+        objects: [...anchors.entries()]
+          .filter(([id]) => regionOf.get(id) === region.id)
+          .map(([, a]) => ({
+            left: a.x - 130,
+            right: a.x + 130,
+            top: a.y - OBJECT_HEIGHT,
+            bottom: a.y + 40,
+          })),
+      }),
+    )
+  }
+  // Each stop place's drive to its own road (EARS-827, #670): a stop stands by
+  // its road, and a short way from its base meets the road square on.
+  for (const road of wholeRoads) {
+    for (const stop of road.stops) {
+      const a = anchors.get(stop.id)
+      if (!a || obstacleIds.has(stop.id) || !world.places.some((p) => p.id === stop.id)) continue
+      const region = regionById.get(regionOf.get(stop.id) ?? '')
+      if (!region) continue
+      for (const [from, to] of driveTo(a, road.points, stop.index)) {
+        streets.push({ region: region.id, from, to, later: region.later, minor: 'drive' })
+      }
+    }
+  }
+  /** Each obstacle's line on its road: square to the road's run through it (EARS-828). */
+  const acrossOf = new Map<string, 'x' | 'y'>()
+  /** Where an obstacle's road comes from (−1: from the west or the north; 1: the east or the south). */
+  const approachOf = new Map<string, { side: -1 | 1; run: number }>()
+  for (const road of wholeRoads) {
+    for (const stop of road.stops) {
+      if (!obstacleIds.has(stop.id)) continue
+      const p = road.points[stop.index]
+      const a = road.points[stop.index - 1] ?? p
+      const b = road.points[stop.index + 1] ?? p
+      const across = Math.abs(b.x - a.x) >= Math.abs(b.y - a.y) ? 'y' : 'x'
+      acrossOf.set(stop.id, across)
+      // The straight run of road before the obstacle, back towards the capital.
+      const axis = across === 'y' ? 'x' : 'y'
+      const other = across === 'y' ? 'y' : 'x'
+      let run = 0
+      for (let i = stop.index - 1; i >= 0; i -= 1) {
+        const q = road.points[i]
+        if (Math.abs(q[other] - p[other]) > 1) break
+        run = Math.abs(q[axis] - p[axis])
+      }
+      approachOf.set(stop.id, { side: a[axis] < p[axis] ? -1 : 1, run })
+    }
+  }
+  // EARS-828/852 (#670): the people waiting at an obstacle across its road stand
+  // ON the road in front of it, never beside it, so the forest closes up to the
+  // obstacle on both sides. Sized from the file like any yard (EARS-820).
+  for (const [id, approach] of approachOf) {
+    const who = possible.get(id)
+    const a = anchors.get(id)
+    if (!who || who.length === 0 || !a) continue
+    const across = acrossOf.get(id)!
+    const length = Math.min(ROAD_YARD_MAX, approach.run - 40)
+    const obstacle = world.obstacles.find((o) => o.id === id)!
+    const drop = across === 'y' ? acrossTagDrop(obstacle.kind) : 10
+    const onRoad = sizeRoadYard(
+      who.map((p) => peopleById.get(p)!),
+      world,
+      (run, head) =>
+        roadYardArea(across, approach.side, run, head, obstacleBody(obstacle.kind).right + 10),
+      length,
+      [
+        tagBox(obstacle.title, 0, drop),
+        obstacleBody(obstacle.kind),
+        // Off every street and drive that joins the road here.
+        ...streets.map((st) => ({
+          left: Math.min(st.from.x, st.to.x) - STREET_EDGE - a.x,
+          right: Math.max(st.from.x, st.to.x) + STREET_EDGE - a.x,
+          top: Math.min(st.from.y, st.to.y) - STREET_EDGE - a.y,
+          bottom: Math.max(st.from.y, st.to.y) + STREET_EDGE - a.y,
+        })),
+      ],
+    )
+    if (onRoad) yards.set(id, onRoad)
+  }
+
   const sprites: SceneSprite[] = []
   /** Every sprite, fogged ones too: the scenery keeps off them, so trees never move with the fog. */
   const everySprite: SceneSprite[] = []
@@ -669,6 +828,10 @@ export function buildScene(
   const lieAt = (placeId: string) => {
     const n = slotsUsed.get(placeId) ?? 0
     slotsUsed.set(placeId, n + 1)
+    return slotAt(placeId, n)
+  }
+  /** The n-th spot where things lie at a place. */
+  const slotAt = (placeId: string, n: number) => {
     const [dx, dy] = ITEM_SLOTS[n % ITEM_SLOTS.length]
     const ring = Math.floor(n / ITEM_SLOTS.length) * 0.18
     const base = anchorOf(placeId)
@@ -795,6 +958,10 @@ export function buildScene(
         look: laterOf(obstacle.id) ? 'grey' : 'full',
         state,
         label: obstacle.title,
+        ...(acrossOf.has(obstacle.id) ? { across: acrossOf.get(obstacle.id) } : {}),
+        ...(acrossOf.get(obstacle.id) === 'y'
+          ? { labelY: anchorOf(obstacle.id).y + acrossTagDrop(obstacle.kind) }
+          : {}),
       },
       cellOf(obstacle.id),
     )
@@ -875,6 +1042,20 @@ export function buildScene(
 
   sprites.sort((a, b) => a.depth - b.depth || a.key.localeCompare(b.key))
 
+  // The forest's recipe (EARS-828, #670): every input from the file — whole
+  // roads, unclipped streets, every sprite fogged or not — so trees never move
+  // with the fog or a status.
+  const keepOut = forestKeepOut(everySprite, yards, anchors, [
+    // Every spot where a key or an empty chair can ever lie (counted from the
+    // file), so no bush ever covers one whatever is «готово».
+    ...[...lyingCount].flatMap(([place, count]) =>
+      Array.from({ length: count }, (_, n) =>
+        footprintOf({ kind: 'chair', ...slotAt(place, n), width: WIDTH.chair }),
+      ),
+    ),
+  ])
+  const forest = forestRecipe(regions, bands, wholeRoads, streets, keepOut)
+
   const width = Math.max(0, ...regions.map((r) => r.x + r.width))
   const height = Math.max(0, ...regions.map((r) => r.y + r.height))
 
@@ -912,7 +1093,12 @@ export function buildScene(
     revealed,
     // EARS-835: a street is drawn only on revealed ground.
     streets: clipStreets(streets, revealed),
-    scenery: growScenery(regions, wholeRoads, streets, everySprite, width, height, revealed),
+    // Inside a region: its sparse trees, off its bands, which carry forest.
+    scenery: growScenery(regions, wholeRoads, streets, everySprite, width, height, revealed).filter(
+      (t) =>
+        regions.some((r) => insideBox(t, regionBox(r))) && !bands.some((b) => insideBox(t, b.box)),
+    ),
+    forest,
     sprites,
     frame,
     start: { x: frame.x + frame.width / 2, y: frame.y + frame.height / 2 },
@@ -1197,6 +1383,488 @@ function acrossGrid(grid: number, line: number, size: number, gap: number): numb
   const start = grid * (size + gap)
   if (line < REGION_SIZE) return start + ((line + 0.5) / REGION_SIZE) * size
   return start + size + ((line - REGION_SIZE + 0.5) / (REGION_STRIDE - REGION_SIZE)) * gap
+}
+
+// ── bands, streets off the road, forest (slice 10c, #670) ────────────────────
+
+/** The region a world cell lies in, by the layout's region boxes. */
+function regionAtCell(layout: WorldLayout, c: Cell): string | undefined {
+  for (const [id, r] of Object.entries(layout.regions)) {
+    if (c.x >= r.x && c.y >= r.y && c.x < r.x + r.size && c.y < r.y + r.size) return id
+  }
+  return undefined
+}
+
+const regionBox = (r: Pick<SceneRegion, 'x' | 'y' | 'width' | 'height'>): SceneBox => ({
+  left: r.x,
+  top: r.y,
+  right: r.x + r.width,
+  bottom: r.y + r.height,
+})
+
+const insideBox = (p: { x: number; y: number }, b: SceneBox) =>
+  p.x >= b.left && p.x <= b.right && p.y >= b.top && p.y <= b.bottom
+
+/** A band cell of an obstacle on the scene plane (the obstacle's own cell included, `gate`). */
+interface BandBox {
+  obstacle: string
+  region: string
+  /** Where its wood stands: the strip along the obstacle's line, cut to the cell. */
+  box: SceneBox
+  /** The whole band cell: no street crosses it. */
+  cell: SceneBox
+  gate: boolean
+}
+
+/**
+ * Each obstacle's band (EARS-828) on the scene plane: a box per band cell, and
+ * the obstacle's own cell, whose wood closes up to the road through it.
+ */
+function bandBoxes(grid: SceneGrid, layout: WorldLayout): BandBox[] {
+  const out: BandBox[] = []
+  for (const [obstacle, cells] of Object.entries(layout.bands)) {
+    const own = layout.objects[obstacle]
+    if (!own || cells.length === 0) continue
+    const region = own.region
+    // The band is the obstacle's line across its region: a column when its
+    // cells share the obstacle's x, a row otherwise. A region's spread puts
+    // its outer cells' edges far from the obstacle's line (an unused line is
+    // interpolated out to the region edge), so the wood stands on a strip
+    // along that line, BAND_HALF either side, as long as each band cell.
+    const line = gridToScene(grid, own)
+    const column = cells.every((c) => c.x === own.x)
+    const strip = (c: Cell): SceneBox => {
+      const box = cellBox(grid, c)
+      return column
+        ? { ...box, left: line.x - BAND_HALF, right: line.x + BAND_HALF }
+        : { ...box, top: line.y - BAND_HALF - 60, bottom: line.y + BAND_HALF - 60 }
+    }
+    for (const c of cells) {
+      out.push({ obstacle, region, box: strip(c), cell: cellBox(grid, c), gate: false })
+    }
+    out.push({ obstacle, region, box: strip(own), cell: cellBox(grid, own), gate: true })
+  }
+  return out
+}
+
+/**
+ * Half the width of a band's strip of forest: three or four trees deep, so the
+ * band reads as a wall across its region even from the lowest zoom (0.3).
+ */
+const BAND_HALF = 320
+
+const segmentHitsBox = (
+  a: { x: number; y: number },
+  b: { x: number; y: number },
+  box: SceneBox,
+  pad: number,
+) =>
+  Math.max(a.x, b.x) > box.left - pad &&
+  Math.min(a.x, b.x) < box.right + pad &&
+  Math.max(a.y, b.y) > box.top - pad &&
+  Math.min(a.y, b.y) < box.bottom + pad
+
+/** The point of a polyline nearest `p`. */
+function nearestOn(
+  p: { x: number; y: number },
+  line: ReadonlyArray<{ x: number; y: number }>,
+): { x: number; y: number } {
+  if (line.length === 1) return line[0]
+  let best = line[0]
+  let dist = Infinity
+  for (let i = 1; i < line.length; i++) {
+    const a = line[i - 1]
+    const b = line[i]
+    const dx = b.x - a.x
+    const dy = b.y - a.y
+    const len = dx * dx + dy * dy
+    const t = len === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len))
+    const q = { x: a.x + t * dx, y: a.y + t * dy }
+    const d = Math.hypot(p.x - q.x, p.y - q.y)
+    if (d < dist) {
+      dist = d
+      best = q
+    }
+  }
+  return best
+}
+
+/**
+ * A road region's streets (EARS-828, #670): a street in front of each row of
+ * its places that are not stops, joined down their left, kept off the region's
+ * bands, and one street from that network to the road's stretch before the
+ * region's first obstacle — so a street place is never behind a lock. A region
+ * whose every place is a stop has no street: its places stand on the road.
+ */
+export function branchStreets(input: {
+  region: SceneRegion
+  /** The places that are not stops: their anchors and their yards' half-widths. */
+  loose: Array<{ x: number; y: number; yard?: number }>
+  lane: { left: number; right: number }
+  streetY: (rowY: number) => number
+  /** The road's points up to (not including) the region's first obstacle. */
+  road: Array<{ x: number; y: number }>
+  bands: SceneBox[]
+  /** The region's objects: a joining street keeps off them where it can. */
+  objects: SceneBox[]
+}): SceneStreet[] {
+  const { region, loose, lane, streetY, bands, objects } = input
+  if (loose.length === 0) return []
+  const box = regionBox(region)
+  const first = input.road.findIndex((p) => insideBox(p, box))
+  // Where the road has not reached the region before its first obstacle, it
+  // meets the street at the obstacle's near side: the last point before it.
+  const stretch = first >= 0 ? input.road.slice(first) : input.road.slice(-1)
+  const xs = loose.map((a) => a.x)
+  const rowCount = new Set(loose.map((a) => a.y)).size
+  // A street ends at its outermost place (no stub into the grass, which reads
+  // as a road to nowhere); only the lane joining several rows runs further left.
+  // An end the lane or the join may leave from passes beyond the outer
+  // columns' yards, where people stand; the ends nothing leaves from are
+  // trimmed back to `STREET_STUB` once the join is chosen.
+  const minX = Math.min(...xs)
+  const maxX = Math.max(...xs)
+  const yardAt = (x: number) =>
+    Math.max(0, ...loose.filter((a) => a.x === x).map((a) => a.yard ?? 0)) + STREET_EDGE + 33
+  let left = minX - Math.max(STREET_STUB, yardAt(minX), rowCount > 1 ? lane.left : 0)
+  let right = maxX + Math.max(STREET_STUB, Math.min(lane.right, yardAt(maxX)))
+  // Off the bands: a band right of the places ends the streets before it, one left of them starts them after it.
+  const keep = STREET_EDGE + 2
+  for (const b of bands) {
+    if (b.left >= Math.max(...xs)) right = Math.min(right, b.left - keep)
+    if (b.right <= Math.min(...xs)) left = Math.max(left, b.right + keep)
+  }
+  const rows = [...new Set(loose.map((a) => a.y))].sort((a, b) => a - b).map(streetY)
+  const out: SceneStreet[] = []
+  const street = (from: { x: number; y: number }, to: { x: number; y: number }) =>
+    out.push({ region: region.id, from, to, later: region.later, minor: 'street' })
+  for (const y of rows) street({ x: left, y }, { x: right, y })
+  if (rows.length > 1) street({ x: left, y: rows[0] }, { x: left, y: rows[rows.length - 1] })
+  /** Trims every row street's end that nothing leaves from (`used`) back to its outer place. */
+  const trim = (used?: { x: number; y: number }) => {
+    for (const st of out.slice(0, rows.length)) {
+      if (st.to !== used) st.to = { x: Math.min(st.to.x, maxX + STREET_STUB), y: st.to.y }
+      if (rows.length === 1 && st.from !== used) {
+        st.from = { x: Math.max(st.from.x, minX - STREET_STUB), y: st.from.y }
+      }
+    }
+    return out
+  }
+  if (stretch.length === 0) return trim()
+
+  // The join: from the network's nearest street end to the nearest road point,
+  // straight or with one elbow — the elbow that crosses fewer objects.
+  const ends = out.flatMap((s) => [s.from, s.to])
+  let pick = { from: ends[0], to: nearestOn(ends[0], stretch), d: Infinity }
+  for (const e of ends) {
+    const to = nearestOn(e, stretch)
+    const d = Math.hypot(e.x - to.x, e.y - to.y)
+    if (d < pick.d - 0.5) pick = { from: e, to, d }
+  }
+  const { from, to } = pick
+  if (pick.d < 0.5) return trim(from)
+  const hits = (elbow: { x: number; y: number }) =>
+    objects.filter((o) => segmentHitsBox(from, elbow, o, 0) || segmentHitsBox(elbow, to, o, 0))
+      .length +
+    100 *
+      bands.filter((b) => segmentHitsBox(from, elbow, b, 0) || segmentHitsBox(elbow, to, b, 0))
+        .length
+  // Straight when it can be — never across a band (EARS-828): then the elbow.
+  if ((Math.abs(from.x - to.x) < 0.5 || Math.abs(from.y - to.y) < 0.5) && hits(to) < 100) {
+    trim(from)
+    street(from, to)
+    return out
+  }
+  const upright = { x: from.x, y: to.y }
+  const level = { x: to.x, y: from.y }
+  const elbow = hits(level) < hits(upright) ? level : upright
+  // No way round a band: no join (the band test then fails loudly).
+  if (hits(elbow) >= 100) return trim()
+  trim(from)
+  street(from, elbow)
+  street(elbow, to)
+  return out
+}
+
+/** How far a road region's street runs past its outermost place (#670). */
+const STREET_STUB = 70
+
+/**
+ * What the forest keeps off, from the file alone so a status change never
+ * moves a tree (EARS-820): every place, conveyor and goal (their footprint does
+ * not change with their state), each obstacle's road through it — the wood
+ * closes up to its sides (EARS-828) — and every yard, where people stand: only bushes grow
+ * there, low enough to leave a person in sight.
+ */
+function forestKeepOut(
+  sprites: readonly SceneSprite[],
+  yards: ReadonlyMap<string, Yard>,
+  anchors: ReadonlyMap<string, { x: number; y: number }>,
+  lying: readonly SceneBox[],
+): { hard: SceneBox[]; yards: SceneBox[] } {
+  const out: SceneBox[] = [...lying]
+  for (const s of sprites) {
+    if (s.kind === 'place' || s.kind === 'conveyor' || s.kind === 'goal') out.push(footprintOf(s))
+    if (s.kind !== 'obstacle') continue
+    out.push(
+      s.across === 'y'
+        ? { left: s.x - 60, right: s.x + 60, top: s.y - 110, bottom: s.y + 70 }
+        : { left: s.x - 80, right: s.x + 80, top: s.y - 200, bottom: s.y + 50 },
+    )
+  }
+  const low: SceneBox[] = []
+  for (const [id, yard] of yards) {
+    const a = anchors.get(id)
+    // A crowd waiting on the road (#670) stands where no tree grows anyway.
+    if (a && !yard.area)
+      low.push({
+        left: a.x - yard.half,
+        right: a.x + yard.half,
+        top: a.y,
+        bottom: a.y + yard.depth,
+      })
+  }
+  return { hard: out, yards: low }
+}
+
+/**
+ * The forest of EARS-828 as the file sets it (#670): where it grows and what
+ * it keeps off — a few hundred numbers, not the thousands of trees they grow
+ * (`growForest`). Built from the file alone (EARS-820): whole roads, unclipped
+ * streets and every object fogged or not, so the same file always grows the
+ * same wood whatever the statuses and the fog.
+ */
+export interface SceneForest {
+  /** The ground the wild wood may cover: this box less every region. */
+  extent: SceneBox
+  regions: SceneBox[]
+  /** Each band's strip of dense wood, by obstacle. */
+  bands: Array<{ obstacle: string; box: SceneBox }>
+  /** Nothing grows on these: the objects, the road through each obstacle, every lying spot, the castle. */
+  hard: SceneBox[]
+  /** Only bushes grow on these: the yards, where people stand. */
+  low: SceneBox[]
+  /** Every road (whole) and street as a segment `[x1, y1, x2, y2]`: trees keep their clearance. */
+  ways: Array<[number, number, number, number]>
+}
+
+function forestRecipe(
+  regions: readonly SceneRegion[],
+  bands: readonly BandBox[],
+  roads: readonly SceneRoad[],
+  streets: readonly SceneStreet[],
+  keepOut: { hard: readonly SceneBox[]; yards: readonly SceneBox[] },
+): SceneForest {
+  // Whole pixels, rounded outward: a keep-out never shrinks.
+  const round = (b: SceneBox): SceneBox => ({
+    left: Math.floor(b.left),
+    top: Math.floor(b.top),
+    right: Math.ceil(b.right),
+    bottom: Math.ceil(b.bottom),
+  })
+  const hard = keepOut.hard.map(round)
+  for (const r of regions) {
+    if (r.landmark) {
+      hard.push({
+        left: r.landmark.x - 270,
+        right: r.landmark.x + 270,
+        top: r.landmark.y - 400,
+        bottom: r.landmark.y + 120,
+      })
+    }
+  }
+  const MARGIN = 900
+  // Region cells may be negative (EARS-829): the wood starts at the first region.
+  const extent = {
+    left: Math.min(0, ...regions.map((r) => r.x)) - MARGIN,
+    top: Math.min(0, ...regions.map((r) => r.y)) - MARGIN,
+    right: Math.max(0, ...regions.map((r) => r.x + r.width)) + MARGIN,
+    bottom: Math.max(0, ...regions.map((r) => r.y + r.height)) + MARGIN,
+  }
+  return {
+    extent,
+    regions: regions.map(regionBox),
+    bands: bands.map((b) => ({ obstacle: b.obstacle, box: round(b.box) })),
+    hard,
+    low: keepOut.yards.map(round),
+    ways: wayLines(roads, streets).map(
+      ([a, b]) =>
+        [Math.round(a.x), Math.round(a.y), Math.round(b.x), Math.round(b.y)] as [
+          number,
+          number,
+          number,
+          number,
+        ],
+    ),
+  }
+}
+
+/** The wild wood's planting step: a tree is ~190 px wide, so neighbours overlap into one wood. */
+const FOREST_STEP = { x: 118, y: 84 }
+/** A band's planting step: denser still, so its trees stand shoulder to shoulder. */
+const BAND_STEP = { x: 84, y: 60 }
+
+/** Boxes bucketed on a coarse grid, so a lookup reads only its neighbourhood. */
+class Buckets<T> {
+  private readonly cells = new Map<string, T[]>()
+  constructor(private readonly size = 512) {}
+  add(box: SceneBox, item: T) {
+    const s = this.size
+    for (let y = Math.floor(box.top / s); y <= Math.floor(box.bottom / s); y += 1) {
+      for (let x = Math.floor(box.left / s); x <= Math.floor(box.right / s); x += 1) {
+        const key = `${x},${y}`
+        const cell = this.cells.get(key)
+        if (cell) cell.push(item)
+        else this.cells.set(key, [item])
+      }
+    }
+  }
+  near(box: SceneBox): Set<T> {
+    const s = this.size
+    const out = new Set<T>()
+    for (let y = Math.floor(box.top / s); y <= Math.floor(box.bottom / s); y += 1) {
+      for (let x = Math.floor(box.left / s); x <= Math.floor(box.right / s); x += 1) {
+        for (const item of this.cells.get(`${x},${y}`) ?? []) out.add(item)
+      }
+    }
+    return out
+  }
+}
+
+/**
+ * The impassable forest of EARS-828 (#670), every tree of it, whatever the
+ * fog: dense trees on every band (shoulder to shoulder, from one region edge
+ * to the other, closing up to the road through the obstacle) and trees and
+ * bushes on all the ground between regions, each kept off every road and
+ * street by its clearance and off the objects. Deterministic: the same recipe
+ * grows the same wood. `growForest` clips it to the revealed ground.
+ */
+export function plantForest(forest: SceneForest): SceneScenery[] {
+  const hard = new Buckets<SceneBox>()
+  for (const b of forest.hard) hard.add(b, b)
+  const low = new Buckets<SceneBox>()
+  for (const b of forest.low) low.add(b, b)
+  const ways = new Buckets<SceneForest['ways'][number]>()
+  const reachMax = ROAD_CLEARANCE + 40 * 1.25 + 120
+  for (const w of forest.ways) {
+    ways.add(
+      {
+        left: Math.min(w[0], w[2]) - reachMax,
+        right: Math.max(w[0], w[2]) + reachMax,
+        top: Math.min(w[1], w[3]) - reachMax,
+        bottom: Math.max(w[1], w[3]) + reachMax,
+      },
+      w,
+    )
+  }
+  const fits = (it: SceneScenery) => {
+    const box = sceneryBox(it)
+    for (const b of hard.near(box)) if (boxesOverlap(b, box)) return false
+    const probes = [
+      { x: it.x, y: it.y + 20 * it.scale },
+      { x: it.x, y: it.y - (it.kind === 'tree' ? 90 : 25) * it.scale },
+    ]
+    const reach = ROAD_CLEARANCE + (it.kind === 'tree' ? 40 : 30) * it.scale
+    for (const w of ways.near(box)) {
+      const a = { x: w[0], y: w[1] }
+      const b = { x: w[2], y: w[3] }
+      if (probes.some((p) => distanceToSegment(p, a, b) < reach)) return false
+    }
+    return true
+  }
+  /** Plants one tree (or, where a tree does not fit, a bush) at a lattice point. */
+  const plant = (gx: number, gy: number, salt: number, band: string | undefined) => {
+    const at = {
+      x: Math.round(gx + (hash(gx, gy, salt) - 0.5) * (band ? 36 : 50)),
+      y: Math.round(gy + (hash(gx, gy, salt + 1) - 0.5) * (band ? 28 : 40)),
+    }
+    const pick = hash(gx, gy, salt + 3)
+    const item: SceneScenery = {
+      // A band is a wall of trees; the wild wood mixes in bushes.
+      kind: !band && hash(gx, gy, salt + 2) < 0.28 ? 'bush' : 'tree',
+      tone: pick < 0.12 ? 2 : pick < 0.55 ? 1 : 0,
+      ...at,
+      scale: Math.round((0.95 + hash(gx, gy, salt + 4) * 0.3) * 100) / 100,
+      ...(band ? { band } : { wild: true }),
+    }
+    // On a yard a tree would hide the people standing there: a bush instead.
+    if (item.kind === 'tree') {
+      const box = sceneryBox(item)
+      for (const b of low.near(box)) {
+        if (boxesOverlap(b, box)) {
+          item.kind = 'bush'
+          break
+        }
+      }
+    }
+    // Where a tree does not fit (a road's or an obstacle's edge), a bush may:
+    // the wood closes right up to them.
+    if (!fits(item)) {
+      if (item.kind === 'bush') return undefined
+      item.kind = 'bush'
+      if (!fits(item)) return undefined
+    }
+    return item
+  }
+
+  const out: SceneScenery[] = []
+  const { extent } = forest
+  // The bands: their own, denser lattice, once per point however many band
+  // cells share it.
+  const seen = new Set<string>()
+  for (const { obstacle, box } of forest.bands) {
+    const y0 = Math.ceil(box.top / BAND_STEP.y) * BAND_STEP.y
+    for (let gy = y0; gy <= box.bottom; gy += BAND_STEP.y) {
+      const row = Math.round(gy / BAND_STEP.y)
+      const shift = row % 2 === 0 ? 0 : BAND_STEP.x / 2
+      const x0 = Math.ceil((box.left - shift) / BAND_STEP.x) * BAND_STEP.x + shift
+      for (let gx = x0; gx <= box.right; gx += BAND_STEP.x) {
+        const key = `${gx},${gy}`
+        if (seen.has(key)) continue
+        seen.add(key)
+        const item = plant(gx, gy, 22, obstacle)
+        if (item) out.push(item)
+      }
+    }
+  }
+  const inBand = (p: { x: number; y: number }) => forest.bands.some((b) => insideBox(p, b.box))
+  let row = 0
+  for (let gy = extent.top; gy <= extent.bottom; gy += FOREST_STEP.y, row += 1) {
+    const shift = row % 2 === 0 ? 0 : FOREST_STEP.x / 2
+    for (let gx = extent.left + shift; gx <= extent.right; gx += FOREST_STEP.x) {
+      const p = { x: gx, y: gy }
+      if (forest.regions.some((r) => insideBox(p, r)) || inBand(p)) continue
+      const item = plant(gx, gy, 12, undefined)
+      if (item && !forest.regions.some((r) => insideBox(item, r))) out.push(item)
+    }
+  }
+  return out.sort((a, b) => a.y - b.y || a.x - b.x)
+}
+
+/**
+ * The forest on the revealed ground (EARS-835, #671/#670): `plantForest`'s
+ * trees whose whole box — corners, edge middles and middle — lies on revealed
+ * cells; nothing of a tree over the fog.
+ */
+export function growForest(
+  forest: SceneForest,
+  revealed: readonly SceneRevealedCell[],
+  planted: readonly SceneScenery[] = plantForest(forest),
+): SceneScenery[] {
+  const cells = new Buckets<SceneBox>()
+  for (const { box } of revealed) cells.add(box, box)
+  const on = (x: number, y: number) => {
+    for (const b of cells.near({ left: x, right: x, top: y, bottom: y })) {
+      if (x >= b.left && x <= b.right && y >= b.top && y <= b.bottom) return true
+    }
+    return false
+  }
+  return planted.filter((t) => {
+    const b = sceneryBox(t)
+    const xs = [b.left, (b.left + b.right) / 2, b.right]
+    const ys = [b.top, (b.top + b.bottom) / 2, b.bottom]
+    return xs.every((x) => ys.every((y) => on(x, y)))
+  })
 }
 
 function boundsOf(points: ReadonlyArray<{ x: number; y: number }>) {
@@ -1656,6 +2324,8 @@ export interface Yard {
   depth: number
   blocked: readonly SceneBox[]
   slots: ReadonlyMap<string, { x: number; y: number } | null>
+  /** The ground the crowd packs on, when it is not `yardArea` (a road in front of an obstacle, #670). */
+  area?: SceneBox
 }
 
 /**
@@ -1739,7 +2409,7 @@ function sizeYard(
  * each takes the spot reserved for their widest shape — which always fits.
  */
 function placeCrowd(crowd: readonly CharacterPlan[], world: World, yard: Yard): PackedCrowd {
-  const area = { ...yardArea(yard.half), bottom: yard.depth }
+  const area = yard.area ?? { ...yardArea(yard.half), bottom: yard.depth }
   const fit = packCrowd(crowd, world, area, yard.blocked)
   if (fit.spots.every(Boolean)) return fit
   return {
@@ -1747,6 +2417,118 @@ function placeCrowd(crowd: readonly CharacterPlan[], world: World, yard: Yard): 
     spots: crowd.map((p) => yard.slots.get(p.personId) ?? null),
     depth: yard.depth,
   }
+}
+
+/** How far along its road an obstacle's waiting crowd may stand (#670). */
+const ROAD_YARD_MAX = 1100
+/** The road's half-width as the painter draws it (its sand; the edge adds 7). */
+export const ROAD_HALF = 33
+
+/** How far below its anchor an obstacle across a west–east road hangs its name tag. */
+export function acrossTagDrop(kind: string): number {
+  return ROAD_HALF + (kind === 'barrier' ? 50 : 10)
+}
+
+/** An obstacle's body around its anchor, as its crowd keeps off it. */
+function obstacleBody(kind: string): SceneBox {
+  // Its art's whole width: a gate narrowed across a west–east road still keeps
+  // its people a step off.
+  const half = (OBSTACLE_WIDTH[kind] ?? 220) / 2
+  return { left: -half, right: half, top: -200, bottom: ROAD_HALF + 10 }
+}
+
+/**
+ * The road in front of an obstacle across it (#670), relative to the
+ * obstacle's anchor: on the side the road comes from, up to `length` along it.
+ * On a west–east road the people stand side by side with their feet on the
+ * road; on a north–south road one behind the other.
+ */
+export function roadYardArea(
+  across: 'x' | 'y',
+  side: -1 | 1,
+  length: number,
+  head = 150,
+  near = 90,
+): SceneBox {
+  const far = Math.max(near + 1, length)
+  if (across === 'y') {
+    // Feet on the road's middle line: the area's top is the tallest head
+    // (`head` above the feet), its bottom only the tag under the near verge.
+    return side < 0
+      ? { left: -far, right: -near, top: -head, bottom: ROAD_HALF + 48 }
+      : { left: near, right: far, top: -head, bottom: ROAD_HALF + 48 }
+  }
+  // One behind the other on a north–south road, nearest the obstacle first.
+  return side < 0
+    ? { left: -150, right: 150, top: -230 - far, bottom: -230 }
+    : { left: -150, right: 150, top: 70, bottom: 70 + far }
+}
+
+/**
+ * EARS-820/852 (#670): a crowd's yard on the road in front of an obstacle —
+ * everyone who can ever wait there, at their widest; none when they do not all
+ * fit (the obstacle keeps its yard beside the road then).
+ */
+function sizeRoadYard(
+  people: ReadonlyArray<World['people'][number]>,
+  world: World,
+  area: (length: number, head: number) => SceneBox,
+  length: number,
+  blocked: readonly SceneBox[],
+): Yard | undefined {
+  const shapes = people.map((person) => widestShape(person, world))
+  const head = Math.max(0, ...shapes.map((s) => -s.figure.top))
+  // As short a stretch of road as holds them all: they stand close to the obstacle.
+  for (let run = Math.min(400, length); ; run = Math.min(length, run + 200)) {
+    const ground = area(run, head)
+    const spots = packCharacters(shapes, ground, blocked)
+    if (spots.every(Boolean)) {
+      return {
+        half: Math.max(-ground.left, ground.right),
+        depth: ground.bottom,
+        blocked,
+        slots: new Map(people.map((p, i) => [p.id, spots[i]])),
+        area: ground,
+      }
+    }
+    if (run >= length) return undefined
+  }
+}
+
+/**
+ * A stop's drive to its road (#670): from the stop's base square onto the
+ * road's run nearest it (the runs next to the stop's own point), level or
+ * upright, with one elbow when it must. None when the road passes its door.
+ */
+export function driveTo(
+  a: { x: number; y: number },
+  road: ReadonlyArray<{ x: number; y: number }>,
+  index: number,
+): Array<[{ x: number; y: number }, { x: number; y: number }]> {
+  const from = { x: a.x, y: a.y - 30 }
+  const near = road.slice(Math.max(0, index - 2), index + 3)
+  let best: { q: { x: number; y: number }; d: number; level: boolean } | undefined
+  for (let i = 1; i < near.length; i += 1) {
+    const p = near[i - 1]
+    const r = near[i]
+    if (Math.hypot(r.x - p.x, r.y - p.y) < 0.5) continue
+    const level = Math.abs(r.y - p.y) < Math.abs(r.x - p.x)
+    // Square onto the run where the stop faces it; its nearer end otherwise.
+    const q = level
+      ? { x: Math.max(Math.min(p.x, r.x), Math.min(Math.max(p.x, r.x), from.x)), y: p.y }
+      : { x: p.x, y: Math.max(Math.min(p.y, r.y), Math.min(Math.max(p.y, r.y), from.y)) }
+    const d = Math.hypot(q.x - from.x, q.y - from.y)
+    if (!best || d < best.d) best = { q, d, level }
+  }
+  if (!best || best.d < ROAD_HALF + 40) return []
+  const { q, level } = best
+  if (Math.abs(q.x - from.x) < 0.5 || Math.abs(q.y - from.y) < 0.5) return [[from, q]]
+  // Meet the road square on: the drive's last leg crosses the run.
+  const elbow = level ? { x: q.x, y: from.y } : { x: from.x, y: q.y }
+  return [
+    [from, elbow],
+    [elbow, q],
+  ]
 }
 
 /**
