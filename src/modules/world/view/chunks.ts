@@ -46,3 +46,49 @@ export function discPoints(x: number, y: number, r: number): Array<{ x: number; 
     return { x: x + Math.cos(a) * r, y: y + Math.sin(a) * r }
   })
 }
+
+/** An inclusive range of far tiles (`ground.ts`), by tile index. */
+export interface TileRange {
+  x0: number
+  x1: number
+  y0: number
+  y1: number
+}
+
+/**
+ * The far tiles a camera needs: those over the shown rectangle, clamped to
+ * `extent` (where anything is painted). Off the painted world there is
+ * nothing to bake — the camera background is the grass colour — so a view
+ * wholly outside it needs no tile at all (null).
+ */
+export function tileRange(shown: Rect, extent: Rect | null, tile: number): TileRange | null {
+  if (!extent || !intersects(shown, extent)) return null
+  const left = Math.max(shown.left, extent.left)
+  const top = Math.max(shown.top, extent.top)
+  // The right and bottom edges are exclusive: a view ending exactly on a tile
+  // border does not need the next tile.
+  const right = Math.min(shown.right, extent.right)
+  const bottom = Math.min(shown.bottom, extent.bottom)
+  return {
+    x0: Math.floor(left / tile),
+    x1: Math.ceil(right / tile) - 1,
+    y0: Math.floor(top / tile),
+    y1: Math.ceil(bottom / tile) - 1,
+  }
+}
+
+/** The world rectangle of far tile (tx, ty). */
+export function tileRect(tx: number, ty: number, tile: number): Rect {
+  return { left: tx * tile, top: ty * tile, right: (tx + 1) * tile, bottom: (ty + 1) * tile }
+}
+
+/**
+ * How many far tiles may be kept baked: twice the most a screen of `size` can
+ * need at the camera's lowest zoom, so panning back and forth over about two
+ * screens re-bakes nothing, while a long pan cannot pile up textures.
+ */
+export function tileBudget(size: { width: number; height: number }, minZoom: number, tile: number) {
+  const across = Math.ceil(size.width / minZoom / tile) + 1
+  const down = Math.ceil(size.height / minZoom / tile) + 1
+  return 2 * across * down
+}

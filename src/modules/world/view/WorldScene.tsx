@@ -24,6 +24,8 @@ import type { WorldSceneControl } from './phaser-scene'
  * object's drawn state and each goal's «k/n») and `data-builds` (how many
  * times it was painted), so an end-to-end test can tell that a status change
  * reached the scene without a reload (EARS-863) — again without reading pixels.
+ * `data-tiles` counts the far ground and road tiles baked (#667), so a
+ * measurement can tell that their cache stays bounded.
  */
 export interface WorldSceneProps {
   model: SceneModel
@@ -84,6 +86,9 @@ export default function WorldScene({ model, focus, onPick }: WorldSceneProps) {
         model: first.model,
         onView: mirror,
         onPick: (target) => latest.current.onPick(target),
+        onTiles: (count) => {
+          parent.dataset.tiles = String(count)
+        },
         onReady: () => {
           builds += 1
           parent.dataset.builds = String(builds)

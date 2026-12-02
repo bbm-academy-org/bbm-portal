@@ -109,6 +109,8 @@ export interface WorldSceneOptions {
   onReady?: () => void
   /** A click on an object that has a panel (slice 6c). */
   onPick?: (target: WorldTarget) => void
+  /** How many far ground and road tiles are baked, on every change (#667). */
+  onTiles?: (count: number) => void
 }
 
 /** What the page drives on a running scene. */
@@ -143,9 +145,11 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
     private ring?: Phaser.GameObjects.Graphics
     private dim?: Phaser.Filters.ColorMatrix
     private built = false
-    /** The ground and roads (`./ground`): drawn by what the camera shows. */
+    /** The ground, and the roads apart from it (`./ground`): drawn by what the camera shows. */
     private ground?: GroundPainter
-    /** The textures this build baked (`bake`, far ground tiles), freed when the next build starts. */
+    private roads?: GroundPainter
+    private tileCount = 0
+    /** The textures `bake` made in this build, freed when the next build starts. */
     private baked: string[] = []
 
     constructor() {
@@ -188,6 +192,10 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
       this.cameras.main.setBackgroundColor(GRASS)
       for (const key of this.baked) this.textures.remove(key)
       this.baked = []
+      this.ground?.destroy()
+      this.roads?.destroy()
+      // The previous build's focus camera is gone with its scene.
+      this.lift = undefined
       this.paintGround()
       for (const tree of model.scenery) {
         this.placeDrawing(`${tree.kind}/${tree.tone}`, tree.x, tree.y, undefined, tree.scale)
@@ -335,6 +343,16 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
       })
     }
 
+    update() {
+      this.ground?.step()
+      this.roads?.step()
+      const tiles = (this.ground?.tileCount ?? 0) + (this.roads?.tileCount ?? 0)
+      if (tiles !== this.tileCount) {
+        this.tileCount = tiles
+        options.onTiles?.(tiles)
+      }
+    }
+
     private applyView(view: CameraView) {
       this.view = view
       lastView = view
@@ -342,23 +360,27 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
         camera?.setZoom(view.zoom)
         camera?.setScroll(view.scrollX, view.scrollY)
       }
-      this.ground?.show(view, { width: this.scale.width, height: this.scale.height })
+      const size = { width: this.scale.width, height: this.scale.height }
+      this.ground?.show(view, size)
+      this.roads?.show(view, size)
       options.onView?.(view)
     }
 
     // ── ground ──────────────────────────────────────────────────────────────
     /**
-     * The grass, a later stage's grey ground, the roads and the streets, as
-     * layers of shapes in paint order, handed to `GroundPainter` (#667), which
-     * draws only what the camera shows.
+     * The grass with a later stage's grey ground, and apart from them the roads
+     * and the streets, as layers of shapes in paint order, each handed to a
+     * `GroundPainter` (#667), which draws only what the camera shows.
      */
     private paintGround() {
-      const layers = [...this.grass(), this.laterGround(), ...this.ways()]
-      this.ground = new GroundPainter(this, layers, (image, key) => {
-        this.baked.push(key)
-        // A tile made while a panel is open stays off the focus camera too.
+      // A tile made while a panel is open stays off the focus camera too.
+      const adopt = (image: Phaser.GameObjects.Image) => {
         if (this.lift) image.cameraFilter = this.lift.id
-      })
+      }
+      this.ground = new GroundPainter(this, [...this.grass(), this.laterGround()], adopt)
+      // The roads are a painter of their own, never baked into the ground's
+      // tiles: the fog and a road's reveal go between them (spec 633).
+      this.roads = new GroundPainter(this, this.ways(), adopt)
     }
 
     private grass(): GroundLayer[] {

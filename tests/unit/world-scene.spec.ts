@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { describe, expect, it } from 'vitest'
+import { render, waitFor } from '@testing-library/react'
+import React from 'react'
+import { describe, expect, it, vi } from 'vitest'
 
 import {
   buildScene,
@@ -25,6 +27,14 @@ import {
   type WorldLayout,
   type WorkStatus,
 } from '@/lib/world'
+
+// The page's canvas host without Phaser: what it asks of the scene is recorded.
+const setModel = vi.fn()
+const createWorldGame = vi.fn(() => ({
+  game: { destroy: () => undefined },
+  control: { setModel, setFocus: () => undefined },
+}))
+vi.mock('@/modules/world/view/phaser-scene', () => ({ createWorldGame }))
 
 /**
  * The world → scene mapping of slice 6a (spec 633 §D/§E, #640): what the
@@ -443,9 +453,7 @@ describe('the «Что мешает» number on the top bar (its list is slice 6
 })
 
 describe('a live poll with nothing changed (EARS-871, #667)', () => {
-  it('builds the very same model 30 s later, so the page does not repaint the scene', () => {
-    // `WorldScene` repaints only when the model's JSON differs: a poll that
-    // changed nothing must not rebuild the whole Phaser scene every 30 s.
+  it('builds the very same model 30 s later', () => {
     const { world, layout } = load()
     const saved = new Map<string, StatusRecord>([
       ['line-belt', { status: 'in_progress', changedAt: new Date('2026-11-20T09:00:00Z') }],
@@ -454,5 +462,27 @@ describe('a live poll with nothing changed (EARS-871, #667)', () => {
     const later = new Date(NOW.getTime() + 30_000)
     const second = buildScene(world, layout, currentStatuses(world, saved), later)
     expect(JSON.stringify(second)).toBe(JSON.stringify(first))
+  })
+
+  it('so the page does not repaint the scene for it; a changed model repaints it once', async () => {
+    const { world, layout } = load()
+    const model = (statuses: Map<string, StatusRecord>) =>
+      buildScene(world, layout, currentStatuses(world, statuses), NOW)
+    const { default: WorldScene } = await import('@/modules/world/view/WorldScene')
+    const props = { focus: null, onPick: () => undefined }
+    const view = render(React.createElement(WorldScene, { model: model(new Map()), ...props }))
+    await waitFor(() => expect(createWorldGame).toHaveBeenCalledTimes(1))
+
+    // A poll hands a new, equal model object.
+    view.rerender(React.createElement(WorldScene, { model: model(new Map()), ...props }))
+    expect(setModel).not.toHaveBeenCalled()
+
+    const changed = new Map<string, StatusRecord>([
+      ['line-belt', { status: 'in_progress', changedAt: new Date('2026-11-20T09:00:00Z') }],
+    ])
+    view.rerender(React.createElement(WorldScene, { model: model(changed), ...props }))
+    view.rerender(React.createElement(WorldScene, { model: model(changed), ...props }))
+    expect(setModel).toHaveBeenCalledTimes(1)
+    view.unmount()
   })
 })

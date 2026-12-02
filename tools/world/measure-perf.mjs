@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Measures the /p/world scene on a running stand (#667): time to a drawn scene,
-// frame rate while idle / dragging / zooming, long tasks, and what one live
-// poll costs. The session is minted with the stand's AUTH_SECRET (as
+// frame rate while idle / dragging / zooming, long tasks across the zoom-out
+// over the near/far switch, a long pan at the lowest zoom with the most far
+// tiles baked at once, and what one live poll costs. The session is minted with the stand's AUTH_SECRET (as
 // tests/e2e/support/platform-session.ts does), so no IdP is needed.
 //
 //   node --env-file=.env tools/world/measure-perf.mjs http://localhost:3001 [label] [runs]
@@ -36,7 +37,8 @@ const browser = await chromium.launch({
   headless,
   args: [
     '--enable-gpu',
-    '--use-angle=d3d11',
+    // ANGLE's Direct3D 11 backend exists on Windows only.
+    ...(process.platform === 'win32' ? ['--use-angle=d3d11'] : []),
     '--ignore-gpu-blocklist',
     // A production build serves the platform only on its real host
     // (src/lib/platform/hostAllowlist.ts): point that name at the local stand.
@@ -48,7 +50,14 @@ const browser = await chromium.launch({
 
 const INIT = () => {
   const w = window
-  w.__perf = { longTasks: [], frames: [] }
+  w.__perf = { longTasks: [], frames: [], maxTiles: 0 }
+  // The most far ground and road tiles baked at once (the scene's data-tiles).
+  new MutationObserver((records) => {
+    for (const r of records) {
+      const n = Number(r.target.getAttribute('data-tiles'))
+      if (n > w.__perf.maxTiles) w.__perf.maxTiles = n
+    }
+  }).observe(document, { attributes: true, attributeFilter: ['data-tiles'], subtree: true })
   new PerformanceObserver((list) => {
     for (const e of list.getEntries()) w.__perf.longTasks.push({ t: e.startTime, d: e.duration })
   }).observe({ type: 'longtask', buffered: true })
@@ -165,10 +174,17 @@ for (let run = 0; run < runs; run += 1) {
     wheels += 1
   }
   const z1 = await now()
-  // Zoomed all the way out (the most of the world on screen), then a drag.
+  // Zooming out across the near/far switch (zoom 0.5) to the lowest zoom, a
+  // notch at a time, and the frames after it while the far tiles are baked.
   await page.mouse.move(720, 450)
-  for (let k = 0; k < 12; k += 1) await page.mouse.wheel(0, 400)
-  await page.waitForTimeout(500)
+  const x0 = await now()
+  for (let k = 0; k < 16; k += 1) {
+    await page.mouse.wheel(0, 120)
+    await page.waitForTimeout(60)
+  }
+  await page.waitForTimeout(1500)
+  const x1 = await now()
+  // Zoomed all the way out (the most of the world on screen), then a drag.
   await page.mouse.move(900, 500)
   await page.mouse.down()
   const f0 = await now()
@@ -183,6 +199,17 @@ for (let run = 0; run < runs; run += 1) {
   const f1 = await now()
   await page.mouse.up()
   const farZoom = await scene.getAttribute('data-zoom')
+  // A long pan at the lowest zoom: across the world, past its edge and back.
+  const pan0 = await now()
+  for (const dx of [-1, -1, -1, -1, -1, -1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]) {
+    await page.mouse.move(720 - dx * 550, 450)
+    await page.mouse.down()
+    for (let k = 1; k <= 20; k += 1)
+      await page.mouse.move(720 - dx * 550 + (dx * 1100 * k) / 20, 450)
+    await page.mouse.up()
+  }
+  await page.waitForTimeout(500)
+  const pan1 = await now()
   if (process.env.SHOT && run === 0) {
     await page.waitForTimeout(300)
     await page.screenshot({ path: process.env.SHOT.replace(/\.png$/, '-far.png') })
@@ -214,11 +241,21 @@ for (let run = 0; run < runs; run += 1) {
       long: longIn(perf.longTasks, d0, d1),
     },
     zoom: { ...stats(perf.frames, z0, z1), long: longIn(perf.longTasks, z0, z1) },
+    zoomOut: {
+      ...stats(perf.frames, x0, x1),
+      long: longIn(perf.longTasks, x0, x1),
+      maxTask: Math.round(
+        Math.max(0, ...perf.longTasks.filter((t) => t.t >= x0 && t.t <= x1).map((t) => t.d)),
+      ),
+    },
     far: {
       zoom: Number(farZoom),
       ...stats(perf.frames, f0, f1),
       long: longIn(perf.longTasks, f0, f1),
     },
+    farPan: { ...stats(perf.frames, pan0, pan1), long: longIn(perf.longTasks, pan0, pan1) },
+    // A far tile is a 1024² RGBA canvas (4 MiB), mirrored once on the GPU.
+    tiles: { max: perf.maxTiles, maxCanvasMiB: perf.maxTiles * 4 },
     poll: {
       ...stats(perf.frames, p0, p1),
       long: longIn(perf.longTasks, p0, p1),
