@@ -232,6 +232,80 @@ describe('EARS-827: stops in road order at the stated cell distances', () => {
     for (const road of roads) expect(errors).toContain(`«${road.id}»`)
     expect(errors).toMatch(/с одной стороны.*не больше 4 дорог/)
   })
+
+  it("the exits on one side follow the first region's cell along that side, not file order: roads to [1, 1] then [1, 0] give [1, 0] east 2 and [1, 1] east 4", () => {
+    const source = stringify({
+      regions: [
+        { id: 'capital', title: 'Столица', cell: [0, 0], capital: true },
+        { id: 'low-land', title: 'Низ', cell: [1, 1] },
+        { id: 'high-land', title: 'Верх', cell: [1, 0] },
+      ],
+      roads: [
+        { id: 'to-low', to: 'low-land' },
+        { id: 'to-high', to: 'high-land' },
+      ],
+    })
+    const { layout } = parsed(source)
+    expect(Object.fromEntries(layout.roads.map((r) => [r.id, r.exit]))).toEqual({
+      'to-low': { side: 'east', cell: 4 },
+      'to-high': { side: 'east', cell: 2 },
+    })
+  })
+
+  it('an obstacle never stands on the far side of its region: pushed past depth 5 by a pinned previous stop, with a pinned stop after it, it is rejected (EARS-818), not put on depth 6', () => {
+    // land is entered from the west: the depth is the local x. inn at depth 5
+    // leaves the gate depth 5 (its band would cross inn) or depth 6, which is
+    // one line short of the two the next stop needs beyond it.
+    const source = stringify({
+      regions: [
+        { id: 'capital', title: 'Столица', cell: [0, 0], capital: true },
+        { id: 'land', title: 'Земля', cell: [1, 0] },
+      ],
+      places: [
+        { id: 'hall', title: 'Ратуша', kind: 'building', region: 'capital' },
+        { id: 'inn', title: 'Двор', kind: 'building', region: 'land', pin: [5, 3] },
+        { id: 'mine', title: 'Шахта', kind: 'factory', region: 'land', pin: [7, 5] },
+      ],
+      obstacles: [{ id: 'gate', title: 'Ворота', kind: 'fence', region: 'land' }],
+      works: [{ id: 'key', title: 'Ключ', place: 'hall', opens: 'gate' }],
+      roads: [{ id: 'gate-road', to: 'land', via: ['inn', 'gate', 'mine'] }],
+    })
+    const errors = errorsOf(source).join('\n')
+    expect(errors).toMatch(/строка \d+, «gate»: .*регион/)
+  })
+
+  it("a road whose next region lies on the obstacle region's entry side leaves the far part by another side (capital [0, 0], obstacle in [1, 0], goal in [0, 1])", () => {
+    const source = stringify({
+      regions: [
+        { id: 'capital', title: 'Столица', cell: [0, 0], capital: true },
+        { id: 'a', title: 'А', cell: [1, 0] },
+        { id: 'b', title: 'Б', cell: [0, 1] },
+      ],
+      places: [{ id: 'hall', title: 'Ратуша', kind: 'building', region: 'capital' }],
+      obstacles: [{ id: 'gate', title: 'Ворота', kind: 'fence', region: 'a' }],
+      goals: [{ id: 'prize', title: 'Приз', region: 'b' }],
+      works: [
+        { id: 'key', title: 'Ключ', place: 'hall', opens: 'gate' },
+        { id: 'fill', title: 'Взнос', place: 'hall', fills: 'prize' },
+      ],
+      roads: [{ id: 'r', to: 'prize', via: ['gate'] }],
+    })
+    const { layout } = parsed(source)
+    const road = layout.roads[0]
+    const a = layout.regions.a
+    const b = layout.regions.b
+    const inA = road.path.filter((c) => regionAt(layout, c) === 'a')
+    // It leaves a by its south edge, beyond the gate's band.
+    const leaving = inA[inA.length - 1]
+    expect(leaving.y).toBe(a.y + REGION_SIZE - 1)
+    expect(leaving.x).toBeGreaterThan(layout.objects.gate.x)
+    // And enters b by its east side, as EARS-827 says for a road from [1, 0].
+    const entering = road.path.find((c) => regionAt(layout, c) === 'b')!
+    expect(entering.x).toBe(b.x + REGION_SIZE - 1)
+    for (let i = 1; i < road.path.length; i++) {
+      expect(adjacent(road.path[i - 1], road.path[i])).toBe(true)
+    }
+  })
 })
 
 describe('EARS-828: each obstacle across its road, its band cutting the region in two', () => {

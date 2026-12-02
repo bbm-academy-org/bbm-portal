@@ -231,6 +231,8 @@ export interface RoadVisit {
   entry: Side
   /** The side it leaves by, towards its next region; null where it ends. */
   exit: Side | null
+  /** The next region's `cell` minus this one's; null where the road ends. */
+  toward: readonly [number, number] | null
   /**
    * Where along the entry side (region-local, 0…7) the road comes from: the
    * capital exit's cell when the capital's exit lines up with this region,
@@ -311,7 +313,9 @@ export function roadCourses(world: World): { courses: RoadCourse[]; errors: stri
       const here = cellOf.get(visit.region)!
       visit.entry = entrySide(from, here)
       const next = visits[i + 1]
-      visit.exit = next ? sideToward(here, cellOf.get(next.region)!) : null
+      const there = next ? cellOf.get(next.region)! : null
+      visit.exit = there ? sideToward(here, there) : null
+      visit.toward = there ? [there[0] - here[0], there[1] - here[1]] : null
       const along = verticalSide(visit.entry) ? 1 : 0
       visit.fromLow = from[along] <= here[along]
     })
@@ -366,9 +370,23 @@ function blankVisit(road: string, region: string, stops: RoadStop[]): RoadVisit 
     ends: false,
     entry: 'west',
     exit: null,
+    toward: null,
     approach: null,
     fromLow: true,
   }
+}
+
+/**
+ * The sides a road may leave a region by, in the order tried: the side facing
+ * the next region, then the side across it turned toward the next region (by
+ * the sign of the cross-axis difference, north/west on a tie), the opposite
+ * side, and the last side.
+ */
+export function exitOrder(exit: Side, toward: readonly [number, number] | null): Side[] {
+  const cross = verticalSide(exit) ? (toward?.[1] ?? 0) : (toward?.[0] ?? 0)
+  const [low, high]: [Side, Side] = verticalSide(exit) ? ['north', 'south'] : ['west', 'east']
+  const turn = cross > 0 ? high : low
+  return [exit, turn, OPPOSITE[exit], OPPOSITE[turn]]
 }
 
 export const SIDE_RU: Record<Side, string> = {

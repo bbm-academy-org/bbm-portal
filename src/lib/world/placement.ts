@@ -5,6 +5,7 @@ import {
   chebyshev,
   cheapestPath,
   depthOf,
+  exitOrder,
   insideRegion,
   keyOf,
   neighbours,
@@ -457,11 +458,21 @@ function layRoad(visit: RoadVisit, regionId: string, byId: Map<string, Item>, bo
       }
     extend(path)
   }
-  if (!visit.ends && visit.exit) {
-    const exit = visit.exit
-    const onEdge = (c: Cell) => depthOf(exit, c).a === 0
+  let exitSide: Side | null = visit.ends ? null : visit.exit
+  if (exitSide) {
+    // The side facing the next region first; when that edge is cut off — it is
+    // the entry side, in the near part, behind a band — the far part's other
+    // sides, the one turned toward the next region first (EARS-806: reject only
+    // what cannot be routed).
     const h = head()!
-    const path = walk(h, onEdge)
+    let path: Cell[] | null = null
+    for (const side of exitOrder(exitSide, visit.toward)) {
+      path = walk(h, (c) => depthOf(side, c).a === 0)
+      if (path) {
+        exitSide = side
+        break
+      }
+    }
     if (!path) {
       return {
         error: `«${visit.road}»: дороге не выйти из региона «${regionId}» к следующему — путь закрыт объектами или полосой леса`,
@@ -474,7 +485,7 @@ function layRoad(visit: RoadVisit, regionId: string, byId: Map<string, Item>, bo
       road: visit.road,
       cells: [...road],
       stops: stopIndex,
-      exit: visit.ends ? null : visit.exit,
+      exit: exitSide,
       entry: side,
     },
     bands: bandCells,
