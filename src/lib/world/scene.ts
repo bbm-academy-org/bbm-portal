@@ -2834,6 +2834,52 @@ interface CrowdContext {
 export const CASTLE_BOX: SceneBox = { left: -170, right: 170, top: -300, bottom: 4 }
 /** The square around the castle where the capital's people stand. */
 const CAPITAL_SQUARE: SceneBox = { left: -440, right: 440, top: -140, bottom: 320 }
+/** How far the capital's people keep inside the capital's own ground (#679). */
+const CAPITAL_EDGE = 20
+
+/**
+ * EARS-820/852 (#679): the capital's crowd on its square around the castle;
+ * when the square does not hold everyone, the square runs on down to the
+ * capital's edge (further rows under the castle), then the whole of the
+ * capital's ground — never past it, so no one stands in another region or in
+ * the fog. Off `blocked` (the castle, its plate, the streets, the places) as
+ * on the square. Should even the capital's ground not hold them all, the rest
+ * stand in rows along its bottom edge, still inside it. A pure function of the
+ * file and the statuses, like every crowd.
+ */
+function packCapital(
+  crowd: readonly CharacterPlan[],
+  world: World,
+  ground: SceneBox,
+  blocked: readonly SceneBox[],
+): PackedCrowd {
+  const within = (b: SceneBox): SceneBox => ({
+    left: Math.max(b.left, ground.left),
+    right: Math.min(b.right, ground.right),
+    top: Math.max(b.top, ground.top),
+    bottom: Math.min(b.bottom, ground.bottom),
+  })
+  const areas = [CAPITAL_SQUARE, { ...CAPITAL_SQUARE, bottom: ground.bottom }, ground].map(within)
+  let fit = packCrowd(crowd, world, areas[0], blocked)
+  for (const area of areas.slice(1)) {
+    if (fit.spots.every(Boolean)) return fit
+    fit = packCrowd(crowd, world, area, blocked)
+  }
+  let n = 0
+  const spill = 140
+  const perRow = Math.max(1, Math.floor((ground.right - ground.left - 2 * spill) / spill) + 1)
+  return {
+    ...fit,
+    spots: fit.spots.map((spot) => {
+      if (spot) return spot
+      const k = n++
+      return {
+        x: ground.left + spill + (k % perRow) * spill,
+        y: Math.max(ground.top, ground.bottom - 60 - Math.floor(k / perRow) * spill),
+      }
+    }),
+  }
+}
 
 /**
  * EARS-852/825/853: draws every spot's crowd where its yard was packed, and the
@@ -2874,7 +2920,14 @@ function drawCrowds(
           bottom: a.y - anchor.y + 50,
         })
       }
-      fit = packCrowd(crowd, world, CAPITAL_SQUARE, blocked)
+      // The capital's own ground, relative to the castle's foot (#679).
+      const ground: SceneBox = {
+        left: capital.x - anchor.x + CAPITAL_EDGE,
+        right: capital.x + capital.width - anchor.x - CAPITAL_EDGE,
+        top: capital.y - anchor.y + CAPITAL_EDGE,
+        bottom: capital.y + capital.height - anchor.y - CAPITAL_EDGE,
+      }
+      fit = packCapital(crowd, world, ground, blocked)
     } else {
       anchor = ctx.anchorOf(key)
       const yard = yards.get(key)
