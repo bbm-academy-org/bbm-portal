@@ -100,20 +100,10 @@ export const regionSchema = z.strictObject({
   cell: intPair(),
   /** The capital: where characters with no active work stand (EARS-853). Exactly one. */
   capital: z.literal(true).optional(),
-  /**
-   * OLD FORMAT ONLY (a file with no `roads` list), one release of grace — spec
-   * 633 «Format change of 2026-12-02». The whole-region fog the scene draws
-   * until the derived fog (#671); rejected in a file with a `roads` list
-   * (EARS-807, `./parse.ts`). Leaves the schema in #674.
-   */
-  fog: z.boolean().optional(),
   stage: z.literal('later', { error: 'допускается только later' }).optional(),
-  /**
-   * OLD FORMAT ONLY, as `fog`: a road from the capital to this region. The
-   * parser maps it onto the `roads` list (a road with no stops) and drops it
-   * from the parsed region, so nothing reads it past `./parse.ts`.
-   */
-  road: z.boolean().optional(),
+  // No `fog` and no `road`: fog is derived from the works (EARS-835), roads are
+  // the `roads` list. The retired keys fall to strictness and `./parse.ts`
+  // names them with the rule that replaced them (EARS-807, #674).
 })
 
 export const personSchema = z.strictObject({
@@ -192,7 +182,7 @@ export const worldSchema = z.strictObject({
   works: listOf(workSchema),
   obstacles: listOf(obstacleSchema),
   goals: listOf(goalSchema),
-  /** Absent → the old format (`./parse.ts` maps the region keys onto it). */
+  /** Absent → no roads: a world of regions with no road between them. */
   roads: listOf(roadSchema),
 })
 

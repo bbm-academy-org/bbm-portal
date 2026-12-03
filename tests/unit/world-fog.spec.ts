@@ -52,7 +52,6 @@ const read = (path: string) =>
   readFileSync(join(process.cwd(), path), 'utf8').replace(/\r\n/g, '\n')
 const STAND = read('tests/fixtures/world/stand-roads.yaml')
 const EXAMPLE = read('content/world/example.yaml')
-const LEGACY = read('tests/fixtures/world/example-legacy.yaml')
 const NOW = new Date('2026-12-02T12:00:00Z')
 
 function load(source: string): { world: World; layout: WorldLayout } {
@@ -432,7 +431,6 @@ describe('nothing is drawn on fogged ground (EARS-835)', () => {
     for (const [name, source, seeds] of [
       ['stand', STAND, SEEDS],
       ['example', EXAMPLE, [{}, { 'town-key': 'waiting' }]],
-      ['legacy', LEGACY, [{}]],
     ] as const) {
       const { world, layout } = load(source)
       for (const seed of seeds as readonly Seed[]) {
@@ -863,31 +861,5 @@ describe('the atlas and the problems on revealed ground (EARS-868, EARS-882)', (
       }
     }
     expect(rows).toBeGreaterThanOrEqual(6)
-  })
-})
-
-describe('old-format files (#668, one release)', () => {
-  it("EARS-835: a region's old `fog: true` means nothing now — the fog is derived the same way as without it", () => {
-    const { world, layout } = load(LEGACY)
-    expect(world.regions.some((r) => r.fog === true)).toBe(true)
-    const plain = load(LEGACY.replace(/^\s+fog: true\n/gm, ''))
-    expect(plain.world.regions.some((r) => r.fog !== undefined)).toBe(false)
-    for (const seed of [{}, { 'town-key': 'in_progress', 'partner-key': 'waiting' }] as Seed[]) {
-      const a = revealedGround(world, layout, statusesOf(world, seed))
-      const b = revealedGround(plain.world, plain.layout, statusesOf(plain.world, seed))
-      expect(sorted(a.keys)).toEqual(sorted(b.keys))
-      expect(JSON.stringify(scene(world, layout, seed))).toBe(
-        JSON.stringify(scene(plain.world, plain.layout, seed)),
-      )
-    }
-  })
-
-  it('EARS-808: an old-format road has no stops, so nothing walks it: it is revealed only where a patch crosses it', () => {
-    const { world, layout } = load(LEGACY)
-    const seed: Seed = { 'town-key': 'in_progress' }
-    const g = revealedGround(world, layout, statusesOf(world, seed))
-    expect(g.frontiers.size).toBe(0)
-    const model = scene(world, layout, seed)
-    for (const road of model.roads) for (const c of road.cells) expect(g.has(c)).toBe(true)
   })
 })

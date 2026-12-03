@@ -28,7 +28,7 @@ export {
   type World,
   type WorldSettings,
 } from './schema'
-export { parseWorld, type WorldFormat, type WorldParseResult } from './parse'
+export { parseWorld, type WorldParseResult } from './parse'
 export {
   placeWorld,
   REGION_GAP,

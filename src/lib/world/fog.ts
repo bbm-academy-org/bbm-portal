@@ -25,10 +25,6 @@ export const FOG_EDGE = 45
  *     walked frontier — its furthest stop, in `via` order, that has a started
  *     work (a goal stop never counts).
  * Distances are Euclidean between cell centres, measured from the object's own cell.
- *
- * Old-format files (#668, one release): a region's `fog: true` no longer
- * means anything here — every region is fogged and revealed by the same rule,
- * and an old-format road has no stops, so it has no walked frontier.
  */
 
 export const REVEAL_WORK_RADIUS = 3
