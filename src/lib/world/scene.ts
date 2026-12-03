@@ -325,6 +325,88 @@ const ITEM_SLOTS: ReadonlyArray<readonly [number, number]> = [
 /** The tallest thing that lies at a place (the empty chair with its dashed figure). */
 const ITEM_HEIGHT = 100
 
+/** A building's height over its width (the building art, 300 × 260), and the assembled conveyor's (401 × 259). */
+const BUILDING_ASPECT = 260 / 300
+const CONVEYOR_ASPECT = 259 / 401
+
+/** How many rings of slots around a place a lying thing may take (#690). */
+const LYING_RINGS = 6
+/** How far a slot may be nudged when its spot is taken: up to 144 px, eight ways (#690). */
+const LYING_NUDGES: ReadonlyArray<{ x: number; y: number }> = [
+  { x: 0, y: 0 },
+  ...[24, 48, 72, 96, 120, 144].flatMap((d) =>
+    [
+      [0, -1],
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [1, -1],
+      [-1, -1],
+      [1, 1],
+      [-1, 1],
+    ].map(([x, y]) => ({ x: x * d, y: y * d })),
+  ),
+]
+
+/**
+ * The ground a thing lying at this spot covers, with a little room around it:
+ * the empty chair's box, the largest of the lying things, for a key and a
+ * document too (#690).
+ */
+function lyingBox(spot: { x: number; y: number }): SceneBox {
+  const box = spriteBox({ ...spot, kind: 'chair', art: 'item/empty-chair', width: WIDTH.chair })
+  return {
+    left: box.left - LYING_GAP,
+    right: box.right + LYING_GAP,
+    top: box.top - LYING_GAP,
+    bottom: box.bottom + LYING_GAP,
+  }
+}
+const LYING_GAP = 4
+
+/**
+ * EARS-846: where each of a conveyor's parts (its works, in file order) stands
+ * once «готово» — in a row on the conveyor's line — and where it lies while
+ * loose: scattered in front of it on two lines, every other part on the back
+ * line, each line's parts side by side with a gap, so no loose part ever covers
+ * another (#690). From the file only.
+ */
+function conveyorPartSpots(
+  at: { x: number; y: number },
+  parts: ReadonlyArray<unknown>,
+): Array<{
+  part: (typeof CONVEYOR_PART_IDS)[number]
+  kind: 'part'
+  art: string
+  width: number
+  inRow: { x: number; y: number }
+  loose: { x: number; y: number }
+}> {
+  const n = parts.length
+  const shape = parts.map((_, i) => {
+    const part = CONVEYOR_PART_IDS[i % CONVEYOR_PART_IDS.length]
+    const art = `conveyor-part/${part}`
+    const width = PART_WIDTH[part] ?? 60
+    return { part, kind: 'part' as const, art, width, height: width * (ART_ASPECT[art] ?? 1) }
+  })
+  const step = Math.min(72, 320 / Math.max(1, n))
+  // Neighbours on one line are two parts apart: wide enough for the widest pair.
+  const pairs = shape.slice(2).map((s, i) => (s.width + shape[i].width) / 2 + PART_GAP)
+  const spread = Math.max(step + 8, ...pairs.map((p) => p / 2))
+  // The back line starts where the front line's tallest part ends.
+  const back = Math.max(0, ...shape.filter((_, i) => i % 2 === 0).map((s) => s.height)) + PART_GAP
+  return shape.map(({ height: _height, ...s }, i) => ({
+    ...s,
+    inRow: { x: at.x + (i - (n - 1) / 2) * step, y: at.y - 100 },
+    loose: {
+      x: at.x + (i - (n - 1) / 2) * spread + (i % 2 === 0 ? -10 : 10),
+      y: at.y - 14 - (i % 2) * back,
+    },
+  }))
+}
+/** Room kept between loose conveyor parts. */
+const PART_GAP = 8
+
 /** A deterministic 0..1 hash, so the same file always grows the same trees. */
 function hash(a: number, b: number, salt: number): number {
   const n = Math.sin(a * 12.9898 + b * 78.233 + salt * 37.719) * 43758.5453
@@ -375,11 +457,16 @@ export function buildScene(
   // chair) — the lane down a region's left side passes beyond the first
   // column's. Counted from the file, so the lane never moves (EARS-820).
   const lyingCount = new Map<string, number>()
-  const lies = (placeId: string) => lyingCount.set(placeId, (lyingCount.get(placeId) ?? 0) + 1)
-  for (const obstacle of world.obstacles) {
-    for (const work of keyWorks(world, obstacle.id)) lies(work.place)
+  /** Every thing that can lie at a place, by its sprite key, in the file's order (#690). */
+  const lying: Array<{ key: string; place: string }> = []
+  const lies = (key: string, placeId: string) => {
+    lying.push({ key, place: placeId })
+    lyingCount.set(placeId, (lyingCount.get(placeId) ?? 0) + 1)
   }
-  for (const work of world.works) if (!work.person) lies(work.place)
+  for (const obstacle of world.obstacles) {
+    for (const work of keyWorks(world, obstacle.id)) lies(`key:${work.id}`, work.place)
+  }
+  for (const work of world.works) if (!work.person) lies(`chair:${work.id}`, work.place)
 
   // ── the grid → scene pixels, region by region ─────────────────────────────
   const anchors = new Map<string, { x: number; y: number }>()
@@ -909,15 +996,8 @@ export function buildScene(
     if (ground.has(cell) && drawnOnRevealed(revealed, out)) sprites.push(out)
   }
 
-  // Things lying at a place (keys, documents, empty chairs) take the next free slot.
-  const slotsUsed = new Map<string, number>()
-  const lieAt = (placeId: string) => {
-    const n = slotsUsed.get(placeId) ?? 0
-    slotsUsed.set(placeId, n + 1)
-    return slotAt(placeId, n)
-  }
-  /** The n-th spot where things lie at a place. */
-  const slotAt = (placeId: string, n: number) => {
+  /** The n-th spot where things lie at a place, moved by `nudge` before it is kept off the streets. */
+  const slotAt = (placeId: string, n: number, nudge = { x: 0, y: 0 }) => {
     const [dx, dy] = ITEM_SLOTS[n % ITEM_SLOTS.length]
     const ring = Math.floor(n / ITEM_SLOTS.length) * 0.18
     const base = anchorOf(placeId)
@@ -925,7 +1005,10 @@ export function buildScene(
       x: SCENE_CELL,
       y: SCENE_CELL * SCENE_TILT,
     }
-    const at = { x: base.x + (dx + Math.sign(dx) * ring) * pitch.x, y: base.y + dy * pitch.y }
+    const at = {
+      x: base.x + (dx + Math.sign(dx) * ring) * pitch.x + nudge.x,
+      y: base.y + dy * pitch.y + nudge.y,
+    }
     // Never on the street of the row behind: under its edge by an item's height.
     const behind = streets
       .filter(
@@ -949,6 +1032,95 @@ export function buildScene(
       .map((st) => st.from.x)
     const x = Math.max(at.x, ...lane.map((lx) => lx + STREET_EDGE + ITEM_HEIGHT / 2 + 6))
     return { x, y: Math.max(at.y, street + STREET_EDGE + ITEM_HEIGHT + 6) }
+  }
+
+  // EARS-820 (#690): every thing that can ever lie at a place (a key, a
+  // document, an empty chair) has its own spot, chosen from the FILE in the
+  // file's order: the nearest of its place's spots — the slots, their further
+  // rings, each slot nudged a little way — whose ground nothing taken covers:
+  // another lying thing, a conveyor's part wherever it can lie or stand, a yard
+  // where people stand, a street. A slot pulled in off a street or a lane
+  // can fall on an earlier slot's spot (a road-stop place's drive beside it,
+  // #690); a nudged one beside it is taken instead. So nothing lies on
+  // anything else, and a key turning «готово» moves nothing.
+  const lyingSpot = new Map<string, { x: number; y: number }>()
+  {
+    const taken: SceneBox[] = [
+      ...world.places
+        .filter((p) => p.kind === 'conveyor' && anchors.has(p.id))
+        .flatMap((p) =>
+          conveyorPartSpots(anchorOf(p.id), conveyorParts(world, p.id)).flatMap((spot) => [
+            spriteBox({ ...spot.loose, ...spot }),
+            spriteBox({ ...spot.inRow, ...spot }),
+          ]),
+        ),
+      ...[...yards.entries()]
+        .filter(([id, y]) => !y.area && anchors.has(id))
+        .map(([id, y]) => {
+          const a = anchorOf(id)
+          return { left: a.x - y.half, right: a.x + y.half, top: a.y, bottom: a.y + y.depth }
+        }),
+    ]
+    // Nor on a road, a street, a lane or a drive (EARS-825).
+    const band = (from: Point, to: Point, half: number): SceneBox => ({
+      left: Math.min(from.x, to.x) - half,
+      right: Math.max(from.x, to.x) + half,
+      top: Math.min(from.y, to.y) - half,
+      bottom: Math.max(from.y, to.y) + half,
+    })
+    const ways = [
+      ...streets.map((st) => band(st.from, st.to, STREET_EDGE)),
+      ...wholeRoads.flatMap((r) =>
+        r.points.slice(1).map((to, i) => band(r.points[i], to, ROAD_HALF)),
+      ),
+    ]
+    // A nudged spot keeps off the places' bodies too — behind a building it would
+    // be hidden. The plain slots are laid out beside them already.
+    const bodies = world.places
+      .filter((p) => anchors.has(p.id))
+      .map((p) => {
+        const a = anchorOf(p.id)
+        const w = p.kind === 'conveyor' ? WIDTH.conveyor : (PLACE_WIDTH[p.kind] ?? 220)
+        const h = w * (p.kind === 'conveyor' ? CONVEYOR_ASPECT : BUILDING_ASPECT)
+        return { left: a.x - w / 2, right: a.x + w / 2, top: a.y - h, bottom: a.y }
+      })
+    const free = ({ spot, nudged }: { spot: { x: number; y: number }; nudged: boolean }) => {
+      const box = lyingBox(spot)
+      return (
+        !taken.some((b) => boxesOverlap(b, box)) &&
+        !ways.some((b) => boxesOverlap(b, box)) &&
+        !(nudged && bodies.some((b) => boxesOverlap(b, box)))
+      )
+    }
+    type Candidate = { spot: { x: number; y: number }; nudged: boolean }
+    const candidates = new Map<string, Candidate[]>()
+    const spotsOf = (place: string) => {
+      const known = candidates.get(place)
+      if (known) return known
+      const ring = 0.18 * (pitchOf.get(regionOf.get(place) ?? '')?.x ?? SCENE_CELL)
+      const all = Array.from({ length: LYING_RINGS * ITEM_SLOTS.length }, (_, n) =>
+        LYING_NUDGES.map((nudge, k) => ({
+          // Further out by a ring or by a nudge, whichever is less far; the
+          // plain slot first on a tie, so an unblocked place keeps its slots.
+          cost: Math.floor(n / ITEM_SLOTS.length) * ring + Math.hypot(nudge.x, nudge.y),
+          order: n * LYING_NUDGES.length + k,
+          spot: slotAt(place, n, nudge),
+          nudged: k > 0,
+        })),
+      )
+        .flat()
+        .sort((a, b) => a.cost - b.cost || a.order - b.order)
+        .map(({ spot, nudged }) => ({ spot, nudged }))
+      candidates.set(place, all)
+      return all
+    }
+    for (const { key, place } of lying) {
+      const all = spotsOf(place)
+      // Never expected on a real file: every spot near the place taken — the last one then.
+      const { spot } = all.find(free) ?? all[all.length - 1]
+      taken.push(lyingBox(spot))
+      lyingSpot.set(key, spot)
+    }
   }
 
   // ── places ────────────────────────────────────────────────────────────────
@@ -983,25 +1155,18 @@ export function buildScene(
         cell,
       )
       if (!assembled) {
+        const spots = conveyorPartSpots(at, parts)
         parts.forEach((work, i) => {
           const done = statusOf(work.id) === 'done'
-          const part = CONVEYOR_PART_IDS[i % CONVEYOR_PART_IDS.length]
-          // Done parts stand in a row on the conveyor's line, in file order;
-          // loose ones lie scattered in front of it, with gaps between them.
-          const step = Math.min(72, 320 / parts.length)
-          const inRow = { x: at.x + (i - (parts.length - 1) / 2) * step, y: at.y - 100 }
-          const scatter = {
-            x: at.x + (i - (parts.length - 1) / 2) * (step + 8) + (i % 2 === 0 ? -10 : 10),
-            y: at.y - 14 - (i % 2) * 40,
-          }
+          const { part, inRow, loose, width } = spots[i]
           push(
             {
               key: `part:${work.id}`,
               objectId: place.id,
               kind: 'part',
               meaning: { kind: 'conveyor-part', part },
-              ...(done ? inRow : scatter),
-              width: PART_WIDTH[part] ?? 60,
+              ...(done ? inRow : loose),
+              width,
               look: later ? 'grey' : 'full',
               state: done ? 'in-place' : 'loose',
             },
@@ -1061,7 +1226,7 @@ export function buildScene(
           kind: 'key',
           // A wall is opened by a letter to the other side; a gate or a barrier by a key.
           meaning: { kind: 'item', item: obstacle.kind === 'wall' ? 'document' : 'key' },
-          ...lieAt(work.place),
+          ...lyingSpot.get(`key:${work.id}`)!,
           width: WIDTH.key,
           look: laterOf(work.place) ? 'grey' : 'full',
         },
@@ -1079,7 +1244,7 @@ export function buildScene(
         objectId: work.id,
         kind: 'chair',
         meaning: { kind: 'item', item: 'empty-chair' },
-        ...lieAt(work.place),
+        ...lyingSpot.get(`chair:${work.id}`)!,
         width: WIDTH.chair,
         look: laterOf(work.place) ? 'grey' : 'full',
       },
@@ -1132,12 +1297,10 @@ export function buildScene(
   // roads, unclipped streets, every sprite fogged or not — so trees never move
   // with the fog or a status.
   const keepOut = forestKeepOut(everySprite, yards, anchors, [
-    // Every spot where a key or an empty chair can ever lie (counted from the
-    // file), so no bush ever covers one whatever is «готово».
-    ...[...lyingCount].flatMap(([place, count]) =>
-      Array.from({ length: count }, (_, n) =>
-        footprintOf({ kind: 'chair', ...slotAt(place, n), width: WIDTH.chair }),
-      ),
+    // Every spot where a key or an empty chair can ever lie (from the file),
+    // so no bush ever covers one whatever is «готово».
+    ...[...lyingSpot.values()].map((spot) =>
+      footprintOf({ kind: 'chair', ...spot, width: WIDTH.chair }),
     ),
   ])
   const forest = forestRecipe(regions, bands, wholeRoads, streets, keepOut)
@@ -2451,7 +2614,8 @@ export const ABOVE_PILE = 0.5
 /**
  * The art's height over its width (the cut PNG in `public/p/world/`), so the
  * scene knows the box a sprite covers without loading it. Checked against the
- * files in world-characters.spec.
+ * files in world-characters.spec (characters, piles) and world-scene.spec
+ * (every conveyor part, #690).
  */
 export const ART_ASPECT: Readonly<Record<string, number>> = {
   'character/a/stand': 293 / 180,
@@ -2462,15 +2626,19 @@ export const ART_ASPECT: Readonly<Record<string, number>> = {
   'item/document': 155 / 149,
   'item/crate': 193 / 225,
   'item/key': 139 / 137,
+  'conveyor-part/belt': 105 / 367,
   'conveyor-part/panel-1': 69 / 218,
   'conveyor-part/panel-2': 68 / 207,
   'conveyor-part/panel-3': 72 / 219,
   'conveyor-part/panel-gear': 79 / 214,
+  'conveyor-part/crossbar-1': 65 / 218,
   'conveyor-part/crossbar-2': 65 / 208,
   'conveyor-part/roller-1': 71 / 135,
   'conveyor-part/roller-2': 64 / 89,
   'conveyor-part/gear': 68 / 72,
   'conveyor-part/screws': 49 / 99,
+  'conveyor-part/leg-1': 81 / 56,
+  'conveyor-part/leg-2': 79 / 56,
 }
 
 /**

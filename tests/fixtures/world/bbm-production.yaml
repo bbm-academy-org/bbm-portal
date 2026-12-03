@@ -1,0 +1,208 @@
+# Production world geometry for tests/unit/world-scene.spec.ts (#690): every
+# region, place, obstacle, goal, road and work of worlds/bbm.yaml in the private
+# maps repo (bbm-academy-org/path-maps, main 44f4a51f), in file order, with
+# their regions, kinds, `near`, `pin`, roads' stops and every link. Titles,
+# people's names and two work ids are invented (same lengths, so the yards and
+# name tags keep their sizes); descriptions are dropped.
+
+title: Мир команды (фикстура)
+settings:
+  stale_days: 14
+  overload_threshold: 3
+regions:
+  - id: capital
+    title: Объект 1 до
+    cell: [0, 0]
+    capital: true
+  - id: doctor-school
+    title: Объект 2 домы
+    cell: [1, 0]
+  - id: doctors-land
+    title: Объект 3 дом
+    cell: [2, 0]
+  - id: pharma-land
+    title: Объект 4 дом с
+    cell: [1, 1]
+  - id: other-schools
+    title: Объект 5 дом сад мосты
+    cell: [0, 1]
+    stage: later
+people:
+  - id: igor
+    name: Игорь
+    look: a
+  - id: mikhail
+    name: Михаил
+    look: a
+  - id: yaroslav
+    name: Вячеслав
+    look: a
+  - id: nina
+    name: Нина
+    look: b
+places:
+  - id: treasury
+    title: Объек
+    kind: building
+    region: capital
+  - id: portal
+    title: Объект
+    kind: building
+    region: capital
+    near: treasury
+    construction: true
+  - id: knowledge-base
+    title: Объект 8 до
+    kind: building
+    region: capital
+    near: portal
+  - id: tracker
+    title: Объект
+    kind: building
+    region: capital
+    near: portal
+  - id: chat
+    title: Объ
+    kind: building
+    region: capital
+    near: tracker
+  - id: lessons-factory
+    title: Объект 11ы
+    kind: factory
+    region: doctor-school
+  - id: lessons-conveyor
+    title: Объект 12 дом с
+    kind: conveyor
+    region: doctor-school
+    near: lessons-factory
+  - id: platform-site
+    title: Объект 13 дом сад
+    kind: building
+    region: doctor-school
+    construction: true
+  - id: podcast-studio
+    title: Объект 14 дом са
+    kind: studio
+    region: doctor-school
+  - id: outer-gates
+    title: Объект 15 дом сад мос
+    kind: gate
+    region: doctor-school
+  - id: doctors-town
+    title: Объект 16 до
+    kind: town
+    region: doctors-land
+  - id: pharma-hall
+    title: Объект 17 дом сады
+    kind: building
+    region: pharma-land
+obstacles:
+  - id: doctors-fence
+    title: Объект 18 дом сад м
+    kind: fence
+    region: doctors-land
+  - id: pharma-wall
+    title: Объект 19 домы
+    kind: wall
+    region: pharma-land
+goals:
+  - id: obs-pilot
+    title: Объект 20 дом сад мо
+    region: doctors-land
+  - id: pharma-sponsorship
+    title: Объект 21 дом сад мост рекаы
+    region: pharma-land
+roads:
+  - id: pilot-road
+    to: obs-pilot
+    via:
+      - lessons-factory
+      - lessons-conveyor
+      - podcast-studio
+      - platform-site
+      - doctors-fence
+      - doctors-town
+  - id: pharma-road
+    to: pharma-sponsorship
+    via:
+      - pharma-hall
+      - pharma-wall
+  - id: schools-road
+    to: other-schools
+works:
+  - id: world-game
+    title: Объект 22 дом сад м
+    place: portal
+    person: igor
+    builds: portal
+  - id: ds-home
+    title: Объект 23 дом сад мост река поле лес холм двор дом сад
+    place: platform-site
+    person: igor
+    builds: platform-site
+  - id: ds-academy-site
+    title: Объект 24 дом сад мост река поле лес холм двор дом сады
+    place: platform-site
+    person: igor
+    builds: platform-site
+  - id: ds-new-version-prod
+    title: Объект 25 дом сад мост река поле лес холм двор дом сад мост река по
+    place: platform-site
+    person: igor
+    opens: doctors-fence
+  - id: lesson-1-media
+    title: Объект 26 дом сад мост река поле лесы
+    place: lessons-factory
+    person: nina
+    part_of: lessons-conveyor
+  - id: lesson-1-prologue
+    title: Объект 27 домы
+    place: lessons-factory
+    part_of: lessons-conveyor
+  - id: lesson-inserts
+    title: Объект 28 дом сад
+    place: lessons-factory
+    part_of: lessons-conveyor
+  - id: lesson-acceptance-criteria
+    title: Объект 29 дом сад мост ре
+    place: lessons-factory
+    part_of: lessons-conveyor
+  - id: lesson-patient-cartoon
+    title: Объект 30 дом сад мост река по
+    place: lessons-factory
+    part_of: lessons-conveyor
+  - id: studio-ready
+    title: Объект 31 дом сад мост река поле лес холм двор дом сад мост река полеы
+    place: podcast-studio
+    person: yaroslav
+  - id: team-podcasts
+    title: Объект 32 дом сад мост река поле лес холм двор
+    place: podcast-studio
+  - id: pharma-meeting
+    title: Объект 33 дом сад мост река по
+    place: pharma-hall
+    person: mikhail
+    opens: pharma-wall
+  - id: pharma-podcast
+    title: Объект 34 дом сад мост река поле лес холмы
+    place: pharma-hall
+    person: mikhail
+    fills: pharma-sponsorship
+    waits_on: pharma-wall
+  - id: expert-first-payout
+    title: Объект 35 дом сад мост река поле
+    place: outer-gates
+  - id: obs-launch-registration
+    title: Объект 36 дом сад мост река поле лес холм двор дом сад мост река поле лес х
+    place: platform-site
+    person: igor
+    fills: obs-pilot
+  - id: pharma-podcasts
+    title: Объект 37 дом сад мост река поле лес холм двор дом сад мосты
+    place: podcast-studio
+    person: mikhail
+    fills: obs-pilot
+  - id: first-lesson-ready
+    title: Объект 38 дом сад
+    place: lessons-factory
+    fills: obs-pilot
