@@ -25,6 +25,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { closePlatformDb } from '@/lib/platform/db/client'
 import type { AuditContext } from '@/lib/platform/db/transaction'
 import {
+  buildScene,
+  cellsWithin,
   conveyorParts,
   currentStatuses,
   getWorld,
@@ -33,10 +35,16 @@ import {
   isStarted,
   keyWorks,
   materialOf,
+  obstacleOpen,
   overwriteWorkStatuses,
   personState,
+  placeWorld,
   readSavedStatuses,
+  REVEAL_GOAL_RADIUS,
+  REVEAL_WORK_RADIUS,
+  revealedGround,
   worksAt,
+  type Cell,
   type CurrentStatuses,
   type SavedWorkStatus,
   type SeededWorkStatus,
@@ -66,11 +74,15 @@ type PlannedStatus = { workId: string; status: Exclude<WorkStatus, 'not_started'
 /**
  * The acceptance state, by work id of `worlds/stand.yaml`. Every current work
  * not named here is «не начато» — the doctors' fence key, the fortress key and
- * the work that waits on it, the barrier key and the podcast studio's works are
- * left for the tester to change in scenario 4. File order is change order: a
- * later entry is the more recent change (a person's shown work is their newest).
+ * the work that waits on it, the barrier key, every work in the pharma land and
+ * the podcast studio's works are left for the tester to change in scenario 4.
+ * File order is change order: a later entry is the more recent change (a
+ * person's shown work is their newest).
  */
 const PLAN: readonly PlannedStatus[] = [
+  // Scenario 1: work started at the platform site walks the pilot road up to it
+  // (its walked frontier, #672); older than the capital's, so its person stays there.
+  { workId: 'ds-home', status: 'in_progress', age: 'fresh' },
   // Scenario 1: the capital building under construction is being built.
   { workId: 'world-game', status: 'in_progress', age: 'fresh' },
   // Scenario 1/4: the conveyor is partly assembled; the rest is the tester's to finish.
@@ -96,6 +108,25 @@ const PLAN: readonly PlannedStatus[] = [
   // Scenario 1: a second person working at the factory, beside the buried one.
   { workId: 'lesson-1-media', status: 'in_progress', age: 'fresh' },
 ]
+
+/**
+ * The objects of `worlds/stand.yaml` scenarios 1 and 4 name (spec 633
+ * «Acceptance scenarios»), by id — like the plan's work ids, the stand file's
+ * own names, so a renamed object is refused rather than guessed at.
+ */
+const STAND = {
+  pilotRoad: 'pilot-road',
+  pilotGoal: 'obs-pilot',
+  /** The pilot road's walked frontier in scenario 1. */
+  platformSite: 'platform-site',
+  barrier: 'nmo-barrier',
+  fence: 'doctors-fence',
+  pharmaRoad: 'pharma-road',
+  pharmaGoal: 'pharma-sponsorship',
+  pharmaLand: 'pharma-land',
+  fortress: 'pharma-wall',
+  podcastStudio: 'podcast-studio',
+} as const
 
 type SeedEnvironment = Record<string, string | undefined>
 
@@ -156,19 +187,43 @@ export function planStatuses(world: World, now: Date): Map<string, StatusRecord>
 /**
  * The scenario preconditions the seeded statuses must set up on the stand
  * world (spec 633 «Acceptance scenarios» 1, 4, 6), checked with the scene's own
- * derivations. Returns the problems; empty when all three are reproducible.
+ * derivations — the placement (`placeWorld`), the revealed ground and the walked
+ * frontiers (`revealedGround`, spec «Terms»), the character state — never a
+ * second definition of them (#672). Returns the problems; empty when all three
+ * are reproducible.
  */
 export function checkAcceptanceScenarios(
   world: World,
   saved: ReadonlyMap<string, StatusRecord>,
   now: Date,
 ): string[] {
+  const placed = placeWorld(world)
+  if (!placed.ok)
+    return [`scenario 1: the stand world cannot be placed — ${placed.errors.join('; ')}`]
+  const { layout } = placed
   const statuses: CurrentStatuses = currentStatuses(world, saved)
+  const ground = revealedGround(world, layout, statuses)
+  /** What the scene actually draws: its sprite keys (`place:…`, `obstacle:…`, `goal:…`). */
+  const drawn = new Set(buildScene(world, layout, statuses, now, ground).sprites.map((s) => s.key))
   const problems: string[] = []
   const status = (id: string) => statuses.get(id)?.status ?? 'not_started'
   const people = world.people.map((p) => ({ p, s: personState(world, p.id, statuses, now) }))
   const placeOf = new Map(world.places.map((p) => [p.id, p]))
-  const regionOf = new Map(world.regions.map((r) => [r.id, r]))
+  const obstacleOf = new Map(world.obstacles.map((o) => [o.id, o]))
+  const cellOf = (id: string): Cell | undefined => {
+    const o = layout.objects[id]
+    return o ? { x: o.x, y: o.y } : undefined
+  }
+  const revealed = (id: string) => {
+    const at = cellOf(id)
+    return at !== undefined && ground.has(at)
+  }
+  const roadOf = new Map(layout.roads.map((r) => [r.id, r]))
+  const stopIndex = (roadId: string, stopId: string) =>
+    roadOf.get(roadId)?.stops.find((s) => s.id === stopId)?.index
+  const keysUnstarted = (obstacleId: string) =>
+    keyWorks(world, obstacleId).length > 0 &&
+    keyWorks(world, obstacleId).every((w) => !isStarted(status(w.id)))
 
   // Scenario 1.
   const capital = world.regions.find((r) => r.capital)
@@ -177,32 +232,115 @@ export function checkAcceptanceScenarios(
   const conveyors = world.places.filter((p) => p.kind === 'conveyor')
   if (!conveyors.some((c) => conveyorParts(world, c.id).some((w) => status(w.id) !== 'done')))
     problems.push('scenario 1: no conveyor lies in loose parts')
-  if (
-    !world.obstacles.some(
-      (o) => o.kind === 'fence' && keyWorks(world, o.id).every((w) => !isStarted(status(w.id))),
+
+  // Three roads leave the capital by separate exits.
+  const exits = new Set(layout.roads.map((r) => `${r.exit.side}:${r.exit.cell}`))
+  if (layout.roads.length < 3 || exits.size !== layout.roads.length)
+    problems.push('scenario 1: fewer than three roads leave the capital by separate exits')
+
+  // The pilot road: walked from the capital to the platform site, one continuous revealed path.
+  const pilot = roadOf.get(STAND.pilotRoad)
+  const site = stopIndex(STAND.pilotRoad, STAND.platformSite)
+  if (!pilot || world.roads.find((r) => r.id === STAND.pilotRoad)?.to !== STAND.pilotGoal) {
+    problems.push(
+      `scenario 1: no pilot road ${STAND.pilotRoad} to the pilot goal ${STAND.pilotGoal}`,
     )
-  )
-    problems.push('scenario 1: no locked fence whose keys nobody has started')
-  const fogged = world.regions.filter((r) => r.fog)
-  const startedIn = (regionId: string) =>
-    world.works.some((w) => placeOf.get(w.place)?.region === regionId && isStarted(status(w.id)))
-  if (
-    !world.obstacles.some(
-      (o) => o.kind === 'wall' && regionOf.get(o.region)?.fog && !startedIn(o.region),
+  } else if (site === undefined || ground.frontiers.get(pilot.id) !== site) {
+    problems.push(
+      `scenario 1: the pilot road is not walked up to the platform site ${STAND.platformSite} (its walked frontier)`,
     )
-  )
-    problems.push('scenario 1: no wall stands in a fogged region with nothing started')
-  if (fogged.length === 0 || !world.regions.some((r) => r.stage === 'later'))
-    problems.push('scenario 1: no fogged or later-stage region')
-  if (
-    !world.places.some(
-      (p) =>
-        p.kind === 'studio' &&
-        worksAt(world, p.id).some((w) => w.person === undefined) &&
-        worksAt(world, p.id).every((w) => !isActive(status(w.id))),
+  } else if (!pilot.path.slice(0, site + 1).every((c) => ground.has(c))) {
+    problems.push(
+      'scenario 1: the pilot road is not one continuous revealed path to the platform site',
     )
+  }
+  // Beyond the capital's edge only the walked pilot road is visible.
+  const walked = [...ground.frontiers.keys()].filter((id) => id !== STAND.pilotRoad)
+  if (walked.length > 0)
+    problems.push(`scenario 1: roads other than the pilot road are walked: ${walked.join(', ')}`)
+
+  // The НМО barrier: across the pilot road, revealed inside the platform site's patch, closed.
+  const barrier = obstacleOf.get(STAND.barrier)
+  const barrierAt = cellOf(STAND.barrier)
+  const siteAt = cellOf(STAND.platformSite)
+  if (barrier?.kind !== 'barrier' || stopIndex(STAND.pilotRoad, STAND.barrier) === undefined) {
+    problems.push(`scenario 1: the barrier ${STAND.barrier} does not stand across the pilot road`)
+  } else if (
+    !revealed(STAND.barrier) ||
+    !barrierAt ||
+    !siteAt ||
+    !cellsWithin(siteAt, REVEAL_WORK_RADIUS).some((c) => c.x === barrierAt.x && c.y === barrierAt.y)
+  ) {
+    problems.push(
+      `scenario 1: the barrier ${STAND.barrier} sits under fog, not inside the platform site's patch`,
+    )
+  } else if (!drawn.has(`obstacle:${STAND.barrier}`)) {
+    // The scene draws a sprite only when its body and name tag both stand on
+    // revealed ground (EARS-835, #679): a long title can reach into the fog.
+    problems.push(
+      `scenario 1: the barrier ${STAND.barrier} is not drawn — its sprite or name tag reaches into the fog`,
+    )
+  } else if (obstacleOpen(world, STAND.barrier, statuses) || !keysUnstarted(STAND.barrier)) {
+    problems.push(`scenario 1: the barrier ${STAND.barrier} is not closed with its key not started`)
+  }
+
+  // The doctors' fence: across the pilot road, its key not started, under fog.
+  const fence = obstacleOf.get(STAND.fence)
+  if (fence?.kind !== 'fence' || stopIndex(STAND.pilotRoad, STAND.fence) === undefined)
+    problems.push(`scenario 1: the fence ${STAND.fence} does not stand across the pilot road`)
+  else if (!keysUnstarted(STAND.fence))
+    problems.push(`scenario 1: the fence ${STAND.fence} has a started key`)
+  else if (revealed(STAND.fence) || drawn.has(`obstacle:${STAND.fence}`))
+    problems.push(`scenario 1: the fence ${STAND.fence} is revealed, not under fog`)
+
+  // The pilot and pharma goals, each on its 3×3 patch.
+  for (const goalId of [STAND.pilotGoal, STAND.pharmaGoal]) {
+    const at = cellOf(goalId)
+    if (
+      !at ||
+      !cellsWithin(at, REVEAL_GOAL_RADIUS).every((c) => ground.has(c)) ||
+      !drawn.has(`goal:${goalId}`)
+    )
+      problems.push(`scenario 1: the goal ${goalId} does not stand on its revealed patch`)
+  }
+
+  // Nothing of the pharma land in view: no work started there or at its fortress.
+  const pharmaStarted = world.works.filter(
+    (w) =>
+      isStarted(status(w.id)) &&
+      (placeOf.get(w.place)?.region === STAND.pharmaLand ||
+        w.opens === STAND.fortress ||
+        w.waits_on === STAND.fortress),
   )
-    problems.push('scenario 1: no unlit studio with an empty chair')
+  if (pharmaStarted.length > 0)
+    problems.push(
+      `scenario 1: started work in the pharma land or at its fortress: ${pharmaStarted.map((w) => w.id).join(', ')}`,
+    )
+  if (
+    obstacleOf.get(STAND.fortress)?.kind !== 'wall' ||
+    stopIndex(STAND.pharmaRoad, STAND.fortress) === undefined
+  )
+    problems.push(
+      `scenario 1: the fortress ${STAND.fortress} does not stand across the pharma road`,
+    )
+  else if (revealed(STAND.fortress) || drawn.has(`obstacle:${STAND.fortress}`))
+    problems.push(`scenario 1: the pharma fortress ${STAND.fortress} is revealed, not under fog`)
+
+  // The podcast studio: revealed, unlit, an empty chair.
+  const studioWorks = worksAt(world, STAND.podcastStudio)
+  if (
+    placeOf.get(STAND.podcastStudio)?.kind !== 'studio' ||
+    !revealed(STAND.podcastStudio) ||
+    !drawn.has(`place:${STAND.podcastStudio}`) ||
+    !studioWorks.some((w) => w.person === undefined) ||
+    studioWorks.some((w) => isActive(status(w.id)))
+  )
+    problems.push(
+      `scenario 1: the podcast studio ${STAND.podcastStudio} is not revealed, unlit, with an empty chair`,
+    )
+
+  if (!world.regions.some((r) => r.stage === 'later'))
+    problems.push('scenario 1: no later-stage region')
   const atFactory = new Set(
     people
       .filter(({ s }) => s.shownWork && placeOf.get(s.shownWork.place)?.kind === 'factory')
@@ -222,9 +360,12 @@ export function checkAcceptanceScenarios(
     )
       problems.push(`scenario 4: no closed ${kind} with a key left to finish`)
   }
-  const walls = new Set(world.obstacles.filter((o) => o.kind === 'wall').map((o) => o.id))
-  if (!world.works.some((w) => w.waits_on !== undefined && walls.has(w.waits_on)))
-    problems.push('scenario 4: no work waits on a fortress wall')
+  if (!world.works.some((w) => w.waits_on === STAND.fortress && !isStarted(status(w.id))))
+    problems.push(
+      `scenario 4: no work that waits on the pharma fortress ${STAND.fortress} is left not started`,
+    )
+  if (!keysUnstarted(STAND.fence))
+    problems.push(`scenario 4: the doctors' fence ${STAND.fence} key is started`)
 
   // Scenario 6.
   if (!people.some(({ s }) => s.stale && s.activeWorks.length === 1))
