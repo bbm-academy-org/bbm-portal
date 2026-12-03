@@ -608,12 +608,21 @@ export function buildScene(
   const roadCellBoxes = new Map<string, SceneBox>()
   /** Every road's whole line, fogged stretches too: the scenery keeps off it, so trees never move with the fog. */
   const wholeRoads: SceneRoad[] = []
-  const roads: SceneRoad[] = layout.roads.flatMap((road) => {
-    const region = endOf.get(road.id) ?? ''
-    const { points, at, leans, stops } = roadToScene(grid, road.path, road.stops)
+  const mapped = layout.roads.map((road) => {
+    const scene = roadToScene(grid, road.path, road.stops)
     road.path.forEach((c, i) => {
-      if (ground.has(c)) roadCellBoxes.set(`${c.x},${c.y}`, cellBox(grid, c, leans[i]))
+      if (ground.has(c)) roadCellBoxes.set(`${c.x},${c.y}`, cellBox(grid, c, scene.leans[i]))
     })
+    return scene
+  })
+  /** The revealed ground before the roads widen it (#687 re-review): what a run's end must keep on. */
+  const ground0: SceneBox[] = [...ground.keys].map((key) => {
+    const [x, y] = key.split(',').map(Number)
+    return roadCellBoxes.get(key) ?? cellBox(grid, { x, y })
+  })
+  const roads: SceneRoad[] = layout.roads.flatMap((road, r) => {
+    const region = endOf.get(road.id) ?? ''
+    const { points, at, stops } = mapped[r]
     if (capitalEdges && points.length > 0) {
       const p = points[0]
       const side = road.exit.side
@@ -635,11 +644,12 @@ export function buildScene(
     // EARS-808: only the road's revealed cells, run by run.
     return revealedRuns(road.path, (c) => ground.has(c)).flatMap(([a, b]) => {
       // A run reaches its outer cells' edges: the elbow on that edge, or halfway to the next cell.
-      // An end that runs into fog is then cut back until it keeps `FOG_EDGE` off
-      // the fogged neighbour's box — past its last cell's centre when the cell is
-      // narrower than that (#687: long names widen the yards and squeeze the
-      // cells between) — so no part of it, its rounded cap included, lies on the
-      // fog's soft edge.
+      // An end that runs into fog is then cut back until the ground `FOG_EDGE`
+      // ahead of it, `FOG_EDGE` to either side, is all revealed — the fogged
+      // next cell's real box and any other fog around the end (#687 and its
+      // re-review: long names widen the yards and squeeze the cells between,
+      // and a leaned cell can leave fog beside the elbow) — so no part of it,
+      // its rounded cap included, lies on the fog's soft edge.
       const intoFogFirst = a > 0
       const intoFogLast = b < road.path.length - 1
       let line = [
@@ -647,10 +657,8 @@ export function buildScene(
         ...points.slice(at[a], at[b] + 1),
         ...(intoFogLast ? [edgePoint(points, at[b], at[b + 1])] : []),
       ]
-      if (intoFogLast) line = clipToFog(line, cellBox(grid, road.path[b + 1], leans[b + 1]))
-      if (intoFogFirst) {
-        line = clipToFog(line.reverse(), cellBox(grid, road.path[a - 1], leans[a - 1])).reverse()
-      }
+      if (intoFogLast) line = clipToFog(line, ground0)
+      if (intoFogFirst) line = clipToFog(line.reverse(), ground0).reverse()
       // A run with no room to keep off the fog on its ends is not drawn.
       if (line.length < 2) return []
       return [
@@ -1337,35 +1345,59 @@ function edgePoint(
 }
 
 /**
- * A road run cut back from its last point — its edge towards a fogged
- * neighbour — to the furthest point of its line that keeps `FOG_EDGE` off that
- * neighbour's ground `fog` (#687): the distance is to the fogged cell's real
- * box, not to the halfway point between the two cells' centres, whose widths
- * the yards set. Measured square — as far as a road's rounded end reaches — so
- * a run that turns into the fog in a narrow last cell keeps its straight
- * stretch before the turn. Empty only when no point of the run is `FOG_EDGE`
- * clear of `fog`.
+ * A road run cut back from its last point — its end towards fog — to the
+ * furthest point of its line whose cap is on revealed ground (#687): the
+ * ground `FOG_EDGE` ahead of the point along its segment and `FOG_EDGE` to
+ * either side of it lies in the boxes `revealed`. Behind the point the drawn
+ * line itself keeps the ground (`widenRoadGround`), so only the cap is
+ * checked — against the real boxes, whatever fog is around the end: the next
+ * cell's, or a corner a leaned cell leaves beside an elbow (#687 re-review).
+ * A run that turns into the fog in a narrow last cell keeps its straight
+ * stretch before the turn. Empty only when no point of the run has room.
  */
 export function clipToFog(
   line: ReadonlyArray<{ x: number; y: number }>,
-  fog: SceneBox,
+  revealed: readonly SceneBox[],
 ): Array<{ x: number; y: number }> {
-  const clear = (p: { x: number; y: number }) =>
-    Math.max(fog.left - p.x, p.x - fog.right, fog.top - p.y, p.y - fog.bottom)
-  for (let i = line.length - 1; i >= 0; i -= 1) {
-    if (clear(line[i]) < FOG_EDGE) continue
-    if (i === line.length - 1) return [...line]
-    // Between a clear point and the next, too close one: the last clear point.
-    const q = line[i]
-    const p = line[i + 1]
-    let lo = 0
-    let hi = 1
-    for (let step = 0; step < 40; step += 1) {
-      const k = (lo + hi) / 2
-      if (clear({ x: q.x + (p.x - q.x) * k, y: q.y + (p.y - q.y) * k }) >= FOG_EDGE) lo = k
-      else hi = k
+  // A seam between neighbouring boxes is closed by the fog painter (a texel
+  // over each side): a pixel of tolerance, as the fog invariant reads it.
+  const on = (x: number, y: number) =>
+    revealed.some((b) => x >= b.left - 1 && x <= b.right + 1 && y >= b.top - 1 && y <= b.bottom + 1)
+  /** The cap ahead of `p` along `d` (a unit step), sampled finer than any cell. */
+  const capClear = (p: { x: number; y: number }, d: { x: number; y: number }) => {
+    const n = 8
+    for (let i = 1; i <= n; i += 1) {
+      for (let j = -n; j <= n; j += 1) {
+        const ahead = (FOG_EDGE * i) / n
+        const aside = (FOG_EDGE * j) / n
+        if (!on(p.x + d.x * ahead - d.y * aside, p.y + d.y * ahead + d.x * aside)) return false
+      }
     }
-    return [...line.slice(0, i + 1), { x: q.x + (p.x - q.x) * lo, y: q.y + (p.y - q.y) * lo }]
+    return true
+  }
+  for (let i = line.length - 1; i > 0; i -= 1) {
+    const q = line[i - 1]
+    const p = line[i]
+    const length = Math.hypot(p.x - q.x, p.y - q.y)
+    if (length === 0) continue
+    const d = { x: (p.x - q.x) / length, y: (p.y - q.y) / length }
+    const at = (k: number) => ({ x: q.x + (p.x - q.x) * k, y: q.y + (p.y - q.y) * k })
+    if (capClear(p, d)) return [...line.slice(0, i + 1)]
+    // Back from the end in steps a cap's size can not jump, then to the pixel.
+    // At the segment's first point the line turns (its cap is the earlier
+    // segment's): no room on this segment sends the cut to the earlier one.
+    const steps = Math.ceil(length / 4)
+    for (let s = steps - 1; s > 0; s -= 1) {
+      if (!capClear(at(s / steps), d)) continue
+      let lo = s / steps
+      let hi = (s + 1) / steps
+      for (let step = 0; step < 20; step += 1) {
+        const k = (lo + hi) / 2
+        if (capClear(at(k), d)) lo = k
+        else hi = k
+      }
+      return [...line.slice(0, i), at(lo)]
+    }
   }
   return []
 }
