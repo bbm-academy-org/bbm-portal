@@ -104,6 +104,7 @@ export {
   onRevealedGround,
   plateBox,
   spriteOnRevealed,
+  drawnOnRevealed,
   standsOnRevealed,
   ART_ASPECT,
   packCharacters,

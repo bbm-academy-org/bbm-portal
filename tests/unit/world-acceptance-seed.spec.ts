@@ -176,11 +176,11 @@ describe('world acceptance seed — the plan', () => {
     )
   })
 
-  it('refuses a stand whose barrier name tag reaches into the fog, naming scenario 1', () => {
-    // The scene draws a sprite only when its body and name tag stand on revealed
-    // ground (EARS-835): on the stand the barrier stands near the fog edge, the
-    // yards of the people beside it push its column out, and a long title ran
-    // its tag into the fog — the barrier was not drawn at all.
+  it('accepts a stand whose barrier name tag reaches into the fog: the barrier is still drawn (EARS-841, #684)', async () => {
+    // On the stand the barrier stands near the fog edge, the yards of the people
+    // beside it push its column out, and the original long title runs its tag
+    // past the revealed ground. The scene draws an obstacle whenever its cell and
+    // body are revealed; its tag may run over the fog's soft edge (#684).
     const world = fixtureWorld()
     const long: World = {
       ...world,
@@ -189,9 +189,8 @@ describe('world acceptance seed — the plan', () => {
       ),
       people: world.people.map((p) => ({ ...p, name: `${p.name} Длинноименная Стендовая` })),
     }
-    expect(checkAcceptanceScenarios(long, planStatuses(long, NOW), NOW).join('\n')).toMatch(
-      /scenario 1: .*barrier.*not drawn/,
-    )
+    expect(checkAcceptanceScenarios(long, planStatuses(long, NOW), NOW)).toEqual([])
+    await expect(seedWorldAcceptance(ACTOR, fakeApi(long).api, NOW)).resolves.toBeDefined()
   })
 
   it('refuses a stand whose pharma fortress is revealed, naming scenario 1', async () => {
