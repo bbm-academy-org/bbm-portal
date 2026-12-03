@@ -1,7 +1,8 @@
 import * as Phaser from 'phaser'
 
-import type { SceneModel, SceneSprite } from '@/lib/world'
+import type { SceneForest, SceneModel, SceneScenery, SceneSprite } from '@/lib/world'
 import { FOG_EDGE } from '@/lib/world/fog'
+import { growForest, plantForest, ROAD_HALF } from '@/lib/world/scene'
 
 import { centreOn, dragPan, wheelZoom, type CameraView } from './camera'
 import { discPoints } from './chunks'
@@ -16,6 +17,9 @@ import {
 } from './focus'
 import { standIns, type StandIn } from './stand-ins'
 import { around, GroundPainter, type GroundLayer } from './ground'
+import { ForestPainter, ForestTiles, forestKey, type TreeArt } from './forest-painter'
+import { barrierArm, barrierFoot, endOn, TURNED, wingRuns } from './obstacle-lines'
+import { roundedPath } from './road-path'
 
 /**
  * The Phaser scene of `/p/world` (spec 633 §D/§E, slice 6a, #640). It PAINTS the
@@ -61,6 +65,10 @@ const CREAM = 0xfff6e2
 const GOAL = 0xf08a24
 const UNLIT = 0x9a93b0
 const GREY = 0xb4b4b4
+/** The red of the barrier art's striped arm. */
+const ARM_RED = 0xd8473b
+/** A lane off a road (`SceneStreet.minor`, #670): narrower than a road's 66 px. */
+const LANE_WIDTH = 36
 
 const FONT = "'WorldNunito', 'Nunito', system-ui, sans-serif"
 const TEXT_RES = 2
@@ -99,6 +107,8 @@ const DEPTH = {
   later: 1,
   fog: 1.5,
   road: 2,
+  // Over the roads (whose layers reach 2.4), under every object.
+  forest: 2.9,
   object: 100,
   tag: 50_000,
   veil: 200_000,
@@ -147,6 +157,15 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
   let focus: WorldFocus | null = null
   const drawings = standIns()
   const blobUrls: string[] = []
+  // The forest (#670): grown once per recipe and baked once per recipe and
+  // fog — a status change restarts the scene with both unchanged.
+  const forestTiles = new ForestTiles()
+  let planted: { key: string; trees: SceneScenery[] } | undefined
+  const plantedFor = (forest: SceneForest) => {
+    const key = JSON.stringify(forest)
+    if (planted?.key !== key) planted = { key, trees: plantForest(forest) }
+    return planted
+  }
 
   class WorldScene extends Phaser.Scene implements WorldSceneControl {
     private view: CameraView = { scrollX: 0, scrollY: 0, zoom: 1 }
@@ -160,6 +179,7 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
     /** The ground, and the roads apart from it (`./ground`): drawn by what the camera shows. */
     private ground?: GroundPainter
     private roads?: GroundPainter
+    private forest?: ForestPainter
     private tileCount = 0
     /** The textures `bake` made in this build, freed when the next build starts. */
     private baked: string[] = []
@@ -175,6 +195,7 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
       const used = new Set<string>(['castle'])
       for (const s of model.sprites) if (this.drawingFor(s)) used.add(this.drawingKey(s))
       for (const s of model.scenery) used.add(`${s.kind}/${s.tone}`)
+      for (const kind of ['tree', 'bush']) for (const tone of [0, 1, 2]) used.add(`${kind}/${tone}`)
       for (const key of used) this.loadDrawing(`d:${key}`, drawings[key], STAND_IN_SCALE)
       this.load.once('complete', () => blobUrls.forEach((url) => URL.revokeObjectURL(url)))
     }
@@ -208,6 +229,7 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
       // The previous build's focus camera is gone with its scene.
       this.lift = undefined
       this.paintGround()
+      this.paintForest()
       for (const tree of model.scenery) {
         this.placeDrawing(`${tree.kind}/${tree.tone}`, tree.x, tree.y, undefined, tree.scale)
       }
@@ -357,8 +379,11 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
     }
 
     update() {
-      this.ground?.step()
-      this.roads?.step()
+      // One frame bakes the ground's and the roads' next tiles, or else the
+      // forest's: never all three rasters in one frame (the re-review of #681).
+      const ground = this.ground?.step() ?? false
+      const roads = this.roads?.step() ?? false
+      if (!ground && !roads) this.forest?.step()
       const tiles = (this.ground?.tileCount ?? 0) + (this.roads?.tileCount ?? 0)
       if (tiles !== this.tileCount) {
         this.tileCount = tiles
@@ -376,6 +401,7 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
       const size = { width: this.scale.width, height: this.scale.height }
       this.ground?.show(view, size)
       this.roads?.show(view, size)
+      this.forest?.show(view, size)
       options.onView?.(view)
     }
 
@@ -394,6 +420,40 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
       // The roads are a painter of their own, never baked into the ground's
       // tiles: the fog and a road's reveal go between them (spec 633).
       this.roads = new GroundPainter(this, this.ways(), adopt)
+    }
+
+    /**
+     * The forest of the bands and between regions (EARS-828, #670): grown from
+     * the model's recipe on its revealed ground, painted as baked tiles over
+     * the roads and under every object (`./forest-painter`).
+     */
+    private paintForest() {
+      this.forest?.destroy()
+      const seed = plantedFor(model.forest)
+      forestTiles.use(this, forestKey(model.forest, model.revealed))
+      const art = (tree: SceneScenery): TreeArt | undefined => {
+        const key = `${tree.kind}/${tree.tone}`
+        const drawing = drawings[key]
+        if (!drawing || !this.textures.exists(`d:${key}`)) return undefined
+        const source = this.textures.get(`d:${key}`).getSourceImage() as CanvasImageSource
+        return {
+          source,
+          width: drawing.width,
+          height: drawing.height,
+          ax: drawing.ax,
+          ay: drawing.ay,
+        }
+      }
+      this.forest = new ForestPainter(
+        this,
+        growForest(model.forest, model.revealed, seed.trees),
+        art,
+        DEPTH.forest,
+        forestTiles,
+        (image) => {
+          if (this.lift) image.cameraFilter = this.lift.id
+        },
+      )
     }
 
     private grass(): GroundLayer[] {
@@ -493,9 +553,15 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
 
     /** Roads (EARS-836) and the streets the places stand along — sandy, with a brown edge. */
     private ways(): GroundLayer[] {
-      const lanes: Array<{ points: Phaser.Math.Vector2[]; width: number; later: boolean }> = []
+      const lanes: Array<{
+        points: Phaser.Math.Vector2[]
+        width: number
+        later: boolean
+        /** No dashed middle: a lane, not a road (#670). */
+        plain?: boolean
+      }> = []
       for (const road of model.roads) {
-        lanes.push({ points: samplePath(road.points), width: 66, later: road.later })
+        lanes.push({ points: samplePath(road.points), width: 2 * ROAD_HALF, later: road.later })
       }
       // The model's streets are already cut to revealed ground (EARS-835).
       for (const street of model.streets) {
@@ -510,7 +576,12 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
           const sway = Math.sin(t * Math.PI) * Math.sin((t * length) / 260 + a.x * 0.01) * 14
           return a.clone().lerp(b, t).add(normal.clone().scale(sway))
         })
-        lanes.push({ points, width: 54, later: street.later })
+        lanes.push({
+          points,
+          width: street.minor ? LANE_WIDTH : 54,
+          later: street.later,
+          plain: street.minor !== undefined,
+        })
       }
       // Each layer as a round brush, so joins and ends are smooth: edge, sand, a
       // lighter dashed middle. A later stage's grey road runs UNDER a live one
@@ -537,7 +608,7 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
           brush(lane.later ? edge.later : edge.live, p, lane.width / 2 + 7)
           brush(lane.later ? sand.later : sand.live, p, lane.width / 2)
         }
-        if (!lane.later) {
+        if (!lane.later && !lane.plain) {
           lane.points.forEach((p, i) => {
             if (i % 7 < 4) brush(mid, p, lane.width * 0.2)
           })
@@ -563,7 +634,13 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
       const depth = DEPTH.object + s.depth
       const drawing = this.drawingFor(s)
       let image: Phaser.GameObjects.Image | undefined
-      if (drawing) {
+      /** Drawn with the image and tinted with it: a barrier's arm across a west–east road. */
+      const extra: Phaser.GameObjects.Image[] = []
+      if (s.kind === 'obstacle' && s.src && s.art.startsWith('obstacle/barrier/')) {
+        const arm = this.barrier(s, depth)
+        image = arm.image
+        if (arm.arm) extra.push(arm.arm)
+      } else if (drawing) {
         // The stand-in is drawn at the width the model gives the object's body.
         const key = this.drawingKey(s)
         image = this.placeDrawing(
@@ -583,13 +660,22 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
             .setDepth(depth - 0.1)
         }
       }
-      if (image) {
-        image.setDepth(depth)
+      if (image && endOn(s)) {
+        // A fence or a wall across a west–east road (#670): its gate, turned
+        // (narrowed, as a face seen at a slant), stands on the road from edge
+        // to edge, and its line runs on north and south over the road's verge
+        // into the wood on both sides.
+        image.setScale(image.scaleX * TURNED, image.scaleY)
+        image.setY(s.y + ROAD_HALF)
+        extra.push(...this.wings(s, depth, image.getBounds().top))
+      }
+      if (image) image.setDepth(depth)
+      for (const shown of image ? [image, ...extra] : extra) {
         if (s.look === 'grey') {
-          image.setTint(GREY).setAlpha(0.85)
+          shown.setTint(GREY).setAlpha(0.85)
         } else if (s.look === 'unlit' && !drawing) {
           // A stand-in shows «unlit» by its own dark windows; cut art is dimmed.
-          image.setTint(UNLIT)
+          shown.setTint(UNLIT)
         }
       }
       if (s.kind === 'goal') {
@@ -600,6 +686,107 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
       if (s.label) {
         this.tag(s.x, s.labelY ?? s.y + 10, s.label, DEPTH.tag + s.depth, s.look === 'grey')
       }
+    }
+
+    /**
+     * A barrier on its road (EARS-841/842, #670). Across a road that runs up the
+     * screen the cut art stands as drawn: its housing at the road's west edge,
+     * the arm over the road. Across a west–east road the housing stands at the
+     * road's south edge and, closed, its arm (drawn by code in the art's red
+     * and cream) runs from the pivot north over the whole road to the wood
+     * beyond; open, the raised arm leaves the road clear.
+     */
+    private barrier(
+      s: SceneSprite,
+      depth: number,
+    ): { image: Phaser.GameObjects.Image; arm?: Phaser.GameObjects.Image } {
+      const image = this.add.image(s.x, s.y, s.src)
+      const scale = s.width / Math.max(1, image.width)
+      image.setScale(scale)
+      // The housing's middle in the art, as a share of its width.
+      const housing = s.state === 'open' ? 0.32 : 0.23
+      if (s.across !== 'y') {
+        image.setOrigin(housing, 1).setPosition(s.x - ROAD_HALF - 6, s.y + 14)
+        return { image }
+      }
+      image.setOrigin(housing, 1).setPosition(s.x, barrierFoot(s))
+      const span = barrierArm(s, image.height * scale)
+      if (!span) return { image }
+      // Closed: only the housing of the art, and the arm across the road.
+      image.setCrop(0, 0, image.width * 0.43, image.height)
+      const pivot = { x: span.x, y: span.bottom }
+      const top = span.top
+      const w = 13
+      const arm = this.bake(
+        { left: pivot.x - w / 2 - 2, top: top - 2, width: w + 4, height: pivot.y - top + 4 },
+        depth - 0.5,
+        (g) => {
+          g.fillStyle(0xffffff, 1)
+          g.fillRoundedRect(pivot.x - w / 2 - 2, top - 2, w + 4, pivot.y - top + 4, 7)
+          g.fillStyle(CREAM, 1)
+          g.fillRoundedRect(pivot.x - w / 2, top, w, pivot.y - top, 6)
+          g.fillStyle(ARM_RED, 1)
+          for (let y = top + 4; y < pivot.y - 8; y += 26) {
+            g.fillRect(pivot.x - w / 2, y, w, Math.min(13, pivot.y - 8 - y))
+          }
+          g.lineStyle(3, INK, 1)
+          g.strokeRoundedRect(pivot.x - w / 2, top, w, pivot.y - top, 6)
+        },
+      )
+      return { image, arm }
+    }
+
+    /**
+     * The line of a fence or a wall across a west–east road, north and south of
+     * its gate (#670): seen end-on, a run of posts and rails or a strip of
+     * stone with a tower at the end — drawn by code in the art's colours.
+     */
+    private wings(s: SceneSprite, depth: number, gateTop: number): Phaser.GameObjects.Image[] {
+      const wall = s.art.startsWith('obstacle/wall/')
+      const half = wall ? 17 : 11
+      return wingRuns(s, gateTop).map(({ from, to, depth: dz }) =>
+        this.bake(
+          { left: s.x - half - 12, top: from - 14, width: 2 * half + 24, height: to - from + 28 },
+          depth + dz,
+          (g) => {
+            const x = s.x
+            if (wall) {
+              g.fillStyle(0xffffff, 1)
+              g.fillRect(x - half - 4, from - 4, 2 * half + 8, to - from + 8)
+              g.fillStyle(0xa39686, 1)
+              g.lineStyle(3.5, INK, 1)
+              g.fillRect(x - half, from, 2 * half, to - from)
+              g.strokeRect(x - half, from, 2 * half, to - from)
+              g.lineStyle(2.5, 0x8c8072, 1)
+              for (let y = from + 20; y < to - 6; y += 22)
+                g.lineBetween(x - half + 3, y, x + half - 3, y)
+              // A tower at the line's outer end.
+              const end = from < s.y ? from : to - 40
+              g.fillStyle(0xb8aea6, 1)
+              g.lineStyle(3.5, INK, 1)
+              g.fillRect(x - half - 8, end, 2 * half + 16, 40)
+              g.strokeRect(x - half - 8, end, 2 * half + 16, 40)
+              return
+            }
+            g.fillStyle(0xffffff, 1)
+            g.fillRect(x - 9, from - 3, 18, to - from + 6)
+            g.fillStyle(0xb97a44, 1)
+            g.lineStyle(3, INK, 1)
+            for (const dx of [-6, 2]) {
+              g.fillRect(x + dx, from, 5, to - from)
+              g.strokeRect(x + dx, from, 5, to - from)
+            }
+            for (let y = from; y <= to - 10; y += 44) {
+              g.fillStyle(0xffffff, 1)
+              g.fillRoundedRect(x - half - 3, y - 3, 2 * half + 6, 40, 5)
+              g.fillStyle(0x8a5430, 1)
+              g.lineStyle(3, INK, 1)
+              g.fillRoundedRect(x - half + 2, y, 2 * half - 4, 34, 3)
+              g.strokeRoundedRect(x - half + 2, y, 2 * half - 4, 34, 3)
+            }
+          },
+        ),
+      )
     }
 
     /**
@@ -901,19 +1088,16 @@ function bodyWidth(key: string, drawing: StandIn): number {
   return drawing.width * 0.88
 }
 
-/** A road's cell path as a plain polyline through the cells' centres, a brush dab every ~10 px (#669; the road art is #670). */
+/** A road's cell path with its corners bent round (`./road-path`), a brush dab every ~10 px (#670). */
 function samplePath(points: ReadonlyArray<{ x: number; y: number }>): Phaser.Math.Vector2[] {
-  const out: Phaser.Math.Vector2[] = []
-  points.forEach((p, i) => {
-    const a = new Phaser.Math.Vector2(p.x, p.y)
-    if (i === 0) return out.push(a)
-    const from = new Phaser.Math.Vector2(points[i - 1].x, points[i - 1].y)
-    const n = Math.max(1, Math.ceil(from.distance(a) / 10))
-    for (let k = 1; k <= n; k += 1) out.push(from.clone().lerp(a, k / n))
-  })
-  return out
+  return roundedPath(points).map((p) => new Phaser.Math.Vector2(p.x, p.y))
 }
 
+/**
+ * Where an object's name tag hangs: under its anchor — or, for an obstacle
+ * across a west–east road, under what stands on the road's south edge (the
+ * barrier's housing, the gate), so the tag covers neither (#670).
+ */
 function discOutline(x: number, y: number, r: number): Phaser.Math.Vector2[] {
   return discPoints(x, y, r).map((p) => new Phaser.Math.Vector2(p.x, p.y))
 }
