@@ -9,6 +9,7 @@ import {
   buildScene,
   currentStatuses,
   parseWorld,
+  ART_ASPECT,
   boxesOverlap,
   distanceToSegment,
   footprintOf,
@@ -21,6 +22,7 @@ import {
   SCENE_TILT,
   sceneryBox,
   spreadAxis,
+  spriteBox,
   wayLines,
   type SceneModel,
   type SceneSprite,
@@ -29,6 +31,7 @@ import {
   type WorldLayout,
   type WorkStatus,
 } from '@/lib/world'
+import { CONVEYOR_PART_IDS } from '@/lib/world/catalogue'
 
 // The page's canvas host without Phaser: what it asks of the scene is recorded.
 const setModel = vi.fn()
@@ -52,6 +55,13 @@ const EXAMPLE = readFileSync(join(process.cwd(), 'content/world/example.yaml'), 
   /\r\n/g,
   '\n',
 )
+/** A world file of `tests/fixtures/world/`, line endings normalised. */
+function fixture(name: string): string {
+  return readFileSync(join(process.cwd(), `tests/fixtures/world/${name}.yaml`), 'utf8').replace(
+    /\r\n/g,
+    '\n',
+  )
+}
 function load(source = EXAMPLE): { world: World; layout: WorldLayout } {
   const parsed = parseWorld(source)
   if (!parsed.ok) throw new Error(parsed.errors.join('\n'))
@@ -404,15 +414,65 @@ describe('things lying at places never land on each other', () => {
     expectApart(scene())
   })
 
-  // Known defect #690: on the stand's roads (stand-mini moved to them in #674)
-  // chairs and a key at the road-stop place `lessons-factory` land on one point.
-  // Flips to a plain `it` when #690 is fixed.
-  it.fails('the same on the stand-mini world (#690)', () => {
-    const fixture = readFileSync(
-      join(process.cwd(), 'tests/fixtures/world/stand-mini.yaml'),
-      'utf8',
-    )
-    expectApart(scene({}, fixture))
+  // #690: on the stand's roads chairs and a key at the road-stop place
+  // `lessons-factory` landed on one point; production's world had two such pairs.
+  it.each(['stand-mini', 'stand-acceptance', 'bbm-production'])(
+    'the same on the %s world (#690)',
+    (name) => {
+      expectApart(scene({}, fixture(name)))
+    },
+  )
+})
+
+describe('placed sprites never overlap (#690, EARS-820)', () => {
+  // Things lying at places, loose conveyor parts and people, on every world the
+  // tests know: the example, both stand fixtures and production's geometry.
+  const WORLDS: Array<[string, string]> = [
+    ['example', EXAMPLE],
+    ...['stand-mini', 'stand-acceptance', 'bbm-production'].map((name): [string, string] => [
+      name,
+      fixture(name),
+    ]),
+  ]
+  const PLACED = new Set(['chair', 'key', 'part', 'character'])
+
+  it.each(WORLDS)('no two of them cover one another on the %s world', (_, source) => {
+    const placed = scene({}, source).sprites.filter((s) => PLACED.has(s.kind))
+    expect(placed.length).toBeGreaterThan(5)
+    const overlaps: string[] = []
+    placed.forEach((a, i) => {
+      for (const b of placed.slice(i + 1)) {
+        if (boxesOverlap(spriteBox(a), spriteBox(b))) overlaps.push(a.key + ' / ' + b.key)
+      }
+    })
+    expect(overlaps).toEqual([])
+  })
+
+  it('where things lie comes from the file: the same file gives the same spots', () => {
+    for (const [, source] of WORLDS) {
+      const spots = (m: SceneModel) =>
+        m.sprites.filter((s) => PLACED.has(s.kind)).map((s) => [s.key, s.x, s.y])
+      expect(spots(scene({}, source))).toEqual(spots(scene({}, source)))
+    }
+  })
+
+  it('a key turning «готово» moves no other thing lying at its place', () => {
+    const source = fixture('stand-mini')
+    const before = scene({}, source)
+    const after = scene({ 'nmo-accreditation': 'done' }, source)
+    expect(after.sprites.some((s) => s.key === 'key:nmo-accreditation')).toBe(false)
+    for (const s of after.sprites.filter((x) => x.kind === 'chair')) {
+      const was = before.sprites.find((x) => x.key === s.key)!
+      expect([s.x, s.y], s.key).toEqual([was.x, was.y])
+    }
+  })
+
+  it('every conveyor part art has its height over width (the box the scene keeps apart)', () => {
+    for (const part of CONVEYOR_PART_IDS) {
+      const png = readFileSync(join(process.cwd(), 'public/p/world', `conveyor-part-${part}.png`))
+      const ratio = png.readUInt32BE(20) / png.readUInt32BE(16)
+      expect(ART_ASPECT[`conveyor-part/${part}`], part).toBeCloseTo(ratio, 2)
+    }
   })
 })
 
