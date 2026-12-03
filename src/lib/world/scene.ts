@@ -393,11 +393,16 @@ function conveyorPartSpots(
   // Neighbours on one line are two parts apart: wide enough for the widest pair.
   const pairs = shape.slice(2).map((s, i) => (s.width + shape[i].width) / 2 + PART_GAP)
   const spread = Math.max(step + 8, ...pairs.map((p) => p / 2))
+  const tallest = (line: number) =>
+    Math.max(0, ...shape.filter((_, i) => i % 2 === line).map((s) => s.height))
   // The back line starts where the front line's tallest part ends.
-  const back = Math.max(0, ...shape.filter((_, i) => i % 2 === 0).map((s) => s.height)) + PART_GAP
+  const back = tallest(0) + PART_GAP
+  // The row stands above the back line's tallest part, so an assembled part
+  // never covers a loose one whatever the mix of statuses (#695).
+  const row = Math.max(100, 14 + back + tallest(1))
   return shape.map(({ height: _height, ...s }, i) => ({
     ...s,
-    inRow: { x: at.x + (i - (n - 1) / 2) * step, y: at.y - 100 },
+    inRow: { x: at.x + (i - (n - 1) / 2) * step, y: at.y - row },
     loose: {
       x: at.x + (i - (n - 1) / 2) * spread + (i % 2 === 0 ? -10 : 10),
       y: at.y - 14 - (i % 2) * back,
