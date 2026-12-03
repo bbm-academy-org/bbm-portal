@@ -3,7 +3,14 @@ import { resolve } from 'node:path'
 
 import { describe, expect, it, vi } from 'vitest'
 
-import { currentStatuses, parseWorld, personState, type World } from '@/lib/world'
+import {
+  currentStatuses,
+  parseWorld,
+  personState,
+  placeWorld,
+  revealedGround,
+  type World,
+} from '@/lib/world'
 import type { SavedWorkStatus } from '@/lib/world'
 
 import {
@@ -19,8 +26,9 @@ import {
 
 /**
  * The stand status seed for the game world's acceptance scenarios 1, 4 and 6
- * (spec 633 slice 7, #644). The fixture is a minimal stand world carrying every
- * planned work id; the real stand file lives in the private maps repo.
+ * (spec 633 slice 7, #644; roads, derived fog and obstacles across roads, #672).
+ * The fixture is the stand world in the new format — the stand file's geometry
+ * and every planned work id; the real stand file lives in the private maps repo.
  */
 
 const NOW = new Date('2026-12-01T12:00:00Z')
@@ -29,7 +37,7 @@ const STAND_LABEL = `bbm-academy-org/path-maps@main · ${STAND_WORLD_FILE}`
 const ACTOR = 'acceptance-owner@bbm.academy'
 
 function fixtureWorld(): World {
-  const source = readFileSync(resolve(__dirname, '../fixtures/world/stand-mini.yaml'), 'utf8')
+  const source = readFileSync(resolve(__dirname, '../fixtures/world/stand-acceptance.yaml'), 'utf8')
   const parsed = parseWorld(source)
   if (!parsed.ok) throw new Error(parsed.errors.join('\n'))
   return parsed.world
@@ -121,6 +129,89 @@ describe('world acceptance seed — the plan', () => {
     const problems = checkAcceptanceScenarios(world, nothing, NOW)
     expect(problems.join('\n')).toMatch(/scenario 6/)
     expect(problems.join('\n')).toMatch(/scenario 1/)
+  })
+
+  it('scenario 1 (#672): the pilot road walked to the platform site, the barrier in its patch, the rest under fog', () => {
+    const world = fixtureWorld()
+    const placed = placeWorld(world)
+    if (!placed.ok) throw new Error(placed.errors.join('\n'))
+    const { layout } = placed
+    const ground = revealedGround(world, layout, currentStatuses(world, planStatuses(world, NOW)))
+    const cell = (id: string) => ({ x: layout.objects[id].x, y: layout.objects[id].y })
+    const pilot = layout.roads.find((r) => r.id === 'pilot-road')!
+    const stopAt = (id: string) => pilot.stops.find((s) => s.id === id)!.index
+    // The pilot road is the only walked road, up to the platform site.
+    expect([...ground.frontiers]).toEqual([['pilot-road', stopAt('platform-site')]])
+    expect(pilot.path.slice(0, stopAt('platform-site') + 1).every((c) => ground.has(c))).toBe(true)
+    // Three roads, three separate exits.
+    expect(new Set(layout.roads.map((r) => `${r.exit.side}:${r.exit.cell}`)).size).toBe(3)
+    expect(ground.has(cell('nmo-barrier'))).toBe(true)
+    expect(ground.has(cell('podcast-studio'))).toBe(true)
+    expect(ground.has(cell('doctors-fence'))).toBe(false)
+    expect(ground.has(cell('pharma-wall'))).toBe(false)
+    expect(ground.has(cell('pharma-hall'))).toBe(false)
+  })
+
+  it('refuses a stand whose barrier sits under fog, naming scenario 1', async () => {
+    // The barrier moved off the walked stretch: across the pilot road beyond the
+    // doctors' fence, in the doctors' land where nothing is started.
+    const world = fixtureWorld()
+    const moved: World = {
+      ...world,
+      obstacles: world.obstacles.map((o) =>
+        o.id === 'nmo-barrier' ? { ...o, region: 'doctors-land' } : o,
+      ),
+      roads: world.roads.map((r) =>
+        r.id === 'pilot-road'
+          ? { ...r, via: [...r.via.filter((id) => id !== 'nmo-barrier'), 'nmo-barrier'] }
+          : r,
+      ),
+    }
+    const placed = placeWorld(moved)
+    expect(placed.ok ? [] : placed.errors).toEqual([])
+    const problems = checkAcceptanceScenarios(moved, planStatuses(moved, NOW), NOW)
+    expect(problems.join('\n')).toMatch(/scenario 1: .*barrier.*fog/)
+    await expect(seedWorldAcceptance(ACTOR, fakeApi(moved).api, NOW)).rejects.toThrow(
+      /scenario 1: .*barrier/,
+    )
+  })
+
+  it('refuses a stand whose pharma fortress is revealed, naming scenario 1', async () => {
+    // A planned started work that waits on the fortress reveals it.
+    const world = fixtureWorld()
+    const revealing: World = {
+      ...world,
+      works: world.works.map((w) =>
+        w.id === 'stand-fresh' ? { ...w, waits_on: 'pharma-wall' } : w,
+      ),
+    }
+    const problems = checkAcceptanceScenarios(revealing, planStatuses(revealing, NOW), NOW)
+    expect(problems.join('\n')).toMatch(/scenario 1: .*fortress/)
+    await expect(seedWorldAcceptance(ACTOR, fakeApi(revealing).api, NOW)).rejects.toThrow(
+      /scenario 1: .*fortress/,
+    )
+  })
+
+  it('refuses a stand whose pilot road is not walked up to the platform site, naming scenario 1', () => {
+    // Without a started work at the platform site the walked frontier stops short of it.
+    const world = fixtureWorld()
+    const plan = planStatuses(world, NOW)
+    for (const w of world.works) {
+      if (w.place === 'platform-site') plan.set(w.id, { status: 'not_started', changedAt: null })
+    }
+    expect(checkAcceptanceScenarios(world, plan, NOW).join('\n')).toMatch(
+      /scenario 1: .*pilot road.*platform site/,
+    )
+  })
+
+  it('scenario 4: the fortress waiter and the doctors’ fence key are left not started', () => {
+    const world = fixtureWorld()
+    const plan = planStatuses(world, NOW)
+    expect(plan.get('promomed-podcast')?.status).toBe('not_started')
+    expect(plan.get('ds-new-version-prod')?.status).toBe('not_started')
+    const started = new Map(plan)
+    started.set('ds-new-version-prod', { status: 'in_progress', changedAt: NOW })
+    expect(checkAcceptanceScenarios(world, started, NOW).join('\n')).toMatch(/scenario 4: .*fence/)
   })
 
   it('refuses a stand world that lacks a planned work, naming the missing ids', () => {
