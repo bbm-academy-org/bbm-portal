@@ -1403,25 +1403,33 @@ export function clipToFog(
 }
 
 /**
- * Widens a road run's cell boxes to its drawn line: every point of the line
- * (sampled along each segment) widens the nearest of the run's own cell boxes
- * to reach `FOG_EDGE` to either SIDE of the line — never along it, so a run's
- * end towards fog (cut back by `clipToFog`) stays where it is.
+ * Widens a road run's cell boxes to its drawn line: each stretch of the line
+ * (a segment cut into pieces no longer than `FOG_EDGE`) widens the nearest of
+ * the run's own cell boxes to reach `FOG_EDGE` to either SIDE of that whole
+ * stretch — never along the line past its ends, so a run's end towards fog
+ * (cut back by `clipToFog`) stays where it is. A stretch, not a point: two
+ * neighbouring cells' boxes can leave a seam across the line between two
+ * points, which a point never widens into (#689).
  */
 function widenRoadGround(run: SceneRoad, boxes: Map<string, SceneBox>): void {
   const keys = run.cells.map((c) => `${c.x},${c.y}`).filter((k) => boxes.has(k))
   if (keys.length === 0) return
   const away = (b: SceneBox, p: { x: number; y: number }) =>
     Math.hypot(Math.max(b.left - p.x, 0, p.x - b.right), Math.max(b.top - p.y, 0, p.y - b.bottom))
-  const take = (p: { x: number; y: number }, side: { x: number; y: number }) => {
+  const take = (
+    from: { x: number; y: number },
+    to: { x: number; y: number },
+    side: { x: number; y: number },
+  ) => {
+    const mid = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }
     let best = keys[0]
-    for (const k of keys) if (away(boxes.get(k)!, p) < away(boxes.get(best)!, p)) best = k
+    for (const k of keys) if (away(boxes.get(k)!, mid) < away(boxes.get(best)!, mid)) best = k
     const b = boxes.get(best)!
     boxes.set(best, {
-      left: Math.min(b.left, p.x - side.x),
-      right: Math.max(b.right, p.x + side.x),
-      top: Math.min(b.top, p.y - side.y),
-      bottom: Math.max(b.bottom, p.y + side.y),
+      left: Math.min(b.left, from.x - side.x, to.x - side.x),
+      right: Math.max(b.right, from.x + side.x, to.x + side.x),
+      top: Math.min(b.top, from.y - side.y, to.y - side.y),
+      bottom: Math.max(b.bottom, from.y + side.y, to.y + side.y),
     })
   }
   run.points.forEach((p, i) => {
@@ -1435,9 +1443,11 @@ function widenRoadGround(run: SceneRoad, boxes: Map<string, SceneBox>): void {
       y: (FOG_EDGE * Math.abs(q.x - p.x)) / length,
     }
     const steps = Math.ceil(length / FOG_EDGE)
-    for (let s = 0; s <= steps; s += 1) {
-      take({ x: p.x + ((q.x - p.x) * s) / steps, y: p.y + ((q.y - p.y) * s) / steps }, side)
-    }
+    const at = (s: number) => ({
+      x: p.x + ((q.x - p.x) * s) / steps,
+      y: p.y + ((q.y - p.y) * s) / steps,
+    })
+    for (let s = 0; s < steps; s += 1) take(at(s), at(s + 1), side)
   })
 }
 
