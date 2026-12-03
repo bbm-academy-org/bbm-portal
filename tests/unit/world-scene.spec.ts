@@ -9,6 +9,7 @@ import {
   buildScene,
   currentStatuses,
   parseWorld,
+  placeWorld,
   ART_ASPECT,
   boxesOverlap,
   distanceToSegment,
@@ -473,6 +474,74 @@ describe('placed sprites never overlap (#690, EARS-820)', () => {
       const ratio = png.readUInt32BE(20) / png.readUInt32BE(16)
       expect(ART_ASPECT[`conveyor-part/${part}`], part).toBeCloseTo(ratio, 2)
     }
+  })
+
+  describe('an assembled conveyor part never covers a loose one, whatever the mix (#695)', () => {
+    // Production's conveyor as filed, and the same conveyor grown to 14, 20 and
+    // 26 parts: from the 14th part on, the belt or a leg lies on the back line,
+    // taller than the room the row left under it (`conveyorPartSpots`).
+    const production = load(fixture('bbm-production'))
+    const conveyor = production.world.works.find((w) => w.part_of)!.part_of!
+    const filed = production.world.works.filter((w) => w.part_of === conveyor)
+    const grown = (n: number): [string, { world: World; layout: WorldLayout }] => {
+      const world: World = {
+        ...production.world,
+        works: [
+          ...production.world.works,
+          ...Array.from({ length: n - filed.length }, (_, i) => ({
+            ...filed[1],
+            id: `extra-part-${i + 1}`,
+          })),
+        ],
+      }
+      const placed = placeWorld(world)
+      if (!placed.ok) throw new Error(placed.errors.join('\n'))
+      return [`bbm-production, ${n} parts`, { world, layout: placed.layout }]
+    }
+    const WORLDS: Array<[string, { world: World; layout: WorldLayout }]> = [
+      ['example', load(EXAMPLE)],
+      ['bbm-production', production],
+      ...[14, 20, 26].map(grown),
+    ]
+
+    it.each(WORLDS)('on the %s world', (_, { world, layout }) => {
+      const parts = world.works.filter((w) => w.part_of).map((w) => w.id)
+      expect(parts.length).toBeGreaterThan(1)
+      // Mixed statuses: every other part done (both ways), each part alone done,
+      // each part alone loose, the first half done.
+      const mixes: string[][] = [
+        parts.filter((_, i) => i % 2 === 0),
+        parts.filter((_, i) => i % 2 === 1),
+        ...parts.map((id) => [id]),
+        ...parts.map((id) => parts.filter((p) => p !== id)),
+        parts.slice(0, Math.ceil(parts.length / 2)),
+      ]
+      const overlaps: string[] = []
+      for (const done of mixes) {
+        const saved = new Map<string, StatusRecord>(
+          done.map((id) => [id, { status: 'done', changedAt: NOW }]),
+        )
+        const model = buildScene(
+          world,
+          layout,
+          currentStatuses(world, saved),
+          NOW,
+          revealEverything(layout),
+        )
+        const sprites = model.sprites.filter((s) => s.kind === 'part')
+        const assembled = sprites.filter((s) => s.state === 'in-place')
+        const loose = sprites.filter((s) => s.state === 'loose')
+        expect(assembled.length + loose.length, done.join(',')).toBe(parts.length)
+        for (const a of assembled) {
+          for (const b of loose) {
+            if (boxesOverlap(spriteBox(a), spriteBox(b))) {
+              overlaps.push(`${a.key} / ${b.key} (done: ${done.join(',')})`)
+            }
+          }
+        }
+      }
+      expect(overlaps).toEqual([])
+    })
   })
 })
 
