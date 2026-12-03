@@ -441,6 +441,35 @@ describe('nothing is drawn on fogged ground (EARS-835)', () => {
     }
   })
 
+  it(`EARS-808: long people's names widening the yards never bring a road within ${FOG_EDGE} px of fog (#687)`, () => {
+    // The stand-acceptance world with long names (and, the #684 case, the long
+    // barrier title): the yards along the pilot road grow, the rows and columns
+    // they sit on move, and the road's points move with them.
+    const parsed = parseWorld(read('tests/fixtures/world/stand-acceptance.yaml'))
+    if (!parsed.ok) throw new Error(parsed.errors.join('\n'))
+    for (const title of [undefined, 'Шлагбаум аккредитации НМО']) {
+      const world: World = {
+        ...parsed.world,
+        obstacles: parsed.world.obstacles.map((o) =>
+          title && o.id === 'nmo-barrier' ? { ...o, title } : o,
+        ),
+        people: parsed.world.people.map((p) => ({
+          ...p,
+          name: `${p.name} Длинноименная Стендовая`,
+        })),
+      }
+      const placed = placeWorld(world)
+      if (!placed.ok) throw new Error(placed.errors.join('\n'))
+      const statuses = currentStatuses(world, planStatuses(world, NOW))
+      const g = revealedGround(world, placed.layout, statuses)
+      const model = buildScene(world, placed.layout, statuses, NOW, g)
+      expect(
+        fogViolations(model).filter((v) => v.startsWith('road')),
+        title ?? 'file title',
+      ).toEqual([])
+    }
+  })
+
   it('EARS-835: the model carries the revealed cells, each with its ground on the scene plane', () => {
     const { world, layout } = load(STAND)
     const seed: Seed = { 'barrier-key': 'in_progress' }

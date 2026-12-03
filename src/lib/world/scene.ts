@@ -630,27 +630,36 @@ export function buildScene(
       cells: road.path.map((c) => ({ x: c.x, y: c.y })),
     })
     // EARS-808: only the road's revealed cells, run by run.
-    return revealedRuns(road.path, (c) => ground.has(c)).map(([a, b]) => {
+    return revealedRuns(road.path, (c) => ground.has(c)).flatMap(([a, b]) => {
       // A run reaches its outer cells' edges: the elbow on that edge, or halfway to the next cell.
-      // An end that runs into fog stops `FOG_EDGE` short of that edge, so its
-      // rounded cap never lies on the fog's soft edge.
-      const first = a > 0 ? fogEnd(points, at[a], at[a - 1]) : undefined
-      const last = b < road.path.length - 1 ? fogEnd(points, at[b], at[b + 1]) : undefined
-      const shift = first ? 1 : 0
-      return {
-        id: road.id,
-        region,
-        later,
-        points: [
-          ...(first ? [first] : []),
-          ...points.slice(at[a], at[b] + 1),
-          ...(last ? [last] : []),
-        ],
-        stops: road.stops
-          .filter((st) => st.index >= a && st.index <= b)
-          .map((st) => ({ id: st.id, index: at[st.index] - at[a] + shift })),
-        cells: road.path.slice(a, b + 1).map((c) => ({ x: c.x, y: c.y })),
-      }
+      // An end that runs into fog is then cut back until it keeps `FOG_EDGE` off
+      // that edge — past its last cell's centre when the cell is narrower than
+      // that (#687: long names widen the yards and squeeze the cells between) —
+      // so no part of it, its rounded cap included, lies on the fog's soft edge.
+      const intoFogFirst = a > 0
+      const intoFogLast = b < road.path.length - 1
+      let line = [
+        ...(intoFogFirst ? [edgePoint(points, at[a], at[a - 1])] : []),
+        ...points.slice(at[a], at[b] + 1),
+        ...(intoFogLast ? [edgePoint(points, at[b], at[b + 1])] : []),
+      ]
+      if (intoFogLast) line = clipToFog(line)
+      if (intoFogFirst) line = clipToFog(line.reverse()).reverse()
+      // A run with no room to keep off the fog on its ends is not drawn.
+      if (line.length < 2) return []
+      return [
+        {
+          id: road.id,
+          region,
+          later,
+          points: line,
+          stops: road.stops
+            .filter((st) => st.index >= a && st.index <= b)
+            .map((st) => ({ id: st.id, index: line.indexOf(points[at[st.index]]) }))
+            .filter((st) => st.index >= 0),
+          cells: road.path.slice(a, b + 1).map((c) => ({ x: c.x, y: c.y })),
+        },
+      ]
     })
   })
   // A road's elbow sits on its cells' shared edge, where the two boxes can
@@ -1321,25 +1330,38 @@ function edgePoint(
   return { x: (points[own].x + points[next].x) / 2, y: (points[own].y + points[next].y) / 2 }
 }
 
-/** A run's end towards a fogged neighbour: `edgePoint`, pulled back `FOG_EDGE` along the road. */
-function fogEnd(
-  points: ReadonlyArray<{ x: number; y: number }>,
-  own: number,
-  next: number,
-): { x: number; y: number } {
-  const edge = edgePoint(points, own, next)
-  const from = points[own]
-  const length = Math.hypot(edge.x - from.x, edge.y - from.y)
-  if (length === 0) return edge
-  const k = Math.max(0, length - FOG_EDGE) / length
-  return { x: from.x + (edge.x - from.x) * k, y: from.y + (edge.y - from.y) * k }
+/**
+ * A road run cut back from its last point — its edge towards a fogged
+ * neighbour — until it keeps `FOG_EDGE` off that edge, measured along the
+ * run's way into the fog (#687): the cut may fall before the last cell's
+ * centre, or before an elbow. Empty when the whole run is within `FOG_EDGE`.
+ */
+function clipToFog(line: Array<{ x: number; y: number }>): Array<{ x: number; y: number }> {
+  const end = line[line.length - 1]
+  let into: { x: number; y: number } | undefined
+  for (let i = line.length - 2; i >= 0 && !into; i -= 1) {
+    const length = Math.hypot(end.x - line[i].x, end.y - line[i].y)
+    if (length > 0) into = { x: (end.x - line[i].x) / length, y: (end.y - line[i].y) / length }
+  }
+  if (!into) return []
+  const back = (p: { x: number; y: number }) => (end.x - p.x) * into.x + (end.y - p.y) * into.y
+  for (let i = line.length - 2; i >= 0; i -= 1) {
+    const far = back(line[i])
+    if (far < FOG_EDGE) continue
+    const near = back(line[i + 1])
+    const k = (FOG_EDGE - near) / (far - near)
+    const p = line[i + 1]
+    const q = line[i]
+    return [...line.slice(0, i + 1), { x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k }]
+  }
+  return []
 }
 
 /**
  * Widens a road run's cell boxes to its drawn line: every point of the line
  * (sampled along each segment) widens the nearest of the run's own cell boxes
  * to reach `FOG_EDGE` to either SIDE of the line — never along it, so a run's
- * end towards fog (pulled back by `fogEnd`) stays where it is.
+ * end towards fog (cut back by `clipToFog`) stays where it is.
  */
 function widenRoadGround(run: SceneRoad, boxes: Map<string, SceneBox>): void {
   const keys = run.cells.map((c) => `${c.x},${c.y}`).filter((k) => boxes.has(k))
