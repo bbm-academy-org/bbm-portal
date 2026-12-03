@@ -442,6 +442,29 @@ describe('nothing is drawn on fogged ground (EARS-835)', () => {
     }
   })
 
+  it('EARS-835: no tree or bush lies on fog for any one or two works started or done on the stand (#693)', () => {
+    // A tree's box can span three cells with only the middle one fogged: its
+    // corners and middle on revealed ground, its bottom edge's middle on fog
+    // (the tree at 5926,1107 when platform-work and fence-key are in progress).
+    const { world, layout } = load(STAND)
+    const ids = world.works.map((w) => w.id)
+    const started: WorkStatus[] = ['in_progress', 'done']
+    const seeds: Seed[] = []
+    ids.forEach((a, i) => {
+      for (const sa of started) {
+        seeds.push({ [a]: sa })
+        for (const b of ids.slice(i + 1)) for (const sb of started) seeds.push({ [a]: sa, [b]: sb })
+      }
+    })
+    const scenery = (v: string) => /^(tree|bush|band|wild) /.test(v)
+    for (const seed of seeds) {
+      expect(
+        fogViolations(scene(world, layout, seed)).filter(scenery),
+        JSON.stringify(seed),
+      ).toEqual([])
+    }
+  }, 60_000)
+
   it(`EARS-808: a road run that runs into fog ends ${FOG_EDGE} px short of it, so its rounded end never lies on the fog's soft edge`, () => {
     const { world, layout } = load(STAND)
     for (const seed of SEEDS) {

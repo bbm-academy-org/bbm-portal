@@ -2493,17 +2493,16 @@ export function drawnOnRevealed(
   if (s.kind === 'obstacle' || s.kind === 'goal') return standsOnRevealed(revealed, spriteBox(s))
   return spriteOnRevealed(revealed, s)
 }
-/** Whether a box's corners and middle all lie on revealed ground (see `onRevealedGround`). */
+/**
+ * Whether a box's corners, edge middles and middle all lie on revealed ground
+ * (see `onRevealedGround`). The edge middles matter: a box spanning three cells
+ * whose middle one is fogged has its corners and middle revealed but an edge
+ * over the fog (#693).
+ */
 export function standsOnRevealed(revealed: readonly SceneRevealedCell[], b: SceneBox): boolean {
-  const mx = (b.left + b.right) / 2
-  const my = (b.top + b.bottom) / 2
-  return [
-    [b.left, b.top],
-    [b.right, b.top],
-    [b.left, b.bottom],
-    [b.right, b.bottom],
-    [mx, my],
-  ].every(([x, y]) => onRevealedGround(revealed, x, y))
+  const xs = [b.left, (b.left + b.right) / 2, b.right]
+  const ys = [b.top, (b.top + b.bottom) / 2, b.bottom]
+  return xs.every((x) => ys.every((y) => onRevealedGround(revealed, x, y)))
 }
 
 /**
