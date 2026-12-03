@@ -25,6 +25,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { closePlatformDb } from '@/lib/platform/db/client'
 import type { AuditContext } from '@/lib/platform/db/transaction'
 import {
+  buildScene,
   cellsWithin,
   conveyorParts,
   currentStatuses,
@@ -202,6 +203,8 @@ export function checkAcceptanceScenarios(
   const { layout } = placed
   const statuses: CurrentStatuses = currentStatuses(world, saved)
   const ground = revealedGround(world, layout, statuses)
+  /** What the scene actually draws: its sprite keys (`place:…`, `obstacle:…`, `goal:…`). */
+  const drawn = new Set(buildScene(world, layout, statuses, now, ground).sprites.map((s) => s.key))
   const problems: string[] = []
   const status = (id: string) => statuses.get(id)?.status ?? 'not_started'
   const people = world.people.map((p) => ({ p, s: personState(world, p.id, statuses, now) }))
@@ -271,6 +274,12 @@ export function checkAcceptanceScenarios(
     problems.push(
       `scenario 1: the barrier ${STAND.barrier} sits under fog, not inside the platform site's patch`,
     )
+  } else if (!drawn.has(`obstacle:${STAND.barrier}`)) {
+    // The scene draws a sprite only when its body and name tag both stand on
+    // revealed ground (EARS-835, #679): a long title can reach into the fog.
+    problems.push(
+      `scenario 1: the barrier ${STAND.barrier} is not drawn — its sprite or name tag reaches into the fog`,
+    )
   } else if (obstacleOpen(world, STAND.barrier, statuses) || !keysUnstarted(STAND.barrier)) {
     problems.push(`scenario 1: the barrier ${STAND.barrier} is not closed with its key not started`)
   }
@@ -281,13 +290,17 @@ export function checkAcceptanceScenarios(
     problems.push(`scenario 1: the fence ${STAND.fence} does not stand across the pilot road`)
   else if (!keysUnstarted(STAND.fence))
     problems.push(`scenario 1: the fence ${STAND.fence} has a started key`)
-  else if (revealed(STAND.fence))
+  else if (revealed(STAND.fence) || drawn.has(`obstacle:${STAND.fence}`))
     problems.push(`scenario 1: the fence ${STAND.fence} is revealed, not under fog`)
 
   // The pilot and pharma goals, each on its 3×3 patch.
   for (const goalId of [STAND.pilotGoal, STAND.pharmaGoal]) {
     const at = cellOf(goalId)
-    if (!at || !cellsWithin(at, REVEAL_GOAL_RADIUS).every((c) => ground.has(c)))
+    if (
+      !at ||
+      !cellsWithin(at, REVEAL_GOAL_RADIUS).every((c) => ground.has(c)) ||
+      !drawn.has(`goal:${goalId}`)
+    )
       problems.push(`scenario 1: the goal ${goalId} does not stand on its revealed patch`)
   }
 
@@ -310,7 +323,7 @@ export function checkAcceptanceScenarios(
     problems.push(
       `scenario 1: the fortress ${STAND.fortress} does not stand across the pharma road`,
     )
-  else if (revealed(STAND.fortress))
+  else if (revealed(STAND.fortress) || drawn.has(`obstacle:${STAND.fortress}`))
     problems.push(`scenario 1: the pharma fortress ${STAND.fortress} is revealed, not under fog`)
 
   // The podcast studio: revealed, unlit, an empty chair.
@@ -318,6 +331,7 @@ export function checkAcceptanceScenarios(
   if (
     placeOf.get(STAND.podcastStudio)?.kind !== 'studio' ||
     !revealed(STAND.podcastStudio) ||
+    !drawn.has(`place:${STAND.podcastStudio}`) ||
     !studioWorks.some((w) => w.person === undefined) ||
     studioWorks.some((w) => isActive(status(w.id)))
   )

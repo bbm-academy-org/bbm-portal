@@ -176,6 +176,24 @@ describe('world acceptance seed — the plan', () => {
     )
   })
 
+  it('refuses a stand whose barrier name tag reaches into the fog, naming scenario 1', () => {
+    // The scene draws a sprite only when its body and name tag stand on revealed
+    // ground (EARS-835): on the stand the barrier stands near the fog edge, the
+    // yards of the people beside it push its column out, and a long title ran
+    // its tag into the fog — the barrier was not drawn at all.
+    const world = fixtureWorld()
+    const long: World = {
+      ...world,
+      obstacles: world.obstacles.map((o) =>
+        o.id === 'nmo-barrier' ? { ...o, title: 'Шлагбаум аккредитации НМО' } : o,
+      ),
+      people: world.people.map((p) => ({ ...p, name: `${p.name} Длинноименная Стендовая` })),
+    }
+    expect(checkAcceptanceScenarios(long, planStatuses(long, NOW), NOW).join('\n')).toMatch(
+      /scenario 1: .*barrier.*not drawn/,
+    )
+  })
+
   it('refuses a stand whose pharma fortress is revealed, naming scenario 1', async () => {
     // A planned started work that waits on the fortress reveals it.
     const world = fixtureWorld()
