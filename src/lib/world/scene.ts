@@ -124,7 +124,10 @@ export interface SceneRoad {
    * only ever runs level or upright.
    */
   points: Array<{ x: number; y: number }>
-  /** Each stop of the road on this run (`WorldLayout.roads[].stops`), by its index in `points`. */
+  /**
+   * Each stop of the road on this run (`WorldLayout.roads[].stops`), by its index in `points`;
+   * a stop whose point the fog cut off (`clipToFog`, #687) is not listed.
+   */
   stops: Array<{ id: string; index: number }>
   /** The revealed path cells this run draws, in path order (#671). */
   cells: Cell[]
@@ -633,9 +636,10 @@ export function buildScene(
     return revealedRuns(road.path, (c) => ground.has(c)).flatMap(([a, b]) => {
       // A run reaches its outer cells' edges: the elbow on that edge, or halfway to the next cell.
       // An end that runs into fog is then cut back until it keeps `FOG_EDGE` off
-      // that edge — past its last cell's centre when the cell is narrower than
-      // that (#687: long names widen the yards and squeeze the cells between) —
-      // so no part of it, its rounded cap included, lies on the fog's soft edge.
+      // the fogged neighbour's box — past its last cell's centre when the cell is
+      // narrower than that (#687: long names widen the yards and squeeze the
+      // cells between) — so no part of it, its rounded cap included, lies on the
+      // fog's soft edge.
       const intoFogFirst = a > 0
       const intoFogLast = b < road.path.length - 1
       let line = [
@@ -643,8 +647,10 @@ export function buildScene(
         ...points.slice(at[a], at[b] + 1),
         ...(intoFogLast ? [edgePoint(points, at[b], at[b + 1])] : []),
       ]
-      if (intoFogLast) line = clipToFog(line)
-      if (intoFogFirst) line = clipToFog(line.reverse()).reverse()
+      if (intoFogLast) line = clipToFog(line, cellBox(grid, road.path[b + 1], leans[b + 1]))
+      if (intoFogFirst) {
+        line = clipToFog(line.reverse(), cellBox(grid, road.path[a - 1], leans[a - 1])).reverse()
+      }
       // A run with no room to keep off the fog on its ends is not drawn.
       if (line.length < 2) return []
       return [
@@ -1332,27 +1338,34 @@ function edgePoint(
 
 /**
  * A road run cut back from its last point — its edge towards a fogged
- * neighbour — until it keeps `FOG_EDGE` off that edge, measured along the
- * run's way into the fog (#687): the cut may fall before the last cell's
- * centre, or before an elbow. Empty when the whole run is within `FOG_EDGE`.
+ * neighbour — to the furthest point of its line that keeps `FOG_EDGE` off that
+ * neighbour's ground `fog` (#687): the distance is to the fogged cell's real
+ * box, not to the halfway point between the two cells' centres, whose widths
+ * the yards set. Measured square — as far as a road's rounded end reaches — so
+ * a run that turns into the fog in a narrow last cell keeps its straight
+ * stretch before the turn. Empty only when no point of the run is `FOG_EDGE`
+ * clear of `fog`.
  */
-function clipToFog(line: Array<{ x: number; y: number }>): Array<{ x: number; y: number }> {
-  const end = line[line.length - 1]
-  let into: { x: number; y: number } | undefined
-  for (let i = line.length - 2; i >= 0 && !into; i -= 1) {
-    const length = Math.hypot(end.x - line[i].x, end.y - line[i].y)
-    if (length > 0) into = { x: (end.x - line[i].x) / length, y: (end.y - line[i].y) / length }
-  }
-  if (!into) return []
-  const back = (p: { x: number; y: number }) => (end.x - p.x) * into.x + (end.y - p.y) * into.y
-  for (let i = line.length - 2; i >= 0; i -= 1) {
-    const far = back(line[i])
-    if (far < FOG_EDGE) continue
-    const near = back(line[i + 1])
-    const k = (FOG_EDGE - near) / (far - near)
-    const p = line[i + 1]
+export function clipToFog(
+  line: ReadonlyArray<{ x: number; y: number }>,
+  fog: SceneBox,
+): Array<{ x: number; y: number }> {
+  const clear = (p: { x: number; y: number }) =>
+    Math.max(fog.left - p.x, p.x - fog.right, fog.top - p.y, p.y - fog.bottom)
+  for (let i = line.length - 1; i >= 0; i -= 1) {
+    if (clear(line[i]) < FOG_EDGE) continue
+    if (i === line.length - 1) return [...line]
+    // Between a clear point and the next, too close one: the last clear point.
     const q = line[i]
-    return [...line.slice(0, i + 1), { x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k }]
+    const p = line[i + 1]
+    let lo = 0
+    let hi = 1
+    for (let step = 0; step < 40; step += 1) {
+      const k = (lo + hi) / 2
+      if (clear({ x: q.x + (p.x - q.x) * k, y: q.y + (p.y - q.y) * k }) >= FOG_EDGE) lo = k
+      else hi = k
+    }
+    return [...line.slice(0, i + 1), { x: q.x + (p.x - q.x) * lo, y: q.y + (p.y - q.y) * lo }]
   }
   return []
 }

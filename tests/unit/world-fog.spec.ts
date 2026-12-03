@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   buildScene,
+  clipToFog,
   currentStatuses,
   FOG_EDGE,
   spriteBox,
@@ -443,10 +444,19 @@ describe('nothing is drawn on fogged ground (EARS-835)', () => {
 
   it(`EARS-808: long people's names widening the yards never bring a road within ${FOG_EDGE} px of fog (#687)`, () => {
     // The stand-acceptance world with long names (and, the #684 case, the long
-    // barrier title): the yards along the pilot road grow, the rows and columns
-    // they sit on move, and the road's points move with them.
+    // barrier title): the yards along the pilot road grow, the columns between
+    // them shrink, and a revealed road cell can be narrower than its fogged
+    // neighbour — the road's end keeps off that neighbour's real box. Statuses:
+    // the plan, and each work alone in progress (one frontier per stop).
     const parsed = parseWorld(read('tests/fixtures/world/stand-acceptance.yaml'))
     if (!parsed.ok) throw new Error(parsed.errors.join('\n'))
+    const seeds: Array<[string, Map<string, StatusRecord>]> = [
+      ['plan', planStatuses(parsed.world, NOW)],
+      ...parsed.world.works.map((w): [string, Map<string, StatusRecord>] => [
+        w.id,
+        new Map([[w.id, { status: 'in_progress', changedAt: NOW }]]),
+      ]),
+    ]
     for (const title of [undefined, 'Шлагбаум аккредитации НМО']) {
       const world: World = {
         ...parsed.world,
@@ -460,14 +470,72 @@ describe('nothing is drawn on fogged ground (EARS-835)', () => {
       }
       const placed = placeWorld(world)
       if (!placed.ok) throw new Error(placed.errors.join('\n'))
-      const statuses = currentStatuses(world, planStatuses(world, NOW))
-      const g = revealedGround(world, placed.layout, statuses)
-      const model = buildScene(world, placed.layout, statuses, NOW, g)
-      expect(
-        fogViolations(model).filter((v) => v.startsWith('road')),
-        title ?? 'file title',
-      ).toEqual([])
+      for (const [name, saved] of seeds) {
+        const statuses = currentStatuses(world, saved)
+        const g = revealedGround(world, placed.layout, statuses)
+        const model = buildScene(world, placed.layout, statuses, NOW, g)
+        const roads = fogViolations(model).filter((v) => v.startsWith('road'))
+        const label = `${title ?? 'file title'} · ${name}`
+        // The issue's case, the plan: no road point at all within FOG_EDGE of fog.
+        if (name === 'plan') expect(roads, label).toEqual([])
+        // Every seed: no run's END into fog within FOG_EDGE of it. (A seam
+        // between two road cells' boxes inside a run — an elbow corner left by
+        // `widenRoadGround` — is a separate gap, out of this issue's scope.)
+        const ends = model.roads.flatMap((run) => {
+          const path = roadOf(placed.layout, run.id).path
+          const from = path.findIndex((c) => key(c) === key(run.cells[0]))
+          const to = from + run.cells.length - 1
+          const p = run.points
+          return [
+            ...(from > 0 ? [{ ...run, points: p.slice(0, 2) }] : []),
+            ...(to < path.length - 1 ? [{ ...run, points: p.slice(-2) }] : []),
+          ]
+        })
+        expect(
+          fogViolations({ ...model, sprites: [], scenery: [], streets: [], roads: ends }).filter(
+            (v) => v.startsWith('road'),
+          ),
+          label,
+        ).toEqual([])
+      }
     }
+  }, 60_000)
+
+  it(`EARS-808: a run that turns into fog in a narrow last cell keeps its straight stretch before the turn, ${FOG_EDGE} px clear of the fogged box (#687)`, () => {
+    // Down a column, then a turn east into a fogged cell whose box starts 30 px
+    // right of the column: the turn's own stretch is too close, the stretch
+    // down the column is cut where it comes within FOG_EDGE of the box's top.
+    const fog = { left: 130, right: 230, top: 170, bottom: 230 }
+    const line = [
+      { x: 100, y: 0 },
+      { x: 100, y: 200 },
+      { x: 130, y: 200 },
+    ]
+    const cut = clipToFog(line, fog)
+    expect(cut).toHaveLength(2)
+    expect(cut[0]).toEqual({ x: 100, y: 0 })
+    expect(cut[1].x).toBe(100)
+    expect(cut[1].y).toBeCloseTo(fog.top - FOG_EDGE, 6)
+    // Straight into the fog: cut FOG_EDGE short of the box's real edge, wherever the halfway point is.
+    const straight = clipToFog(
+      [
+        { x: 0, y: 200 },
+        { x: 100, y: 200 },
+        { x: 140, y: 200 },
+      ],
+      fog,
+    )
+    expect(straight.at(-1)!.x).toBeCloseTo(fog.left - FOG_EDGE, 6)
+    // Never empty while some point of the run is clear; empty only when none is.
+    expect(
+      clipToFog(
+        [
+          { x: 100, y: 200 },
+          { x: 130, y: 200 },
+        ],
+        fog,
+      ),
+    ).toEqual([])
   })
 
   it('EARS-835: the model carries the revealed cells, each with its ground on the scene plane', () => {

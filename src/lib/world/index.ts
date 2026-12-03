@@ -117,6 +117,7 @@ export {
   footprintOf,
   gridToScene,
   growScenery,
+  clipToFog,
   problemCount,
   roadToScene,
   REGION_PX,
