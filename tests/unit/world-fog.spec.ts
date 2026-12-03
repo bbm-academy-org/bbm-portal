@@ -501,6 +501,43 @@ describe('nothing is drawn on fogged ground (EARS-835)', () => {
     }
   }, 60_000)
 
+  it(`EARS-808: on the stand, no road point lies within ${FOG_EDGE} px of fog — the plan and each work alone, short and long names (#687, #689)`, () => {
+    // The whole invariant for roads: run ends (clipToFog, #687) and the drawn
+    // line inside a run (widenRoadGround, #689: the seams between two road
+    // cells' boxes at (3067,960) and (6200,1305) on a vertical leg).
+    const parsed = parseWorld(read('tests/fixtures/world/stand-acceptance.yaml'))
+    if (!parsed.ok) throw new Error(parsed.errors.join('\n'))
+    for (const long of [false, true]) {
+      const world: World = long
+        ? {
+            ...parsed.world,
+            people: parsed.world.people.map((p) => ({
+              ...p,
+              name: `${p.name} Длинноименная Стендовая`,
+            })),
+          }
+        : parsed.world
+      const placed = placeWorld(world)
+      if (!placed.ok) throw new Error(placed.errors.join('\n'))
+      const seeds: Array<[string, Map<string, StatusRecord>]> = [
+        ['plan', planStatuses(world, NOW)],
+        ...world.works.map((w): [string, Map<string, StatusRecord>] => [
+          w.id,
+          new Map([[w.id, { status: 'in_progress', changedAt: NOW }]]),
+        ]),
+      ]
+      for (const [name, saved] of seeds) {
+        const statuses = currentStatuses(world, saved)
+        const g = revealedGround(world, placed.layout, statuses)
+        const model = buildScene(world, placed.layout, statuses, NOW, g)
+        expect(
+          fogViolations(model).filter((v) => v.startsWith('road')),
+          `${long ? 'long' : 'short'} names · ${name}`,
+        ).toEqual([])
+      }
+    }
+  }, 60_000)
+
   it(`EARS-808: a run's end keeps ${FOG_EDGE} px off every fog around it, not only its fogged next cell (#687 re-review)`, () => {
     // stand-mini with long names: road-doctor-school's run starting at its
     // elbow (3067,710) is clear of the next cell's leaned box, but the ground
