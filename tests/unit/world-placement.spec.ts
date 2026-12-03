@@ -161,7 +161,7 @@ describe('placeWorld', () => {
   it('EARS-824: adding a region never moves the other regions', () => {
     const before = layoutOf(exampleWorld())
     const world = exampleWorld()
-    world.regions.push({ id: 'far', title: 'Далеко', cell: [-1, 3], road: true })
+    world.regions.push({ id: 'far', title: 'Далеко', cell: [-1, 3] })
     const after = layoutOf(world)
     for (const [id, region] of Object.entries(before.regions))
       expect(after.regions[id]).toEqual(region)

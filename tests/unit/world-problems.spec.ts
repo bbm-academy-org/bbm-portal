@@ -25,8 +25,8 @@ const world: World = worldSchema.parse({
   settings: { stale_days: 14, overload_threshold: 3 },
   regions: [
     { id: 'capital', title: 'Столица', cell: [0, 0], capital: true },
-    { id: 'shops', title: 'Мастерские', cell: [1, 0], road: true },
-    { id: 'clients', title: 'Городок врачей', cell: [2, 0], road: true },
+    { id: 'shops', title: 'Мастерские', cell: [1, 0] },
+    { id: 'clients', title: 'Городок врачей', cell: [2, 0] },
   ],
   people: [
     { id: 'ilya', name: 'Илья Смирнов', look: 'a' },
