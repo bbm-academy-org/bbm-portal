@@ -10,6 +10,9 @@ import {
   FOG_EDGE,
   spriteBox,
   spriteOnRevealed,
+  standsOnRevealed,
+  drawnOnRevealed,
+  placeWorld,
   tagBox,
   parseWorld,
   personState,
@@ -31,6 +34,7 @@ import {
 
 import { fogViolations } from './fixtures/world-fog-invariant'
 import { revealEverything } from './fixtures/world-reveal'
+import { planStatuses } from '../../tools/platform/world-acceptance-seed'
 
 /**
  * The derived fog of spec 633 slice 10d (#671; «Terms», EARS-834/835/808/868/882):
@@ -498,6 +502,86 @@ describe('nothing is drawn on fogged ground (EARS-835)', () => {
     expect(Math.hypot(at.x - site.x, at.y - site.y)).toBeLessThanOrEqual(REVEAL_WORK_RADIUS)
     const model = scene(world, layout, { 'platform-work': 'in_progress' })
     expect(model.sprites.find((s) => s.objectId === 'nmo-barrier')?.state).toBe('closed')
+  })
+
+  it('EARS-841: the НМО barrier at the fog frontier is drawn with its long title and long names around it — its tag may run over the fog edge (#684)', () => {
+    // Spec 633 scenario 1 on the stand-acceptance world (tests/unit/world-acceptance-seed.spec.ts):
+    // the original long title and long people's names push the barrier's tag
+    // past its revealed cells; the barrier's cell and body are revealed.
+    const parsed = parseWorld(read('tests/fixtures/world/stand-acceptance.yaml'))
+    if (!parsed.ok) throw new Error(parsed.errors.join('\n'))
+    const world: World = {
+      ...parsed.world,
+      obstacles: parsed.world.obstacles.map((o) =>
+        o.id === 'nmo-barrier' ? { ...o, title: 'Шлагбаум аккредитации НМО' } : o,
+      ),
+      people: parsed.world.people.map((p) => ({ ...p, name: `${p.name} Длинноименная Стендовая` })),
+    }
+    const placed = placeWorld(world)
+    if (!placed.ok) throw new Error(placed.errors.join('\n'))
+    const statuses = currentStatuses(world, planStatuses(world, NOW))
+    const g = revealedGround(world, placed.layout, statuses)
+    expect(g.has(cellOf(placed.layout, 'nmo-barrier'))).toBe(true)
+    const model = buildScene(world, placed.layout, statuses, NOW, g)
+    const barrier = model.sprites.find((s) => s.key === 'obstacle:nmo-barrier')
+    expect(barrier?.state).toBe('closed')
+    expect(barrier?.label).toBe('Шлагбаум аккредитации НМО')
+    // The case is the one #684 reports: the tag does run past the revealed ground.
+    const t = tagBox(barrier!.label!, barrier!.x, barrier!.labelY ?? barrier!.y + 10)
+    expect(standsOnRevealed(model.revealed, t)).toBe(false)
+    expect(standsOnRevealed(model.revealed, spriteBox(barrier!))).toBe(true)
+    // Every other sprite keeps the whole-footprint rule.
+    expect(fogViolations(model).filter((v) => v.startsWith('sprite'))).toEqual([])
+  })
+
+  it('EARS-834: a goal at the fog frontier with a long title is drawn — its plate may run over the fog edge (#684)', () => {
+    const { world: base, layout } = load(STAND)
+    const goal = base.goals[0]
+    const world: World = {
+      ...base,
+      goals: base.goals.map((g) =>
+        g.id === goal.id ? { ...g, title: 'Пилотный запуск школы с аккредитацией НМО' } : g,
+      ),
+    }
+    // Only the goal's own cell is revealed: its body stands on it, its plate is wider.
+    const keys = new Set([key(cellOf(layout, goal.id))])
+    const ground = {
+      keys,
+      has: (c: Cell) => keys.has(key(c)),
+      frontiers: new Map(layout.roads.map((r) => [r.id, -1])),
+    }
+    const model = buildScene(world, layout, statusesOf(world, {}), NOW, ground)
+    const drawn = model.sprites.find((s) => s.key === `goal:${goal.id}`)
+    expect(drawn).toBeDefined()
+    expect(
+      standsOnRevealed(
+        model.revealed,
+        tagBox(drawn!.label!, drawn!.x, drawn!.labelY ?? drawn!.y + 10),
+      ),
+    ).toBe(false)
+    expect(fogViolations(model)).toEqual([])
+  })
+
+  it('EARS-835: an obstacle whose cell is revealed but whose body hangs over fog is still not drawn (#684 frees the tag only)', () => {
+    const { world, layout } = load(STAND)
+    const statuses = statusesOf(world, {})
+    const open = buildScene(world, layout, statuses, NOW, revealEverything(layout))
+    const barrier = open.sprites.find((s) => s.key === 'obstacle:nmo-barrier')!
+    // A revealed «cell» smaller than the barrier's body, around its foot.
+    const revealed = [
+      {
+        x: barrier.cell.x,
+        y: barrier.cell.y,
+        box: {
+          left: barrier.x - 5,
+          right: barrier.x + 5,
+          top: barrier.y - 5,
+          bottom: barrier.y + 5,
+        },
+      },
+    ]
+    expect(drawnOnRevealed(revealed, barrier)).toBe(false)
+    expect(spriteOnRevealed(revealed, barrier)).toBe(false)
   })
 
   it('a later-stage road leaves the capital and runs into the fog', () => {

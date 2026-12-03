@@ -275,10 +275,10 @@ export function checkAcceptanceScenarios(
       `scenario 1: the barrier ${STAND.barrier} sits under fog, not inside the platform site's patch`,
     )
   } else if (!drawn.has(`obstacle:${STAND.barrier}`)) {
-    // The scene draws a sprite only when its body and name tag both stand on
-    // revealed ground (EARS-835, #679): a long title can reach into the fog.
+    // The scene draws an obstacle whenever its cell and body stand on revealed
+    // ground (EARS-835/841, #684); its name tag may run over the fog's edge.
     problems.push(
-      `scenario 1: the barrier ${STAND.barrier} is not drawn — its sprite or name tag reaches into the fog`,
+      `scenario 1: the barrier ${STAND.barrier} is not drawn — its body reaches into the fog`,
     )
   } else if (obstacleOpen(world, STAND.barrier, statuses) || !keysUnstarted(STAND.barrier)) {
     problems.push(`scenario 1: the barrier ${STAND.barrier} is not closed with its key not started`)

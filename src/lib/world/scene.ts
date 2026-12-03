@@ -867,7 +867,9 @@ export function buildScene(
   // revealed ground, and only when everything it draws — its whole body and
   // its name tag — lies on revealed ground too (a crowd that overflows its
   // square never stands out in the fog, #679) — fog overrides every other
-  // drawing rule.
+  // drawing rule. An obstacle or a goal needs only its body there: its tag may
+  // run over the fog's soft edge, so the lock never vanishes with a long title
+  // or a wide crowd beside it (EARS-841, EARS-834, #684; `drawnOnRevealed`).
   const push = (sprite: SpriteInput, cell: Cell) => {
     const { meaning, depth, ...rest } = sprite
     const resolved = meaning ? spriteFor(meaning) : { src: '', placeholder: false }
@@ -881,7 +883,7 @@ export function buildScene(
       cell: { x: cell.x, y: cell.y },
     }
     everySprite.push(out)
-    if (ground.has(cell) && spriteOnRevealed(revealed, out)) sprites.push(out)
+    if (ground.has(cell) && drawnOnRevealed(revealed, out)) sprites.push(out)
   }
 
   // Things lying at a place (keys, documents, empty chairs) take the next free slot.
@@ -2233,6 +2235,24 @@ export function spriteOnRevealed(
   return !s.label || standsOnRevealed(revealed, tagBox(s.label, s.x, s.labelY ?? s.y + 10))
 }
 
+/**
+ * Whether the scene draws a sprite on this revealed ground (EARS-835, #684).
+ * Most sprites need their whole drawing on revealed ground (`spriteOnRevealed`).
+ * An obstacle or a goal needs only its body there: the lock is visible as soon
+ * as the road reaches it (EARS-841, «Terms») and a goal always shows on its
+ * patch (EARS-834), so their name tag or plate may run over the fog's soft
+ * edge — it never hides them. (The object's own cell being revealed is checked
+ * by the caller.)
+ */
+export function drawnOnRevealed(
+  revealed: readonly SceneRevealedCell[],
+  s: Pick<SceneSprite, 'x' | 'y' | 'width' | 'kind' | 'art' | 'label' | 'labelY'> & {
+    rotation?: number
+  },
+): boolean {
+  if (s.kind === 'obstacle' || s.kind === 'goal') return standsOnRevealed(revealed, spriteBox(s))
+  return spriteOnRevealed(revealed, s)
+}
 /** Whether a box's corners and middle all lie on revealed ground (see `onRevealedGround`). */
 export function standsOnRevealed(revealed: readonly SceneRevealedCell[], b: SceneBox): boolean {
   const mx = (b.left + b.right) / 2

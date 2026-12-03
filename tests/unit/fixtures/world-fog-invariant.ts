@@ -39,7 +39,11 @@ export function fogViolations(model: SceneModel): string[] {
   const out: string[] = []
   for (const s of model.sprites) {
     if (!covered(spriteBox(s))) out.push(`sprite ${s.key}: body on fog`)
-    if (s.label && !covered(tagBox(s.label, s.x, s.labelY ?? s.y + 10))) {
+    // An obstacle's or a goal's tag may run over the fog's soft edge (EARS-841,
+    // EARS-834, #684): the lock and the goal are drawn whenever their body is
+    // revealed. Every other sprite keeps its whole footprint, tag included.
+    const tagFree = s.kind === 'obstacle' || s.kind === 'goal'
+    if (s.label && !tagFree && !covered(tagBox(s.label, s.x, s.labelY ?? s.y + 10))) {
       out.push(`sprite ${s.key}: tag on fog`)
     }
   }
