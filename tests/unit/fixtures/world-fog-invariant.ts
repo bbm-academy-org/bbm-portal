@@ -25,15 +25,40 @@ export function fogViolations(model: SceneModel): string[] {
   // Neighbouring boxes can leave a sub-pixel seam (rows lean on different
   // regions); the fog painter closes it with a texel over each side, so a
   // pixel of tolerance reads the ground as the player sees it.
+  const grown = model.revealed.map(({ box }) => ({
+    left: box.left - 1,
+    right: box.right + 1,
+    top: box.top - 1,
+    bottom: box.bottom + 1,
+  }))
   const on = (x: number, y: number) =>
-    model.revealed.some(
-      ({ box }) =>
-        x >= box.left - 1 && x <= box.right + 1 && y >= box.top - 1 && y <= box.bottom + 1,
-    )
-  /** The box's corners, edge middles and middle all on revealed ground. */
+    grown.some((b) => x >= b.left && x <= b.right && y >= b.top && y <= b.bottom)
+  /**
+   * The WHOLE box on revealed ground (#693 review): not sampled points — a
+   * fogged cell narrower than the box hides between samples. The revealed
+   * boxes' edges cut the box into a grid of strips; the union of rectangles
+   * covers the box iff it covers every strip edge and every strip's middle.
+   */
   const covered = (b: SceneBox) => {
-    const xs = [b.left, (b.left + b.right) / 2, b.right]
-    const ys = [b.top, (b.top + b.bottom) / 2, b.bottom]
+    const touching = grown.filter(
+      (g) => g.left <= b.right && g.right >= b.left && g.top <= b.bottom && g.bottom >= b.top,
+    )
+    const cuts = (lo: number, hi: number, edges: number[]) => {
+      const at = [...new Set([lo, hi, ...edges.filter((e) => e > lo && e < hi)])].sort(
+        (p, q) => p - q,
+      )
+      return at.flatMap((v, i) => (i === 0 ? [v] : [(at[i - 1] + v) / 2, v]))
+    }
+    const xs = cuts(
+      b.left,
+      b.right,
+      touching.flatMap((g) => [g.left, g.right]),
+    )
+    const ys = cuts(
+      b.top,
+      b.bottom,
+      touching.flatMap((g) => [g.top, g.bottom]),
+    )
     return xs.every((x) => ys.every((y) => on(x, y)))
   }
   const out: string[] = []

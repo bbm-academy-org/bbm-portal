@@ -2282,8 +2282,8 @@ export function plantForest(forest: SceneForest): SceneScenery[] {
 
 /**
  * The forest on the revealed ground (EARS-835, #671/#670): `plantForest`'s
- * trees whose whole box — corners, edge middles and middle — lies on revealed
- * cells; nothing of a tree over the fog.
+ * trees whose whole box lies on revealed cells (`standsOnRevealed`), exactly;
+ * nothing of a tree over the fog.
  */
 export function growForest(
   forest: SceneForest,
@@ -2292,18 +2292,7 @@ export function growForest(
 ): SceneScenery[] {
   const cells = new Buckets<SceneBox>()
   for (const { box } of revealed) cells.add(box, box)
-  const on = (x: number, y: number) => {
-    for (const b of cells.near({ left: x, right: x, top: y, bottom: y })) {
-      if (x >= b.left && x <= b.right && y >= b.top && y <= b.bottom) return true
-    }
-    return false
-  }
-  return planted.filter((t) => {
-    const b = sceneryBox(t)
-    const xs = [b.left, (b.left + b.right) / 2, b.right]
-    const ys = [b.top, (b.top + b.bottom) / 2, b.bottom]
-    return xs.every((x) => ys.every((y) => on(x, y)))
-  })
+  return planted.filter((t) => standsOnRevealed(revealed, sceneryBox(t), (b) => cells.near(b)))
 }
 
 function boundsOf(points: ReadonlyArray<{ x: number; y: number }>) {
@@ -2494,15 +2483,60 @@ export function drawnOnRevealed(
   return spriteOnRevealed(revealed, s)
 }
 /**
- * Whether a box's corners, edge middles and middle all lie on revealed ground
- * (see `onRevealedGround`). The edge middles matter: a box spanning three cells
- * whose middle one is fogged has its corners and middle revealed but an edge
- * over the fog (#693).
+ * Revealed boxes closer than this are one ground: neighbouring cells can leave
+ * a sub-pixel seam (rows lean on different regions), which the fog painter
+ * closes with a texel over each side.
  */
-export function standsOnRevealed(revealed: readonly SceneRevealedCell[], b: SceneBox): boolean {
-  const xs = [b.left, (b.left + b.right) / 2, b.right]
-  const ys = [b.top, (b.top + b.bottom) / 2, b.bottom]
-  return xs.every((x) => ys.every((y) => onRevealedGround(revealed, x, y)))
+const REVEALED_SEAM = 1
+
+/**
+ * Whether the WHOLE box lies on revealed ground — exactly, not at sampled
+ * points: a fogged cell or strip narrower than the box would hide between
+ * samples (#693). The revealed boxes touching it cut the box into a grid of
+ * strips; their union covers the box iff it covers every strip edge and every
+ * strip's middle. `near` narrows the revealed boxes to those around the box.
+ */
+export function standsOnRevealed(
+  revealed: readonly SceneRevealedCell[],
+  b: SceneBox,
+  near: (b: SceneBox) => Iterable<SceneBox> = () => revealed.map((r) => r.box),
+): boolean {
+  const e = REVEALED_SEAM
+  const touching: SceneBox[] = []
+  for (const r of near({
+    left: b.left - e,
+    right: b.right + e,
+    top: b.top - e,
+    bottom: b.bottom + e,
+  })) {
+    if (
+      r.left - e <= b.right &&
+      r.right + e >= b.left &&
+      r.top - e <= b.bottom &&
+      r.bottom + e >= b.top
+    ) {
+      touching.push({ left: r.left - e, right: r.right + e, top: r.top - e, bottom: r.bottom + e })
+    }
+  }
+  const cuts = (lo: number, hi: number, edges: number[]) => {
+    const at = [lo, hi, ...edges.filter((v) => v > lo && v < hi)].sort((p, q) => p - q)
+    return at.flatMap((v, i) => (i === 0 ? [v] : [(at[i - 1] + v) / 2, v]))
+  }
+  const xs = cuts(
+    b.left,
+    b.right,
+    touching.flatMap((r) => [r.left, r.right]),
+  )
+  const ys = cuts(
+    b.top,
+    b.bottom,
+    touching.flatMap((r) => [r.top, r.bottom]),
+  )
+  return xs.every((x) =>
+    ys.every((y) =>
+      touching.some((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom),
+    ),
+  )
 }
 
 /**
