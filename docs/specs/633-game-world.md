@@ -122,13 +122,13 @@ The file carries meaning and placement; it never carries a status, and never a f
 
 ### D. The scene
 
-EARS-835 takes precedence over every drawing requirement in §D–§F: what lies on fogged ground is not drawn, whatever its state. The drawing requirements below apply to revealed ground.
+EARS-835 takes precedence over every drawing requirement in §D–§F: what lies on fogged ground is not drawn, whatever its state — with one exception, the name tag of an obstacle or goal whose cell and body are revealed, which may run over the fog's edge (see Terms, #684). The drawing requirements below apply to revealed ground.
 
 - **EARS-831.** The scene shall draw the world top-down with a slight tilt, using sprites in the approved style B.
 - **EARS-832.** WHERE an object kind, an object state or a character action has no art yet, the scene shall draw a placeholder in the same style (development only — the owner's acceptance runs on real art, slice 4b).
 - **EARS-833.** The scene shall let members pan by dragging and zoom by the mouse wheel or a trackpad pinch, in a desktop browser.
 - **EARS-834.** The scene shall always show the capital in full and every goal with its patch — the ground within `REVEAL_GOAL_RADIUS` cells of it, its cell and the eight around it — whatever the statuses.
-- **EARS-835.** WHILE ground is fogged, the scene shall cover it with fog and draw nothing on it — no object, obstacle, key, chair, character, street or road, and no silhouette — overriding every other drawing requirement.
+- **EARS-835.** WHILE ground is fogged, the scene shall cover it with fog and draw nothing on it — no object, obstacle, key, chair, character, street or road, and no silhouette — overriding every other drawing requirement; the one exception is the name tag of an obstacle or goal whose cell and body are revealed, which may run over the fog's edge (#684).
 - **EARS-808.** The scene shall draw a road only on its revealed cells: from its capital exit up to its walked frontier the road is one continuous revealed path; beyond the frontier it stays under fog except where a revealed patch crosses it.
 - **EARS-836.** Each road's route shall be one continuous path from its own exit of the capital, past its stops in the file's order, to its end, and roads shall meet only at the capital; the scene shows the route on its revealed cells (EARS-808).
 - **EARS-837.** WHILE a region is marked as a later stage, the scene shall draw it grey.

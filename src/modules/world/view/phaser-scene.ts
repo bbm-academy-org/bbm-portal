@@ -100,8 +100,10 @@ let bakeSeq = 0
 // Ground, then the fog over every cell not revealed (#671), then roads, then
 // everything that stands on the ground in screen-row order (objects and
 // scenery share it, so a tree in front of a house covers it); name tags and
-// plates above every object. Nothing above the fog is drawn on fogged ground:
-// the scene model holds only what lies on revealed ground (EARS-835).
+// plates above every object. Nothing above the fog is drawn on fogged ground
+// (EARS-835): the scene model holds only what lies on revealed ground, except
+// the name tag of an obstacle or goal on revealed ground, which may run over
+// the fog's edge (#684).
 const DEPTH = {
   ground: 0,
   later: 1,
