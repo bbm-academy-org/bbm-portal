@@ -298,7 +298,7 @@ describe('nothing is drawn on fogged ground (EARS-835)', () => {
 
   it('EARS-835: a sprite drawn away from its spot (a crowd overflowing the capital square) never stands out in the fog', () => {
     // Twelve people with nothing active all stand in the capital: more than its
-    // square holds, so the last ones are put a step down past it each.
+    // square holds, so the rest take further rows inside the capital (#679).
     const people = Array.from(
       { length: 12 },
       (_, i) => `  - { id: p${i}, name: Человек ${i}, look: a }`,
@@ -328,49 +328,55 @@ describe('nothing is drawn on fogged ground (EARS-835)', () => {
     }
   })
 
-  it('EARS-835: a person overflowing the capital past its revealed ground is not drawn at all — body and tag (#679 placement, #678 review P1)', () => {
-    // The stand's case: more people idle in the capital than its square holds,
-    // so `drawCrowds` puts the last ones a step further down each, past the
-    // capital and out into the fog (the placement itself is #679).
-    const people = Array.from(
-      { length: 12 },
-      (_, i) => `  - { id: p${i}, name: Человек ${i}, look: a }`,
-    )
-    const crowded = load(
-      STAND.replace(
-        '  - { id: boris, name: Борис, look: b }',
-        ['  - { id: boris, name: Борис, look: b }', ...people].join('\n'),
-      ),
-    )
-    const statuses = statusesOf(crowded.world, {})
-    const open = buildScene(
-      crowded.world,
-      crowded.layout,
-      statuses,
-      NOW,
-      revealEverything(crowded.layout),
-    )
-    const model = buildScene(crowded.world, crowded.layout, statuses, NOW)
-    const capital = crowded.layout.regions[crowded.world.regions.find((r) => r.capital)!.id]
-    const inCapital = (c: Cell) =>
-      c.x >= capital.x &&
-      c.x < capital.x + capital.size &&
-      c.y >= capital.y &&
-      c.y < capital.y + capital.size
-    // The case is reproduced: someone of the capital's crowd stands off its revealed ground.
-    const strays = open.sprites.filter(
-      (s) => s.kind === 'character' && inCapital(s.cell) && !spriteOnRevealed(model.revealed, s),
-    )
-    expect(strays.length).toBeGreaterThan(0)
-    for (const stray of strays) {
-      expect(
-        model.sprites.some((s) => s.key === stray.key),
-        stray.key,
-      ).toBe(false)
-    }
-    // Whatever is drawn has its whole body and tag on revealed ground.
-    expect(fogViolations(model).filter((v) => v.startsWith('sprite'))).toEqual([])
-  })
+  for (const extra of [12, 40]) {
+    it(`EARS-820/835: ${extra} more people idle in the capital than its square holds all stand inside the capital's region and are drawn (#679)`, () => {
+      // More people with nothing active than the square around the castle holds:
+      // the overflow stays on the capital's own ground, never inside another
+      // region and never past the capital's revealed ground.
+      const people = Array.from(
+        { length: extra },
+        (_, i) => `  - { id: p${i}, name: Человек ${i}, look: ${i % 2 ? 'a' : 'b'} }`,
+      )
+      const crowded = load(
+        STAND.replace(
+          '  - { id: boris, name: Борис, look: b }',
+          ['  - { id: boris, name: Борис, look: b }', ...people].join('\n'),
+        ),
+      )
+      const statuses = statusesOf(crowded.world, {})
+      const model = buildScene(crowded.world, crowded.layout, statuses, NOW)
+      const capitalId = crowded.world.regions.find((r) => r.capital)!.id
+      const region = model.regions.find((r) => r.id === capitalId)!
+      const inside = (b: { left: number; right: number; top: number; bottom: number }) =>
+        b.left >= region.x &&
+        b.right <= region.x + region.width &&
+        b.top >= region.y &&
+        b.bottom <= region.y + region.height
+      const others = model.regions.filter((r) => r.id !== capitalId)
+      const idle = crowded.world.people
+      expect(idle.length).toBeGreaterThan(extra)
+      for (const person of idle) {
+        const s = model.sprites.find((x) => x.key === `character:${person.id}`)
+        // Drawn: the capital is always revealed.
+        expect(s, person.id).toBeDefined()
+        expect(inside(spriteBox(s!)), `${person.id} body`).toBe(true)
+        expect(inside(tagBox(s!.label!, s!.x, s!.labelY ?? s!.y + 10)), `${person.id} tag`).toBe(
+          true,
+        )
+        for (const r of others) {
+          const inOther =
+            s!.x >= r.x && s!.x <= r.x + r.width && s!.y >= r.y && s!.y <= r.y + r.height
+          expect(inOther, `${person.id} in ${r.id}`).toBe(false)
+        }
+      }
+      // Pure function of the file and statuses (EARS-820): the same twice.
+      const again = buildScene(crowded.world, crowded.layout, statuses, NOW)
+      expect(again.sprites.map((s) => [s.key, s.x, s.y])).toEqual(
+        model.sprites.map((s) => [s.key, s.x, s.y]),
+      )
+      expect(fogViolations(model).filter((v) => v.startsWith('sprite'))).toEqual([])
+    })
+  }
 
   it('EARS-835: a sprite whose drawn point is revealed but whose body or tag hangs over fog is not drawn', () => {
     const { world, layout } = load(STAND)
