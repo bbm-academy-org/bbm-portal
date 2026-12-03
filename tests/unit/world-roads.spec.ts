@@ -11,16 +11,14 @@ import { revealEverything } from './fixtures/world-reveal'
 
 /**
  * The `roads` list and its validity rules (spec 633 «The world file», EARS-804,
- * 805, 806 except routing, 807, #668), and the one-release grace for the old
- * format: a file with no `roads` list keeps its region keys `road`/`fog`, each
- * `road: true` region read as a road with no stops («Format change of
- * 2026-12-02»). Every rejection names the road, the obstacle or the region in
+ * 805, 806 except routing, 807, #668, #674): a file with no `roads` list is a
+ * world without roads, and the retired region keys `road`/`fog` are rejected in
+ * every file. Every rejection names the road, the obstacle or the region in
  * Russian, with the line of the file.
  */
 
 const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8')
 const EXAMPLE = read('content/world/example.yaml')
-const LEGACY_EXAMPLE = read('tests/fixtures/world/example-legacy.yaml')
 const STAND_MINI = read('tests/fixtures/world/stand-mini.yaml')
 
 /** The smallest new-format world: two roads, each obstacle a stop of one. */
@@ -71,7 +69,6 @@ describe('the roads list — a valid new-format file', () => {
     const result = parseWorld(stringify(base()))
     expect(result.ok ? [] : result.errors).toEqual([])
     if (!result.ok) return
-    expect(result.format).toBe('roads')
     expect(result.world.roads).toEqual([
       { id: 'east-road', to: 'launch', via: ['mill', 'gate'] },
       { id: 'south-road', to: 'south', via: ['farm', 'wall'] },
@@ -107,7 +104,6 @@ describe('the roads list — a valid new-format file', () => {
     const result = parseWorld(EXAMPLE)
     expect(result.ok ? [] : result.errors).toEqual([])
     if (!result.ok) return
-    expect(result.format).toBe('roads')
     const stops = new Set(result.world.roads.flatMap((r) => r.via))
     expect(result.world.obstacles.length).toBeGreaterThan(0)
     for (const obstacle of result.world.obstacles) expect(stops.has(obstacle.id)).toBe(true)
@@ -239,20 +235,41 @@ describe('EARS-806: one road per region, its stops in a region consecutive (rout
   })
 })
 
-describe('EARS-807: the retired region keys in a file with a roads list', () => {
-  it.each(['fog', 'road'])(
-    'a region with `%s` is rejected, naming the region and the new rule',
-    (key) => {
-      const w = base()
-      w.regions[1][key] = true
-      const errors = joined(w)
-      expect(errors).toMatch(new RegExp(`строка \\d+, регион «east».*«${key}»`))
-      expect(errors).toMatch(/туман.*выводится из работ/)
-      expect(errors).toMatch(/списк.* roads/)
-    },
-  )
+describe('EARS-807: the retired region keys, in every file (#674)', () => {
+  /** `base()` with no `roads` key at all — no obstacles, so no road is needed. */
+  function noRoads() {
+    const { roads: _roads, ...rest } = base()
+    void _roads
+    rest.obstacles = []
+    rest.works = rest.works.filter((x) => !('opens' in x))
+    return rest
+  }
 
-  it('an empty roads list is still the new format: a region `road` is rejected', () => {
+  it.each([
+    ['fog', 'with a roads list'],
+    ['road', 'with a roads list'],
+    ['fog', 'with no roads list'],
+    ['road', 'with no roads list'],
+  ])('a region with `%s` is rejected %s, naming the region and the new rule', (key, how) => {
+    const w: Record<string, unknown> & { regions: Array<Record<string, unknown>> } =
+      how === 'with a roads list' ? base() : noRoads()
+    w.regions[1][key] = true
+    const errors = errorsOf(w).join('\n')
+    expect(errors).toMatch(new RegExp(`строка \\d+, регион «east».*«${key}»`))
+    expect(errors).toMatch(/туман.*выводится из работ/)
+    expect(errors).toMatch(/списк.* roads/)
+  })
+
+  it('both keys on one region are named in one error', () => {
+    const w = noRoads()
+    w.regions[2].road = true
+    w.regions[2].fog = true
+    const errors = errorsOf(w)
+    expect(errors).toHaveLength(1)
+    expect(errors[0]).toMatch(/регион «south».*«fog».*«road»|регион «south».*«road».*«fog»/)
+  })
+
+  it('an empty roads list: a region `road` is rejected', () => {
     const w = base()
     w.roads = []
     w.obstacles = []
@@ -260,58 +277,47 @@ describe('EARS-807: the retired region keys in a file with a roads list', () => 
     w.regions[1].road = true
     expect(joined(w)).toMatch(/регион «east».*«road»/)
   })
+
+  it('another unknown region key is still reported as unknown, beside the retired one', () => {
+    const w = noRoads()
+    w.regions[1].fog = true
+    w.regions[1].colour = 'red'
+    const errors = errorsOf(w).join('\n')
+    expect(errors).toMatch(/регион «east».*«fog».*туман/)
+    expect(errors).toMatch(/регион «east».*неизвестное поле «colour»/)
+  })
 })
 
-describe('the old format, read for one release (no roads list)', () => {
-  function legacy() {
-    const { roads: _roads, ...rest } = base()
+describe('a file with no roads list is a world without roads (#674)', () => {
+  it('parses with no roads: nothing is mapped from the regions', () => {
+    const { roads: _roads, ...w } = base()
     void _roads
-    rest.regions[1].road = true
-    rest.regions[2].road = true
-    rest.regions[2].fog = true
-    rest.regions[0].road = true // the capital's own flag draws nothing, as before
-    return rest
-  }
-
-  it('parses, maps each `road: true` region to a road with no stops, keeps `fog`', () => {
-    const result = parseWorld(stringify(legacy()))
-    expect(result.ok ? [] : result.errors).toEqual([])
-    if (!result.ok) return
-    expect(result.format).toBe('legacy')
-    expect(result.world.roads.map((r) => ({ to: r.to, via: r.via }))).toEqual([
-      { to: 'east', via: [] },
-      { to: 'south', via: [] },
-    ])
-    expect(result.world.regions.find((r) => r.id === 'south')!.fog).toBe(true)
-  })
-
-  it('a generated road id never takes an id the file already uses', () => {
-    const w = legacy()
-    w.places.push({ id: 'road-east', title: 'Дорожная', kind: 'building', region: 'east' })
+    w.obstacles = []
+    w.works = w.works.filter((x) => !('opens' in x))
     const result = parseWorld(stringify(w))
     expect(result.ok ? [] : result.errors).toEqual([])
     if (!result.ok) return
-    expect(result.world.roads.map((r) => r.id)).toEqual(['road-east-2', 'road-south'])
-    const ids = [
-      ...result.world.places,
-      ...result.world.obstacles,
-      ...result.world.goals,
-      ...result.world.roads,
-      ...result.world.regions,
-    ].map((o) => o.id)
-    expect(new Set(ids).size).toBe(ids.length)
+    expect(result.world.roads).toEqual([])
+    expect(result.layout.roads).toEqual([])
   })
 
-  it('does not apply EARS-804–806: its obstacles stand on no road', () => {
-    // `gate` and `wall` are on no road at all — fine in the old format.
-    expect(parseWorld(stringify(legacy())).ok).toBe(true)
+  it('the road rules apply to it: an obstacle on no road is rejected (EARS-805)', () => {
+    const { roads: _roads, ...w } = base()
+    void _roads
+    expect(errorsOf(w).join('\n')).toMatch(/препятствие «gate»/)
   })
 
-  it('the old public example and the stand fixture still parse as the old format', () => {
-    for (const source of [LEGACY_EXAMPLE, STAND_MINI]) {
+  it('the public example and the stand fixtures parse, all in the new format', () => {
+    for (const path of [
+      'content/world/example.yaml',
+      'tests/fixtures/world/stand-mini.yaml',
+      'tests/fixtures/world/stand-acceptance.yaml',
+      'tests/fixtures/world/stand-roads.yaml',
+    ]) {
+      const source = read(path)
       const result = parseWorld(source)
-      expect(result.ok ? [] : result.errors).toEqual([])
-      if (result.ok) expect(result.format).toBe('legacy')
+      expect(result.ok ? [] : result.errors, path).toEqual([])
+      expect(source, path).toMatch(/^roads:/m)
     }
   })
 })
@@ -331,10 +337,10 @@ describe('the scene reads roads from the roads list', () => {
     )
   }
 
-  it('an old-format road is drawn from its own capital exit into its region, a point per path cell and elbows only where a step turns', () => {
-    const parsed = parseWorld(LEGACY_EXAMPLE)
+  it('a road is drawn from its own capital exit into its region, a point per path cell and elbows only where a step turns', () => {
+    const parsed = parseWorld(STAND_MINI)
     if (!parsed.ok) throw new Error(parsed.errors.join('\n'))
-    const model = sceneOf(LEGACY_EXAMPLE)
+    const model = sceneOf(STAND_MINI)
     expect(model.roads.map((r) => r.region)).toEqual(parsed.world.roads.map((r) => r.to))
     model.roads.forEach((road, i) => {
       expect(road.id).toBe(parsed.layout.roads[i].id)

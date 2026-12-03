@@ -20,7 +20,7 @@ function base() {
   return {
     regions: [
       { id: 'capital', title: 'Столица', cell: [0, 0], capital: true },
-      { id: 'east', title: 'Восток', cell: [1, 0], road: true },
+      { id: 'east', title: 'Восток', cell: [1, 0] },
     ],
     people: [{ id: 'anna', name: 'Анна', look: 'a' }],
     places: [
@@ -33,6 +33,7 @@ function base() {
       { id: 'key', title: 'Ключ', place: 'mill', person: 'anna', opens: 'gate' },
       { id: 'input', title: 'Вход', place: 'mill', fills: 'launch' },
     ] as Array<Record<string, unknown>>,
+    roads: [{ id: 'east-road', to: 'launch', via: ['mill', 'gate'] }],
   }
 }
 

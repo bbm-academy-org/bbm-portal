@@ -1,7 +1,8 @@
 # A minimal stand world for tests/unit/world-acceptance-seed.spec.ts (#644).
 # It carries every work id the acceptance seed plans, in the shapes scenarios
 # 1, 4 and 6 need; the real stand file is worlds/stand.yaml in the private maps
-# repo (bbm-academy-org/path-maps). Names are invented.
+# repo (bbm-academy-org/path-maps). Names are invented. New format (#674): the
+# roads are a list, every obstacle a stop of one road, fog derived.
 
 settings:
   stale_days: 14
@@ -9,10 +10,10 @@ settings:
 
 regions:
   - { id: capital, title: Столица, cell: [0, 0], capital: true }
-  - { id: doctor-school, title: Школа, cell: [1, 0], road: true }
-  - { id: doctors-land, title: Город, cell: [2, 0], road: true }
-  - { id: pharma-land, title: Крепость, cell: [1, 1], fog: true }
-  - { id: other-schools, title: Позже, cell: [0, 1], road: true, fog: true, stage: later }
+  - { id: doctor-school, title: Школа, cell: [1, 0] }
+  - { id: doctors-land, title: Город, cell: [2, 0] }
+  - { id: pharma-land, title: Крепость, cell: [1, 1] }
+  - { id: other-schools, title: Позже, cell: [0, 1], stage: later }
 
 people:
   - { id: anton, name: А, look: a }
@@ -38,6 +39,22 @@ obstacles:
   - { id: doctors-fence, title: Забор, kind: fence, region: doctors-land }
   - { id: pharma-wall, title: Стена, kind: wall, region: pharma-land }
   - { id: nmo-barrier, title: Шлагбаум, kind: barrier, region: doctor-school }
+
+roads:
+  - id: pilot-road
+    to: doctors-land
+    via:
+      [
+        lessons-factory,
+        lessons-conveyor,
+        podcast-studio,
+        platform-site,
+        nmo-barrier,
+        doctors-fence,
+        doctors-town,
+      ]
+  - { id: pharma-road, to: pharma-land, via: [pharma-hall, pharma-wall] }
+  - { id: schools-road, to: other-schools }
 
 works:
   - { id: world-game, title: Мир, place: portal, person: anton, builds: portal }

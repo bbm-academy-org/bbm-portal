@@ -24,20 +24,14 @@ import {
  * whole file (ids, cells, references, `near` chains, roles, served objects)
  * → placement (pins, fitting — `./placement.ts`).
  *
- * Two formats for one release (spec 633 «Format change of 2026-12-02», #668):
- * a file with a `roads` list is the new format — the road rules EARS-804–806
- * (all but routing, which is the placement engine's) and EARS-807 apply; a file
- * with no `roads` list is the old format — its regions' `road: true` become
- * roads with no stops, `fog` stays on the region for the scene, and the road
- * rules are not applied. The result says which, so the loader can warn.
+ * One format (spec 633 «The world file», #674): the road rules EARS-804–806
+ * (all but routing, which is the placement engine's) apply to every file, a
+ * file with no `roads` list is a world without roads, and the retired region
+ * keys `fog`/`road` are rejected with the rule that replaced them (EARS-807).
  */
 
-/** `roads` — the file has a `roads` list; `legacy` — it has none (read for one release, #674 drops it). */
-export type WorldFormat = 'roads' | 'legacy'
-
 export type WorldParseResult =
-  | { ok: true; world: World; layout: WorldLayout; format: WorldFormat }
-  | { ok: false; errors: string[] }
+  { ok: true; world: World; layout: WorldLayout } | { ok: false; errors: string[] }
 
 const LISTS = ['regions', 'people', 'places', 'works', 'obstacles', 'goals', 'roads'] as const
 type ListName = (typeof LISTS)[number]
@@ -138,6 +132,34 @@ function formatIssue(issue: z.core.$ZodIssue, data: unknown, locator: Locator): 
     return `${at}: неизвестное поле ${issue.keys.map((k) => `«${k}»`).join(', ')}`
   }
   return `${at}: ${issue.message}`
+}
+
+/** The region keys the roads format retired (EARS-807). */
+const RETIRED_REGION_KEYS: readonly string[] = ['fog', 'road']
+
+/**
+ * EARS-807: a region's retired `fog`/`road` is not just an unknown field — the
+ * error says what replaced it. Any other unknown key of the same region keeps
+ * the plain «неизвестное поле» error beside it.
+ */
+function formatIssues(issue: z.core.$ZodIssue, data: unknown, locator: Locator): string[] {
+  const [list, index] = issue.path
+  if (
+    issue.code !== 'unrecognized_keys' ||
+    issue.path.length !== 2 ||
+    list !== 'regions' ||
+    typeof index !== 'number'
+  ) {
+    return [formatIssue(issue, data, locator)]
+  }
+  const retired = issue.keys.filter((k) => RETIRED_REGION_KEYS.includes(k))
+  if (retired.length === 0) return [formatIssue(issue, data, locator)]
+  const rest = issue.keys.filter((k) => !RETIRED_REGION_KEYS.includes(k))
+  const at = where(locator.line(issue.path), objectLabel(data, issue.path) ?? 'регион')
+  return [
+    `${at}: поле ${retired.map((k) => `«${k}»`).join(', ')} больше не задаётся в регионе — туман теперь выводится из работ, а дороги задаются списком roads (to, via)`,
+    ...(rest.length > 0 ? [formatIssue({ ...issue, keys: rest }, data, locator)] : []),
+  ]
 }
 
 interface Indexed<T> {
@@ -310,24 +332,14 @@ function crossChecks(world: World, locator: Locator): string[] {
 }
 
 /**
- * The new format's road rules (EARS-804, 805, 806 except routing, 807) — only
- * for a file with a `roads` list. Every error names the road, the obstacle or
- * the region it is about, with the line of the file.
+ * The road rules (EARS-804, 805, 806 except routing). Every error names the
+ * road, the obstacle or the region it is about, with the line of the file.
  */
 function roadChecks(world: World, locator: Locator): string[] {
   const errors: string[] = []
   const at = (list: ListName, index: number, id: string) =>
     where(locator.objectLine(list, index), `${LIST_RU[list]} «${id}»`)
   const quote = (ids: readonly string[]) => ids.map((id) => `«${id}»`).join(', ')
-
-  // EARS-807: the region keys the new format retired.
-  world.regions.forEach((region, index) => {
-    const retired = (['fog', 'road'] as const).filter((key) => key in region)
-    if (retired.length === 0) return
-    errors.push(
-      `${at('regions', index, region.id)}: поле ${quote(retired)} больше не задаётся в регионе — туман теперь выводится из работ, а дороги задаются списком roads (to, via)`,
-    )
-  })
 
   const capital = world.regions.find((r) => r.capital)?.id
   const regions = new Set(world.regions.map((r) => r.id))
@@ -465,48 +477,14 @@ function roadChecks(world: World, locator: Locator): string[] {
   return errors
 }
 
-/**
- * The old format onto the new model: each region's `road: true` (the capital's
- * aside, which never drew a road) becomes a road to that region with no stops,
- * in region order; `road` leaves the parsed region, `fog` stays for the scene.
- */
-function mapLegacyRoads(world: World): World {
-  const capital = world.regions.find((r) => r.capital)?.id
-  // A generated id never clashes with the file's own ids (one id space, EARS-810).
-  const used = new Set<string>(LISTS.flatMap((list) => world[list].map((o) => o.id)))
-  const freshId = (base: string) => {
-    let id = base
-    for (let n = 2; used.has(id); n++) id = `${base}-${n}`
-    used.add(id)
-    return id
-  }
-  const roads: Road[] = world.regions
-    .filter((r) => r.road === true && r.id !== capital)
-    .map((r) => ({ id: freshId(`road-${r.id}`), to: r.id, via: [] }))
-  const regions = world.regions.map((region) => {
-    const { road, ...rest } = region
-    void road
-    return rest
-  })
-  return { ...world, regions, roads }
-}
-
 /** Name the placement errors' objects, roads and regions with their lines too. */
-function locatePlacementErrors(
-  errors: string[],
-  world: World,
-  locator: Locator,
-  format: WorldFormat,
-): string[] {
+function locatePlacementErrors(errors: string[], world: World, locator: Locator): string[] {
   const lineOf = new Map<string, number | null>()
   for (const list of PLACEABLE_LISTS) {
     ;(world[list] as Placeable[]).forEach((o, i) => lineOf.set(o.id, locator.objectLine(list, i)))
   }
   world.regions.forEach((r, i) => lineOf.set(r.id, locator.objectLine('regions', i)))
-  // An old-format file has no roads list: its generated roads have no line.
-  if (format === 'roads') {
-    world.roads.forEach((r, i) => lineOf.set(r.id, locator.objectLine('roads', i)))
-  }
+  world.roads.forEach((r, i) => lineOf.set(r.id, locator.objectLine('roads', i)))
   return errors.map((error) => {
     const first = /«([^»]+)»/.exec(error)?.[1]
     const line = first ? lineOf.get(first) : null
@@ -540,19 +518,19 @@ export function parseWorld(source: string): WorldParseResult {
   const locator = new Locator(doc, lines)
   const parsed = worldSchema.safeParse(data, { reportInput: true, error: ruErrors })
   if (!parsed.success) {
-    return { ok: false, errors: parsed.error.issues.map((i) => formatIssue(i, data, locator)) }
+    return {
+      ok: false,
+      errors: parsed.error.issues.flatMap((i) => formatIssues(i, data, locator)),
+    }
   }
 
-  // A `roads` key — even an empty list — makes the file the new format.
-  const format: WorldFormat = Object.hasOwn(data as object, 'roads') ? 'roads' : 'legacy'
-  const errors = crossChecks(parsed.data, locator)
-  if (format === 'roads') errors.push(...roadChecks(parsed.data, locator))
+  const errors = [...crossChecks(parsed.data, locator), ...roadChecks(parsed.data, locator)]
   if (errors.length > 0) return { ok: false, errors }
 
-  const world = format === 'legacy' ? mapLegacyRoads(parsed.data) : parsed.data
+  const world = parsed.data
   const placed = placeWorld(world)
   if (!placed.ok) {
-    return { ok: false, errors: locatePlacementErrors(placed.errors, world, locator, format) }
+    return { ok: false, errors: locatePlacementErrors(placed.errors, world, locator) }
   }
-  return { ok: true, world, layout: placed.layout, format }
+  return { ok: true, world, layout: placed.layout }
 }
