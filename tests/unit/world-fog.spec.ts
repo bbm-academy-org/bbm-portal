@@ -6,6 +6,8 @@ import { describe, expect, it } from 'vitest'
 
 import {
   buildScene,
+  sceneryBox,
+  growForest,
   clipToFog,
   currentStatuses,
   FOG_EDGE,
@@ -441,6 +443,90 @@ describe('nothing is drawn on fogged ground (EARS-835)', () => {
       }
     }
   })
+
+  /** Trees, bushes and forest whose box crosses fog, read on a 41 × 41 grid of points — independent of `fogViolations`. */
+  function denseSceneryOnFog(model: SceneModel): string[] {
+    const on = (x: number, y: number) =>
+      model.revealed.some(
+        ({ box }) =>
+          x >= box.left - 1 && x <= box.right + 1 && y >= box.top - 1 && y <= box.bottom + 1,
+      )
+    const trees = [
+      ...model.scenery.map((t) => ({ t, what: t.kind })),
+      ...growForest(model.forest, model.revealed).map((t) => ({
+        t,
+        what: t.band ? `band ${t.band} ${t.kind}` : `wild ${t.kind}`,
+      })),
+    ]
+    return trees.flatMap(({ t, what }) => {
+      const b = sceneryBox(t)
+      for (let i = 0; i <= 40; i += 1) {
+        for (let j = 0; j <= 40; j += 1) {
+          const x = b.left + ((b.right - b.left) * i) / 40
+          const y = b.top + ((b.bottom - b.top) * j) / 40
+          if (!on(x, y)) return [`${what} at ${t.x},${t.y} on fog`]
+        }
+      }
+      return []
+    })
+  }
+  const isScenery = (v: string) => /^(tree|bush|band|wild) /.test(v)
+
+  it.each([
+    // #693: a tree's box spans three cells, the middle one fogged — its
+    // corners and middle on revealed ground, its bottom edge on fog.
+    ['stand-roads', { 'platform-work': 'in_progress', 'fence-key': 'in_progress' }],
+    // The #693 review: a fogged column narrower than half a tree (103–135 px
+    // columns), and fogged strips 8 px and 15 px tall between revealed rows.
+    ['stand-acceptance', { 'world-game': 'in_progress', 'ds-new-version-prod': 'in_progress' }],
+    ['three-roads', { 'gate-key': 'in_progress', 'wall-key': 'in_progress' }],
+  ] as Array<[string, Seed]>)(
+    'EARS-835: no tree, bush or forest tree stands over a fogged strip of any width — %s %j (#693)',
+    (name, seed) => {
+      const { world, layout } = load(read(`tests/fixtures/world/${name}.yaml`))
+      const model = scene(world, layout, seed)
+      expect(denseSceneryOnFog(model)).toEqual([])
+      expect(fogViolations(model).filter(isScenery)).toEqual([])
+    },
+  )
+
+  it.each(['stand-roads', 'stand-acceptance', 'stand-mini', 'three-roads', 'bbm-production'])(
+    'EARS-835: on %s no tree, bush or forest tree lies on fog for any one or two works started or done (#693)',
+    (name) => {
+      const { world, layout } = load(read(`tests/fixtures/world/${name}.yaml`))
+      const ids = world.works.map((w) => w.id)
+      const started: WorkStatus[] = ['in_progress', 'done']
+      const seeds: Seed[] = [
+        Object.fromEntries(ids.map((id) => [id, 'in_progress'])),
+        Object.fromEntries(ids.map((id) => [id, 'done'])),
+      ]
+      ids.forEach((a, i) => {
+        for (const sa of started) {
+          seeds.push({ [a]: sa })
+          for (const b of ids.slice(i + 1)) {
+            for (const sb of started) seeds.push({ [a]: sa, [b]: sb })
+          }
+        }
+      })
+      // Trees go on fog only through the clip against the revealed ground, so
+      // one scene per distinct revealed ground covers the sweep.
+      const seen = new Set<string>()
+      const distinct = seeds.filter((seed) => {
+        const g = revealedGround(world, layout, statusesOf(world, seed))
+        const sig = sorted(g.keys).join(' ') + JSON.stringify([...g.frontiers])
+        if (seen.has(sig)) return false
+        seen.add(sig)
+        return true
+      })
+      const bad = distinct.flatMap((seed) =>
+        fogViolations(scene(world, layout, seed))
+          .filter(isScenery)
+          .map((v) => `${JSON.stringify(seed)}: ${v}`),
+      )
+      expect(bad).toEqual([])
+    },
+    300_000,
+  )
 
   it(`EARS-808: a road run that runs into fog ends ${FOG_EDGE} px short of it, so its rounded end never lies on the fog's soft edge`, () => {
     const { world, layout } = load(STAND)
