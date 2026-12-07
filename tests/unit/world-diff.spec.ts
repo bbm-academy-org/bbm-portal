@@ -17,7 +17,7 @@ import {
 import { scenario10After, scenario10Before } from './fixtures/world-scenario-10'
 
 /**
- * The diff a new world version is animated by (spec 633 EARS-872, slice 8,
+ * The diff a new world version is animated by (`src/lib/world/diff.ts`; spec 633 EARS-872, slice 8,
  * #645): what appeared, what left and what moved between the scene the page
  * draws and the scene of the newer file. Read against acceptance scenario 10:
  * a goal in a new region at `cell: [0, -1]` on a new road with a fortress, a
