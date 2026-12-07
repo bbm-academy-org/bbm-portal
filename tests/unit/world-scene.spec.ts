@@ -25,6 +25,8 @@ import {
   spreadAxis,
   spriteBox,
   wayLines,
+  sceneDiff,
+  type SceneDiff,
   type SceneModel,
   type SceneSprite,
   type StatusRecord,
@@ -590,7 +592,7 @@ describe('a live poll with nothing changed (EARS-871, #667)', () => {
     const model = (statuses: Map<string, StatusRecord>) =>
       buildScene(world, layout, currentStatuses(world, statuses), NOW)
     const { default: WorldScene } = await import('@/modules/world/view/WorldScene')
-    const props = { focus: null, onPick: () => undefined }
+    const props = { focus: null, onPick: () => undefined, version: 'v1' }
     const view = render(React.createElement(WorldScene, { model: model(new Map()), ...props }))
     await waitFor(() => expect(createWorldGame).toHaveBeenCalledTimes(1))
 
@@ -604,6 +606,68 @@ describe('a live poll with nothing changed (EARS-871, #667)', () => {
     view.rerender(React.createElement(WorldScene, { model: model(changed), ...props }))
     view.rerender(React.createElement(WorldScene, { model: model(changed), ...props }))
     expect(setModel).toHaveBeenCalledTimes(1)
+    view.unmount()
+  })
+})
+
+describe('a new world version animates its diff (EARS-872, #645)', () => {
+  it('a status change repaints without a diff; a new version repaints with the diff and mirrors it', async () => {
+    setModel.mockClear()
+    createWorldGame.mockClear()
+    const shed = (pin: string) =>
+      EXAMPLE.replace(
+        'places:\n',
+        `places:\n  - id: shed\n    title: Сарай\n    kind: building\n    region: capital\n    pin: ${pin}\n`,
+      )
+    const { world, layout } = load(shed('[1, 4]'))
+    const before = buildScene(world, layout, currentStatuses(world, new Map()), NOW)
+    const { default: WorldScene } = await import('@/modules/world/view/WorldScene')
+    const props = { focus: null, onPick: () => undefined }
+    const view = render(React.createElement(WorldScene, { model: before, version: 'v1', ...props }))
+    await waitFor(() => expect(createWorldGame).toHaveBeenCalledTimes(1))
+
+    const started = buildScene(
+      world,
+      layout,
+      currentStatuses(
+        world,
+        new Map([['line-belt', { status: 'in_progress', changedAt: NOW } as StatusRecord]]),
+      ),
+      NOW,
+    )
+    view.rerender(React.createElement(WorldScene, { model: started, version: 'v1', ...props }))
+    expect(setModel).toHaveBeenCalledTimes(1)
+    expect(setModel.mock.calls[0]).toHaveLength(1)
+
+    const edited = load(shed('[4, 1]'))
+    const moved = buildScene(
+      edited.world,
+      edited.layout,
+      currentStatuses(
+        edited.world,
+        new Map([['line-belt', { status: 'in_progress', changedAt: NOW } as StatusRecord]]),
+      ),
+      NOW,
+    )
+    view.rerender(React.createElement(WorldScene, { model: moved, version: 'v2', ...props }))
+    expect(setModel).toHaveBeenCalledTimes(2)
+    const [, diff] = setModel.mock.calls[1] as [SceneModel, SceneDiff]
+    expect(diff).toEqual(sceneDiff(started, moved))
+    expect(diff.moved.map((m) => m.key)).toContain('place:shed')
+    const host = view.container.querySelector<HTMLElement>('[data-world-scene]')!
+    expect(host.dataset.diff).toContain('place:shed')
+
+    // A status change after it is not a new version: the mirror no longer names that diff.
+    const restarted = buildScene(
+      edited.world,
+      edited.layout,
+      currentStatuses(edited.world, new Map()),
+      NOW,
+    )
+    view.rerender(React.createElement(WorldScene, { model: restarted, version: 'v2', ...props }))
+    expect(setModel).toHaveBeenCalledTimes(3)
+    expect(setModel.mock.calls[2]).toHaveLength(1)
+    expect(host.dataset.diff).toBeUndefined()
     view.unmount()
   })
 })

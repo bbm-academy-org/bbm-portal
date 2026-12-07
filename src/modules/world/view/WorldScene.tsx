@@ -3,8 +3,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 
 import type { SceneModel } from '@/lib/world'
+// Straight from the pure file: the library's index also carries the server-only reader.
+import { sceneDiff } from '@/lib/world/diff'
 
 import type { CameraView } from './camera'
+import { describeDiff } from './diff-motion'
 import type { WorldFocus, WorldTarget } from './focus'
 import type { WorldSceneControl } from './phaser-scene'
 
@@ -26,9 +29,15 @@ import type { WorldSceneControl } from './phaser-scene'
  * reached the scene without a reload (EARS-863) — again without reading pixels.
  * `data-tiles` counts the far ground and road tiles baked (#667), so a
  * measurement can tell that their cache stays bounded.
+ *
+ * Slice 8 (#645): when `version` changes — a new world file, not a status —
+ * the repaint animates the diff between the drawn model and the new one
+ * (EARS-872), and the diff is mirrored into `data-diff` (`describeDiff`).
  */
 export interface WorldSceneProps {
   model: SceneModel
+  /** The parsed world's version (`worldVersion`): a change animates the diff. */
+  version: string
   focus: WorldFocus | null
   onPick: (target: WorldTarget) => void
 }
@@ -41,18 +50,49 @@ export function sceneStates(model: SceneModel): string {
     .join(' ')
 }
 
-export default function WorldScene({ model, focus, onPick }: WorldSceneProps) {
+/** What the canvas shows: the model, its serialised key and its world version. */
+interface Painted {
+  key: string
+  model: SceneModel
+  version: string
+}
+
+/**
+ * Paint `next` over `was`: a status change repaints in place (EARS-863); a new
+ * world version also hands over the diff to animate (EARS-872) and mirrors it
+ * into `data-diff`. Returns what is painted now.
+ */
+function repaint(
+  on: WorldSceneControl,
+  was: Painted,
+  next: Painted,
+  host: HTMLElement | null,
+): Painted {
+  if (was.version === next.version) {
+    // `data-diff` names the diff of the version on screen, never an older one.
+    if (host) delete host.dataset.diff
+    on.setModel(next.model)
+    return next
+  }
+  const diff = sceneDiff(was.model, next.model)
+  if (host) host.dataset.diff = describeDiff(diff)
+  on.setModel(next.model, diff)
+  return next
+}
+
+export default function WorldScene({ model, version, focus, onPick }: WorldSceneProps) {
   const host = useRef<HTMLDivElement>(null)
   const control = useRef<WorldSceneControl | null>(null)
   const [ready, setReady] = useState(false)
   // A poll hands a new object each time; only a different model repaints.
   const modelKey = useMemo(() => JSON.stringify(model), [model])
-  const latest = useRef({ model, modelKey, focus, onPick })
-  const painted = useRef(modelKey)
+  const latest = useRef({ model, modelKey, version, focus, onPick })
+  // What the canvas shows: a new version's diff is taken against it.
+  const painted = useRef<Painted>({ key: modelKey, model, version })
   const focusKey = focus ? `${focus.kind}:${'id' in focus ? focus.id : ''}` : ''
   // First of the effects, so the ones below (and Phaser's callbacks) see this render's props.
   useEffect(() => {
-    latest.current = { model, modelKey, focus, onPick }
+    latest.current = { model, modelKey, version, focus, onPick }
   })
 
   useEffect(() => {
@@ -99,12 +139,17 @@ export default function WorldScene({ model, focus, onPick }: WorldSceneProps) {
       })
       game = created.game
       control.current = created.control
-      painted.current = first.modelKey
+      painted.current = { key: first.modelKey, model: first.model, version: first.version }
       // The page may have moved on while Phaser loaded.
       created.control.setFocus(latest.current.focus)
-      if (latest.current.modelKey !== first.modelKey) {
-        painted.current = latest.current.modelKey
-        created.control.setModel(latest.current.model)
+      const now = latest.current
+      if (now.modelKey !== first.modelKey) {
+        painted.current = repaint(
+          created.control,
+          painted.current,
+          { key: now.modelKey, model: now.model, version: now.version },
+          parent,
+        )
       }
     })()
 
@@ -118,10 +163,15 @@ export default function WorldScene({ model, focus, onPick }: WorldSceneProps) {
   }, [])
 
   useEffect(() => {
-    if (!control.current || painted.current === modelKey) return
-    painted.current = modelKey
-    control.current.setModel(latest.current.model)
-  }, [modelKey])
+    if (!control.current) return
+    const next = { key: modelKey, model: latest.current.model, version }
+    if (painted.current.key !== modelKey) {
+      painted.current = repaint(control.current, painted.current, next, host.current)
+    } else if (painted.current.version !== version) {
+      // A new version that changes nothing drawn: later repaints diff against it.
+      painted.current = { ...painted.current, version }
+    }
+  }, [modelKey, version])
 
   useEffect(() => {
     control.current?.setFocus(latest.current.focus)

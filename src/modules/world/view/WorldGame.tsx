@@ -56,6 +56,8 @@ const WorldScene = dynamic(() => import('./WorldScene'), {
 export interface WorldGameProps {
   /** Null when there is no valid world to draw (EARS-815): the error replaces the scene. */
   scene: SceneModel | null
+  /** The shown world's version (`worldVersion`); a change animates the scene's diff (EARS-872). */
+  version: string
   notices: Notices
   /** The current problems (EARS-881); their number is on «Что мешает». */
   problems: Problem[]
@@ -70,6 +72,7 @@ type Open = WorldTarget | { kind: 'atlas' } | { kind: 'problems' }
 
 export function WorldGame({
   scene,
+  version,
   notices,
   problems,
   panels,
@@ -140,7 +143,7 @@ export function WorldGame({
 
   return (
     <div data-world-game data-panel-open={panel ? panel.kind : undefined}>
-      {scene ? <WorldScene model={scene} focus={focus} onPick={show} /> : null}
+      {scene ? <WorldScene model={scene} version={version} focus={focus} onPick={show} /> : null}
       <WorldHud
         problems={problems.length}
         problemsOpen={panel?.kind === 'problems'}

@@ -182,3 +182,4 @@ export {
 } from './fog'
 export { worldProblems, type Problem, type ProblemKind, type ProblemTarget } from './problems'
 export { worldWorkspaceEntry } from './workspace'
+export { sceneDiff, worldVersion, type SceneDiff } from './diff'

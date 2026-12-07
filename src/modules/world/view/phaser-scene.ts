@@ -1,11 +1,28 @@
 import * as Phaser from 'phaser'
 
-import type { SceneForest, SceneModel, SceneScenery, SceneSprite } from '@/lib/world'
+import type {
+  SceneBox,
+  SceneDiff,
+  SceneForest,
+  SceneModel,
+  SceneScenery,
+  SceneSprite,
+} from '@/lib/world'
 import { FOG_EDGE } from '@/lib/world/fog'
 import { growForest, plantForest, ROAD_HALF } from '@/lib/world/scene'
 
 import { centreOn, dragPan, wheelZoom, type CameraView } from './camera'
 import { discPoints } from './chunks'
+import {
+  FADE_MS,
+  LIFT_MS,
+  playable,
+  RISE_DELAY_MS,
+  RISE_DY,
+  RISE_MS,
+  walkAt,
+  walkMs,
+} from './diff-motion'
 import {
   focusBox,
   focusView,
@@ -46,6 +63,14 @@ import { roundedPath } from './road-path'
  * panel. A new model (a saved status, a polled change) restarts the scene in
  * place — same canvas, same camera, same open panel — never a page reload
  * (EARS-863).
+ *
+ * Slice 8 (#645): a new WORLD VERSION comes with its diff (`sceneDiff`), and
+ * the rebuilt scene plays it (EARS-872) by tweening the display objects it
+ * just drew — never a per-frame redraw (#667): a cloud painted once over
+ * the newly revealed ground lifts while what stands there rises out of it; an object new on ground already in view fades in; a removed one
+ * is drawn once more from the old model and fades out; a moved one starts at
+ * its old place and walks to its new one. Under reduced motion the new world
+ * simply shows.
  */
 
 // The style-B palette of the scene (design pick 3b).
@@ -140,8 +165,11 @@ export interface WorldSceneOptions {
 
 /** What the page drives on a running scene. */
 export interface WorldSceneControl {
-  /** Repaint with a new model in place: same canvas, camera and focus (EARS-863). */
-  setModel(model: SceneModel): void
+  /**
+   * Repaint with a new model in place: same canvas, camera and focus (EARS-863).
+   * With a new world version's `diff`, the repaint animates it (EARS-872, #645).
+   */
+  setModel(model: SceneModel, diff?: SceneDiff): void
   /** Open (or close, with null) a panel's focus: dim the world, light the object, fly to it. */
   setFocus(focus: WorldFocus | null): void
 }
@@ -154,6 +182,8 @@ function makeRandom(seed: number) {
 
 export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & WorldSceneControl {
   let model = options.model
+  // The diff of a new world version, played by the next build (#645).
+  let pending: SceneDiff | null = null
   // Kept across rebuilds: the member's camera and the open panel's focus.
   let lastView: CameraView | null = null
   let focus: WorldFocus | null = null
@@ -185,6 +215,9 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
     private tileCount = 0
     /** The textures `bake` made in this build, freed when the next build starts. */
     private baked: string[] = []
+    /** Sprites arriving by the diff: their own movement starts once they stand (#645). */
+    private held = new Set<string>()
+    private heldMotion = new Map<string, () => void>()
 
     constructor() {
       super('world')
@@ -224,8 +257,15 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
 
     create() {
       this.cameras.main.setBackgroundColor(GRASS)
+      const play = pending
+      pending = null
       for (const key of this.baked) this.textures.remove(key)
       this.baked = []
+      this.held = new Set(play ? [...play.added, ...play.moved].map((a) => a.key) : [])
+      this.heldMotion = new Map()
+      const onNewGround = play ? newGround(play) : () => false
+      /** Scenery and plates that stand on the newly revealed ground: they rise with it. */
+      const arriving: Phaser.GameObjects.GameObject[] = []
       this.ground?.destroy()
       this.roads?.destroy()
       // The previous build's focus camera is gone with its scene.
@@ -233,7 +273,14 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
       this.paintGround()
       this.paintForest()
       for (const tree of model.scenery) {
-        this.placeDrawing(`${tree.kind}/${tree.tone}`, tree.x, tree.y, undefined, tree.scale)
+        const image = this.placeDrawing(
+          `${tree.kind}/${tree.tone}`,
+          tree.x,
+          tree.y,
+          undefined,
+          tree.scale,
+        )
+        if (image && onNewGround(tree.x, tree.y)) arriving.push(image)
       }
       for (const region of model.regions) {
         if (region.landmark) {
@@ -258,10 +305,16 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
       }
       for (const region of model.regions) {
         if (region.plateRevealed) {
+          const before = this.children.list.length
           this.plate(region.plate.x, region.plate.y, region.title, region.later)
+          if (onNewGround(region.plate.x, region.plate.y)) {
+            arriving.push(...this.children.list.slice(before))
+          }
         }
       }
       this.drawFog()
+      // Before the focus is set up, so the ghosts and the lifting fog stay off its camera.
+      if (play) this.playDiff(play, arriving)
       this.setUpCamera()
       this.setUpFocus()
       this.built = true
@@ -272,7 +325,9 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
     }
 
     // ── panels (slice 6c) ───────────────────────────────────────────────────
-    setModel(next: SceneModel) {
+    setModel(next: SceneModel, diff?: SceneDiff) {
+      const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
+      if (playable(diff, still)) pending = diff
       model = next
       if (this.built) this.scene.restart()
     }
@@ -684,7 +739,11 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
         if (s.label && s.progress) this.goalPlate(s.x, s.y + 14, s.label, s.progress)
         return
       }
-      if (image && s.motion) this.animate(image, s)
+      if (image && s.motion) {
+        const moving = image
+        if (this.held.has(s.key)) this.heldMotion.set(s.key, () => this.animate(moving, s))
+        else this.animate(image, s)
+      }
       if (s.label) {
         this.tag(s.x, s.labelY ?? s.y + 10, s.label, DEPTH.tag + s.depth, s.look === 'grey')
       }
@@ -823,6 +882,96 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
         repeatDelay: 700,
         ease: 'Quad.easeOut',
         delay,
+      })
+    }
+
+    // ── a new world version (EARS-872, #645) ────────────────────────────────
+    /**
+     * Plays the diff on the objects this build drew; every step is a tween of
+     * position or alpha, so a frame costs no redraw (#667).
+     */
+    private playDiff(diff: SceneDiff, arriving: Phaser.GameObjects.GameObject[]) {
+      const release = (key: string) => {
+        this.held.delete(key)
+        this.heldMotion.get(key)?.()
+        this.heldMotion.delete(key)
+        // An open panel's ring was measured where the object started: fit it again.
+        if (focus) this.applyFocus(false)
+      }
+      // The fog over the new ground lifts: under the objects, over the
+      // ground, the roads and the forest — so the land comes out of the cloud.
+      const cloud = diff.revealed.length ? this.liftingFog(diff.revealed.map((c) => c.box)) : null
+      if (cloud) {
+        this.tweens.add({
+          targets: cloud,
+          alpha: 0,
+          duration: LIFT_MS,
+          ease: 'Sine.easeIn',
+          onComplete: () => cloud.destroy(),
+        })
+      }
+      for (const { key, rises } of diff.added) {
+        for (const object of shownOf(this.objects.get(key))) this.appear(object, rises)
+        this.time.delayedCall(RISE_DELAY_MS + RISE_MS, () => release(key))
+      }
+      for (const object of shownOf(arriving)) this.appear(object, true)
+      // A removed object is drawn once more, as it stood, and fades away.
+      for (const sprite of diff.removed) {
+        const before = this.children.list.length
+        this.held.add(sprite.key)
+        this.drawSprite(sprite)
+        this.held.delete(sprite.key)
+        const ghost = this.children.list.slice(before)
+        this.tweens.add({
+          targets: shownOf(ghost),
+          alpha: 0,
+          duration: FADE_MS,
+          ease: 'Sine.easeIn',
+          onComplete: () => ghost.forEach((object) => object.destroy()),
+        })
+      }
+      // A moved object walks from its old place to its new one, with all it drew.
+      for (const move of diff.moved) {
+        const parts = shownOf(this.objects.get(move.key)).map((object) => ({
+          object,
+          x: object.x,
+          y: object.y,
+        }))
+        const at = (k: number) => {
+          const p = walkAt(move.from, move.to, k)
+          for (const part of parts) {
+            part.object.x = part.x + p.x - move.to.x
+            part.object.y = part.y + p.y - move.to.y
+          }
+        }
+        at(0)
+        this.tweens.addCounter({
+          from: 0,
+          to: 1,
+          duration: walkMs(move.from, move.to),
+          ease: 'Sine.easeInOut',
+          onUpdate: (tween) => at(tween.getValue() ?? 1),
+          onComplete: () => {
+            at(1)
+            release(move.key)
+          },
+        })
+      }
+    }
+
+    /** An object new to the scene: rising out of the fog onto its place, or fading in where it stands. */
+    private appear(object: Shown, rises: boolean) {
+      const alpha = object.alpha
+      const y = object.y
+      object.alpha = 0
+      if (rises) object.y = y + RISE_DY
+      this.tweens.add({
+        targets: object,
+        alpha,
+        y,
+        delay: RISE_DELAY_MS,
+        duration: RISE_MS,
+        ease: rises ? 'Back.easeOut' : 'Sine.easeOut',
       })
     }
 
@@ -969,6 +1118,53 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
       )
       const right = Math.max(model.width + FOG_MARGIN, ...boxes.map((b) => b.right))
       const bottom = Math.max(model.height + FOG_MARGIN, ...boxes.map((b) => b.bottom))
+      // The holes: every revealed cell's box, cut with a soft edge.
+      this.fogImage({ left, top, right, bottom }, boxes, 'destination-out', DEPTH.fog)
+    }
+
+    /**
+     * The fog that still lies on the ground a new world version revealed
+     * (#645): a cloud over exactly those cells, laid under the objects, which
+     * the diff then lifts. Painted once, like the fog itself.
+     */
+    private liftingFog(cells: SceneBox[]) {
+      const pad = FOG_SOFT
+      // Grown by half the soft edge, so the cloud's own soft rim lies over the
+      // fog around it, never over bare ground.
+      const grow = FOG_SOFT / 2
+      const boxes = cells.map((b) => ({
+        left: b.left - grow,
+        top: b.top - grow,
+        right: b.right + grow,
+        bottom: b.bottom + grow,
+      }))
+      return this.fogImage(
+        {
+          left: Math.min(...boxes.map((b) => b.left)) - pad,
+          top: Math.min(...boxes.map((b) => b.top)) - pad,
+          right: Math.max(...boxes.map((b) => b.right)) + pad,
+          bottom: Math.max(...boxes.map((b) => b.bottom)) + pad,
+        },
+        boxes,
+        'destination-in',
+        DEPTH.object - 1,
+      )
+    }
+
+    /**
+     * A soft cloud over `area`, painted once into a small canvas and stretched,
+     * so a frame costs one image whatever the camera shows; `boxes` are cut out
+     * of it (`destination-out`) or kept from it (`destination-in`) as ONE
+     * blurred mask: cut box by box, two neighbouring cells would each leave half
+     * their shared edge, a seam.
+     */
+    private fogImage(
+      area: { left: number; top: number; right: number; bottom: number },
+      boxes: SceneBox[],
+      mode: 'destination-out' | 'destination-in',
+      depth: number,
+    ) {
+      const { left, top, right, bottom } = area
       const k = Math.min(FOG_SCALE, FOG_MAX_SIDE / (right - left), FOG_MAX_SIDE / (bottom - top))
       const width = Math.ceil((right - left) * k)
       const height = Math.ceil((bottom - top) * k)
@@ -976,12 +1172,12 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
       canvas.width = width
       canvas.height = height
       const ctx = canvas.getContext('2d')
-      if (!ctx) return
+      if (!ctx) return null
       // The cloud: an even mist with soft puffs in it, the same for the same world.
       ctx.fillStyle = FOG
       ctx.fillRect(0, 0, width, height)
       const rnd = makeRandom(11)
-      for (let i = 0, n = Math.round((width * height) / 260); i < n; i += 1) {
+      for (let i = 0, n = Math.max(1, Math.round((width * height) / 260)); i < n; i += 1) {
         ctx.globalAlpha = 0.35 + rnd() * 0.4
         ctx.fillStyle = FOG_PUFFS[i % FOG_PUFFS.length]
         ctx.beginPath()
@@ -989,7 +1185,6 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
         ctx.fill()
       }
       ctx.globalAlpha = 1
-      // The holes: every revealed cell's box, as one mask, cut with a soft edge.
       const mask = document.createElement('canvas')
       mask.width = width
       mask.height = height
@@ -1005,7 +1200,7 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
             (b.bottom - b.top) * k + 2,
           )
         }
-        ctx.globalCompositeOperation = 'destination-out'
+        ctx.globalCompositeOperation = mode
         ctx.filter = `blur(${Math.max(1, (FOG_SOFT / 2) * k)}px)`
         ctx.drawImage(mask, 0, 0)
         ctx.filter = 'none'
@@ -1014,11 +1209,11 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
       const key = `fog:${(bakeSeq += 1)}`
       this.textures.addCanvas(key, canvas)
       this.baked.push(key)
-      this.add
+      return this.add
         .image(left, top, key)
         .setOrigin(0)
         .setScale(1 / k)
-        .setDepth(DEPTH.fog)
+        .setDepth(depth)
         .setData(BAKED, true)
     }
 
@@ -1074,6 +1269,19 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
   }
 
   return new WorldScene()
+}
+
+/** A drawn object the diff animation can move and fade (#645). */
+type Shown = Phaser.GameObjects.GameObject & { x: number; y: number; alpha: number }
+
+function shownOf(objects: ReadonlyArray<Phaser.GameObjects.GameObject> | undefined): Shown[] {
+  return (objects ?? []).filter((o): o is Shown => 'alpha' in o && 'x' in o && 'y' in o)
+}
+
+/** Whether a scene point lies on the ground the diff newly revealed. */
+function newGround(diff: SceneDiff): (x: number, y: number) => boolean {
+  const boxes = diff.revealed.map((c) => c.box)
+  return (x, y) => boxes.some((b) => x >= b.left && x <= b.right && y >= b.top && y <= b.bottom)
 }
 
 /**
