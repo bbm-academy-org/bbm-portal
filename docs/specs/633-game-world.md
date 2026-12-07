@@ -1,7 +1,7 @@
 ---
 status: In dev
 issue: 633
-updated: 2026-12-02
+updated: 2026-12-07
 ---
 
 # Team game world — a Phaser 4 page over `world.yaml`, statuses in the portal — spec (issue #633)
@@ -243,6 +243,7 @@ EARS-809, 812, 815, 816 (source fallbacks), 804, 805, 806, 807, 810, 818, 819 (f
    Landed in #644: `worlds/stand.yaml` is `worlds/bbm.yaml` plus objects marked «Только стенд» — the barrier (`nmo-barrier`) and its key, four stand people and their works for scenario 6, and a stand-only studio (`stand-studio`), because scenario 1 needs the podcast studio unlit while scenario 6 needs six active works at a studio. The statuses come from `pnpm platform:world:acceptance-seed` (`tools/platform/world-acceptance-seed.ts`): opt-in (`WORLD_ACCEPTANCE_SEED=1`), refuses production and any `WORLD_FILE` but `worlds/stand.yaml`, checks the scenario 1/4/6 preconditions against the loaded stand file with the scene's own derivations before writing, sets staleness through `status_changed_at`, and on a rerun writes nothing or restores the acceptance state (works not in its plan go back to «не начато»).
    **— cut line: the owner's acceptance of the world (scenarios 1–9) runs on the stand in #643 (slice 6d), once 4b's real art, 7's stand world and 10's roads, fog and obstacles are in.**
 8. Diff animation on a new world version (EARS-872, scenario 10).
+   Landed in #645: the page hands the scene the world's version (`worldVersion`, a hash of the parsed file — a status change never changes it); on a new version the scene takes the pure `sceneDiff` (`src/lib/world/diff.ts`: sprites added — rising when their cell was fogged before — removed, moved, and the newly revealed cells) against what it draws and plays it on the rebuilt scene by tweening the display objects it drew, no per-frame redraw (#667): a cloud painted once over exactly the newly revealed cells lifts while the goal and its patch's trees rise out of it; an object new on ground already in view fades in; a removed one is drawn once more from the old model and fades; a moved one starts at its old place and walks to the new one with its tag, and its own movement (rocking, impatience) starts once it stands. A new object on fogged ground is not in the scene model, so nothing appears there. Scenery that is not an object (the capital's castle, the roads, the streets) takes its new place at once. Under reduced motion the new world simply shows. The diff is mirrored into the scene's `data-diff`; the stand capture is `docs/evidence/645/`.
 9. The user instruction in the knowledge base (documentation DoD, `bbm-kb`).
 10. Roads, fog and obstacles (owner ruling 2026-12-02), in six reviewable steps; the maps-repo files move in `bbm-academy-org/path-maps#4`, merged any time after 10a is deployed to production and the stand and before the stand checks of 10b–10e. 10c and 10d both build on 10b's road paths and do not depend on each other:
     a. #668 the format: the `roads` list (`to`, `via`), the road and obstacle validity rules (EARS-804, 805, 807, and 806 except routing), the old region keys `road`/`fog` still read for one release (until 10f), the scene's roads read from the `roads` list (today's curve per road, to its end's region), the public example moved. Ships alone with a green build; on today's files nothing visible changes.

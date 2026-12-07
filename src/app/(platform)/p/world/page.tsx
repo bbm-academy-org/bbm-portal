@@ -8,6 +8,7 @@ import {
   workStatuses,
   worldPanels,
   worldProblems,
+  worldVersion,
   type Problem,
   type StatusRecord,
   type WorldPanels,
@@ -24,7 +25,8 @@ import { WorldGame } from '@/modules/world/view/WorldGame'
 // (#639); the scene model is built here, on the server, and the client only
 // paints it. The page never touches the path map (EARS-803). Slice 6c (#642)
 // adds the panels' models and the status write; the client re-renders the page
-// on its 30 s / tab-return checks (EARS-871).
+// on its 30 s / tab-return checks (EARS-871); the world's version lets the
+// scene animate a new file's diff (EARS-872, #645).
 export const dynamic = 'force-dynamic'
 
 export const metadata = {
@@ -55,6 +57,7 @@ export default async function WorldPage() {
   return (
     <WorldGame
       scene={scene}
+      version={load.world ? worldVersion(load.world) : ''}
       notices={worldNotices(load)}
       problems={problems}
       panels={panels}
