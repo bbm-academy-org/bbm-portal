@@ -14,9 +14,9 @@ import { growForest, plantForest, ROAD_HALF } from '@/lib/world/scene'
 import { centreOn, dragPan, wheelZoom, type CameraView } from './camera'
 import { discPoints } from './chunks'
 import {
-  emptyDiff,
   FADE_MS,
   LIFT_MS,
+  playable,
   RISE_DELAY_MS,
   RISE_DY,
   RISE_MS,
@@ -327,7 +327,7 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
     // ── panels (slice 6c) ───────────────────────────────────────────────────
     setModel(next: SceneModel, diff?: SceneDiff) {
       const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
-      if (diff && !emptyDiff(diff) && !still) pending = diff
+      if (playable(diff, still)) pending = diff
       model = next
       if (this.built) this.scene.restart()
     }
@@ -895,6 +895,8 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
         this.held.delete(key)
         this.heldMotion.get(key)?.()
         this.heldMotion.delete(key)
+        // An open panel's ring was measured where the object started: fit it again.
+        if (focus) this.applyFocus(false)
       }
       // The fog over the new ground lifts: under the objects, over the
       // ground, the roads and the forest — so the land comes out of the cloud.

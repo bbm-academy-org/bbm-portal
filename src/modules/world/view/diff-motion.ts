@@ -60,3 +60,8 @@ export function describeDiff(diff: SceneDiff): string {
 export function emptyDiff(diff: SceneDiff): boolean {
   return !diff.added.length && !diff.removed.length && !diff.moved.length && !diff.revealed.length
 }
+
+/** Whether a repaint animates `diff`: never an empty one, and never under reduced motion. */
+export function playable(diff: SceneDiff | undefined, reducedMotion: boolean): diff is SceneDiff {
+  return diff !== undefined && !reducedMotion && !emptyDiff(diff)
+}

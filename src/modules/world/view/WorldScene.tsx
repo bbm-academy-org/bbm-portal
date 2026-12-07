@@ -69,6 +69,8 @@ function repaint(
   host: HTMLElement | null,
 ): Painted {
   if (was.version === next.version) {
+    // `data-diff` names the diff of the version on screen, never an older one.
+    if (host) delete host.dataset.diff
     on.setModel(next.model)
     return next
   }

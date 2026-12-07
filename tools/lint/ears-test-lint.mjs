@@ -255,9 +255,9 @@ const DEFERRALS_BY_ISSUE = {
       'spec 633 slice 6d (problems list and fly-to). The list is EMPTY because #643 landed: EARS-858/881/882 are asserted in tests/unit/world-problems.spec.ts against the pure `worldProblems`, the list view (EARS-870/881/882) in tests/unit/world-panels-view.spec.ts, and on a stand the keyboard path and the camera flight (EARS-870/881/882) in tests/e2e/p-world-problems.e2e.spec.ts.',
   },
   645: {
-    ids: ['EARS-872'],
+    ids: [],
     reason:
-      'spec 633 slice 8 (diff animation on a new world version) — implemented and tested in #645; the spec lands before the code by task-cycle stage 1a',
+      "spec 633 slice 8 (diff animation on a new world version). The list is EMPTY because #645 landed: EARS-872 is asserted in tests/unit/world-diff.spec.ts against the pure `sceneDiff` on acceptance scenario 10's edit, in tests/unit/world-scene.spec.ts (only a new world version hands the scene a diff) and on a stand by docs/evidence/645/capture.ts.",
   },
   668: {
     ids: [],

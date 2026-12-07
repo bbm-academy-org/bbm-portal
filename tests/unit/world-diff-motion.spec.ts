@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { SceneDiff, SceneSprite } from '@/lib/world'
-import { describeDiff, emptyDiff, walkAt, walkMs } from '@/modules/world/view/diff-motion'
+import { describeDiff, emptyDiff, playable, walkAt, walkMs } from '@/modules/world/view/diff-motion'
 
 /** The moved building's walk and the diff mirror (spec 633 EARS-872, #645). */
 describe('walkAt', () => {
@@ -52,5 +52,27 @@ describe('describeDiff', () => {
     )
     expect(emptyDiff(diff)).toBe(false)
     expect(emptyDiff({ added: [], removed: [], moved: [], revealed: [] })).toBe(true)
+  })
+})
+
+describe('playable', () => {
+  const some: SceneDiff = {
+    added: [{ key: 'goal:north', rises: true }],
+    removed: [],
+    moved: [],
+    revealed: [],
+  }
+
+  it('plays a non-empty diff', () => {
+    expect(playable(some, false)).toBe(true)
+  })
+
+  it('under reduced motion the new world simply shows', () => {
+    expect(playable(some, true)).toBe(false)
+  })
+
+  it('an empty diff or none plays nothing', () => {
+    expect(playable({ added: [], removed: [], moved: [], revealed: [] }, false)).toBe(false)
+    expect(playable(undefined, false)).toBe(false)
   })
 })

@@ -656,6 +656,18 @@ describe('a new world version animates its diff (EARS-872, #645)', () => {
     expect(diff.moved.map((m) => m.key)).toContain('place:shed')
     const host = view.container.querySelector<HTMLElement>('[data-world-scene]')!
     expect(host.dataset.diff).toContain('place:shed')
+
+    // A status change after it is not a new version: the mirror no longer names that diff.
+    const restarted = buildScene(
+      edited.world,
+      edited.layout,
+      currentStatuses(edited.world, new Map()),
+      NOW,
+    )
+    view.rerender(React.createElement(WorldScene, { model: restarted, version: 'v2', ...props }))
+    expect(setModel).toHaveBeenCalledTimes(3)
+    expect(setModel.mock.calls[2]).toHaveLength(1)
+    expect(host.dataset.diff).toBeUndefined()
     view.unmount()
   })
 })
