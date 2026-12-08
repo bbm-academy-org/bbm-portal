@@ -67,7 +67,7 @@ const allObjects = (data: Data) =>
 const roadIds = (data: Data) =>
   new Set((data.roads ?? []).flatMap((r) => [...((r.via as string[]) ?? []), r.to as string]))
 
-describe('EARS-824 inside a region: adding never moves what stands (#699)', () => {
+describe('EARS-824: inside a region, adding never moves what stands (#699)', () => {
   for (const [name, source] of Object.entries(WORLDS)) {
     const before = layoutOf(source)
     const regions = (dataOf(source).regions ?? []).map((r) => r.id as string)
@@ -168,7 +168,7 @@ describe('EARS-824 inside a region: adding never moves what stands (#699)', () =
   })
 })
 
-describe('EARS-824 inside a region: removing leaves a gap, nothing closes it (#699)', () => {
+describe('EARS-824: inside a region, removing leaves a gap, nothing closes it (#699)', () => {
   for (const [name, source] of Object.entries(WORLDS)) {
     it(`${name}: removing any object that is not a road stop moves no other object`, () => {
       const before = layoutOf(source)
