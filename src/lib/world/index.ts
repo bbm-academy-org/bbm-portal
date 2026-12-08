@@ -31,6 +31,7 @@ export {
 export { parseWorld, type WorldParseResult } from './parse'
 export {
   placeWorld,
+  CASTLE_CELL,
   REGION_GAP,
   REGION_SIZE,
   REGION_STRIDE,
@@ -125,7 +126,8 @@ export {
   SCENE_CELL,
   SCENE_TILT,
   sceneryBox,
-  spreadAxis,
+  lineOffset,
+  ROW_PITCH,
   wayLines,
   type SceneBox,
   type SceneForest,

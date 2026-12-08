@@ -26,6 +26,7 @@ import {
 } from './characters'
 import { FOG_EDGE, revealedGround, type RevealedGround } from './fog'
 import {
+  CASTLE_CELL,
   REGION_SIZE,
   REGION_STRIDE,
   type Cell,
@@ -48,38 +49,43 @@ import type { World } from './schema'
 
 /**
  * The pitch of the world grid on the scene plane: neighbouring columns of a
- * region stand this many scene pixels apart (less only when a region uses so
- * many columns that they would not fit — see `spreadAxis`). It is wider than
- * any object, so objects in neighbouring cells never cover each other (EARS-823).
+ * region stand this many scene pixels apart. It is wider than any object, so
+ * objects in neighbouring cells never cover each other (EARS-823).
  */
 export const SCENE_CELL = 400
-/** «Top-down with a slight tilt» (EARS-831): rows are foreshortened, columns are not. */
+/** «Top-down with a slight tilt» (EARS-831): the things lying at a place are foreshortened. */
 export const SCENE_TILT = 0.9
-/** The narrowest pitch a crowded region may compress to — still wider than any object. */
-const MIN_PITCH = 320
-
-/** A region's patch of ground on the scene plane, and the gap between neighbouring regions. */
-export const REGION_PX = { width: 2800, height: 2400, gapX: 400, gapY: 400 } as const
+/** How tall an object stands above its anchor at most — the room labels and scenery keep clear of. */
+const OBJECT_HEIGHT = 250
+/**
+ * How far apart a region's rows stand: an object's height, the yard in front
+ * of it where its people stand, and the street in front of that yard. Rows are
+ * further apart than columns because a row holds all three.
+ */
+export const ROW_PITCH = 560
 /** Free ground kept between a region's edge and its outermost objects. */
 const REGION_PAD = 300
 
 /**
- * How one axis of a region's 8×8 placement grid lands on scene pixels. Only the
- * grid lines the region actually uses get a position: they keep their order and
- * are spaced `pitch` apart around the region's centre, so a region's objects
- * spread over its ground instead of huddling where the placement engine packed
- * them, and an empty row or column leaves no hole. A pure function of the
- * region's own objects (EARS-824 holds: nothing outside a region moves them).
+ * A region's patch of ground on the scene plane — room for every line of its
+ * 8×8 grid at its fixed place — and the gap between neighbouring regions.
  */
-export function spreadAxis(
-  used: readonly number[],
-  pitch: number,
-  span: number,
-): Map<number, number> {
-  const lines = [...new Set(used)].sort((a, b) => a - b)
-  const step =
-    lines.length > 1 ? Math.max(MIN_PITCH, Math.min(pitch, span / (lines.length - 1))) : 0
-  return new Map(lines.map((line, i) => [line, (i - (lines.length - 1) / 2) * step]))
+export const REGION_PX = {
+  width: (REGION_SIZE - 1) * SCENE_CELL + 2 * REGION_PAD,
+  height: (REGION_SIZE - 1) * ROW_PITCH + OBJECT_HEIGHT + 2 * REGION_PAD,
+  gapX: 400,
+  gapY: 400,
+} as const
+
+/**
+ * Where line `line` (0…7) of a region's 8×8 placement grid stands on one scene
+ * axis, from the region's middle. Every line has its fixed place, `pitch`
+ * apart, whether an object stands on it or not: an object's own cell alone
+ * decides where it is drawn, so nothing added to or removed from its region
+ * moves it (spec 633 §C, #699).
+ */
+export function lineOffset(line: number, pitch: number): number {
+  return (line - (REGION_SIZE - 1) / 2) * pitch
 }
 
 export interface SceneRegion {
@@ -295,8 +301,6 @@ const PART_WIDTH: Record<string, number> = {
   gear: 34,
   screws: 42,
 }
-/** How tall an object stands above its anchor at most — the room labels and scenery keep clear of. */
-const OBJECT_HEIGHT = 250
 /**
  * The name tag hangs under the anchor; the street runs in front of the row below
  * the tags — at least this far, further when the row's yards hold a crowd.
@@ -398,8 +402,9 @@ function conveyorPartSpots(
   // The back line starts where the front line's tallest part ends.
   const back = tallest(0) + PART_GAP
   // The row stands above the back line's tallest part, so an assembled part
-  // never covers a loose one whatever the mix of statuses (#695).
-  const row = Math.max(100, 14 + back + tallest(1))
+  // never covers a loose one whatever the mix of statuses (#695) — a pixel
+  // clear of it, so the two never meet by a rounding error wherever they stand.
+  const row = Math.max(100, 15 + back + tallest(1))
   return shape.map(({ height: _height, ...s }, i) => ({
     ...s,
     inRow: { x: at.x + (i - (n - 1) / 2) * step, y: at.y - row },
@@ -458,6 +463,22 @@ export function buildScene(
   for (const p of world.places) yardTitles.set(p.id, p.title)
   for (const o of world.obstacles) yardTitles.set(o.id, o.title)
   const yards = new Map<string, Yard>()
+  /** Each object's body (width, height above its anchor) and its name tag's text. */
+  const footprints = new Map<string, { width: number; height: number; title: string }>()
+  for (const p of world.places) {
+    const width = p.kind === 'conveyor' ? WIDTH.conveyor : (PLACE_WIDTH[p.kind] ?? 220)
+    const aspect = p.kind === 'conveyor' ? CONVEYOR_ASPECT : BUILDING_ASPECT
+    footprints.set(p.id, { width, height: width * aspect, title: p.title })
+  }
+  for (const o of world.obstacles) {
+    footprints.set(o.id, {
+      width: OBSTACLE_WIDTH[o.kind] ?? 220,
+      height: OBJECT_HEIGHT,
+      title: o.title,
+    })
+  }
+  for (const g of world.goals)
+    footprints.set(g.id, { width: WIDTH.goal, height: OBJECT_HEIGHT, title: g.title })
   // How many things can lie at each place (every key work's key, every empty
   // chair) — the lane down a region's left side passes beyond the first
   // column's. Counted from the file, so the lane never moves (EARS-820).
@@ -492,22 +513,7 @@ export function buildScene(
     const y = row * (REGION_PX.height + REGION_PX.gapY)
     const own = Object.entries(layout.objects).filter(([, o]) => o.region === region.id)
     const objects = own.map(([, o]) => o.local)
-    const baseColumns = spreadAxis(
-      objects.map((o) => o.x),
-      SCENE_CELL,
-      REGION_PX.width - 2 * REGION_PAD,
-    )
-    const baseRows = spreadAxis(
-      objects.map((o) => o.y),
-      SCENE_CELL * SCENE_TILT,
-      REGION_PX.height - 2 * REGION_PAD - OBJECT_HEIGHT,
-    )
-    const baseXs = [...baseColumns.values()]
-    const baseYs = [...baseRows.values()]
-    const pitch = {
-      x: baseXs.length > 1 ? baseXs[1] - baseXs[0] : SCENE_CELL,
-      y: baseYs.length > 1 ? baseYs[1] - baseYs[0] : SCENE_CELL * SCENE_TILT,
-    }
+    const pitch = { x: SCENE_CELL, y: SCENE_CELL * SCENE_TILT }
     pitchOf.set(region.id, pitch)
 
     // Each spot's yard, from the file: wide enough for up to four of the people
@@ -520,31 +526,35 @@ export function buildScene(
       const who = possible.get(id)
       if (!who || who.length === 0) continue
       const title = yardTitles.get(id)
+      // The grid lines never widen for a crowd (#699): the crowd keeps off the
+      // objects and name tags of the cells beside it and below instead.
+      const beside = own.flatMap(([otherId, q]) => {
+        const dx = q.local.x - o.local.x
+        const dy = q.local.y - o.local.y
+        if (otherId === id || Math.abs(dx) > 2 || dy < 0 || dy > 1) return []
+        const f = footprints.get(otherId)
+        if (!f) return []
+        const x = dx * SCENE_CELL
+        const y = dy * ROW_PITCH
+        return [
+          { left: x - f.width / 2, right: x + f.width / 2, top: y - f.height, bottom: y },
+          tagBox(f.title, x, y + 10),
+        ]
+      })
       const yard = sizeYard(
         who.map((p) => peopleById.get(p)!),
         world,
         baseHalf,
-        title ? [tagBox(title, 0, 10)] : [],
+        [...(title ? [tagBox(title, 0, 10)] : []), ...beside],
       )
       yards.set(id, yard)
       yardHalf.set(o.local.x, Math.max(yardHalf.get(o.local.x) ?? baseHalf, yard.half))
       yardDepth.set(o.local.y, Math.max(yardDepth.get(o.local.y) ?? 0, yard.depth))
     }
-    // Neighbouring columns stand the grid's pitch apart, or further when their
-    // yards need the room.
-    const colLines = [...baseColumns.keys()].sort((a, b) => a - b)
-    const rawX: number[] = []
-    colLines.forEach((line, i) => {
-      if (i === 0) return rawX.push(0)
-      const prev = colLines[i - 1]
-      const base = baseColumns.get(line)! - baseColumns.get(prev)!
-      // A column with no crowd still keeps its base and name tag clear (`baseHalf`).
-      const need = (yardHalf.get(prev) ?? baseHalf) + (yardHalf.get(line) ?? baseHalf) + 24
-      rawX.push(rawX[i - 1] + Math.max(base, need))
-    })
-    const midX = (rawX[rawX.length - 1] ?? 0) / 2
-    const columns = new Map(colLines.map((line, i) => [line, rawX[i] - midX]))
-    const xs = [...columns.values()]
+    // Every grid line stands at its fixed place (`lineOffset`), whatever else
+    // the region holds (#699); `columns` and `rows` name the lines in use.
+    const colLines = [...new Set(objects.map((o) => o.x))].sort((a, b) => a - b)
+    const columns = new Map(colLines.map((line) => [line, lineOffset(line, SCENE_CELL)]))
     // The lane down the left (and the streets' ends) keep clear of the outer
     // yards and of what lies left of the first column.
     const firstLying = Math.max(
@@ -560,23 +570,14 @@ export function buildScene(
       ),
       right: Math.max(230, (yardHalf.get(colLines[colLines.length - 1]) ?? 0) + 30),
     })
-    // A row's street runs under its yard; the next row stands a full object's
-    // height behind that street — never less than the grid's own pitch.
-    const lines = [...baseRows.keys()].sort((a, b) => a - b)
+    // A row's street runs under its yard.
+    const lines = [...new Set(objects.map((o) => o.y))].sort((a, b) => a - b)
     const offsets = lines.map((line) =>
       Math.max(STREET_OFFSET, (yardDepth.get(line) ?? 0) + STREET_EDGE + 10),
     )
-    const raw: number[] = []
-    lines.forEach((line, i) => {
-      if (i === 0) return raw.push(0)
-      const base = baseRows.get(line)! - baseRows.get(lines[i - 1])!
-      raw.push(raw[i - 1] + Math.max(base, offsets[i - 1] + STREET_EDGE + OBJECT_HEIGHT - 1))
-    })
-    const mid = (raw[raw.length - 1] ?? 0) / 2
-    const rows = new Map(lines.map((line, i) => [line, raw[i] - mid]))
-    const ys = [...rows.values()]
-    // The hub (the middle of the region's objects) sits at the region's centre;
-    // anchors are bottom-centres, so the block of rows is shifted down by half an
+    const rows = new Map(lines.map((line) => [line, lineOffset(line, ROW_PITCH)]))
+    // The hub (the middle of the region's grid) sits at the region's centre;
+    // anchors are bottom-centres, so the grid is shifted down by half an
     // object, which keeps the top row's roofs on the region's own ground.
     const hub = { x: x + REGION_PX.width / 2, y: y + REGION_PX.height / 2 + OBJECT_HEIGHT / 2 }
     for (const [id, o] of own) {
@@ -586,11 +587,15 @@ export function buildScene(
     lines.forEach((line, i) => {
       streetOffsetOf.set(`${region.id}:${hub.y + rows.get(line)!}`, offsets[i])
     })
-    const left = hub.x + Math.min(0, ...xs)
-    const top = hub.y + Math.min(0, ...ys)
     const capital = region.capital === true
-    const lane = laneOf.get(region.id)?.left ?? 230
-    const landmark = capital ? { x: left - Math.max(520, lane + 290), y: top + 60 } : undefined
+    // The castle stands on the capital's castle corner (`CASTLE_CELL`), which
+    // no object, pin or road exit takes (#699) — so it never moves.
+    const landmark = capital
+      ? {
+          x: hub.x + lineOffset(CASTLE_CELL.x, SCENE_CELL),
+          y: hub.y + lineOffset(CASTLE_CELL.y, ROW_PITCH),
+        }
+      : undefined
     return {
       id: region.id,
       title: region.title,
@@ -601,10 +606,14 @@ export function buildScene(
       cx: hub.x,
       cy: hub.y,
       // The capital's plate hangs under its castle; any other region's stands
-      // above the top-left of its objects, clear of the first column.
+      // above the top-left of its grid, clear of the first column — a fixed
+      // place, so it never moves with the objects (#699).
       plate: landmark
         ? { x: landmark.x, y: landmark.y + 24 }
-        : { x: left - 250, y: top - OBJECT_HEIGHT - 70 },
+        : {
+            x: hub.x + lineOffset(0, SCENE_CELL) - 250,
+            y: hub.y + lineOffset(0, ROW_PITCH) - OBJECT_HEIGHT - 70,
+          },
       ...(landmark ? { landmark } : {}),
       capital,
       plateRevealed: false,
@@ -651,7 +660,13 @@ export function buildScene(
     // One lane down the left joins the rows; the roads meet the streets' ends.
     if (bottom > top) street({ x: left, y: top }, { x: left, y: bottom })
     // The capital's castle opens onto its first street.
-    if (region.landmark) street({ x: region.landmark.x, y: top }, { x: left, y: top })
+    if (region.landmark) {
+      // Across to the streets' edge on the castle's side, then along it to the
+      // first street — one lane with the roads' exits there, not a second one beside it.
+      const end = region.landmark.x > right ? right : left
+      street({ x: region.landmark.x, y: region.landmark.y }, { x: end, y: region.landmark.y })
+      street({ x: end, y: region.landmark.y }, { x: end, y: top })
+    }
   }
 
   // ── roads (EARS-836): the routed cell path on the scene plane ─────────────
@@ -664,8 +679,12 @@ export function buildScene(
       const lines = linesOf.get(region.id)
       const box = regionById.get(region.id)
       if (!lines || !box) return []
-      const abs = (used: Map<number, number>, hub: number) =>
-        [...used].map(([line, offset]): [number, number] => [line, hub + offset])
+      // Every line at its fixed place, so a road cell on an empty line never moves (#699).
+      const abs = (hub: number, pitch: number) =>
+        Array.from({ length: REGION_SIZE }, (_, line): [number, number] => [
+          line,
+          hub + lineOffset(line, pitch),
+        ])
       return [
         {
           id: region.id,
@@ -674,8 +693,8 @@ export function buildScene(
           y: box.y,
           width: box.width,
           height: box.height,
-          columns: abs(lines.columns, lines.hub.x),
-          rows: abs(lines.rows, lines.hub.y),
+          columns: abs(lines.hub.x, SCENE_CELL),
+          rows: abs(lines.hub.y, ROW_PITCH),
         },
       ]
     }),
@@ -1329,7 +1348,8 @@ export function buildScene(
           { x: capital.landmark.x + 220, y: capital.landmark.y + 80 },
         ]
       : []),
-    ...(roads[0] ? [roads[0].points[Math.min(2, roads[0].points.length - 1)]] : []),
+    // Where the first road leaves the capital's streets.
+    ...(roads[0] ? [roads[0].points[0]] : []),
   ]
   const frame =
     framePoints.length > 0
@@ -1855,12 +1875,23 @@ function nearestOn(
 
 /**
  * A road region's streets (EARS-828, #670): a street in front of each row of
- * its places that are not stops, joined down their left, kept off the region's
- * bands, and one street from that network to the road's stretch before the
- * region's first obstacle — so a street place is never behind a lock. A region
- * whose every place is a stop has no street: its places stand on the road.
+ * its places that are not stops, kept off the region's bands, each joined on
+ * its own to the road's stretch before the region's first obstacle — so a
+ * street place is never behind a lock, and a row on the far side of the road
+ * never sends a lane across it (#699: every grid line has its fixed place, so
+ * rows may lie on both sides of the road). A region whose every place is a
+ * stop has no street: its places stand on the road.
  */
-export function branchStreets(input: {
+export function branchStreets(input: BranchInput): SceneStreet[] {
+  const out: SceneStreet[] = []
+  const rows = [...new Set(input.loose.map((a) => a.y))].sort((a, b) => a - b)
+  for (const y of rows) {
+    out.push(...branchRow({ ...input, loose: input.loose.filter((a) => a.y === y) }, out))
+  }
+  return out
+}
+
+interface BranchInput {
   region: SceneRegion
   /** The places that are not stops: their anchors and their yards' half-widths. */
   loose: Array<{ x: number; y: number; yard?: number }>
@@ -1880,7 +1911,18 @@ export function branchStreets(input: {
     legs: ReadonlyArray<readonly [{ x: number; y: number }, { x: number; y: number }]>
     joins: boolean
   }>
-}): SceneStreet[] {
+}
+
+/** The box a segment spans. */
+const boxOf = (a: { x: number; y: number }, b: { x: number; y: number }): SceneBox => ({
+  left: Math.min(a.x, b.x),
+  right: Math.max(a.x, b.x),
+  top: Math.min(a.y, b.y),
+  bottom: Math.max(a.y, b.y),
+})
+
+/** One row's street and its join to the road, off the streets laid before it (`earlier`). */
+function branchRow(input: BranchInput, earlier: readonly SceneStreet[]): SceneStreet[] {
   const { region, loose, lane, streetY, bands, objects } = input
   const drives = input.drives ?? []
   if (loose.length === 0) return []
@@ -1941,6 +1983,27 @@ export function branchStreets(input: {
         10 * objects.filter((o) => segmentHitsBox(p, q, o, 0)).length +
         drives.filter(
           (d, i) => i !== skip && d.legs.some(([c, e]) => segmentHitsBox(p, q, laneZone(c, e), 0)),
+        ).length +
+        // Across the road: a join meets the road, it never crosses it.
+        100 *
+          stretch
+            .slice(1)
+            .filter(
+              (r, j) =>
+                segmentHitsBox(p, q, boxOf(stretch[j], r), 0) &&
+                distanceToSegment(q, stretch[j], r) > 0.5 &&
+                distanceToSegment(p, stretch[j], r) > 0.5,
+            ).length +
+        // Along a drive, the one it ends on included: two lanes side by side.
+        drives.filter((d) => d.legs.some(([c, e]) => lanesGlued([p, q], [c, e]))).length +
+        // Beside a street (not on it — a leg on a street just runs it on).
+        [...earlier, ...out].filter(
+          (st) =>
+            lanesGlued([p, q], [st.from, st.to]) &&
+            !(
+              (Math.abs(p.y - q.y) < 0.5 && Math.abs(st.from.y - p.y) < 0.5) ||
+              (Math.abs(p.x - q.x) < 0.5 && Math.abs(st.from.x - p.x) < 0.5)
+            ),
         ).length,
       0,
     )
@@ -1990,7 +2053,29 @@ export function branchStreets(input: {
   // No way round a band: no join (the band test then fails loudly).
   if (!pick || pick.cost >= 100) return trim()
   trim(pick.from)
-  for (const [p, q] of pick.legs) street(p, q)
+  for (const [p, q] of pick.legs) {
+    // A leg along a street already there is that street, run on as far as the
+    // leg goes — never a second lane on top of it.
+    const level = Math.abs(p.y - q.y) < 0.5
+    const upright = Math.abs(p.x - q.x) < 0.5
+    const along = out.find((st) => {
+      const lo = (a: number, b: number) => Math.min(a, b)
+      const hi = (a: number, b: number) => Math.max(a, b)
+      if (level && Math.abs(st.from.y - st.to.y) < 0.5 && Math.abs(st.from.y - p.y) < 0.5)
+        return lo(p.x, q.x) <= hi(st.from.x, st.to.x) && hi(p.x, q.x) >= lo(st.from.x, st.to.x)
+      if (upright && Math.abs(st.from.x - st.to.x) < 0.5 && Math.abs(st.from.x - p.x) < 0.5)
+        return lo(p.y, q.y) <= hi(st.from.y, st.to.y) && hi(p.y, q.y) >= lo(st.from.y, st.to.y)
+      return false
+    })
+    if (!along) {
+      street(p, q)
+      continue
+    }
+    const k = level ? 'x' : 'y'
+    const [first, last] = [along.from, along.to].sort((m, n) => m[k] - n[k])
+    along.from = { ...first, [k]: Math.min(first[k], p[k], q[k]) }
+    along.to = { ...last, [k]: Math.max(last[k], p[k], q[k]) }
+  }
   return out
 }
 
