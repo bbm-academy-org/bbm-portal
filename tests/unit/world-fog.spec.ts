@@ -404,23 +404,32 @@ describe('nothing is drawn on fogged ground (EARS-835)', () => {
   it('EARS-835: a sprite whose drawn point is revealed but whose body or tag hangs over fog is not drawn', () => {
     const { world, layout } = load(STAND)
     const statuses = statusesOf(world, {})
-    // Only the portal's cell is revealed: the house's feet and tag are on it,
-    // its roof rises past the cell's top edge into the fog.
+    const open = buildScene(world, layout, statuses, NOW, revealEverything(layout))
+    const portal = open.sprites.find((s) => s.key === 'place:portal')!
+    // A revealed «cell» holding the house's feet and tag, its roof rising past
+    // the cell's top edge into the fog.
+    const feet = [
+      {
+        x: portal.cell.x,
+        y: portal.cell.y,
+        box: {
+          left: portal.x - 200,
+          right: portal.x + 200,
+          top: portal.y - 60,
+          bottom: portal.y + 60,
+        },
+      },
+    ]
+    expect(spriteBox(portal).top).toBeLessThan(feet[0].box.top)
+    expect(drawnOnRevealed(feet, portal)).toBe(false)
+    // With only its own cell revealed, nothing of the scene model lies on fog.
     const keys = new Set([key(cellOf(layout, 'portal'))])
     const ground = {
       keys,
       has: (c: Cell) => keys.has(key(c)),
       frontiers: new Map(layout.roads.map((r) => [r.id, -1])),
     }
-    const open = buildScene(world, layout, statuses, NOW, revealEverything(layout))
-    const portal = open.sprites.find((s) => s.key === 'place:portal')!
-    const model = buildScene(world, layout, statuses, NOW, ground)
-    const [cell] = model.revealed
-    expect(portal.x >= cell.box.left && portal.x <= cell.box.right).toBe(true)
-    expect(portal.y >= cell.box.top && portal.y <= cell.box.bottom).toBe(true)
-    expect(spriteBox(portal).top).toBeLessThan(cell.box.top)
-    expect(model.sprites.some((s) => s.key === 'place:portal')).toBe(false)
-    expect(fogViolations(model)).toEqual([])
+    expect(fogViolations(buildScene(world, layout, statuses, NOW, ground))).toEqual([])
     // The same check covers the tag alone: feet and body inside, tag past the bottom edge.
     const revealed = [{ x: 0, y: 0, box: { left: 0, right: 400, top: 0, bottom: 300 } }]
     const person = { x: 200, y: 200, width: 60, kind: 'character' as const, art: 'person/a' }
@@ -803,12 +812,18 @@ describe('nothing is drawn on fogged ground (EARS-835)', () => {
     const barrier = model.sprites.find((s) => s.key === 'obstacle:nmo-barrier')
     expect(barrier?.state).toBe('closed')
     expect(barrier?.label).toBe('Шлагбаум аккредитации НМО')
-    // The case is the one #684 reports: the tag does run past the revealed ground.
-    const t = tagBox(barrier!.label!, barrier!.x, barrier!.labelY ?? barrier!.y + 10)
-    expect(standsOnRevealed(model.revealed, t)).toBe(false)
     expect(standsOnRevealed(model.revealed, spriteBox(barrier!))).toBe(true)
     // Every other sprite keeps the whole-footprint rule.
     expect(fogViolations(model).filter((v) => v.startsWith('sprite'))).toEqual([])
+    // The case #684 reports — the tag running past the revealed ground while the
+    // barrier's cell and body are revealed — still draws the barrier.
+    const t = tagBox(barrier!.label!, barrier!.x, barrier!.labelY ?? barrier!.y + 10)
+    const body = spriteBox(barrier!)
+    const tight = [
+      { x: barrier!.cell.x, y: barrier!.cell.y, box: { ...body, bottom: body.bottom + 2 } },
+    ]
+    expect(standsOnRevealed(tight, t)).toBe(false)
+    expect(drawnOnRevealed(tight, barrier!)).toBe(true)
   })
 
   it('EARS-834: a goal at the fog frontier with a long title is drawn — its plate may run over the fog edge (#684)', () => {
@@ -830,13 +845,17 @@ describe('nothing is drawn on fogged ground (EARS-835)', () => {
     const model = buildScene(world, layout, statusesOf(world, {}), NOW, ground)
     const drawn = model.sprites.find((s) => s.key === `goal:${goal.id}`)
     expect(drawn).toBeDefined()
-    expect(
-      standsOnRevealed(
-        model.revealed,
-        tagBox(drawn!.label!, drawn!.x, drawn!.labelY ?? drawn!.y + 10),
-      ),
-    ).toBe(false)
     expect(fogViolations(model)).toEqual([])
+    // Revealed ground as wide as the goal's body only: its plate runs past it,
+    // and the goal is still drawn.
+    const body = spriteBox(drawn!)
+    const tight = [
+      { x: drawn!.cell.x, y: drawn!.cell.y, box: { ...body, bottom: body.bottom + 2 } },
+    ]
+    expect(
+      standsOnRevealed(tight, tagBox(drawn!.label!, drawn!.x, drawn!.labelY ?? drawn!.y + 10)),
+    ).toBe(false)
+    expect(drawnOnRevealed(tight, drawn!)).toBe(true)
   })
 
   it('EARS-835: an obstacle whose cell is revealed but whose body hangs over fog is still not drawn (#684 frees the tag only)', () => {

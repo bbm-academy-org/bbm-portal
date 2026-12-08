@@ -111,6 +111,12 @@ describe('sceneDiff — scenario 10 (EARS-872)', () => {
     expect(diff.moved.map((m) => m.key)).toContain('place:shed')
   })
 
+  it('only the moved shed walks: the town hall, the castle, the people and every other sprite stand still (#699)', () => {
+    expect(diff.moved.map((m) => m.key)).toEqual(['place:shed'])
+    const castle = (model: SceneModel) => model.regions.find((r) => r.capital)!.landmark
+    expect(castle(after)).toEqual(castle(before))
+  })
+
   it('a new object on fogged ground stays under the fog (not added)', () => {
     // The fortress's key lies at a revealed place, the fortress does not.
     const added = diff.added.map((a) => a.key)

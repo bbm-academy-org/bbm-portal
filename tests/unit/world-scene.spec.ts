@@ -22,7 +22,9 @@ import {
   SCENE_CELL,
   SCENE_TILT,
   sceneryBox,
-  spreadAxis,
+  lineOffset,
+  ROW_PITCH,
+  REGION_SIZE,
   spriteBox,
   wayLines,
   sceneDiff,
@@ -105,39 +107,38 @@ const one = (model: SceneModel, objectId: string, kind?: SceneSprite['kind']): S
 }
 
 describe('the scene projection (EARS-831)', () => {
-  it('EARS-831: draws the world top-down with a slight tilt — rows are foreshortened, columns are not', () => {
+  it('EARS-831: draws the world top-down with a slight tilt — the things lying at a place are foreshortened', () => {
     expect(SCENE_TILT).toBeGreaterThan(0.6)
     expect(SCENE_TILT).toBeLessThan(1)
-    const columns = spreadAxis([3, 4], SCENE_CELL, 2000)
-    const rows = spreadAxis([3, 4], SCENE_CELL * SCENE_TILT, 2000)
-    expect(columns.get(4)! - columns.get(3)!).toBe(SCENE_CELL)
-    expect(rows.get(4)! - rows.get(3)!).toBeCloseTo(SCENE_CELL * SCENE_TILT)
   })
 
-  it('maps the used grid lines of a region around its centre, in order, with no holes for empty lines', () => {
-    const axis = spreadAxis([0, 3, 3, 7], 400, 2200)
-    expect([...axis.keys()]).toEqual([0, 3, 7])
-    expect(axis.get(0)).toBe(-400)
-    expect(axis.get(3)).toBe(0)
-    expect(axis.get(7)).toBe(400)
-    // A single line stands at the centre.
-    expect(spreadAxis([5], 400, 2200).get(5)).toBe(0)
-  })
-
-  it('compresses a crowded axis to fit the region, never below a pitch wider than any object (EARS-823)', () => {
-    const axis = spreadAxis([0, 1, 2, 3, 4, 5, 6, 7], 400, 2200)
-    const offsets = [...axis.values()]
-    expect(offsets[7] - offsets[0]).toBeLessThanOrEqual(2240)
-    for (let i = 1; i < offsets.length; i += 1) {
-      expect(offsets[i] - offsets[i - 1]).toBeGreaterThanOrEqual(300)
+  it('every line of a region’s 8×8 grid has its fixed place, used or not — columns SCENE_CELL apart, rows ROW_PITCH apart, centred on the region (#699)', () => {
+    for (const pitch of [SCENE_CELL, ROW_PITCH]) {
+      const offsets = Array.from({ length: REGION_SIZE }, (_, line) => lineOffset(line, pitch))
+      for (let i = 1; i < offsets.length; i += 1) expect(offsets[i] - offsets[i - 1]).toBe(pitch)
+      expect(offsets[0] + offsets[REGION_SIZE - 1]).toBe(0)
     }
+    // A row holds an object, the yard in front of it and the street: rows are further apart than columns.
+    expect(ROW_PITCH).toBeGreaterThan(SCENE_CELL)
+    const { layout } = load()
+    const model = scene()
+    for (const s of model.sprites.filter((x) => x.kind === 'place' || x.kind === 'obstacle')) {
+      const placed = layout.objects[s.objectId!]
+      const region = model.regions.find((r) => r.id === placed.region)!
+      expect(s.x - (region.x + region.width / 2), s.key).toBeCloseTo(
+        lineOffset(placed.local.x, SCENE_CELL),
+      )
+    }
+  })
+
+  it('no object is wider than a column, so neighbouring cells never cover each other (EARS-823)', () => {
     const model = scene()
     for (const s of model.sprites.filter((x) => x.kind !== 'part')) {
-      expect(s.width).toBeLessThan(320)
+      expect(s.width).toBeLessThan(SCENE_CELL - 80)
     }
   })
 
-  it("spreads a region's objects over its own ground, centred on it, not packed into a corner", () => {
+  it("a region's ground holds every line of its grid: every object, roof to street, stands on its own region", () => {
     const model = scene()
     for (const region of model.regions) {
       const own = model.sprites.filter(
@@ -151,16 +152,15 @@ describe('the scene projection (EARS-831)', () => {
           s.y >= region.y &&
           s.y <= region.y + region.height,
       )
-      if (own.length === 0) continue
-      const xs = own.map((s) => s.x)
-      const middle = (Math.min(...xs) + Math.max(...xs)) / 2
-      expect(Math.abs(middle - (region.x + region.width / 2))).toBeLessThan(1)
       for (const s of own) {
         expect(s.y - 260).toBeGreaterThan(region.y)
         expect(s.y + 60).toBeLessThan(region.y + region.height)
+        expect(s.x - s.width / 2).toBeGreaterThan(region.x)
+        expect(s.x + s.width / 2).toBeLessThan(region.x + region.width)
       }
     }
-    expect(REGION_PX.width).toBeGreaterThan(2000)
+    expect(REGION_PX.width).toBeGreaterThanOrEqual((REGION_SIZE - 1) * SCENE_CELL + 400)
+    expect(REGION_PX.height).toBeGreaterThanOrEqual((REGION_SIZE - 1) * ROW_PITCH + 500)
   })
 
   it('no two name tags of one row can meet: neighbouring objects stand further apart than a wrapped tag is wide', () => {
@@ -506,44 +506,48 @@ describe('placed sprites never overlap (#690, EARS-820)', () => {
       ...[14, 20, 26].map(grown),
     ]
 
-    it.each(WORLDS)('on the %s world', (_, { world, layout }) => {
-      const parts = world.works.filter((w) => w.part_of).map((w) => w.id)
-      expect(parts.length).toBeGreaterThan(1)
-      // Mixed statuses: every other part done (both ways), each part alone done,
-      // each part alone loose, the first half done.
-      const mixes: string[][] = [
-        parts.filter((_, i) => i % 2 === 0),
-        parts.filter((_, i) => i % 2 === 1),
-        ...parts.map((id) => [id]),
-        ...parts.map((id) => parts.filter((p) => p !== id)),
-        parts.slice(0, Math.ceil(parts.length / 2)),
-      ]
-      const overlaps: string[] = []
-      for (const done of mixes) {
-        const saved = new Map<string, StatusRecord>(
-          done.map((id) => [id, { status: 'done', changedAt: NOW }]),
-        )
-        const model = buildScene(
-          world,
-          layout,
-          currentStatuses(world, saved),
-          NOW,
-          revealEverything(layout),
-        )
-        const sprites = model.sprites.filter((s) => s.kind === 'part')
-        const assembled = sprites.filter((s) => s.state === 'in-place')
-        const loose = sprites.filter((s) => s.state === 'loose')
-        expect(assembled.length + loose.length, done.join(',')).toBe(parts.length)
-        for (const a of assembled) {
-          for (const b of loose) {
-            if (boxesOverlap(spriteBox(a), spriteBox(b))) {
-              overlaps.push(`${a.key} / ${b.key} (done: ${done.join(',')})`)
+    it.each(WORLDS)(
+      'on the %s world',
+      (_, { world, layout }) => {
+        const parts = world.works.filter((w) => w.part_of).map((w) => w.id)
+        expect(parts.length).toBeGreaterThan(1)
+        // Mixed statuses: every other part done (both ways), each part alone done,
+        // each part alone loose, the first half done.
+        const mixes: string[][] = [
+          parts.filter((_, i) => i % 2 === 0),
+          parts.filter((_, i) => i % 2 === 1),
+          ...parts.map((id) => [id]),
+          ...parts.map((id) => parts.filter((p) => p !== id)),
+          parts.slice(0, Math.ceil(parts.length / 2)),
+        ]
+        const overlaps: string[] = []
+        for (const done of mixes) {
+          const saved = new Map<string, StatusRecord>(
+            done.map((id) => [id, { status: 'done', changedAt: NOW }]),
+          )
+          const model = buildScene(
+            world,
+            layout,
+            currentStatuses(world, saved),
+            NOW,
+            revealEverything(layout),
+          )
+          const sprites = model.sprites.filter((s) => s.kind === 'part')
+          const assembled = sprites.filter((s) => s.state === 'in-place')
+          const loose = sprites.filter((s) => s.state === 'loose')
+          expect(assembled.length + loose.length, done.join(',')).toBe(parts.length)
+          for (const a of assembled) {
+            for (const b of loose) {
+              if (boxesOverlap(spriteBox(a), spriteBox(b))) {
+                overlaps.push(`${a.key} / ${b.key} (done: ${done.join(',')})`)
+              }
             }
           }
         }
-      }
-      expect(overlaps).toEqual([])
-    })
+        expect(overlaps).toEqual([])
+      },
+      30_000,
+    ) // a scene per mix: up to 55 builds of a world whose regions hold every grid line (#699)
   })
 })
 
