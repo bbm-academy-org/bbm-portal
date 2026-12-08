@@ -26,6 +26,7 @@ import {
 } from './characters'
 import { FOG_EDGE, revealedGround, type RevealedGround } from './fog'
 import {
+  CASTLE_CELL,
   REGION_SIZE,
   REGION_STRIDE,
   type Cell,
@@ -587,10 +588,13 @@ export function buildScene(
       streetOffsetOf.set(`${region.id}:${hub.y + rows.get(line)!}`, offsets[i])
     })
     const capital = region.capital === true
-    // The castle stands on the capital's top-left corner cell — on its edge
-    // ring, which no auto-placed object takes (#699) — so it never moves.
+    // The castle stands on the capital's castle corner (`CASTLE_CELL`), which
+    // no object, pin or road exit takes (#699) — so it never moves.
     const landmark = capital
-      ? { x: hub.x + lineOffset(0, SCENE_CELL), y: hub.y + lineOffset(0, ROW_PITCH) }
+      ? {
+          x: hub.x + lineOffset(CASTLE_CELL.x, SCENE_CELL),
+          y: hub.y + lineOffset(CASTLE_CELL.y, ROW_PITCH),
+        }
       : undefined
     return {
       id: region.id,
@@ -657,8 +661,11 @@ export function buildScene(
     if (bottom > top) street({ x: left, y: top }, { x: left, y: bottom })
     // The capital's castle opens onto its first street.
     if (region.landmark) {
-      street({ x: region.landmark.x, y: region.landmark.y }, { x: region.landmark.x, y: top })
-      street({ x: region.landmark.x, y: top }, { x: left, y: top })
+      // Across to the streets' edge on the castle's side, then along it to the
+      // first street — one lane with the roads' exits there, not a second one beside it.
+      const end = region.landmark.x > right ? right : left
+      street({ x: region.landmark.x, y: region.landmark.y }, { x: end, y: region.landmark.y })
+      street({ x: end, y: region.landmark.y }, { x: end, y: top })
     }
   }
 

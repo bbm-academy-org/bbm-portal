@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { parse as parseYaml, stringify } from 'yaml'
 
-import { parseWorld, type WorldLayout } from '@/lib/world'
+import { CASTLE_CELL, parseWorld, type WorldLayout } from '@/lib/world'
 
 import { scenario10After, scenario10Before } from './fixtures/world-scenario-10'
 
@@ -58,6 +58,43 @@ function expectStill(
       region: o.region,
       ...o.local,
     })
+  }
+}
+
+/**
+ * After a removal or an object's own change: every other object stands still,
+ * except one that stood aside for a changed object (exception (a) of EARS-824)
+ * — it may only step into a cell a changed or another such object left, the
+ * gap it was kept out of. Nothing else closes a gap or moves.
+ */
+function expectStillOrReturning(
+  before: WorldLayout,
+  after: WorldLayout,
+  changed: ReadonlySet<string>,
+  why: string,
+  data: Data,
+) {
+  const nearOf = new Map(
+    LISTS.flatMap((list) => data[list] ?? []).map((o) => [o.id as string, o.near as string]),
+  )
+  const key = (o: { region: string; local: { x: number; y: number } }) =>
+    `${o.region}:${o.local.x},${o.local.y}`
+  const moved = Object.entries(before.objects).filter(
+    ([id, o]) => !changed.has(id) && after.objects[id] && key(after.objects[id]) !== key(o),
+  )
+  const movedIds = new Set(moved.map(([id]) => id))
+  const left = new Set(
+    Object.entries(before.objects)
+      .filter(([id]) => changed.has(id) || movedIds.has(id))
+      .map(([, o]) => key(o)),
+  )
+  for (const [id] of moved) {
+    // What is `near` a moved object follows it: its anchor moved.
+    const follows = movedIds.has(nearOf.get(id) ?? '')
+    expect(
+      follows || left.has(key(after.objects[id])),
+      `${why}: ${id} moved into a cell nobody left`,
+    ).toBe(true)
   }
 }
 
@@ -168,6 +205,64 @@ describe('EARS-824: inside a region, adding never moves what stands (#699)', () 
   })
 })
 
+describe('EARS-824: filling a region one object at a time never moves what stands (#699 review)', () => {
+  // A cramped road region is where a new object could take the only cell the
+  // road enters by: it must take another cell, not push an older one away.
+  for (const [name, source] of [
+    ['example', EXAMPLE],
+    ['stand-roads', WORLDS['stand-roads']],
+  ] as const) {
+    const regions = (dataOf(source).regions ?? []).map((r) => r.id as string)
+    for (const region of regions) {
+      it(`${name}: places appended to ${region} one by one move nothing already there`, () => {
+        const data = dataOf(source)
+        let before = layoutOf(source)
+        let fitted = 0
+        for (let i = 0; i < 40; i++) {
+          data.places.push({ id: `zz-p${i}`, title: `Место ${i}`, kind: 'building', region })
+          const after = layoutIfValid(data)
+          // The region is full (no cell before its first obstacle is left): that is the end.
+          if (!after) break
+          fitted++
+          expectStill(before, after, new Set(), `${name}: zz-p${i} appended to ${region}`)
+          before = after
+        }
+        if (fitted === 0) {
+          // Only a region whose first road stop is an obstacle has no room for a street place (EARS-818).
+          const one = dataOf(source)
+          one.places.push({ id: 'zz-p0', title: 'Место', kind: 'building', region })
+          const parsed = parseWorld(stringify(one))
+          expect(parsed.ok ? '' : parsed.errors.join(' ')).toMatch(/негде стоять до препятствия/)
+        } else expect(fitted, `${name}: places fitted in ${region}`).toBeGreaterThan(2)
+      })
+    }
+  }
+
+  it("the capital's castle corner is never taken: not by an object, not by a pin, not by a road exit", () => {
+    const data = dataOf(EXAMPLE)
+    for (let i = 0; i < 60; i++) {
+      data.places.push({ id: `cap-${i}`, title: `Дом ${i}`, kind: 'building', region: 'capital' })
+      const after = layoutIfValid(data)
+      if (!after) break
+      const castle = Object.values(after.objects).find(
+        (o) => o.region === 'capital' && o.local.x === CASTLE_CELL.x && o.local.y === CASTLE_CELL.y,
+      )
+      expect(castle, `cap-${i}`).toBeUndefined()
+    }
+    const pinned = dataOf(EXAMPLE)
+    pinned.places.push({
+      id: 'on-castle',
+      title: 'Дом',
+      kind: 'building',
+      region: 'capital',
+      pin: [CASTLE_CELL.x, CASTLE_CELL.y],
+    })
+    const parsed = parseWorld(stringify(pinned))
+    expect(parsed.ok).toBe(false)
+    if (!parsed.ok) expect(parsed.errors.join(' ')).toMatch(/«on-castle».*замок/)
+  })
+})
+
 describe('EARS-824: inside a region, removing leaves a gap, nothing closes it (#699)', () => {
   for (const [name, source] of Object.entries(WORLDS)) {
     it(`${name}: removing any object that is not a road stop moves no other object`, () => {
@@ -187,7 +282,7 @@ describe('EARS-824: inside a region, removing leaves a gap, nothing closes it (#
         const after = layoutIfValid(edited)
         if (!after) continue
         checked++
-        expectStill(before, after, new Set(), `${name}: ${id} removed`)
+        expectStillOrReturning(before, after, new Set([id]), `${name}: ${id} removed`, data)
       }
       expect(checked).toBeGreaterThan(0)
     })
@@ -211,7 +306,13 @@ describe('EARS-822/824: an object moves only when its own placement input change
           const after = layoutIfValid(edited)
           if (!after) continue
           checked++
-          expectStill(before, after, new Set([id]), `${name}: ${id} pinned to [${cell.join(', ')}]`)
+          expectStillOrReturning(
+            before,
+            after,
+            new Set([id]),
+            `${name}: ${id} pinned to [${cell.join(', ')}]`,
+            data,
+          )
           expect(after.objects[id].local).toEqual({ x: cell[0], y: cell[1] })
           break
         }
@@ -237,7 +338,13 @@ describe('EARS-822/824: an object moves only when its own placement input change
         const after = layoutIfValid(edited)
         if (!after) continue
         checked++
-        expectStill(before, after, new Set([id]), `${name}: ${id} near ${anchor.o.id as string}`)
+        expectStillOrReturning(
+          before,
+          after,
+          new Set([id]),
+          `${name}: ${id} near ${anchor.o.id as string}`,
+          data,
+        )
       }
       expect(checked).toBeGreaterThan(0)
     })
@@ -262,11 +369,12 @@ describe('EARS-822/824: an object moves only when its own placement input change
           const after = layoutIfValid(edited)
           if (!after) continue
           checked++
-          expectStill(
+          expectStillOrReturning(
             before,
             after,
             new Set([id]),
             `${name}: ${id} pinned onto the road at [${cell.join(', ')}]`,
+            data,
           )
           const at = after.objects[id]
           for (const road of after.roads) {

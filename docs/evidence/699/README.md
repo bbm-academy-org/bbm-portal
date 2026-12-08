@@ -20,10 +20,12 @@ edited shed walks.
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `2-playing.png`         | Right after «Перечитать мир»: the new goal rises out of the fog with its patch.                                                                               |
 | `4-after.png`           | The goal on its patch with its «0/1» plate; its road and fortress stay under the fog.                                                                         |
-| `5-capital-before.png`  | The capital before the edit: the castle, its people, the barn (Амбар), the town hall (Ратуша); the shed stands below the frame.                               |
-| `5-capital-playing.png` | The edit playing: the barn fading, the shed walking in at the bottom edge — nothing else moving.                                                              |
+| `5-capital-before.png`  | The capital before the edit: the castle, its people, the barn (Амбар), the town hall (Ратуша), the shed (Сарай).                                              |
+| `5-capital-playing.png` | The edit playing: the barn fading, the shed walking away — nothing else moving.                                                                               |
 | `6-capital-after.png`   | After: the barn gone, the shed on its new cell; the castle, the people and the town hall where they were; the capital's streets laid again round what stands. |
 
-Frame rate (headless Chromium, software rendering, `next dev`, same box and stand, same pass):
-this branch idle 17.9 fps, during the diff 15.2 / 11.1; `main` (#645 code) idle 17.8, during the
-diff 17.0 / 11.0 — no change (the #645 figures of 26.6 / 23.3 were taken on a less loaded box).
+Frame rate (headless Chromium, software rendering, `next dev`; the box's load varies between runs,
+so compare within one session): an A/B on the same stand and pass gave this branch idle 17.9 fps,
+during the diff 15.2 / 11.1, and `main` (#645 code) idle 17.8, during the diff 17.0 / 11.0 — no
+change. The final capture (castle on the capital's bottom-right corner, after the review fixes)
+ran at idle 14.9, during the diff 13.0 / 11.9 on a busier box.

@@ -173,6 +173,14 @@ function placeRegion(
     pinned.set(cellKey(x, y), item.id)
     pinCells.set(item.id, { x, y })
   }
+  if (input.capital) {
+    const other = pinned.get(keyOf(CASTLE_CELL))
+    if (other) {
+      errors.push(
+        `«${other}»: закреплён (pin) в клетке [${CASTLE_CELL.x}, ${CASTLE_CELL.y}] — там стоит замок столицы «${regionId}»; перенесите pin`,
+      )
+    }
+  }
   const exits = new Set<string>()
   for (const c of input.reserved) {
     const other = pinned.get(keyOf(c))
@@ -266,6 +274,11 @@ function placeRegion(
         (avoidRoad && provisional.has(keyOf(c))),
       nearPart,
       input.capital,
+      // An object never takes the cell the road needs to get round the others.
+      visit && laid && !avoidRoad
+        ? (cells) =>
+            !('error' in relay(visit, regionId, byId, taken, local, cells, exits, laid!.road))
+        : undefined,
     )
     let regionRoad = laid?.road ?? null
     if (visit && !avoidRoad) {
@@ -632,8 +645,14 @@ function relay(
   )
 }
 
-/** The capital's objects make their homes on the 3×3 cells next to its castle's corner cell. */
-const CAPITAL_HOMES = 3
+/** The capital's objects make their homes on the 4×4 cells inside its castle's corner cell. */
+const CAPITAL_HOMES = 4
+/**
+ * The capital's castle corner (scenery, spec 633 §C): its bottom-right cell —
+ * the one corner no road exit can take (exits use cells 0…6 of a side) — kept
+ * free of objects and pins.
+ */
+export const CASTLE_CELL: Cell = { x: REGION_SIZE - 1, y: REGION_SIZE - 1 }
 
 /** 32-bit FNV-1a: a fixed, platform-independent hash for the engine's own choices. */
 function hash(text: string): number {
@@ -649,13 +668,15 @@ function hash(text: string): number {
  * The cells an object tries, best first — a function of its own id and its
  * anchor's cell only, never of the other objects (#699): around its anchor,
  * nearest first; without one, around its own home cell, which its id picks
- * among the region's inner cells — in the capital, among the 3×3 cells by its
- * castle's corner, so its town stands round the castle. Equal distances are ordered by the id too,
+ * among the region's inner cells — in the capital, among the 4×4 cells inside
+ * its castle's corner, so its town stands round the castle. Equal distances are ordered by the id too,
  * so two objects near one anchor rarely want the same cell.
  */
-function preferences(id: string, anchor: Cell | undefined, homes: number): Cell[] {
+function preferences(id: string, anchor: Cell | undefined, homes: number, capital = false): Cell[] {
   const h = hash(id) % (homes * homes)
-  const from = anchor ?? { x: 1 + (h % homes), y: 1 + Math.floor(h / homes) }
+  // In the capital the homes are the 4×4 cells inside the castle's corner.
+  const first = capital ? REGION_SIZE - 1 - homes : 1
+  const from = anchor ?? { x: first + (h % homes), y: first + Math.floor(h / homes) }
   return cellsAround(from.x, from.y)
     .map((c) => ({
       c,
@@ -670,13 +691,14 @@ function preferences(id: string, anchor: Cell | undefined, homes: number): Cell[
 /**
  * The region's objects that are neither pinned nor road stops, each on a cell
  * of its own (spec 633 §C, #699). They take their cells one after another in
- * the file's order (places, obstacles, goals; then as listed), an anchor
- * before what is near it: each the first of its own `preferences` that is not
- * blocked and not taken yet. So an object added at the end of its list takes
- * a cell no other object has and moves none of them; and an object stands
+ * the file's order (places, obstacles, goals; then as listed) — an object whose
+ * `near` anchor is listed after it right after that anchor — each the first of
+ * its own `preferences` that is not blocked, not taken yet and leaves the road
+ * a way round (`roadOk`). So an object added at the end of its list takes a
+ * cell no other object has and moves none of them; and an object stands
  * anywhere but its first choice only where an object listed before it took
- * that cell. In the capital its edge ring, kept for road exits, is used only
- * once the rest is full.
+ * that cell. In the capital an object takes a cell of the edge ring, kept for
+ * road exits, only when no other cell is left, and never the castle's corner.
  */
 function placeLoose(
   loose: readonly Item[],
@@ -684,39 +706,46 @@ function placeLoose(
   blocked: (c: Cell) => boolean,
   allowed: (item: Item, c: Cell) => boolean,
   capital: boolean,
+  roadOk: (cells: ReadonlyMap<string, Cell>) => boolean = () => true,
 ): { cells: Map<string, Cell>; unplaced: string[] } {
   const onRing = (c: Cell) =>
     c.x === 0 || c.y === 0 || c.x === REGION_SIZE - 1 || c.y === REGION_SIZE - 1
-  const byId = new Map(loose.map((item) => [item.id, item]))
-  const run = (useRing: boolean) => {
-    const cells = new Map<string, Cell>()
-    const occupied = new Set([...fixed.values()].map(keyOf))
-    const unplaced: string[] = []
-    const visiting = new Set<string>()
-    const ok = (item: Item, c: Cell) =>
-      !blocked(c) &&
-      !occupied.has(keyOf(c)) &&
-      allowed(item, c) &&
-      (useRing || !capital || !onRing(c))
-    const place = (item: Item): void => {
-      if (cells.has(item.id) || unplaced.includes(item.id) || visiting.has(item.id)) return
-      visiting.add(item.id)
-      const near = item.object.near
-      const anchorItem = near ? byId.get(near) : undefined
-      if (anchorItem) place(anchorItem)
-      const anchor = near ? (cells.get(near) ?? fixed.get(near)) : undefined
-      const homes = capital ? CAPITAL_HOMES : REGION_SIZE - 2
-      const c = preferences(item.id, anchor, homes).find((x) => ok(item, x))
-      if (c) {
-        cells.set(item.id, c)
-        occupied.add(keyOf(c))
-      } else unplaced.push(item.id)
+  const ids = new Set(loose.map((item) => item.id))
+  const cells = new Map<string, Cell>()
+  const occupied = new Set([...fixed.values()].map(keyOf))
+  const unplaced: string[] = []
+  const ok = (item: Item, c: Cell) =>
+    !blocked(c) &&
+    !occupied.has(keyOf(c)) &&
+    allowed(item, c) &&
+    !(capital && sameCell(c, CASTLE_CELL))
+  /** Objects waiting for an anchor listed after them, by that anchor's id. */
+  const waiting = new Map<string, Item[]>()
+  const place = (item: Item): void => {
+    const near = item.object.near
+    if (near && ids.has(near) && !cells.has(near) && !unplaced.includes(near)) {
+      waiting.set(near, [...(waiting.get(near) ?? []), item])
+      return
     }
-    for (const item of loose) place(item)
-    return { cells, unplaced }
+    const anchor = near ? (cells.get(near) ?? fixed.get(near)) : undefined
+    const homes = capital ? CAPITAL_HOMES : REGION_SIZE - 2
+    const prefs = preferences(item.id, anchor, homes, capital)
+    const fits = (x: Cell) => ok(item, x) && roadOk(new Map([...cells, [item.id, x]]))
+    const c =
+      prefs.find((x) => !(capital && onRing(x)) && fits(x)) ??
+      (capital ? prefs.find((x) => onRing(x) && fits(x)) : undefined)
+    if (c) {
+      cells.set(item.id, c)
+      occupied.add(keyOf(c))
+    } else unplaced.push(item.id)
+    const next = waiting.get(item.id) ?? []
+    waiting.delete(item.id)
+    for (const after of next) place(after)
   }
-  const first = run(false)
-  return first.unplaced.length > 0 && capital ? run(true) : first
+  for (const item of loose) place(item)
+  // A `near` loop never reaches here (parse rejects it); anything left waits on nothing.
+  for (const items of waiting.values()) for (const item of items) unplaced.push(item.id)
+  return { cells, unplaced }
 }
 
 /** Place every region and every placeable object of a reference-checked world, and route its roads. */
