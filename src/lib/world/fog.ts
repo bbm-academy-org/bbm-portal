@@ -37,6 +37,12 @@ export interface RevealedGround {
   has(cell: Cell): boolean
   /** Each road's walked frontier: the index on its path of its furthest started stop. */
   readonly frontiers: ReadonlyMap<string, number>
+  /**
+   * The cells revealed by goals' patches alone (no other rule reveals them),
+   * each with the cells of the goals whose patch it lies in: the scene draws
+   * such a patch as a square clearing (#719).
+   */
+  readonly patches?: ReadonlyMap<string, readonly Cell[]>
 }
 
 /** The cells within `radius` (Euclidean, centre to centre) of `at`. */
@@ -114,12 +120,6 @@ export function revealedGround(
     }
   }
 
-  // Every goal's patch, whatever the statuses (EARS-834).
-  for (const goal of world.goals) {
-    const at = cellOf(goal.id)
-    if (at) cellsWithin(at, REVEAL_GOAL_RADIUS).forEach(reveal)
-  }
-
   // Each road up to and including its walked frontier (EARS-808).
   const frontiers = walkedFrontiers(world, layout, statuses)
   for (const road of layout.roads) {
@@ -128,5 +128,19 @@ export function revealedGround(
     road.path.slice(0, frontier + 1).forEach(reveal)
   }
 
-  return { keys, has: (c) => keys.has(cellKey(c.x, c.y)), frontiers }
+  // Every goal's patch, whatever the statuses (EARS-834) — last, so the
+  // cells only a patch reveals are known.
+  const patches = new Map<string, Cell[]>()
+  for (const goal of world.goals) {
+    const at = cellOf(goal.id)
+    if (!at) continue
+    for (const c of cellsWithin(at, REVEAL_GOAL_RADIUS)) {
+      const key = cellKey(c.x, c.y)
+      if (keys.has(key) && !patches.has(key)) continue
+      keys.add(key)
+      patches.set(key, [...(patches.get(key) ?? []), at])
+    }
+  }
+
+  return { keys, has: (c) => keys.has(cellKey(c.x, c.y)), frontiers, patches }
 }

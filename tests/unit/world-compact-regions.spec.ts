@@ -136,10 +136,12 @@ describe('the capital on the scene: the castle in the middle of its streets (#71
 
 /** How far in from a region's edge its trees grow (the edge strip). */
 const EDGE = SCENERY_EDGE
+/** How far the capital's wood keeps off its town's block (#719). */
+const CLEARING = 120
 
 describe('scenery: trees along the regions’ edges, not filling them (#713)', () => {
   for (const [name, source] of Object.entries(WORLDS)) {
-    it(`${name}: no tree in the capital’s built area, none in its interior`, () => {
+    it(`${name}: no tree in the capital’s built area or the clearing round it (#719: the wood grows up to it)`, () => {
       const model = scene(source)
       const capital = model.regions.find((r) => r.capital)!
       const ground: SceneBox = {
@@ -170,9 +172,14 @@ describe('scenery: trees along the regions’ edges, not filling them (#713)', (
           .map(footprintOf),
       ])
       const trees = model.scenery.filter((t) => depthIn(t, ground) >= 0)
+      const clearing = {
+        left: built.left - CLEARING,
+        right: built.right + CLEARING,
+        top: built.top - CLEARING,
+        bottom: built.bottom + CLEARING,
+      }
       for (const t of trees) {
-        expect(boxesOverlap(sceneryBox(t), built), `${t.kind} at ${t.x},${t.y}`).toBe(false)
-        expect(depthIn(t, ground), `${t.kind} at ${t.x},${t.y}`).toBeLessThan(EDGE)
+        expect(boxesOverlap(sceneryBox(t), clearing), `${t.kind} at ${t.x},${t.y}`).toBe(false)
       }
     })
 

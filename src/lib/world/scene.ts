@@ -65,7 +65,7 @@ const OBJECT_HEIGHT = 250
  */
 export const ROW_PITCH = 560
 /** Free ground kept between a region's edge and its outermost objects. */
-const REGION_PAD = 300
+const REGION_PAD = 200
 
 /**
  * A region's patch of ground on the scene plane — room for every line of its
@@ -779,17 +779,26 @@ export function buildScene(
   const roadCellBoxes = new Map<string, SceneBox>()
   /** Every road's whole line, fogged stretches too: the scenery keeps off it, so trees never move with the fog. */
   const wholeRoads: SceneRoad[] = []
+  /** Cells an object stands on: a goal's patch keeps them whole (#719). */
+  const objectCells = new Set(Object.values(layout.objects).map((o) => `${o.x},${o.y}`))
+  /** A revealed cell's ground: its box, a goal patch's outer rows cut to the square clearing. */
+  const revealedBox = (c: Cell, box: SceneBox) => {
+    const goals = ground.patches?.get(`${c.x},${c.y}`)
+    return goals && !objectCells.has(`${c.x},${c.y}`) ? patchBox(grid, c, box, goals) : box
+  }
   const mapped = layout.roads.map((road) => {
     const scene = roadToScene(grid, road.path, road.stops)
     road.path.forEach((c, i) => {
-      if (ground.has(c)) roadCellBoxes.set(`${c.x},${c.y}`, cellBox(grid, c, scene.leans[i]))
+      if (ground.has(c)) {
+        roadCellBoxes.set(`${c.x},${c.y}`, revealedBox(c, cellBox(grid, c, scene.leans[i])))
+      }
     })
     return scene
   })
   /** The revealed ground before the roads widen it (#687 re-review): what a run's end must keep on. */
   const ground0: SceneBox[] = [...ground.keys].map((key) => {
     const [x, y] = key.split(',').map(Number)
-    return roadCellBoxes.get(key) ?? cellBox(grid, { x, y })
+    return roadCellBoxes.get(key) ?? revealedBox({ x, y }, cellBox(grid, { x, y }))
   })
   const roads: SceneRoad[] = layout.roads.flatMap((road, r) => {
     const region = endOf.get(road.id) ?? ''
@@ -854,7 +863,7 @@ export function buildScene(
   for (const run of roads) widenRoadGround(run, roadCellBoxes)
   const revealed: SceneRevealedCell[] = [...ground.keys].map((key) => {
     const [x, y] = key.split(',').map(Number)
-    return { x, y, box: roadCellBoxes.get(key) ?? cellBox(grid, { x, y }) }
+    return { x, y, box: roadCellBoxes.get(key) ?? revealedBox({ x, y }, cellBox(grid, { x, y })) }
   })
   for (const region of regions) {
     region.plateRevealed = standsOnRevealed(revealed, plateBox(region.plate))
@@ -1705,6 +1714,37 @@ function widenRoadGround(run: SceneRoad, boxes: Map<string, SceneBox>): void {
     })
     for (let s = 0; s < steps; s += 1) take(at(s), at(s + 1), side)
   })
+}
+
+/**
+ * A cell of a goal's patch that only the patch reveals, cut to the square
+ * clearing round the goal (#719): rows stand `ROW_PITCH` apart and columns
+ * `SCENE_CELL`, so the patch's three rows would read as a tall strip. A cell
+ * above or below the goal's row keeps the part of its box within the patch's
+ * half-width of the goal's row line; a cell level with a goal (of any patch it
+ * lies in) stays whole. The cells revealed stay the same (#671) — only how much
+ * of their ground the fog uncovers changes, and everything drawn on the ground
+ * clips to that (EARS-835).
+ */
+export function patchBox(
+  grid: SceneGrid,
+  cell: Cell,
+  box: SceneBox,
+  goals: readonly Cell[],
+): SceneBox {
+  let top = Infinity
+  let bottom = -Infinity
+  for (const goal of goals) {
+    if (goal.y === cell.y) return box
+    const line = gridToScene(grid, goal).y
+    const half =
+      (cellBox(grid, { x: goal.x + 1, y: goal.y }).right -
+        cellBox(grid, { x: goal.x - 1, y: goal.y }).left) /
+      2
+    top = Math.min(top, cell.y < goal.y ? Math.max(box.top, line - half) : box.top)
+    bottom = Math.max(bottom, cell.y > goal.y ? Math.min(box.bottom, line + half) : box.bottom)
+  }
+  return { ...box, top, bottom: Math.max(top, bottom) }
 }
 
 /**
@@ -2588,6 +2628,8 @@ export function growScenery(
 
 /** How far in from a region's edge its trees grow freely: its edge strip, the pad round its grid. */
 export const SCENERY_EDGE = REGION_PAD
+/** How far the capital's wood keeps off its town's block (streets, castle, buildings). */
+const CAPITAL_CLEARING = 120
 /** The share of the interior's lattice points that may grow a tree outside the capital. */
 const INTERIOR_TREES = 0.2
 /** How far an interior tree keeps off an object's footprint, and off a road's or street's middle line. */
@@ -2652,9 +2694,10 @@ function keepRegionScenery(
     const region = regions.find((r) => insideBox(t, regionBox(r)))
     if (!region || bands.some((b) => insideBox(t, b.box))) return false
     const box = sceneryBox(t)
-    if (region.capital && built && boxesOverlap(box, built)) return false
+    // The capital is a clearing round its town (#719): its wood grows up to
+    // the town's block, kept a street's width clear of it.
+    if (region.capital) return !!built && !boxesOverlap(box, grow(built, CAPITAL_CLEARING))
     if (depthIn(t, regionBox(region)) < SCENERY_EDGE) return true
-    if (region.capital) return false
     return (
       hash(t.x, t.y, 9) < INTERIOR_TREES &&
       !objects.some((b) => boxesOverlap(b, box)) &&
