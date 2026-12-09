@@ -595,7 +595,7 @@ fi
 # run — the script dumps first, then copies off-site for up to hours.
 marker=$(mktemp /tmp/portal-checkpoint-start.XXXXXX)
 keepalive=""
-trap '[ -n "$keepalive" ] && kill "$keepalive" 2>/dev/null; rm -f "$marker"' EXIT
+trap '[ -z "$keepalive" ] || kill "$keepalive" 2>/dev/null || :; rm -f "$marker"' EXIT
 # The script logs to ${CHECKPOINT_LOG}, not to us — beat so that silence on this
 # channel keeps meaning "the channel died", which is what the watchdog reads.
 ( while :; do sleep ${CHECKPOINT_KEEPALIVE_S}; echo "[checkpoint] backup-portal.sh still running (its output goes to ${CHECKPOINT_LOG})"; done ) &
