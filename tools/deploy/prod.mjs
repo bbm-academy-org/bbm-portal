@@ -576,7 +576,9 @@ export const CHECKPOINT_EXPECTED_DATABASES = CHECKPOINT_EXPECTED_DUMPS.map((d) =
  *    it means — a dead channel.
  *  • **An artifact assertion.** `[ -f <script> ]` plus exit 0 is also what a
  *    zero-byte script scores. The post-condition worth checking is that a dump
- *    with a FRESH mtime now exists.
+ *    written AFTER this stage began now exists — measured against a marker file
+ *    touched before the script runs, never a wall-clock window: the script dumps
+ *    first and then spends an unbounded time on its off-site copy (#715).
  *
  * `rclone` is user-local (`~/.local/bin`), which a non-interactive ssh PATH does
  * not carry — the ops script self-heals that for itself, so ours must too.
@@ -588,16 +590,21 @@ if [ ! -f ${CHECKPOINT_SCRIPT} ]; then
   echo "checkpoint script MISSING on the box: ${CHECKPOINT_SCRIPT}" >&2
   exit 1
 fi
+# "Fresh" means written after THIS checkpoint began. A wall-clock age window
+# checked after the script exits rejects a dump made at the start of a long
+# run — the script dumps first, then copies off-site for up to hours.
+marker=$(mktemp /tmp/portal-checkpoint-start.XXXXXX)
+keepalive=""
+trap '[ -n "$keepalive" ] && kill "$keepalive" 2>/dev/null; rm -f "$marker"' EXIT
 # The script logs to ${CHECKPOINT_LOG}, not to us — beat so that silence on this
 # channel keeps meaning "the channel died", which is what the watchdog reads.
 ( while :; do sleep ${CHECKPOINT_KEEPALIVE_S}; echo "[checkpoint] backup-portal.sh still running (its output goes to ${CHECKPOINT_LOG})"; done ) &
 keepalive=$!
-trap 'kill "$keepalive" 2>/dev/null || true' EXIT
 bash ${CHECKPOINT_SCRIPT}
 kill "$keepalive" 2>/dev/null || true
-trap - EXIT
+keepalive=""
 
-dumps=$(find ${CHECKPOINT_DIR}/data -maxdepth 1 -type f -name '${CHECKPOINT_DUMP_GLOB}' -mmin -15 | sort)
+dumps=$(find ${CHECKPOINT_DIR}/data -maxdepth 1 -type f -name '${CHECKPOINT_DUMP_GLOB}' -newer "$marker" | sort)
 if [ -z "$dumps" ]; then
   echo "checkpoint exited 0 but left no fresh dump in ${CHECKPOINT_DIR}/data — see ${CHECKPOINT_LOG}" >&2
   exit 1

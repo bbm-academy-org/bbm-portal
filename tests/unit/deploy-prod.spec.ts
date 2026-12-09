@@ -802,8 +802,22 @@ describe('buildCheckpointScript', () => {
     // stage's whole claim is "a fresh dump exists before we migrate", so it
     // checks the artifact's mtime, not the exit code.
     expect(script).toMatch(new RegExp(`-name '${CHECKPOINT_DUMP_GLOB.replace('*', '\\*')}'`))
-    expect(script).toMatch(/-mmin -\d+/)
     expect(script).toMatch(/no fresh dump/i)
+  })
+
+  it('measures freshness against the checkpoint START, not a wall-clock window (#715)', () => {
+    // 2026-12-09: backup-portal.sh dumped at 05:32Z, then spent ~16 min on its
+    // off-site copy step and exited at 05:48Z. `find … -mmin -15`, evaluated
+    // AFTER the script, called that dump stale and failed a healthy deploy.
+    // Freshness is "written after this checkpoint began", whatever the run time.
+    expect(script).not.toMatch(/-mmin/)
+    const markerAt = script.search(/marker=\$\(mktemp/)
+    expect(markerAt).toBeGreaterThan(-1)
+    expect(markerAt).toBeLessThan(script.indexOf(`bash ${CHECKPOINT_SCRIPT}`))
+    expect(script).toMatch(/find [^\n]*-newer "\$marker"/)
+    // The marker never outlives the stage, whichever way it exits.
+    expect(script).toMatch(/trap '[^']*rm -f "\$marker"[^']*' EXIT/)
+    expect(script).not.toMatch(/trap - EXIT/)
   })
 
   // ── two databases, one checkpoint (#125) ───────────────────────────────────
