@@ -18,7 +18,14 @@ import {
 import type { BudgetDisplayCandidate } from './display-currency'
 import { getBudgetDisplayReading } from './reading'
 
-export type BudgetDashboardView = BudgetDashboard & { candidates: BudgetDisplayCandidate[] }
+export type BudgetDashboardView = BudgetDashboard & {
+  candidates: BudgetDisplayCandidate[]
+  /**
+   * The minor units every figure was converted with — the page formats from the same
+   * map, so a figure is never rounded to one precision and printed in another (#702).
+   */
+  precisions: ReadonlyMap<string, number>
+}
 
 /** `currency` is the requested reporting currency `D` (EARS-721), parsed against the candidates. */
 export async function getBudgetDashboard(
@@ -67,7 +74,7 @@ export async function getBudgetDashboard(
       counterparties: names(counterpartyRows),
     },
   })
-  return { ...dashboard, candidates }
+  return { ...dashboard, candidates, precisions: display.precisions }
 }
 
 /** EARS-724 — the date of BBM's first operation, the create form's `starts_on` prefill. */

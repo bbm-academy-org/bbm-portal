@@ -126,7 +126,7 @@ export default async function BudgetDashboardPage({
   }))!
   const B = dashboard.currency
   const D = dashboard.display.currency
-  const precision = currencies.find((c) => c.code === D)?.precision ?? 2
+  const precision = dashboard.precisions.get(D) ?? 2
   const money = (figure: BudgetFigure | null, cents = false) =>
     figureText(figure, D, precision, { cents }).text
   const diff = (amount: bigint | null) =>
@@ -261,7 +261,7 @@ export default async function BudgetDashboardPage({
           counterparty: row.counterparty ?? '—',
           own: row.ownAmounts
             .map((own) => {
-              const p = currencies.find((c) => c.code === own.currency)?.precision ?? 2
+              const p = dashboard.precisions.get(own.currency) ?? 2
               return figureText({ status: 'known', amount: own.amount }, own.currency, p, {
                 cents: true,
               }).text

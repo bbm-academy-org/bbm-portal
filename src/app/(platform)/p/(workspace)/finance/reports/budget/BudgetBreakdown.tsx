@@ -235,11 +235,13 @@ function Right({ children, className }: { children: React.ReactNode; className?:
 /**
  * The drill-down's columns (#702 defect 2). The List block lays its table out
  * fixed at each column's `size` (TanStack's default is 150 px), so the sizes are
- * the layout: they must add up to no more than the sheet's table — 640 px inside
- * the `sm:max-w-2xl` sheet, ~340 px inside a 390-px phone — or the table runs out
- * of the sheet and is clipped. Project and counterparty ride under the purpose as
- * one muted line rather than as two more columns; on a phone the date and the own
- * amount join them, leaving the purpose and the amount in `B`.
+ * the layout: they must add up to no more than the sheet's table — ~620 px inside
+ * the `sm:max-w-2xl` sheet, ~270 px inside the narrowest (320-px) phone — or the
+ * table runs out of the sheet and is clipped. A wider sheet spreads the spare room
+ * over the columns. Project and counterparty ride under the purpose as one muted
+ * line rather than as two more columns; on a phone the date and the own amount
+ * join them, leaving the purpose and the amount in `B`. Amounts wrap rather than
+ * truncate: an ellipsis would hide digits, not a label.
  */
 export function operationColumns(
   exchange: boolean,
@@ -252,7 +254,7 @@ export function operationColumns(
   const operation: ColumnDef<BreakdownRowView> = {
     id: 'purpose',
     header: 'Назначение',
-    size: narrow ? 180 : exchange ? 360 : 250,
+    size: narrow ? 120 : exchange ? 360 : 240,
     cell: ({ row: { original: row } }) => {
       const line = details(row)
       return (
@@ -278,9 +280,9 @@ export function operationColumns(
     size: 140,
     cell: ({ row: { original: row } }) => (
       <Right>
-        <div className="truncate font-medium">{row.value}</div>
+        <div className="font-medium break-words">{row.value}</div>
         {narrow && !exchange && row.own !== '' && row.own !== row.value && (
-          <div className="truncate text-xs text-muted-foreground">{row.own}</div>
+          <div className="text-xs break-words text-muted-foreground">{row.own}</div>
         )}
         {row.provisional && (
           <div>
@@ -301,10 +303,10 @@ export function operationColumns(
   const own: ColumnDef<BreakdownRowView> = {
     id: 'own',
     header: () => <Right>Сумма</Right>,
-    size: 120,
+    size: 130,
     cell: ({ row: { original: row } }) => (
       <Right>
-        <div className="truncate">{row.own}</div>
+        <div className="break-words">{row.own}</div>
       </Right>
     ),
   }
