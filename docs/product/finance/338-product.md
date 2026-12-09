@@ -2,7 +2,7 @@
 status: Draft
 epic: finance (#115) — see ./brief.md
 surface: mixed # F1a ledger backend + F1b /p/finance current-money card and /p/admin references
-updated: 2026-11-24
+updated: 2026-12-09
 ---
 
 # F1 — Ledger core: accounts, project dimension, postings, currencies, reversal (#338)
@@ -45,6 +45,10 @@ finmodel's "pool = project" frame (decision 2). **Projects are one flat level �
 owner ruling, decision 16 (owner 2026-08-25, wireframe review):** there are no
 sub-projects in v1; the sellable product sits directly under the project, and the
 project → product pair is the whole hierarchy the ledger carries.
+_(Superseded 2026-12-08 by the owner, #701, pending acceptance of the
+amended spec: projects form a tree — project → subproject → lesson — with a
+code on every node, budgets at any level and spend rolling up; spec 338 §E,
+US-23…US-27 below.)_
 
 **The books start at the first operation ever — owner ruling, decision 17 (owner
 2026-08-25).** The owner locates BBM's first operation and that date is the start
@@ -211,7 +215,8 @@ external vendors and a contingency buffer (prior art §4).
   requirement)_
 - **US-13** — As the owner, my projects are one flat list with their sellable
   products directly beneath them, so there is one place a cost can be attributed
-  to and no nesting to reason about. _(decision 16)_
+  to and no nesting to reason about. _(decision 16)_ _(Superseded 2026-12-08
+  by US-23, owner, #701.)_
 - **US-14** — As the owner, the books begin at BBM's first real operation and
   every account opens at zero, so a balance is always the sum of operations I can
   open — never an opening figure someone asserted. _(decision 17)_
@@ -239,6 +244,27 @@ external vendors and a contingency buffer (prior art §4).
   account to fund spending, it is recorded on its own date as a contribution
   — not as income and not as an opening balance — so I can see how much has
   been put in and when. _(owner, 2026-11-24, #581; decision 17)_
+- **US-23** — As the owner, my projects form a tree — project, subproject,
+  lesson — and every node carries a code that the portal and the 1C export
+  share, so a cost is read at any level and spend rolls up to BBM as a
+  whole. _(owner, 2026-12-08, #701; the code format comes from the finance
+  lead)_
+- **US-24** — As the owner, I set a budget on any node of the tree, carved
+  from the overall investment limit, and I see where the project budgets
+  together exceed it rather than being stopped. _(owner, 2026-12-08, #701)_
+- **US-25** — As the owner, I mark a payee as a team member once, and every
+  payout to them — past ones included — reads as «Команда», every other
+  payout as «Подрядчики», whatever their payment form. _(owner, 2026-12-08,
+  #701)_
+- **US-26** — As the owner, a cost shared between projects is attributed
+  across them — by the request's own percentages where it has them,
+  otherwise by the hours the payee or the request's author logged per
+  project — and what nothing places stays visibly unallocated rather than
+  guessed. _(owner, 2026-12-08, #701)_
+- **US-27** — As the owner, the portal is its own investment with its own
+  budget; a share of its spend I set (now 3 %) is charged into the cost of
+  the other projects, the rest stays visible as platform investment, and
+  changing the share recomputes the past. _(owner, 2026-12-08, #701)_
 
 ## Flows
 
@@ -377,7 +403,8 @@ per-operation report-rate semantics. _(decisions 13, 18; spec 338 EARS-325)_
    lesson), or is one flat project level with a product beneath it enough?~~
    **Closed by decision 16** (owner 2026-08-25, wireframe review): one flat
    project level, no sub-projects in v1, the sellable product directly beneath
-   the project.
+   the project. _(Reopened and answered the other way by the owner on
+   2026-12-08, #701: project → subproject → lesson with codes — US-23.)_
 2. ~~**How far back does the history backfill go**, and does the opening state of
    each account get an explicit opening-balance operation?~~ **Closed by decision
    17** (owner 2026-08-25): back to BBM's very first operation, which the owner

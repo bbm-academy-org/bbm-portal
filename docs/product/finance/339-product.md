@@ -2,7 +2,7 @@
 status: Draft
 epic: finance (#115) — see ./brief.md
 surface: user-facing
-updated: 2026-11-24
+updated: 2026-12-09
 ---
 
 # F2 — Filling the ledger: manual entry, expense requests and one-time history reconstruction (#339)
@@ -201,6 +201,18 @@ The manual-entry surface still needs a Stage-A pick vendored into
   landed on, the amount, the date, who contributed, and the bank document —
   and a finance-approve holder posts it; it never goes through the request
   form. _(owner, 2026-11-24, #581; spec 339 §K)_
+- **US-26** — As a team member, I say where my request's cost belongs:
+  wholly on one project, subproject or lesson, split across several in
+  percentages that add up to 100, or by hours — and the request's own split
+  always wins over any hours. _(owner, 2026-12-08, #701; spec 339 §L)_
+- **US-27** — As a team member filing a payout, I name the work period it
+  pays, so the payee's hours for that period decide which projects carry it.
+  _(owner, 2026-12-08, #701; «that month» read as the work period — lead
+  reading, pending the owner's confirmation)_
+- **US-28** — As the approver, I can correct where a posted request's cost
+  belongs without reversing the payment, and every report re-reads it; where
+  it is booked stays as it was. _(owner, 2026-12-08, #701 — history is
+  re-derived; the approver-only gate is the lead's reading)_
 
 ## Flows
 

@@ -2,7 +2,7 @@
 status: Draft
 epic: finance (#115) — see ./brief.md
 surface: user-facing
-updated: 2026-11-24
+updated: 2026-12-09
 ---
 
 # F3 — Reports: register, P&L, cash flow, unit cost, break-even (#340)
@@ -123,7 +123,12 @@ what they cost and what is left of that cost — and the budget's exchange-resul
 line is not the ledger's own exchange-result entries, which are kept per
 currency pair and miss holdings already spent. The budget reading is the one
 that adds up to the money contributed. Approved but unpaid requests are not spending (cash basis, decision 14
-stays deferred); income does not extend the limit. The limit is plan and the
+stays deferred); income does not extend the limit. _(Amended 2026-12-09,
+#701, pending acceptance: the budget is also read per project — a budget on
+any node of the project tree, carved from the overall limit, picked in the
+dashboard's header — and approved but unpaid requests, still not spending,
+are shown beside the debts and taken off the remaining limit for the
+runway only; US-31…US-36, spec 584 §I.)_ The limit is plan and the
 rest is fact, so the two are never blended into one line. Every number is in
 the budget's own currency and built from recorded operations (decision 18), with
 one exception the owner set: a member's card debt in a foreign currency counts
@@ -276,6 +281,25 @@ the two that decide the rest.
 - **US-30** — As a member, I can tell a provisional or withheld figure from a
   final one at a glance, and I see why it is so. _(lead reading of #581's
   provisional rule, recorded in spec 584)_
+- **US-31** — As a member, I pick a project in the dashboard's header and
+  every block reads that project's budget and spend, its subprojects and
+  lessons included. _(owner, 2026-12-08, #701; spec 584 §I)_
+- **US-32** — As a member, the first thing I see is the alarming truth: the
+  investment, income (zero), what is spent, the debts and the account
+  balances, with the net result shown as a loss in red. _(owner, meeting
+  2026-12-03, #704)_
+- **US-33** — As a member, the runway is sober: it takes off what is
+  already approved but not yet paid and divides by the faster of the last
+  month and the recent average. _(owner asked for «less optimistic»; the
+  rule is the lead's reading, pending the owner's confirmation)_
+- **US-34** — As a member, I see what goes to the team and what goes to
+  contractors as two separate lines. _(owner, 2026-12-08, #701)_
+- **US-35** — As a member, I see the portal's own investment as its own
+  figure, apart from the share of it charged into the other projects.
+  _(owner, 2026-12-08, #701)_
+- **US-36** — As a member, a cost nothing could place on a project is shown
+  as «не распределено» where it sits, never spread silently. _(owner,
+  2026-12-08, #701 — «stays on the project's common node, visibly»)_
 
 ## Flows
 
