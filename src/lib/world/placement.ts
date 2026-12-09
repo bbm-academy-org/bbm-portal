@@ -270,7 +270,7 @@ function placeRegion(
     if (visit && laid) {
       const final = relay(visit, regionId, byId, taken, local, placed.cells, exits, laid.road)
       if ('error' in final) {
-        return { errors: blockedBy(visit, laid.road, taken, local, exits) ?? [final.error] }
+        return { errors: blockedBy(visit, laid.road) ?? [final.error] }
       }
       regionRoad = final.road
     }
@@ -279,31 +279,16 @@ function placeRegion(
 
   /**
    * The road cannot be laid round what stands: the objects placed in step 3
-   * never take a cell it needs, so a pinned object that is not a stop stands
-   * across its only way. Named are the pins on the road as first laid (through
-   * them) whose removal alone lets it through — or, where no single one does,
-   * every pin on it. Nothing steps aside to make room (#717).
+   * never take a cell it needs, so pinned objects that are not stops stand
+   * across its way. Named is every such pin on the road as first laid — the
+   * way it takes when it may pass through them — so one edit of the file
+   * clears them all. Nothing steps aside to make room (#717).
    */
-  const blockedBy = (
-    visit: RoadVisit,
-    first: RegionRoad,
-    taken: ReadonlyMap<string, string>,
-    local: ReadonlyMap<string, Cell>,
-    exits: ReadonlySet<string>,
-  ): string[] | null => {
+  const blockedBy = (visit: RoadVisit, first: RegionRoad): string[] | null => {
     const onFirst = new Set(first.cells.map(keyOf))
-    const across = [...pinCells].filter(
-      ([id, c]) => !stopIds.has(id) && onFirst.has(keyOf(c)) && taken.get(keyOf(c)) === id,
-    )
+    const across = [...pinCells].filter(([id, c]) => !stopIds.has(id) && onFirst.has(keyOf(c)))
     if (across.length === 0) return null
-    const alone = across.filter(([id, c]) => {
-      const without = new Map(taken)
-      without.delete(keyOf(c))
-      const rest = new Map(local)
-      rest.delete(id)
-      return !('error' in relay(visit, regionId, byId, without, rest, new Map(), exits, first))
-    })
-    return (alone.length > 0 ? alone : across).map(
+    return across.map(
       ([id, c]) =>
         `«${id}»: закреплён (pin) в клетке [${c.x}, ${c.y}] — перекрывает дорогу «${visit.road}»; перенесите pin`,
     )

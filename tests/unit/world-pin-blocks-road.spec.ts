@@ -108,7 +108,7 @@ function* probes(): Generator<Probe> {
 describe('EARS-818/824: a pinned object never makes other objects step aside (#717)', () => {
   const all = [...probes()]
 
-  it('a pin that is accepted moves no road stop and nothing else beyond exception (a), and no road runs through it', () => {
+  it('a pin that is accepted moves no other object — road stops included — beyond exception (a), and no road runs through it', () => {
     let accepted = 0
     for (const p of all) {
       const after = p.after
@@ -166,10 +166,33 @@ describe('EARS-818/824: a pinned object never makes other objects step aside (#7
       const [, id, x, y, road] = message.match(BLOCKS)!
       expect(id, message).toBe(p.id)
       expect([Number(x), Number(y)], message).toEqual(p.cell)
+      // The named road runs through the pinned object's region.
+      const box = p.before.regions[p.before.objects[p.id].region]
+      const named = p.before.roads.find((r) => r.id === road)
+      expect(named, message).toBeDefined()
       expect(
-        p.before.roads.map((r) => r.id),
+        named!.path.some(
+          (c) => c.x >= box.x && c.y >= box.y && c.x < box.x + box.size && c.y < box.y + box.size,
+        ),
         message,
-      ).toContain(road)
+      ).toBe(true)
     }
+  })
+
+  it('two pins on one road are both named in one go, so one edit of the file clears them', () => {
+    const data = dataOf(WORLDS['stand-roads'])
+    const pin = (id: string, cell: [number, number]) => {
+      for (const list of LISTS) for (const o of data[list] ?? []) if (o.id === id) o.pin = cell
+    }
+    pin('outer-gates', [0, 2])
+    pin('stand-studio', [1, 3])
+    const parsed = parseWorld(stringify(data))
+    expect(parsed.ok).toBe(false)
+    if (parsed.ok) return
+    const named = parsed.errors.flatMap((e) => {
+      const m = e.match(BLOCKS)
+      return m ? [`${m[1]} [${m[2]}, ${m[3]}] ${m[4]}`] : []
+    })
+    expect(named).toEqual(['outer-gates [0, 2] pilot-road', 'stand-studio [1, 3] pilot-road'])
   })
 })
