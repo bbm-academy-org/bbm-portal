@@ -841,7 +841,9 @@ describe('buildCheckpointScript', () => {
         mkdirSync(join(root, 'box', 'data'), { recursive: true })
         mkdirSync(join(root, 'tmp'))
         mkdirSync(join(root, 'bin'))
-        writeFileSync(join(root, 'box', 'backup-portal.sh'), backupScript)
+        // Linux stamps mtimes per clock tick (1-4 ms): a dump written within the
+        // same tick as the marker would not be `-newer`. pg_dump never is.
+        writeFileSync(join(root, 'box', 'backup-portal.sh'), `sleep 0.1\n${backupScript}`)
         writeFileSync(join(root, 'box', '.s3-backup.env'), 'S3_BUCKET=fake\n')
         writeFileSync(join(root, 'bin', 'rclone'), '#!/bin/sh\necho "rclone $*"\n', { mode: 0o755 })
         if (staleDump) {
