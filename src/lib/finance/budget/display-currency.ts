@@ -155,12 +155,36 @@ export function convertOwnAmount(input: {
 
 export type BudgetDisplayCandidate = { code: string; disabled: boolean }
 
+/**
+ * The switch's fixed candidates with their ISO 4217 minor units. A candidate
+ * is a reporting currency, not a ledger one: € is quoted by the Bank of Russia
+ * whether or not any BBM account holds it, so its precision cannot come from
+ * `core.finance_currency` alone (#702 — prod registers no EUR, and every €
+ * figure was withheld).
+ */
+const SWITCH_PRECISIONS: ReadonlyMap<string, number> = new Map([
+  ['RUB', 2],
+  ['USD', 2],
+  ['EUR', 2],
+])
+
+/** The ledger's registered precisions, completed with the switch's fixed candidates. */
+export function budgetDisplayPrecisions(
+  registered: ReadonlyMap<string, number>,
+): Map<string, number> {
+  const precisions = new Map(registered)
+  for (const [code, precision] of SWITCH_PRECISIONS) {
+    if (!precisions.has(code)) precisions.set(code, precision)
+  }
+  return precisions
+}
+
 /** ₽, $ and €, and `B` where it is none of them; a candidate is disabled where nothing converts to it. */
 export function budgetDisplayCandidates(
   B: string,
   convertible: (code: string) => boolean,
 ): BudgetDisplayCandidate[] {
-  const codes = ['RUB', 'USD', 'EUR']
+  const codes = [...SWITCH_PRECISIONS.keys()]
   if (!codes.includes(B)) codes.push(B)
   return codes.map((code) => ({ code, disabled: code !== B && !convertible(code) }))
 }

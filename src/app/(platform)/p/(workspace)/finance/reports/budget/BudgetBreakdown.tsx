@@ -8,6 +8,7 @@ import Link from 'next/link'
 import React from 'react'
 
 import { Button } from '@/ui/button'
+import { useIsMobile } from '@/ui/hooks/use-mobile'
 import { DataTable } from '@/ui/refine-ui/data-table/data-table'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/ui/sheet'
 import { Tabs, TabsList, TabsTrigger } from '@/ui/tabs'
@@ -191,10 +192,12 @@ function Breakdown({ groupings, periodCaption }: BreakdownProps) {
         </>
       )}
       <Sheet open={open !== null} onOpenChange={(value) => !value && setOpen(null)}>
-        <SheetContent className="w-full sm:max-w-2xl overflow-y-auto">
+        {/* #702: the kit's `data-[side=right]:sm:max-w-sm` outranks a bare `sm:max-w-2xl`, so
+            the sheet stayed 384 px and clipped the table; the width is set on the same variant. */}
+        <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-2xl">
           {open !== null && (
             <>
-              <SheetHeader>
+              <SheetHeader className="pr-12">
                 <SheetDescription>
                   Операции · {tabLabel} · {periodCaption}
                 </SheetDescription>
@@ -224,45 +227,95 @@ function ProvisionalMark() {
   )
 }
 
-function OperationsTable({ rows, exchange }: { rows: BreakdownRowView[]; exchange: boolean }) {
-  const columns = React.useMemo<ColumnDef<BreakdownRowView>[]>(
-    () => [
-      { id: 'date', header: 'Дата', accessorKey: 'date' },
-      {
-        id: 'purpose',
-        header: 'Назначение',
-        cell: ({ row }) =>
-          row.original.href === null ? (
-            row.original.purpose
+/** Amount columns sit on the right edge, digits under digits — as «Курс против рынка» does. */
+function Right({ children, className }: { children: React.ReactNode; className?: string }) {
+  return <div className={cn('w-full text-right tabular-nums', className)}>{children}</div>
+}
+
+/**
+ * The drill-down's columns (#702 defect 2). The List block lays its table out
+ * fixed at each column's `size` (TanStack's default is 150 px), so the sizes are
+ * the layout: they must add up to no more than the sheet's table — ~620 px inside
+ * the `sm:max-w-2xl` sheet, ~270 px inside the narrowest (320-px) phone — or the
+ * table runs out of the sheet and is clipped. A wider sheet spreads the spare room
+ * over the columns. Project and counterparty ride under the purpose as one muted
+ * line rather than as two more columns; on a phone the date and the own amount
+ * join them, leaving the purpose and the amount in `B`. Amounts wrap rather than
+ * truncate: an ellipsis would hide digits, not a label.
+ */
+export function operationColumns(
+  exchange: boolean,
+  narrow: boolean,
+): ColumnDef<BreakdownRowView>[] {
+  const details = (row: BreakdownRowView) =>
+    [narrow ? row.date : null, ...(exchange ? [] : [row.project, row.counterparty])]
+      .filter((part) => part !== null && part !== '—')
+      .join(' · ')
+  const operation: ColumnDef<BreakdownRowView> = {
+    id: 'purpose',
+    header: 'Назначение',
+    size: narrow ? 120 : exchange ? 360 : 240,
+    cell: ({ row: { original: row } }) => {
+      const line = details(row)
+      return (
+        <div className="min-w-0">
+          {row.href === null ? (
+            <div className="truncate">{row.purpose}</div>
           ) : (
             <Link
-              href={row.original.href}
-              className="underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              href={row.href}
+              className="block truncate underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              {row.original.purpose}
+              {row.purpose}
             </Link>
-          ),
-      },
-      ...(exchange
-        ? []
-        : ([
-            { id: 'project', header: 'Проект', accessorKey: 'project' },
-            { id: 'counterparty', header: 'Контрагент', accessorKey: 'counterparty' },
-            { id: 'own', header: 'Сумма', accessorKey: 'own' },
-          ] satisfies ColumnDef<BreakdownRowView>[])),
-      {
-        id: 'value',
-        header: exchange ? 'Результат' : 'В валюте бюджета',
-        cell: ({ row }) => (
-          <span className="tabular-nums">
-            {row.original.value}
-            {row.original.provisional && <ProvisionalMark />}
-          </span>
-        ),
-      },
-    ],
-    [exchange],
-  )
+          )}
+          {line !== '' && <div className="truncate text-xs text-muted-foreground">{line}</div>}
+        </div>
+      )
+    },
+  }
+  const value: ColumnDef<BreakdownRowView> = {
+    id: 'value',
+    header: () => <Right>{exchange ? 'Результат' : 'В валюте бюджета'}</Right>,
+    size: 140,
+    cell: ({ row: { original: row } }) => (
+      <Right>
+        <div className="font-medium break-words">{row.value}</div>
+        {narrow && !exchange && row.own !== '' && row.own !== row.value && (
+          <div className="text-xs break-words text-muted-foreground">{row.own}</div>
+        )}
+        {row.provisional && (
+          <div>
+            <ProvisionalMark />
+          </div>
+        )}
+      </Right>
+    ),
+  }
+  if (narrow) return [operation, value]
+  const date: ColumnDef<BreakdownRowView> = {
+    id: 'date',
+    header: 'Дата',
+    size: 90,
+    accessorKey: 'date',
+  }
+  if (exchange) return [date, operation, value]
+  const own: ColumnDef<BreakdownRowView> = {
+    id: 'own',
+    header: () => <Right>Сумма</Right>,
+    size: 130,
+    cell: ({ row: { original: row } }) => (
+      <Right>
+        <div className="break-words">{row.own}</div>
+      </Right>
+    ),
+  }
+  return [date, operation, own, value]
+}
+
+function OperationsTable({ rows, exchange }: { rows: BreakdownRowView[]; exchange: boolean }) {
+  const narrow = useIsMobile()
+  const columns = React.useMemo(() => operationColumns(exchange, narrow), [exchange, narrow])
   const table = useTable<BreakdownRowView, HttpError>({
     columns,
     data: rows,

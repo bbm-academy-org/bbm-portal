@@ -24,7 +24,9 @@ import {
   type BudgetReading,
   type CreateExpenseRequestInput,
 } from '@/lib/finance'
+import { getBudgetDisplayReading } from '@/lib/finance/budget/reading'
 import type { FinanceDocumentStorage } from '@/lib/finance/documents/storage'
+import { moscowToday } from '@/lib/finance/fx/rates'
 import { syncCbrRates } from '@/lib/finance/fx/store'
 import { closePlatformDb, getPlatformDb } from '@/lib/platform/db/client'
 
@@ -401,5 +403,33 @@ describe('the budget reading through the ledger (spec 338 §D)', () => {
       expect(value?.currency).toBe('RUB')
       expect(value?.contributed).toEqual(known(100_000n))
     }
+  })
+})
+
+describe('the dashboard in a reporting currency the ledger does not register (spec 584 §G, #702)', () => {
+  it('EARS-722: € figures convert at the latest Bank of Russia rate while core.finance_currency holds no EUR', async () => {
+    const refs = await seedRefs()
+    // Prod's condition: no BBM account holds €, so the ledger never registered it.
+    const registered = await db.execute(sql`select 1 from core.finance_currency where code = 'EUR'`)
+    expect(registered.rows).toHaveLength(0)
+    const today = moscowToday()
+    await syncCbrRates({
+      from: today,
+      to: today,
+      fetchDaily: async () => ({
+        effectiveDate: today,
+        rates: [{ currency: 'EUR', nominal: 1, valueRub: '100' }],
+      }),
+    })
+    await contribute(refs, 100_000n)
+
+    const loaded = await getBudgetDisplayReading(MEMBER, 'EUR')
+    expect(loaded?.candidates).toContainEqual({ code: 'EUR', disabled: false })
+    expect(loaded?.display.currency).toBe('EUR')
+    // 1 000,00 ₽ at 100 ₽ per € is 10,00 € — in cents, not withheld.
+    expect(loaded?.display.latest?.rateDate).toBe(today)
+    expect(loaded?.display.latest?.convert(100_000n)).toBe(1_000n)
+    expect(loaded?.display.fallback(100_000n, today)).toEqual({ amount: 1_000n, rateDate: today })
+    expect(loaded?.display.precisions.get('EUR')).toBe(2)
   })
 })
