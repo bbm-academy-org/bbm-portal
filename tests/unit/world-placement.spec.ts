@@ -103,7 +103,7 @@ describe('placeWorld', () => {
     expect(layout.objects['pinned'].local).toEqual({ x: center, y: center })
     expect(layout.objects['pinned'].pinned).toBe(true)
     expect(layout.objects['factory'].local).not.toEqual({ x: center, y: center })
-    expect(layout.objects['client-town'].local).toEqual({ x: 4, y: 4 })
+    expect(layout.objects['client-town'].local).toEqual({ x: 3, y: 3 })
   })
 
   it('EARS-823: no two objects share a cell', () => {

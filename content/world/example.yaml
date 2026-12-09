@@ -78,7 +78,7 @@ places:
     title: Городок клиентов
     kind: town
     region: client-land
-    pin: [4, 4]
+    pin: [3, 3]
   - id: client-workshop
     title: Мастерская ключей
     kind: building
