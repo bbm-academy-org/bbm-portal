@@ -291,7 +291,8 @@ the two that decide the rest.
 - **US-33** — As a member, the runway is sober: it takes off what is
   already approved but not yet paid and divides by the faster of the last
   month and the recent average. _(owner asked for «less optimistic»; the
-  rule is the lead's reading, pending the owner's confirmation)_
+  rule is the lead's reading, pending the owner's confirmation — Q7 in
+  spec 338 §E)_
 - **US-34** — As a member, I see what goes to the team and what goes to
   contractors as two separate lines. _(owner, 2026-12-08, #701)_
 - **US-35** — As a member, I see the portal's own investment as its own

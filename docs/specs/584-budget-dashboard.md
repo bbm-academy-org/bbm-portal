@@ -288,10 +288,11 @@ decimal, rounded half away from zero.
   it are the converted ones (EARS-722 items 3 and 4).
 
   _(Amended 2026-12-09 by §I (#701), pending the owner's go: the runway's
-  numerator and divisor are EARS-734's — remaining less the approved
-  commitments, divided by the higher of the last complete month and the
-  trailing average. The order of the cases above, the rounding and the
-  net-burn cash view stay.)_
+  numerator, divisor and case list are EARS-734's — remaining less the
+  approved commitments, divided by the higher of the last complete month and
+  the exact trailing average, with a case for a limit promised but not yet
+  spent. The rounding, the provisional mark and the net-burn cash view
+  stay.)_
 
 ### C. Contributed vs spent (cash)
 
@@ -740,34 +741,63 @@ are listed under «Open owner questions» in spec 338 §E._
   3. **Spent** — the node's spent (EARS-731);
   4. **Debts** — owed to members (spec 338 EARS-343), and beside it,
      labelled «одобрено к оплате», the sum of approved and not yet posted
-     requests, each converted to `B` exactly as the payment queue converts
-     it (spec 339 EARS-550);
+     `expense` items — a reimbursement transfer awaiting posting is not
+     counted, its debt being already in «owed to members» — each converted
+     to `B` exactly as the payment queue converts it (spec 339 EARS-550);
+     IF any such item has no Bank of Russia rate there, THEN the sum is
+     withheld, naming the currency (EARS-720);
   5. **Account balances** — cash at cost labelled «по себестоимости»,
      opening to the per-account rows of the `/p/finance` balances card.
 
   Below it the **net result** — income − spent — shall be shown as a loss,
   «убыток», in the loss colour while it is negative. Every figure follows
   the currency switch as tier 1 does (EARS-722) and carries the provisional
-  and withheld marks of §F.
+  and withheld marks of §F. _(owner, meeting 2026-12-03: the five figures
+  and the net result as a loss in red; lead reading, pending owner go — Q8
+  in spec 338 §E: what «debts» is, and «одобрено к оплате» beside it)_
 
 - **EARS-734.** Runway shall be (remaining − **committed**) ÷ **burn**, in
   months, one decimal, rounded toward zero, labelled «≈ N мес. при текущем
-  темпе», where **committed** is the approved and not yet posted requests
-  attributed into the selected node's subtree — by their own split, a «по
-  часам» request counting on its booked node (spec 339 EARS-570) — converted
-  as in EARS-733 item 4, and **burn** is the higher of the last complete
-  month's gross burn and the EARS-712 trailing average gross burn. Both are
-  shown beside the runway. EARS-707's cases apply in their order, with
-  remaining − committed in place of remaining in cases 1–2 and this burn in
-  case 5. This supersedes EARS-707's divisor.
+  темпе», where **committed** is the approved and not yet posted `expense`
+  items (EARS-733 item 4) attributed into the selected node's subtree — by
+  their own split, a «по часам» item counting on its booked node (spec 339
+  EARS-570) — converted as in EARS-733 item 4, and **burn** is the higher of
+  the last complete month's gross burn `L` and the EARS-712 trailing average
+  gross burn taken exactly as `Σ ÷ N`, never its rounded display. The
+  runway is computed exactly — `(remaining − committed) ÷ L` or
+  `(remaining − committed) × N ÷ Σ`, whichever divisor is higher — and
+  rounded once. `L`, the average and committed are shown beside it, each
+  rounded for display, so a reader's check from the shown values agrees to
+  the shown decimal or differs only by that rounding. The cases shall be
+  decided in this order, the first that holds giving the answer:
+  1. remaining is withheld, or committed is withheld (EARS-733 item 4) →
+     runway withheld;
+  2. remaining is zero or negative → «лимит исчерпан»;
+  3. remaining − committed is zero or negative → «лимит занят одобренными
+     заявками», no number — the limit is promised, not yet spent;
+  4. any averaged month, or the last complete month, is withheld → runway
+     withheld;
+  5. no complete month exists yet → «нужен хотя бы один полный месяц», no
+     number;
+  6. burn is zero or negative → «за последние N мес. расходов по бюджету не
+     было», no number;
+  7. otherwise the number.
+
+  This supersedes EARS-707's numerator, divisor and case list; EARS-707's
+  rounding, provisional mark, independence from the period selector and
+  net-burn cash view stand. _(owner: a less optimistic runway; lead
+  reading, pending owner go — Q7 in spec 338 §E: this rule)_
+
 - **EARS-735.** The breakdown's project grouping shall show one line per
   child of the selected node with its subtree's attributed parts, plus one
   line «\<node\> — общее» for the parts on the node itself (spec 338
   EARS-348), and, under any line that holds them, a sub-line «не
   распределено» with its sum (spec 338 EARS-360). A part with source «доля
-  платформы» shall be marked as such on its line (spec 338 EARS-364). The
-  lines and the exchange-result line shall sum exactly to the period's spent
-  of the selected node (EARS-716).
+  платформы» shall be marked as such on its line (spec 338 EARS-364). At the
+  root the lines and the exchange-result line shall sum exactly to the
+  period's spent (EARS-716); on any other node there is no exchange-result
+  line — the part (b) results belong to no node and count only at the root
+  (spec 338 EARS-352) — and the lines alone sum exactly to the node's spent.
 - **EARS-736.** The category grouping shall show a payout under «Команда»
   or «Подрядчики» by its payee's flag at read time, and «Выплата без
   получателя» where the payout names no counterparty (spec 338 EARS-355);
@@ -785,11 +815,13 @@ are listed under «Open owner questions» in spec 338 §E._
   any of them re-derives past months.
 - **EARS-739.** The monthly burn of a selected node (EARS-710) shall be its
   subtree's attributed parts bucketed by their operation's `occurred_on`
-  month; a «доля платформы» part is dated in the month of the platform
-  spend it is charged from (spec 338 EARS-364).
+  month; a «доля платформы» part carries the `occurred_on` of the platform
+  part it is charged from (spec 338 EARS-364), so it is bucketed — and cut
+  by a budget's `starts_on` — by that date.
 - **EARS-740.** At the root the header shall show the **platform
-  investment** — the platform node's retained spend since the root budget's
-  `starts_on` (spec 338 EARS-364/366) — as a figure of its own beside
+  investment** — the platform node's retained parts whose operation date is
+  on or after the root budget's `starts_on` (spec 338 EARS-364/366) — as a
+  figure of its own beside
   spent, labelled with the charged share in force; WHILE no capitalisation
   policy is recorded it is not shown.
 - **EARS-741.** WHERE the session holds `finance-approve`, the header shall
@@ -805,7 +837,10 @@ are listed under «Open owner questions» in spec 338 §E._
 The budget limit form (§H) shall work on the selected node: «Задать
 бюджет» on a node without one, «Изменить лимит» / «Закрыть бюджет» on its
 own budget, the currency fixed to the root budget's on a non-root node
-(spec 338 EARS-351).
+(spec 338 EARS-351). Its refusals there follow EARS-351 and show as the
+form's readable messages (EARS-727): a budget on a node while the root has
+none, and closing the root's budget or changing its currency while a node
+budget is in force, naming those nodes.
 
 **Coexistence with #630.** WHEN #630 changes what «owed to members» is
 (party balances, an advance as its own line), EARS-733 item 4 shall read
@@ -902,9 +937,10 @@ ledger is written into the repo or the PR.
 14. **The header row (§I).** At the root the first row reads investment,
     income (zero), spent, debts with «одобрено к оплате» beside them, and
     account balances «по себестоимости»; the net result shows as «убыток»;
-    runway says «≈ N мес. при текущем темпе» and equals (remaining −
-    committed) ÷ the higher of last month and the trailing average, checked
-    by hand from the shown values (EARS-733, EARS-734).
+    runway says «≈ N мес. при текущем темпе» and, checked by hand from the
+    shown values — (remaining − committed) ÷ the higher of last month and
+    the trailing average — agrees to the shown decimal or differs only by
+    the display rounding EARS-734 names (EARS-733, EARS-734).
 15. **Per project.** Set a budget on a project as the approver, pick it in
     the selector: the URL carries `node`, the glass and the burn show only
     that subtree, the root's glass shows the carved part; debts and balances
@@ -926,8 +962,12 @@ On synthetic ledgers built from spec 338's §D fixtures (no real amounts):
 - §I: every reading of every node sums exactly across its children, «—
   общее» and «не распределено», in `B` and in each display currency; the
   root's spent equal with and without the overlay, the policy and the flag
-  (spec 338 EARS-368); the runway's committed and burn terms and EARS-707's
-  cases with them (EARS-734); the `node` URL fallback (EARS-730);
+  (spec 338 EARS-368); the runway's committed and burn terms, the exact
+  `Σ ÷ N` against a rounded one, a withheld committed sum, «лимит занят
+  одобренными заявками» and the rest of EARS-734's cases; a non-root node's
+  breakdown with no exchange-result line (EARS-735); the platform charge
+  exact in every display currency and dated by its operation (EARS-739/740);
+  the `node` URL fallback (EARS-730);
 
 - months and lines summing exactly to spent in `B` (EARS-702, EARS-710,
   EARS-716, EARS-718); a refund's reversal moving its month (EARS-714);

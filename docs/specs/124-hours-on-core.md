@@ -329,7 +329,9 @@ keep their low ids (`docs/specs/README.md` → EARS)._
   `hours`; the system shall refuse a sum above it with a readable message
   (EARS-20's pattern). The rest is **undistributed** and is shown as such.
   Distributing is optional: an assessment with no distribution saves
-  exactly as today.
+  exactly as today. _(owner: hours per project; lead reading, pending owner
+  go — Q9 in spec 338 §E: distributing is optional, and offered on projects
+  and subprojects only)_
 - **EARS-102.** The hours module shall store the distribution in
   `core.hours_assessment_node` — `period` (FK → `hours_period`), `member`
   (FK → `member`), `node` (SQL FK → `core.finance_project`, no TypeScript

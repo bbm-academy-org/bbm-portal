@@ -251,11 +251,15 @@ external vendors and a contingency buffer (prior art §4).
   lead)_
 - **US-24** — As the owner, I set a budget on any node of the tree, carved
   from the overall investment limit, and I see where the project budgets
-  together exceed it rather than being stopped. _(owner, 2026-12-08, #701)_
+  together exceed it rather than being stopped. _(owner, 2026-12-08, #701:
+  budgets at any level; carving from the overall limit and showing an excess
+  rather than refusing it are the lead's agent-zone reading, spec 338 §E
+  choice 2)_
 - **US-25** — As the owner, I mark a payee as a team member once, and every
   payout to them — past ones included — reads as «Команда», every other
   payout as «Подрядчики», whatever their payment form. _(owner, 2026-12-08,
-  #701)_
+  #701; the flag on the payee rather than on the participant is the lead's
+  reading, pending owner go — Q3 in spec 338 §E)_
 - **US-26** — As the owner, a cost shared between projects is attributed
   across them — by the request's own percentages where it has them,
   otherwise by the hours the payee or the request's author logged per
