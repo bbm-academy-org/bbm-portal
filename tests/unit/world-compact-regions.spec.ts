@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { describe, expect, it } from 'vitest'
+import { parse as parseYaml, stringify } from 'yaml'
 
 import {
   buildScene,
@@ -21,7 +22,7 @@ import {
   type World,
   type WorldLayout,
 } from '@/lib/world'
-import { CASTLE_BOX, SCENERY_EDGE } from '@/lib/world/scene'
+import { CAPITAL_SQUARE, CASTLE_BOX, SCENERY_EDGE } from '@/lib/world/scene'
 
 import { revealEverything } from './fixtures/world-reveal'
 import { scenario10Before } from './fixtures/world-scenario-10'
@@ -238,6 +239,36 @@ describe('compact regions (#713)', () => {
       }
     })
   }
+
+  it('EARS-853: a crowded place beside the castle never pushes its row’s street onto the square', () => {
+    const data = parseYaml(EXAMPLE) as Record<string, Array<Record<string, unknown>>>
+    data.places.push({
+      id: 'crowded',
+      title: 'Людная',
+      kind: 'building',
+      region: 'capital',
+      pin: [CASTLE_CELL.x - 1, CASTLE_CELL.y],
+    })
+    for (let i = 0; i < 10; i += 1) {
+      data.people.push({ id: `p${i}`, name: `Человек ${i}`, look: i % 2 ? 'a' : 'b' })
+      data.works.push({ id: `w${i}`, title: `Работа ${i}`, place: 'crowded', person: `p${i}` })
+    }
+    const model = scene(stringify(data))
+    const capital = model.regions.find((r) => r.capital)!
+    const castle = capital.landmark!
+    const inFront = model.streets.filter(
+      (st) =>
+        st.region === capital.id &&
+        Math.abs(st.from.y - st.to.y) < 0.5 &&
+        st.from.y > castle.y &&
+        st.from.y < castle.y + CAPITAL_SQUARE.bottom,
+    )
+    expect(inFront.length).toBeGreaterThan(0)
+    for (const st of inFront) {
+      // The street's edge stays above the square's ground.
+      expect(st.from.y + 27).toBeLessThanOrEqual(castle.y + CAPITAL_SQUARE.top)
+    }
+  })
 
   it('EARS-853: the capital’s people stand on its square in front of the castle, nothing else there', () => {
     const model = scene(EXAMPLE)

@@ -573,8 +573,14 @@ export function buildScene(
           : []
       // The row behind the castle: its street runs across the town above the
       // castle's top, so every yard of that row ends a street's width above it.
-      if (region.capital === true && dy === 1) {
-        const floor = ROW_PITCH + CASTLE_DROP + CASTLE_BOX.top - 2 * STREET_EDGE - 14
+      // The castle's own row: its street runs in front of the castle and above
+      // the square, so a crowded neighbour never pushes it onto the square,
+      // where the capital's people stand (#713 review).
+      const floor =
+        dy === 1
+          ? ROW_PITCH + CASTLE_DROP + CASTLE_BOX.top - 2 * STREET_EDGE - 14
+          : CASTLE_DROP + CAPITAL_SQUARE.top - 2 * STREET_EDGE - 14
+      if (region.capital === true && (dy === 0 || dy === 1)) {
         castle.push({
           left: -YARD_MAX_HALF,
           right: YARD_MAX_HALF,
@@ -1740,7 +1746,7 @@ export function gapLean(grid: SceneGrid, cell: Cell): { x?: string; y?: string }
 }
 
 /**
- * A region-local grid line (`0…7`, fractional between lines) on the scene
+ * A region-local grid line (`0…6`, fractional between lines) on the scene
  * plane: the region's used lines where they are, unused ones in between by
  * straight interpolation, out to the region's edges beyond the outermost.
  */
@@ -3369,7 +3375,7 @@ const TALLEST = 260
  * town's buildings either side. Nothing else ever stands there, so the
  * people on it never move with the town.
  */
-const CAPITAL_SQUARE: SceneBox = {
+export const CAPITAL_SQUARE: SceneBox = {
   left: -220,
   right: 220,
   top: ROW_PITCH - TALLEST - CASTLE_DROP + 10,
