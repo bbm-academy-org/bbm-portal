@@ -1,0 +1,7 @@
+back link: 1 · href /p/finance
+counterparty tiles: 8 · fills var(--muted), var(--chart-11), var(--chart-7), var(--chart-8), var(--chart-9), var(--chart-10)
+02-detail-table @ desktop: sheet sideways 0px; table right edge 1423 vs sheet 1440
+02-detail-table @ phone: sheet sideways 0px; table right edge 373 vs sheet 390
+EUR segment: current=page disabled=null
+EUR rate line: Суммы пересчитаны в EUR · как пересчитано
+EUR glass: Остаток лимита 10 872,81 € в стакане 19,8% · с 4 мая 2026 План · лимит 54 915,97 € Факт · потрачено 44 028 € использовано 80,2% Осталось 10 872,81 €
