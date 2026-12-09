@@ -478,6 +478,12 @@ that script left** under this deploy's own S3 key,
 from the nightly's recursive `rclone delete … --min-age 30d`, i.e. **30 days**;
 the stage never deletes anything itself.
 
+"Fresh" means **written after the stage began**: the stage creates a marker file
+before running the script and keeps only dumps `-newer` than it. It is not a
+wall-clock age window — the script dumps first and then runs its off-site copy
+(up to a 3 h cap), so a window checked after it exits rejected a healthy dump on
+2026-12-09 (#715).
+
 > **The pinned key gained a `-<dump-filename>` suffix** (it used to end
 > `-<sha12>.sql.gz`), because one deploy can now pin more than one dump. If the
 > ops repo's `restore-portal.sh` parses that key, `sidorovanthon/bbm#112` must
