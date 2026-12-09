@@ -8,8 +8,13 @@ import type { PlaceableList, Road, World } from './schema'
  * pieces that are pure geometry.
  */
 
-/** Cells per region side. Every region has this size (spec: «one size for every region»). */
-export const REGION_SIZE = 8
+/**
+ * Cells per region side. Every region has this size (spec: «one size for every
+ * region»). Odd, so the capital has a middle cell for its castle (#713); seven
+ * lines hold the real worlds' regions (at most seven objects each) with room
+ * to grow, and a side still takes four road exits two cells apart (0, 2, 4, 6).
+ */
+export const REGION_SIZE = 7
 /**
  * Empty cells between neighbouring regions: a road running along a gap takes
  * its middle line, one cell clear of the regions on both sides (EARS-829). An
@@ -19,8 +24,8 @@ export const REGION_GAP = 3
 export const REGION_STRIDE = REGION_SIZE + REGION_GAP
 /** The furthest (Chebyshev) a later stop stands from the previous one (EARS-827). */
 export const STOP_STEP = 2
-/** The middle cell of a region side, `0…7` (EARS-827). */
-export const SIDE_MIDDLE = 3
+/** The middle cell of a region side, `0…6` (EARS-827). */
+export const SIDE_MIDDLE = (REGION_SIZE - 1) / 2
 /** At most this many roads leave the capital through one side (EARS-806). */
 export const MAX_EXITS_PER_SIDE = 4
 
@@ -59,7 +64,7 @@ export const verticalSide = (side: Side): boolean => side === 'west' || side ===
 
 /**
  * A region-local cell by its depth `a` from `side` (0 on that side's edge,
- * −1 the ground just outside it) and its place `b` along the side (0…7, north
+ * −1 the ground just outside it) and its place `b` along the side (0…6, north
  * to south or west to east).
  */
 export function cellAt(side: Side, a: number, b: number): Cell {
@@ -234,7 +239,7 @@ export interface RoadVisit {
   /** The next region's `cell` minus this one's; null where the road ends. */
   toward: readonly [number, number] | null
   /**
-   * Where along the entry side (region-local, 0…7) the road comes from: the
+   * Where along the entry side (region-local, 0…6) the road comes from: the
    * capital exit's cell when the capital's exit lines up with this region,
    * else null — then `fromLow` says from which end of the side it comes.
    */
@@ -245,7 +250,7 @@ export interface RoadVisit {
 export interface RoadCourse {
   road: Road
   visits: RoadVisit[]
-  /** The capital side the road leaves by, and the cell of that side (0…7). */
+  /** The capital side the road leaves by, and the cell of that side (0…6). */
   exit: { side: Side; cell: number }
 }
 

@@ -28,6 +28,7 @@ import { FOG_EDGE, revealedGround, type RevealedGround } from './fog'
 import {
   CASTLE_CELL,
   REGION_SIZE,
+  SQUARE_CELL,
   REGION_STRIDE,
   type Cell,
   type RoutedRoad,
@@ -68,7 +69,8 @@ const REGION_PAD = 300
 
 /**
  * A region's patch of ground on the scene plane — room for every line of its
- * 8×8 grid at its fixed place — and the gap between neighbouring regions.
+ * grid (`REGION_SIZE` × `REGION_SIZE`) at its fixed place — and the gap between
+ * neighbouring regions.
  */
 export const REGION_PX = {
   width: (REGION_SIZE - 1) * SCENE_CELL + 2 * REGION_PAD,
@@ -78,7 +80,7 @@ export const REGION_PX = {
 } as const
 
 /**
- * Where line `line` (0…7) of a region's 8×8 placement grid stands on one scene
+ * Where line `line` (0…6) of a region's placement grid stands on one scene
  * axis, from the region's middle. Every line has its fixed place, `pitch`
  * apart, whether an object stands on it or not: an object's own cell alone
  * decides where it is drawn, so nothing added to or removed from its region
@@ -417,6 +419,20 @@ function conveyorPartSpots(
 /** Room kept between loose conveyor parts. */
 const PART_GAP = 8
 
+/**
+ * The capital's castle stands this far below its row's line (#713): it is
+ * taller than a building (`CASTLE_BOX`), so its top stays lower than a
+ * building's, clear of the street of the row behind it.
+ */
+const CASTLE_DROP = 80
+/** The capital's plate hangs this far under the castle's foot. */
+const CASTLE_PLATE = 24
+/**
+ * The street of the castle's row runs this far below the row's line: in front
+ * of the castle and clear of its plate (`plateBox`), a little to spare.
+ */
+const CASTLE_STREET = CASTLE_DROP + CASTLE_PLATE + 90 + STREET_EDGE + 4
+
 /** A deterministic 0..1 hash, so the same file always grows the same trees. */
 function hash(a: number, b: number, salt: number): number {
   const n = Math.sin(a * 12.9898 + b * 78.233 + salt * 37.719) * 43758.5453
@@ -541,11 +557,36 @@ export function buildScene(
           tagBox(f.title, x, y + 10),
         ]
       })
+      // The capital's castle and its plate, where they stand beside or below (#713).
+      const dx = CASTLE_CELL.x - o.local.x
+      const dy = CASTLE_CELL.y - o.local.y
+      const castle =
+        region.capital === true && Math.abs(dx) <= 2 && dy >= 0 && dy <= 1
+          ? [
+              shift(CASTLE_BOX, dx * SCENE_CELL, dy * ROW_PITCH + CASTLE_DROP),
+              shift(
+                plateBox({ x: 0, y: CASTLE_DROP + CASTLE_PLATE }),
+                dx * SCENE_CELL,
+                dy * ROW_PITCH,
+              ),
+            ]
+          : []
+      // The row behind the castle: its street runs across the town above the
+      // castle's top, so every yard of that row ends a street's width above it.
+      if (region.capital === true && dy === 1) {
+        const floor = ROW_PITCH + CASTLE_DROP + CASTLE_BOX.top - 2 * STREET_EDGE - 14
+        castle.push({
+          left: -YARD_MAX_HALF,
+          right: YARD_MAX_HALF,
+          top: floor,
+          bottom: YARD_MAX_DEPTH,
+        })
+      }
       const yard = sizeYard(
         who.map((p) => peopleById.get(p)!),
         world,
         baseHalf,
-        [...(title ? [tagBox(title, 0, 10)] : []), ...beside],
+        [...(title ? [tagBox(title, 0, 10)] : []), ...beside, ...castle],
       )
       yards.set(id, yard)
       yardHalf.set(o.local.x, Math.max(yardHalf.get(o.local.x) ?? baseHalf, yard.half))
@@ -570,10 +611,19 @@ export function buildScene(
       ),
       right: Math.max(230, (yardHalf.get(colLines[colLines.length - 1]) ?? 0) + 30),
     })
-    // A row's street runs under its yard.
-    const lines = [...new Set(objects.map((o) => o.y))].sort((a, b) => a - b)
+    // A row's street runs under its yard. The capital's castle stands on a row
+    // of its own town (#713): a street runs in front of it, clear of its plate,
+    // and another in front of the square below it.
+    const capital = region.capital === true
+    const lines = [
+      ...new Set([...objects.map((o) => o.y), ...(capital ? [CASTLE_CELL.y, SQUARE_CELL.y] : [])]),
+    ].sort((a, b) => a - b)
     const offsets = lines.map((line) =>
-      Math.max(STREET_OFFSET, (yardDepth.get(line) ?? 0) + STREET_EDGE + 10),
+      Math.max(
+        STREET_OFFSET,
+        (yardDepth.get(line) ?? 0) + STREET_EDGE + 10,
+        capital && line === CASTLE_CELL.y ? CASTLE_STREET : 0,
+      ),
     )
     const rows = new Map(lines.map((line) => [line, lineOffset(line, ROW_PITCH)]))
     // The hub (the middle of the region's grid) sits at the region's centre;
@@ -587,13 +637,12 @@ export function buildScene(
     lines.forEach((line, i) => {
       streetOffsetOf.set(`${region.id}:${hub.y + rows.get(line)!}`, offsets[i])
     })
-    const capital = region.capital === true
-    // The castle stands on the capital's castle corner (`CASTLE_CELL`), which
-    // no object, pin or road exit takes (#699) — so it never moves.
+    // The castle stands on the capital's middle cell (`CASTLE_CELL`), which no
+    // object, pin or road exit takes (#699, #713) — so it never moves.
     const landmark = capital
       ? {
           x: hub.x + lineOffset(CASTLE_CELL.x, SCENE_CELL),
-          y: hub.y + lineOffset(CASTLE_CELL.y, ROW_PITCH),
+          y: hub.y + lineOffset(CASTLE_CELL.y, ROW_PITCH) + CASTLE_DROP,
         }
       : undefined
     return {
@@ -609,7 +658,7 @@ export function buildScene(
       // above the top-left of its grid, clear of the first column — a fixed
       // place, so it never moves with the objects (#699).
       plate: landmark
-        ? { x: landmark.x, y: landmark.y + 24 }
+        ? { x: landmark.x, y: landmark.y + CASTLE_PLATE }
         : {
             x: hub.x + lineOffset(0, SCENE_CELL) - 250,
             y: hub.y + lineOffset(0, ROW_PITCH) - OBJECT_HEIGHT - 70,
@@ -642,6 +691,18 @@ export function buildScene(
     const own = [...anchors.entries()]
       .filter(([id]) => regionOf.get(id) === region.id)
       .map(([, a]) => a)
+    // The castle stands in the middle of the capital's town (#713): its streets
+    // always frame the town's middle block — the castle's row and the square's,
+    // a column either side — so the castle and its square stand inside them.
+    if (region.landmark) {
+      const lines = linesOf.get(region.id)!
+      const castleRow = lines.hub.y + lineOffset(CASTLE_CELL.y, ROW_PITCH)
+      const squareRow = lines.hub.y + lineOffset(SQUARE_CELL.y, ROW_PITCH)
+      own.push(
+        { x: region.landmark.x - SCENE_CELL, y: castleRow },
+        { x: region.landmark.x + SCENE_CELL, y: squareRow },
+      )
+    }
     if (own.length === 0) continue
     const rowYs = [...new Set(own.map((a) => a.y))].sort((a, b) => a - b)
     const lane = laneOf.get(region.id) ?? { left: 230, right: 230 }
@@ -659,14 +720,6 @@ export function buildScene(
     }
     // One lane down the left joins the rows; the roads meet the streets' ends.
     if (bottom > top) street({ x: left, y: top }, { x: left, y: bottom })
-    // The capital's castle opens onto its first street.
-    if (region.landmark) {
-      // Across to the streets' edge on the castle's side, then along it to the
-      // first street — one lane with the roads' exits there, not a second one beside it.
-      const end = region.landmark.x > right ? right : left
-      street({ x: region.landmark.x, y: region.landmark.y }, { x: end, y: region.landmark.y })
-      street({ x: end, y: region.landmark.y }, { x: end, y: top })
-    }
   }
 
   // ── roads (EARS-836): the routed cell path on the scene plane ─────────────
@@ -703,9 +756,10 @@ export function buildScene(
   const endOf = new Map(world.roads.map((r) => [r.id, goalRegion.get(r.to) ?? r.to]))
   const capitalEdges = capital ? edges.get(capital.id) : undefined
   // A road north runs from a street behind the top row's roofs, so it never
-  // climbs through a place of that row.
+  // climbs through a place of that row — or through the castle (#713).
   const capitalTop = Math.min(
     ...[...anchors].filter(([id]) => regionOf.get(id) === capital?.id).map(([, a]) => a.y),
+    ...(capital?.landmark ? [capital.landmark.y + CASTLE_BOX.top + OBJECT_HEIGHT] : []),
   )
   const behind = capitalTop - OBJECT_HEIGHT - 40
   /** Where the capital's roads meet its street ends, per side: the lanes to add. */
@@ -1282,7 +1336,10 @@ export function buildScene(
     // The capital's people stand on its square, which is always revealed.
     cellOf: (spot) =>
       spot === '' && capital
-        ? { x: layout.regions[capital.id].x + 3, y: layout.regions[capital.id].y + 3 }
+        ? {
+            x: layout.regions[capital.id].x + SQUARE_CELL.x,
+            y: layout.regions[capital.id].y + SQUARE_CELL.y,
+          }
         : cellOf(spot),
     anchorOf: (id) => anchors.get(id),
     laterOf,
@@ -1345,7 +1402,8 @@ export function buildScene(
     ...(capital?.landmark
       ? [
           { x: capital.landmark.x - 220, y: capital.landmark.y - 300 },
-          { x: capital.landmark.x + 220, y: capital.landmark.y + 80 },
+          // Its square in front, where the capital's people stand (#713).
+          { x: capital.landmark.x + 220, y: capital.landmark.y + CAPITAL_SQUARE.bottom },
         ]
       : []),
     // Where the first road leaves the capital's streets.
@@ -1367,10 +1425,14 @@ export function buildScene(
     revealed,
     // EARS-835: a street is drawn only on revealed ground.
     streets: clipStreets(streets, revealed),
-    // Inside a region: its sparse trees, off its bands, which carry forest.
-    scenery: growScenery(regions, wholeRoads, streets, everySprite, width, height, revealed).filter(
-      (t) =>
-        regions.some((r) => insideBox(t, regionBox(r))) && !bands.some((b) => insideBox(t, b.box)),
+    // Inside a region: its trees along its edges, off its bands, which carry forest (#713).
+    scenery: keepRegionScenery(
+      growScenery(regions, wholeRoads, streets, everySprite, width, height, revealed),
+      regions,
+      bands,
+      streets,
+      wholeRoads,
+      everySprite,
     ),
     forest,
     sprites,
@@ -2518,6 +2580,83 @@ export function growScenery(
   return out.sort((a, b) => a.y - b.y || a.x - b.x)
 }
 
+/** How far in from a region's edge its trees grow freely: its edge strip, the pad round its grid. */
+export const SCENERY_EDGE = REGION_PAD
+/** The share of the interior's lattice points that may grow a tree outside the capital. */
+const INTERIOR_TREES = 0.2
+/** How far an interior tree keeps off an object's footprint, and off a road's or street's middle line. */
+const INTERIOR_CLEAR = { object: 60, way: 170 }
+
+/**
+ * Which of `growScenery`'s trees stand inside a region (#713): a region reads as
+ * a settled clearing, its trees along its edges, where it meets the wild wood
+ * between regions. On a region's edge strip (`SCENERY_EDGE`) trees grow as
+ * `growScenery` plants them — in the capital never on its built area (its
+ * streets, its castle and its places). Further in, the capital grows none, and
+ * any other region only a sparse few (`INTERIOR_TREES` of the lattice), each
+ * well clear of every object and way (`INTERIOR_CLEAR`). Never on a band, which
+ * carries its own forest. A pure function of the scene's file-derived inputs,
+ * so the same file always keeps the same trees.
+ */
+function keepRegionScenery(
+  trees: readonly SceneScenery[],
+  regions: readonly SceneRegion[],
+  bands: readonly BandBox[],
+  streets: readonly SceneStreet[],
+  roads: readonly SceneRoad[],
+  sprites: readonly SceneSprite[],
+): SceneScenery[] {
+  const capital = regions.find((r) => r.capital)
+  const capitalBox = capital ? regionBox(capital) : undefined
+  const built: SceneBox | undefined =
+    capital?.landmark && capitalBox
+      ? grow(
+          [
+            shift(CASTLE_BOX, capital.landmark.x, capital.landmark.y),
+            plateBox(capital.plate),
+            ...streets
+              .filter((st) => st.region === capital.id)
+              .map((st) => ({
+                left: Math.min(st.from.x, st.to.x),
+                right: Math.max(st.from.x, st.to.x),
+                top: Math.min(st.from.y, st.to.y),
+                bottom: Math.max(st.from.y, st.to.y),
+              })),
+            ...sprites
+              .filter((s) => s.kind === 'place' || s.kind === 'conveyor')
+              .filter((s) => insideBox(s, capitalBox))
+              .map(footprintOf),
+          ].reduce((a, b) => ({
+            left: Math.min(a.left, b.left),
+            right: Math.max(a.right, b.right),
+            top: Math.min(a.top, b.top),
+            bottom: Math.max(a.bottom, b.bottom),
+          })),
+          STREET_EDGE,
+        )
+      : undefined
+  // The objects only — they stand where the file puts them, so no status moves a tree.
+  const objects = sprites
+    .filter((s) => ['place', 'conveyor', 'obstacle', 'goal'].includes(s.kind))
+    .map((s) => grow(footprintOf(s), INTERIOR_CLEAR.object))
+  const ways = wayLines(roads, streets)
+  const depthIn = (p: { x: number; y: number }, b: SceneBox) =>
+    Math.min(p.x - b.left, b.right - p.x, p.y - b.top, b.bottom - p.y)
+  return trees.filter((t) => {
+    const region = regions.find((r) => insideBox(t, regionBox(r)))
+    if (!region || bands.some((b) => insideBox(t, b.box))) return false
+    const box = sceneryBox(t)
+    if (region.capital && built && boxesOverlap(box, built)) return false
+    if (depthIn(t, regionBox(region)) < SCENERY_EDGE) return true
+    if (region.capital) return false
+    return (
+      hash(t.x, t.y, 9) < INTERIOR_TREES &&
+      !objects.some((b) => boxesOverlap(b, box)) &&
+      !ways.some(([a, b]) => distanceToSegment(t, a, b) <= INTERIOR_CLEAR.way)
+    )
+  })
+}
+
 /**
  * The ONE revealed-ground clip of the scene model (#671, EARS-835): whether a
  * point lies on one of the revealed cells' boxes (`SceneModel.revealed`). Every
@@ -3220,8 +3359,22 @@ interface CrowdContext {
 
 /** The capital's castle (`view/stand-ins.ts`, drawn 330 wide), relative to its foot. */
 export const CASTLE_BOX: SceneBox = { left: -170, right: 170, top: -300, bottom: 4 }
-/** The square around the castle where the capital's people stand. */
-const CAPITAL_SQUARE: SceneBox = { left: -440, right: 440, top: -140, bottom: 320 }
+/** The tallest building's height over its anchor (a factory: 300 × `BUILDING_ASPECT`). */
+const TALLEST = 260
+/**
+ * The capital's square, where its people stand (#713): the ground of the
+ * square's cell (`SQUARE_CELL`, in front of the castle), relative to the
+ * castle's foot — under the street of the castle's row (which never runs lower
+ * than the next row's roofs) and above the square's own street, between the
+ * town's buildings either side. Nothing else ever stands there, so the
+ * people on it never move with the town.
+ */
+const CAPITAL_SQUARE: SceneBox = {
+  left: -220,
+  right: 220,
+  top: ROW_PITCH - TALLEST - CASTLE_DROP + 10,
+  bottom: ROW_PITCH + STREET_OFFSET - STREET_EDGE - CASTLE_DROP - 10,
+}
 /** How far the capital's people keep inside the capital's own ground (#679). */
 const CAPITAL_EDGE = 20
 
