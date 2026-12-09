@@ -15,6 +15,7 @@ import {
 } from '@/lib/finance/budget/dashboard'
 import {
   budgetDisplayCandidates,
+  budgetDisplayPrecisions,
   convertOwnAmount,
   operationSteps,
   parseBudgetDisplayCurrency,
@@ -197,6 +198,27 @@ describe('EARS-721: the switch, and the stale-rate condition the header notice u
     expect(parseBudgetDisplayCurrency(null, candidates, 'THB')).toBe('RUB')
     const noRub = budgetDisplayCandidates('THB', (code) => code === 'THB')
     expect(parseBudgetDisplayCurrency(undefined, noRub, 'THB')).toBe('THB')
+  })
+
+  // #702: on prod the ledger registers RUB, THB and USD only; EUR is quoted by the Bank of
+  // Russia but held by no account, so a precision map read off the ledger alone withheld
+  // every € figure while the € segment stayed enabled.
+  it('knows the minor units of every fixed candidate the ledger does not register', () => {
+    const ledgerOnly = new Map([
+      ['RUB', 2],
+      ['THB', 2],
+      ['USD', 2],
+    ])
+    const precisions = budgetDisplayPrecisions(ledgerOnly)
+    expect(precisions.get('EUR')).toBe(2)
+    expect(precisions.get('THB')).toBe(2)
+    expect(ledgerOnly.has('EUR')).toBe(false)
+    // a registered precision always wins over the ISO default
+    expect(budgetDisplayPrecisions(new Map([['USD', 4]])).get('USD')).toBe(4)
+    // every candidate the switch can offer has a precision
+    for (const { code } of budgetDisplayCandidates('RUB', () => true)) {
+      expect(precisions.has(code)).toBe(true)
+    }
   })
 
   it('says the rates are stale when the newest is more than three days old', () => {

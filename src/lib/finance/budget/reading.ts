@@ -30,6 +30,7 @@ import { getLiveBudget } from './budgets'
 import type { BudgetDisplayInput } from './dashboard'
 import {
   budgetDisplayCandidates,
+  budgetDisplayPrecisions,
   operationSteps,
   parseBudgetDisplayCurrency,
   type BudgetDisplayCandidate,
@@ -217,12 +218,13 @@ export async function getBudgetDisplayReading(
   const today = moscowToday()
   const B = budget.currency
   const operations = await budgetOperationFacts()
-  const [provisionalValue, series, precisions, newest] = await Promise.all([
+  const [provisionalValue, series, registered, newest] = await Promise.all([
     provisionalValuer(B, operations),
     rateSeries([...new Set(['USD', 'EUR', marketQuoteCurrency(B)])], '0001-01-01', today),
     allCurrencyPrecisions(),
     latestRateDate(),
   ])
+  const precisions = budgetDisplayPrecisions(registered)
   const reading = replayBudget({
     budget: { currency: B, limitAmount: budget.limitAmount, startsOn: budget.startsOn },
     operations,
