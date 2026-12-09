@@ -56,7 +56,8 @@ export { REGION_GAP, REGION_SIZE, REGION_STRIDE, STOP_STEP, type Cell, type Side
  *      (EARS-821/823/828); in the capital off its edge ring, kept for exits,
  *      off its middle cell, the castle's, and off the square in front of it;
  *   4. the road's cells laid again round everything standing (`relay`); where
- *      that fails, the fallbacks of `placeRegion` step objects aside.
+ *      a pinned object leaves it no way through, the file is rejected naming
+ *      that pin — nothing steps aside to make room for it (#717).
  *
  * Then every road is joined up on the world grid (EARS-829): from its own
  * capital exit, across the ground between regions to each region it passes,
@@ -203,16 +204,11 @@ function placeRegion(
   const loose = items.filter((item) => !item.object.pin && !stopIds.has(item.id))
 
   /**
-   * One way of placing the region. `strict`: the road's stops are laid with
-   * every pinned object in their way; otherwise only the pinned stops — a
-   * pinned object that is not a stop blocks a stop's own cell, never the road
-   * to it, which is laid round it afterwards. `clear`: the other objects keep
-   * off the ground next to the places and goals on the road (`'fronts'`), or
-   * off the road as laid with the stops (`'road'`) — the fallbacks, where the
-   * road cannot be laid round them.
+   * The region's placement: the road's stops are laid with only the pinned
+   * stops in their way — a pinned object that is not a stop blocks a stop's
+   * own cell, never the road to it, which is laid round it afterwards (#699).
    */
-  const stage = (strict: boolean, clear: 'none' | 'fronts' | 'road') => {
-    const avoidRoad = clear === 'road'
+  const stage = () => {
     const taken = new Map(pinned)
     const local = new Map(pinCells)
     const bands = new Set<string>()
@@ -224,13 +220,11 @@ function placeRegion(
     }
     const free = (c: Cell) =>
       insideRegion(c) && !taken.has(keyOf(c)) && !bands.has(keyOf(c)) && !onRoad.has(keyOf(c))
-    const walkable = strict
-      ? free
-      : (c: Cell) => {
-          if (!insideRegion(c) || bands.has(keyOf(c)) || onRoad.has(keyOf(c))) return false
-          const id = taken.get(keyOf(c))
-          return !id || (!!byId.get(id)?.object.pin && !stopIds.has(id))
-        }
+    const walkable = (c: Cell) => {
+      if (!insideRegion(c) || bands.has(keyOf(c)) || onRoad.has(keyOf(c))) return false
+      const id = taken.get(keyOf(c))
+      return !id || (!!byId.get(id)?.object.pin && !stopIds.has(id))
+    }
 
     // 2. The road's stops (EARS-827): each from the road's stops before it,
     //    the pins and the bands only — never from the region's other objects
@@ -247,7 +241,7 @@ function placeRegion(
         free,
         walkable,
       })
-      if ('error' in laid) return { error: laid.error, relay: false }
+      if ('error' in laid) return { errors: [laid.error] }
     }
     const firstObstacleDepth = laid?.firstObstacleDepth ?? null
     const nearPart = (item: Item, c: Cell) =>
@@ -257,53 +251,67 @@ function placeRegion(
 
     // 3. Everything else, each on a cell of its own (`placeLoose`): off the
     //    pins, the stops, the bands, the cells each obstacle's road needs and
-    //    the capital's exits — and off the road between the stops only in the
-    //    fallback; otherwise that road is laid again round them (#699).
-    const provisional = new Set(road.map(keyOf))
-    const fronts = new Set(
-      clear === 'fronts'
-        ? (visit?.stops ?? [])
-            .filter((st) => st.list !== 'obstacles' && local.has(st.id))
-            .flatMap((st) => neighbours(local.get(st.id)!).map(keyOf))
-        : [],
-    )
+    //    the capital's exits, and never on a cell the road needs to get round
+    //    the others — the road is laid again round them (#699).
     const keep = laid?.keep ?? new Set<string>()
     const placed = placeLoose(
       loose,
       local,
       (c) =>
-        taken.has(keyOf(c)) ||
-        bands.has(keyOf(c)) ||
-        exits.has(keyOf(c)) ||
-        keep.has(keyOf(c)) ||
-        fronts.has(keyOf(c)) ||
-        (avoidRoad && provisional.has(keyOf(c))),
+        taken.has(keyOf(c)) || bands.has(keyOf(c)) || exits.has(keyOf(c)) || keep.has(keyOf(c)),
       nearPart,
       input.capital,
-      // An object never takes the cell the road needs to get round the others.
-      visit && laid && !avoidRoad
+      visit && laid
         ? (cells) =>
             !('error' in relay(visit, regionId, byId, taken, local, cells, exits, laid!.road))
         : undefined,
     )
     let regionRoad = laid?.road ?? null
-    if (visit && !avoidRoad) {
-      const final = relay(visit, regionId, byId, taken, local, placed.cells, exits, laid!.road)
-      if ('error' in final) return { error: final.error, relay: true }
+    if (visit && laid) {
+      const final = relay(visit, regionId, byId, taken, local, placed.cells, exits, laid.road)
+      if ('error' in final) {
+        return { errors: blockedBy(visit, laid.road, taken, local, exits) ?? [final.error] }
+      }
       regionRoad = final.road
     }
     return { local, placed, regionRoad, bands: laid?.bands ?? new Map<string, Cell[]>(), nearPart }
   }
 
-  // The road is laid round what stands; where it cannot be, the objects next
-  // to its places step aside, then its stops go round the pinned objects, and
-  // last the objects on its way step off it (spec 633 §C, #699).
-  let result = stage(false, 'none')
-  if (result.error !== undefined && result.relay) result = stage(false, 'fronts')
-  if (result.error !== undefined) result = stage(true, 'none')
-  if (result.error !== undefined && result.relay) result = stage(true, 'road')
-  if (result.error !== undefined) {
-    errors.push(result.error)
+  /**
+   * The road cannot be laid round what stands: the objects placed in step 3
+   * never take a cell it needs, so a pinned object that is not a stop stands
+   * across its only way. Named are the pins on the road as first laid (through
+   * them) whose removal alone lets it through — or, where no single one does,
+   * every pin on it. Nothing steps aside to make room (#717).
+   */
+  const blockedBy = (
+    visit: RoadVisit,
+    first: RegionRoad,
+    taken: ReadonlyMap<string, string>,
+    local: ReadonlyMap<string, Cell>,
+    exits: ReadonlySet<string>,
+  ): string[] | null => {
+    const onFirst = new Set(first.cells.map(keyOf))
+    const across = [...pinCells].filter(
+      ([id, c]) => !stopIds.has(id) && onFirst.has(keyOf(c)) && taken.get(keyOf(c)) === id,
+    )
+    if (across.length === 0) return null
+    const alone = across.filter(([id, c]) => {
+      const without = new Map(taken)
+      without.delete(keyOf(c))
+      const rest = new Map(local)
+      rest.delete(id)
+      return !('error' in relay(visit, regionId, byId, without, rest, new Map(), exits, first))
+    })
+    return (alone.length > 0 ? alone : across).map(
+      ([id, c]) =>
+        `«${id}»: закреплён (pin) в клетке [${c.x}, ${c.y}] — перекрывает дорогу «${visit.road}»; перенесите pin`,
+    )
+  }
+
+  const result = stage()
+  if (result.errors) {
+    errors.push(...result.errors)
     return null
   }
   const { local, placed, regionRoad, bands, nearPart } = result
