@@ -15,7 +15,7 @@ import type {
 } from '@/lib/world'
 
 import type { WorldTarget } from './focus'
-import { changeTime, currentWorksCount, problemsCount, worksCount } from './format'
+import { changeTime, currentWorksCount, problemsTitle, worksCount } from './format'
 import { STATUS_TONES } from './status-tones'
 import { WorldPanel } from './WorldPanel'
 
@@ -380,11 +380,13 @@ export function RecipePanel({
 
 export function AtlasPanel({
   atlas,
+  labels,
   note,
   open,
   onClose,
 }: {
   atlas: AtlasModel
+  labels: Labels
   note: string
   open: Open
   onClose: () => void
@@ -446,6 +448,32 @@ export function AtlasPanel({
             </li>
           ))}
         </ul>
+        {/* Works nobody does that are neither a key nor a recipe input: no
+            other list reaches them (#720). Under their place, revealed only. */}
+        {atlas.places.length > 0 ? (
+          <>
+            <h3 className="wg-h3">Места</h3>
+            {atlas.places.map((place) => (
+              <div key={place.id} className="wg-place">
+                <small id={`wg-place-${place.id}`}>{place.title}</small>
+                <ul className="wg-rows wg-tight" aria-labelledby={`wg-place-${place.id}`}>
+                  {place.works.map((w) => (
+                    <li key={w.id}>
+                      <button
+                        type="button"
+                        className="wg-row"
+                        onClick={() => open({ kind: 'work', id: w.id })}
+                      >
+                        <b>{w.title}</b>
+                        <em>{labels[w.status]}</em>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </>
+        ) : null}
       </div>
     </WorldPanel>
   )
@@ -468,7 +496,7 @@ export function ProblemsPanel({
   return (
     <WorldPanel
       kind="Что мешает"
-      title={problems.length > 0 ? problemsCount(problems.length) : 'Ничего не мешает'}
+      title={problems.length > 0 ? problemsTitle(problems.length) : 'Ничего не мешает'}
       subtitle={problems.length > 0 ? 'Выберите строку, камера покажет место' : undefined}
       note={note}
       onClose={onClose}

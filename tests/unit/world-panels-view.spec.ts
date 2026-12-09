@@ -3,7 +3,12 @@ import React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { Problem, WorkCardModel, WorkStatusChangeResult } from '@/lib/world'
-import { ProblemsPanel, SAVE_FAILED, WorkCardPanel } from '@/modules/world/view/WorldPanels'
+import {
+  AtlasPanel,
+  ProblemsPanel,
+  SAVE_FAILED,
+  WorkCardPanel,
+} from '@/modules/world/view/WorldPanels'
 
 /**
  * The work card's status picker (spec 633 slice 6c, #642) against a stubbed
@@ -281,7 +286,8 @@ describe('the problems list (spec 633 slice 6d)', () => {
         onClose: () => undefined,
       }),
     )
-    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('2 препятствия')
+    // The title matches the top bar's button (#720): the list holds more than obstacles.
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Что мешает · 2')
     const rows = [...document.querySelectorAll('[data-world-problem]')]
     expect(rows.map((r) => r.textContent)).toEqual([
       'Закрытый замокВорота в Городок врачейКлюч «Договор с клиникой» начат, но не готовПоказать',
@@ -334,6 +340,57 @@ describe('the problems list (spec 633 slice 6d)', () => {
     )
     expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Ничего не мешает')
     expect(screen.getByText('Сейчас ничего не мешает.')).toBeTruthy()
+  })
+})
+
+describe('the atlas (EARS-868)', () => {
+  it('#720: lists the works nobody does under their place; an entry opens the work', () => {
+    const open = vi.fn()
+    render(
+      React.createElement(AtlasPanel, {
+        atlas: {
+          goals: [],
+          obstacles: [],
+          people: [],
+          places: [
+            {
+              id: 'hall',
+              title: 'Ратуша',
+              works: [
+                { id: 'shelf', title: 'Полка для архива', status: 'not_started' },
+                { id: 'sign', title: 'Вывеска', status: 'in_progress' },
+              ],
+            },
+          ],
+        },
+        labels: LABELS,
+        note: 'note',
+        open,
+        onClose: () => undefined,
+      }),
+    )
+    expect(screen.getByRole('heading', { level: 3, name: 'Места' })).toBeTruthy()
+    const place = screen.getByRole('list', { name: 'Ратуша' })
+    const rows = [...place.querySelectorAll('button')]
+    expect(rows.map((r) => r.textContent)).toEqual([
+      `Полка для архива${LABELS.not_started}`,
+      `Вывеска${LABELS.in_progress}`,
+    ])
+    fireEvent.click(rows[1])
+    expect(open).toHaveBeenCalledWith({ kind: 'work', id: 'sign' })
+  })
+
+  it('#720: with no such works there is no «Места» section', () => {
+    render(
+      React.createElement(AtlasPanel, {
+        atlas: { goals: [], obstacles: [], people: [], places: [] },
+        labels: LABELS,
+        note: 'note',
+        open: vi.fn(),
+        onClose: () => undefined,
+      }),
+    )
+    expect(screen.queryByRole('heading', { level: 3, name: 'Места' })).toBeNull()
   })
 })
 

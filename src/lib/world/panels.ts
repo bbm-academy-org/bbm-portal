@@ -102,6 +102,16 @@ export interface AtlasModel {
   goals: Array<{ id: string; title: string; done: number; total: number }>
   obstacles: Array<{ id: string; title: string; open: boolean }>
   people: Array<{ id: string; name: string; works: number }>
+  /**
+   * The places on revealed ground with works nobody does that are neither a
+   * key nor a recipe input — works no person's list, keys panel or recipe
+   * reaches (#720) — each with those works, in the file's order.
+   */
+  places: Array<{
+    id: string
+    title: string
+    works: Array<{ id: string; title: string; status: WorkStatus }>
+  }>
 }
 
 export interface WorldPanels {
@@ -272,6 +282,16 @@ export function worldPanels(
         name: p.name,
         works: personPanels[p.id].works.length,
       })),
+      places: world.places
+        .filter((place) => revealed(place.id))
+        .map((place) => ({
+          id: place.id,
+          title: place.title,
+          works: world.works
+            .filter((w) => w.place === place.id && !w.person && !w.opens && !w.fills)
+            .map((w) => ({ id: w.id, title: w.title, status: statusOf(w.id).status })),
+        }))
+        .filter((place) => place.works.length > 0),
     },
   }
 }

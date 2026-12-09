@@ -22,9 +22,9 @@ export function currentWorksCount(n: number): string {
   return `${n} ${plural(n, 'текущая работа', 'текущие работы', 'текущих работ')}`
 }
 
-/** «4 препятствия», «1 препятствие», «5 препятствий» — the problems list's title. */
-export function problemsCount(n: number): string {
-  return `${n} ${plural(n, 'препятствие', 'препятствия', 'препятствий')}`
+/** «Что мешает · 4» — the problems list's title, as the top bar's button reads (#720). */
+export function problemsTitle(n: number): string {
+  return `Что мешает · ${n}`
 }
 
 /** The panels' footer: how fresh the shown world is («мир перечитан 4 минуты назад»). */

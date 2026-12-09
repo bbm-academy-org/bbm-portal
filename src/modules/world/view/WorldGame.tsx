@@ -266,7 +266,15 @@ function PanelView({
     case 'goal':
       return <RecipePanel goal={panels.goals[panel.id]} note={note} open={open} onClose={close} />
     case 'atlas':
-      return <AtlasPanel atlas={panels.atlas} note={note} open={open} onClose={close} />
+      return (
+        <AtlasPanel
+          atlas={panels.atlas}
+          labels={panels.labels}
+          note={note}
+          open={open}
+          onClose={close}
+        />
+      )
     case 'problems':
       return (
         <ProblemsPanel
