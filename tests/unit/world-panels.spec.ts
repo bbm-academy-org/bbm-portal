@@ -244,6 +244,8 @@ describe('world panels (spec 633 slice 6c)', () => {
         { id: 'maria', name: 'Мария Ковалёва', works: 2 },
         { id: 'oleg', name: 'Олег Петров', works: 2 },
       ],
+      // The one work nobody does (`edit`) is a recipe input: in the recipe, not here (#720).
+      places: [],
     })
   })
 
