@@ -274,6 +274,58 @@ const DEFERRALS_BY_ISSUE = {
     reason:
       'spec 633 slice 10d (the derived fog: revealed ground, walked frontiers, roads clipped to revealed cells). The list is EMPTY because #671 landed: EARS-808/834/835 and the fog parts of EARS-868/882 are asserted in tests/unit/world-fog.spec.ts against `revealedGround`, `buildScene`, `worldPanels` and `worldProblems`.',
   },
+  704: {
+    ids: ['EARS-733', 'EARS-734'],
+    reason:
+      "spec 584 §I — the header's first row (investment, income, spent, debts with approved-unpaid beside them, account balances, the net result as a loss) and the revised runway, added by the #701 amendment (dashboard v2 methodology, umbrella #700), written before any code like spec 338 §D; the issue builds it with tests named after these ids and drops them from this list.",
+  },
+  705: {
+    ids: ['EARS-346', 'EARS-347', 'EARS-348', 'EARS-349', 'EARS-350'],
+    reason:
+      "spec 338 §E — the project tree (root, project, subproject, lesson), node codes, roll-up, reparenting and the posting's node shape, added by the #701 amendment (dashboard v2 methodology, umbrella #700), written before any code like spec 338 §D; the issue builds it with tests named after these ids and drops them from this list.",
+  },
+  706: {
+    ids: ['EARS-351', 'EARS-352', 'EARS-730', 'EARS-731', 'EARS-732', 'EARS-735'],
+    reason:
+      'spec 338 §E and spec 584 §I — budgets on any node, per-node readings, the project selector, the carve-out display and the per-node project breakdown, added by the #701 amendment (dashboard v2 methodology, umbrella #700), written before any code like spec 338 §D; the issue builds it with tests named after these ids and drops them from this list.',
+  },
+  707: {
+    ids: ['EARS-353', 'EARS-354', 'EARS-355', 'EARS-569', 'EARS-572', 'EARS-736'],
+    reason:
+      "spec 338 §E, spec 339 §L and spec 584 §I — the payout attribute, the team flag and member link on the counterparty, the payout's work period and the «Команда» / «Подрядчики» cut, added by the #701 amendment (dashboard v2 methodology, umbrella #700), written before any code like spec 338 §D; the issue builds it with tests named after these ids and drops them from this list.",
+  },
+  708: {
+    ids: [
+      'EARS-101',
+      'EARS-102',
+      'EARS-103',
+      'EARS-104',
+      'EARS-105',
+      'EARS-106',
+      'EARS-356',
+      'EARS-357',
+      'EARS-358',
+      'EARS-359',
+      'EARS-360',
+      'EARS-361',
+      'EARS-362',
+      'EARS-367',
+      'EARS-368',
+      'EARS-570',
+      'EARS-571',
+      'EARS-573',
+      'EARS-737',
+      'EARS-738',
+      'EARS-739',
+    ],
+    reason:
+      "spec 124 (hours per project), spec 338 §E (the read-time attribution overlay), spec 339 §L (the request's attribution modes and after-posting correction) and spec 584 §I (parts in drill-down, methodology, per-node monthly burn), added by the #701 amendment (dashboard v2 methodology, umbrella #700), written before any code like spec 338 §D; the issue builds it with tests named after these ids and drops them from this list.",
+  },
+  709: {
+    ids: ['EARS-363', 'EARS-364', 'EARS-365', 'EARS-366', 'EARS-740', 'EARS-741'],
+    reason:
+      'spec 338 §E and spec 584 §I — the capitalisation policy, the charged share and the platform investment figure, added by the #701 amendment (dashboard v2 methodology, umbrella #700), written before any code like spec 338 §D; the issue builds it with tests named after these ids and drops them from this list.',
+  },
 }
 
 export const BUILTIN_DEFERRALS = Object.fromEntries(
