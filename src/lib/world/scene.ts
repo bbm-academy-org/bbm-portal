@@ -2696,8 +2696,9 @@ function keepRegionScenery(
     const box = sceneryBox(t)
     // The capital is a clearing round its town (#719): its wood grows up to
     // the town's block, kept a street's width clear of it.
-    if (region.capital) return !!built && !boxesOverlap(box, grow(built, CAPITAL_CLEARING))
+    if (region.capital && built) return !boxesOverlap(box, grow(built, CAPITAL_CLEARING))
     if (depthIn(t, regionBox(region)) < SCENERY_EDGE) return true
+    if (region.capital) return false
     return (
       hash(t.x, t.y, 9) < INTERIOR_TREES &&
       !objects.some((b) => boxesOverlap(b, box)) &&

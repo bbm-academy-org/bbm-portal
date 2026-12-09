@@ -44,14 +44,21 @@ const FAR_TILE = LEVELS[0].tile
 
 /**
  * The key of one forest's baked tiles (#670): its recipe and the revealed
- * ground it grows on. Same key, same trees: a status change that leaves the
- * fog alone keeps every tile; the fog moving or another file drops them all.
+ * ground it grows on — each cell and, where given, how much of its ground is
+ * uncovered (a goal patch's cut cell, #719). Same key, same trees: a status
+ * change that leaves the fog alone keeps every tile; the fog moving or
+ * another file drops them all.
  */
 export function forestKey(
   forest: SceneForest,
-  revealed: readonly Pick<SceneRevealedCell, 'x' | 'y'>[],
+  revealed: readonly (Pick<SceneRevealedCell, 'x' | 'y'> &
+    Partial<Pick<SceneRevealedCell, 'box'>>)[],
 ): string {
-  return `${JSON.stringify(forest)}|${revealed.map((c) => `${c.x},${c.y}`).join(';')}`
+  const ground = (c: (typeof revealed)[number]) =>
+    c.box
+      ? `${c.x},${c.y}:${[c.box.left, c.box.top, c.box.right, c.box.bottom].map(Math.round).join(',')}`
+      : `${c.x},${c.y}`
+  return `${JSON.stringify(forest)}|${revealed.map(ground).join(';')}`
 }
 
 /** A tree's or bush's drawing: its source raster and its size and foot at scale 1. */

@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest'
 import {
   boxesOverlap,
   buildScene,
+  cellBox,
   currentStatuses,
   parseWorld,
   REGION_PX,
@@ -110,6 +111,26 @@ describe('the capital is a clearing round its town (#719, EARS-831)', () => {
 })
 
 describe('a goal’s patch reads as a square clearing (#719, EARS-834)', () => {
+  it('a cell of the patch an object stands on keeps its whole ground, and the object is drawn (stand-roads: the doctors’ town under the pilot goal)', () => {
+    const { world, layout } = load(WORLDS['stand-roads'])
+    const statuses = currentStatuses(world, new Map())
+    const model = buildScene(world, layout, statuses, NOW)
+    const goal = layout.objects['obs-pilot']
+    let checked = 0
+    for (const [id, o] of Object.entries(layout.objects)) {
+      if (Math.abs(o.x - goal.x) > 1 || Math.abs(o.y - goal.y) !== 1) continue
+      const cell = model.revealed.find((c) => c.x === o.x && c.y === o.y)!
+      const whole = cellBox(model.grid, { x: o.x, y: o.y })
+      expect(cell.box.bottom - cell.box.top, id).toBeCloseTo(whole.bottom - whole.top, 0)
+      const sprite = model.sprites.find((s) => s.objectId === id && s.kind !== 'character')
+      expect(sprite, `${id} drawn`).toBeDefined()
+      checked++
+    }
+    expect(checked, 'an object in the pilot goal’s patch, above or below its row').toBeGreaterThan(
+      0,
+    )
+  })
+
   for (const [name, source] of Object.entries(WORLDS)) {
     it(`${name}: each goal’s patch, with nothing started, uncovers ground about as tall as it is wide`, () => {
       const { world, layout } = load(source)

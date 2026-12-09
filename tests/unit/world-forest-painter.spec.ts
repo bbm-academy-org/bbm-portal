@@ -145,6 +145,14 @@ describe('the forest tiles (#670, the re-review of #681)', () => {
     ).not.toBe(forestKey(RECIPE, fog))
   })
 
+  it('forestKey: a revealed cell’s ground is in the key — the same cells uncovering a cut or a whole box differ (#719)', () => {
+    const box = { left: 0, top: 0, right: 400, bottom: 560 }
+    const whole = [{ x: 0, y: 0, box }]
+    const cut = [{ x: 0, y: 0, box: { ...box, top: 240 } }]
+    expect(forestKey(RECIPE, cut)).not.toBe(forestKey(RECIPE, whole))
+    expect(forestKey(RECIPE, structuredClone(whole))).toBe(forestKey(RECIPE, whole))
+  })
+
   it('a new key drops every baked texture; the same key keeps them', () => {
     const { scene, textures, removed } = stubScene()
     const tiles = new ForestTiles()
