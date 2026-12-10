@@ -92,8 +92,7 @@ with no code change. An anchor-claimed sheet re-cuts unchanged when the redraw
 keeps its layout; if the cut reports an unclaimed sticker, move that entry's
 anchor point onto the new sticker. The scene sizes the art from
 `art-sizes.json`: a character's figures on one sheet share the scale that
-stands its waiting figure as tall as its standing one, a building is fitted
-into its footprint, so a redraw at another pixel size lands at the same size on
+stands its waiting figure as tall as its standing one, a building keeps its kind's width and rises at most 20 % over its footprint, so a redraw at another pixel size lands at the same size on
 the map.
 
 ## Fonts and licences
