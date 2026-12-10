@@ -1,7 +1,7 @@
 ---
 status: In dev
 issue: 338
-updated: 2026-11-24
+updated: 2026-12-09
 ---
 
 # Finance F1 — ledger core — spec (issue #338)
@@ -24,6 +24,15 @@ updated: 2026-11-24
   #582, #583 and #584. The implementation of §D is #593 (sub-issue of #587,
   blocked by #581; #583 is blocked by #593), built once the owner accepts the
   amended text.
+- **Issues (§E, project tree, attribution and portal capitalisation,
+  2026-12-09):** #701 (this amendment) under #700 «finance dashboard v2», a
+  sub-issue of epic #115. #701 blocks #704, #705 and #707; through #705 it
+  blocks #706, #708 and #709. The tree and its codes are #705; budgets on any
+  node and the dashboard selector #706; the payout attribute, the
+  counterparty's member link and the «Команда» / «Подрядчики» cut #707; the
+  attribution overlay with the request split and the hours rule #708; the
+  capitalisation policy (the platform investment split) #709; the
+  dashboard header and the revised runway #704 (spec 584 §I).
 
 ## Why
 
@@ -184,6 +193,21 @@ not reuse or widen EARS-328's realized-FX pair pool.
 | `finance_conversion_step` | `id`, `operation` FK, `step_no`, `from_currency` FK, `to_currency` FK, `rate` (numeric text, as recorded)                                                                                                                                                                                               | one row per exchange step; its fee is a separate posting referencing the step                                            |
 | `finance_budget`          | `id`, `project` FK (the fund in v1), `name`, `amount` (`bigint`, minimal units), `currency` FK, `starts_on` (date), `retired_at`, audit columns                                                                                                                                                         | §D, EARS-338: a limit, never a posting; at most one unretired row per project; the amount is data, never repository text |
 
+**§E additions (2026-12-09, #701)** — all expand-only (ADR-004's forward-only
+pipeline); no posting is rewritten:
+
+| Table / column                                    | Carries                                                                                                                                                  | Key points                                                                                                                                      |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `finance_project.parent` + `finance_project.code` | `parent` FK → `finance_project` (nullable only on the fund row, the root); `code` text                                                                   | EARS-346/347: the root, its projects and their subprojects live in this one table; the migration sets every existing row's `parent` to the fund |
+| `finance_product.code`                            | `code` text; the existing `project` FK is the lesson's parent (a subproject)                                                                             | EARS-346/347: a product is the tree's lesson level; codes are unique across both tables (one namespace)                                         |
+| `finance_product.converted_to`                    | nullable FK → `finance_project` (a subproject); set only by the §E migration                                                                             | EARS-350: a pre-amendment product that became a subproject; postings naming it read on that subproject; the row is retired                      |
+| `finance_purpose.payout`                          | boolean, default false                                                                                                                                   | EARS-353: master data like `product_binding`, never a per-operation judgement                                                                   |
+| `finance_capitalisation_policy`                   | `id`, `platform_project` FK and `partner_project` FK (two distinct children of the root), `bbm_share_bp` (integer basis points, 0–10 000), audit columns | EARS-363: at most one row; a read-model input, never a posting; its history is `core.audit_event` (spec 201), no history table                  |
+
+Spec 339 adds the request side (the item's attribution mode, its split lines,
+the payout's hours period, the counterparty's member link) and spec 124 the
+hours per node; their rows live in those specs.
+
 Double-entry works over a chart of accounts that includes the system kinds: an
 expense debits the per-currency system `expense` account and credits the money
 account; the P&L dimensions (project, category, product, member) ride on the
@@ -277,9 +301,19 @@ hundred-block, **EARS-301…** (spec 311 holds 401–499).
   WHEN the binding is `forbidden`, the system shall refuse a product on it;
   WHERE the binding is `optional`, the product may be absent (decision 22;
   Accounting policy, ruling 2).
+  _(Amended 2026-12-09 by §E (#701): WHERE an item
+  under a `required` purpose carries its own split across two or more
+  lessons (spec 339 EARS-570), the binding is met by those lines, and the
+  posting names their lowest common ancestor with no product.)_
 - **EARS-321.** Every posting on an income or expense system account shall name
   a project (the fund row counts as one), so P&L is computable per project and
   for the whole of BBM as their sum (decision 2).
+  _(Amended 2026-12-09 by §E (#701): «a project» now
+  reads «a node of the project tree» — the root, a project or a subproject in
+  the `project` column, and for a lesson also the `product` column, whose
+  parent shall be the posting's project node (EARS-346/350). Whose cost a
+  posting is, as opposed to where it is booked, is the read-time attribution
+  of EARS-356; the posting itself never changes.)_
 - **EARS-322.** WHERE an amount is attributable to a person, the posting shall
   carry `member_id`, declared as an SQL FK to `core.member` in the migration
   (ADR-004 §6) and asserted by an integration test, so "what did we pay X" is a
@@ -495,6 +529,14 @@ hundred-block, **EARS-301…** (spec 311 holds 401–499).
   Spec 339 keeps that rule: historical categories are approved before posting
   and stored on the reconstructed operations; later reference edits do not
   reclassify them at read time.
+  _(Amended 2026-12-09 by §E (#701): one read-time
+  cut is sanctioned — a payout reads as «Команда» or «Подрядчики» from its
+  payee counterparty's member link as it stands when the figure is read, so
+  linking or unlinking re-derives past payouts (EARS-355). The posted category itself is still
+  never rewritten or re-validated, and a binding change still reclassifies
+  nothing. Likewise a posted item's attribution (EARS-356, spec 339
+  EARS-571) may change after posting because it is a read model, not a
+  posting dimension; the ledger's only correction stays reversal.)_
 - **EARS-333.** The module's public API shall expose, as a query, the postings
   recorded against a purpose with `product_binding = optional` that carry no
   product — the exception list by which the taxonomy converges from use; its
@@ -506,6 +548,14 @@ hundred-block, **EARS-301…** (spec 311 holds 401–499).
   through `/p/hours`, usage) shall remain collected and queryable so an
   allocation view can be computed later in F3 without restating anything
   (Accounting policy, ruling 1).
+  _(Amended 2026-12-09 by §E (#701): the clause
+  stands — nothing writes an allocation into the ledger. What changes is that
+  the computed view arrives now, ahead of F3, as the attribution overlay of
+  EARS-356…368, and that it does use percentage bases — a request's own split
+  and logged hours — by the owner's decisions of 2026-12-08, which supersede
+  ruling 1's «no allocation base in v1» for that overlay. The platform
+  investment split (EARS-364) is a percentage too, and it moves no value
+  between nodes.)_
 
 ### D. Budget and funding (2026-11-24, #581)
 
@@ -644,6 +694,10 @@ research answers.
   second unretired budget on the same project; the project column exists so a
   per-project budget is a later relaxation of that refusal rather than a
   migration.
+  _(Amended 2026-12-09 by §E (#701): the relaxation
+  arrives — a budget may sit on any node of the project tree, still at most
+  one unretired budget per node (EARS-351); the fund's budget is the root
+  budget, the overall investment limit.)_
 - **EARS-339.** The budget shall be recorded on `/p/finance`, beside the reading
   it governs, and not in `/p/admin/finance/*`: that cabinet section admits
   reference administration (`platform-admin` or `finance-entry`, EARS-330 and
@@ -873,6 +927,527 @@ research answers.
   result» line for the EARS-340 item 5 results, which belong to no project. The
   lines shall sum exactly to «spent», because every value is rounded once where
   it arises (EARS-340 items 4 and 6).
+  _(Amended 2026-12-09 by §E (#701): a line per
+  project now reads each value as attributed (EARS-356) — a value may count in
+  parts under several nodes, and the parts sum exactly to it (EARS-361), so
+  the lines still sum exactly to «spent». A node's line rolls up its
+  descendants (EARS-348).)_
+
+### E. Project tree, attribution and the platform investment split (2026-12-09, #701)
+
+_New 2026-12-09 (#701, umbrella #700, epic #115). The clause text is the
+lead's encoding of the owner's decisions of 2026-12-08 (recorded on #701; the
+discussion they settle is the BBM status meeting of 2026-12-03) and of the
+owner's answers of 2026-12-09/10 on its PR (#712); the owner gave the go on
+the amended text on 2026-12-10, so every clause below is in force for its
+build issue. Labels as in §D:
+**owner** — said by the owner; **lead** — decided by the lead inside the
+owner's decisions; **agent zone** — an engineering choice, recorded and not
+asked._
+
+**What the owner decided (owner, 2026-12-08; answers on #712, 2026-12-09/10):**
+
+- **Project tree.** Projects form a tree project → subproject → lesson; the
+  lesson is the unit of accounting and sits under a subproject (a course),
+  never directly under a project. Every node carries a code, and the same
+  code is used by the portal and by a 1C export. Budgets can be set at any
+  level; spend rolls up the tree. The code format and numbering come from the
+  finance lead (open input 1 below). The tree is BBM's own taxonomy; Plane's
+  project structure is not its basis. Today's second-level products are
+  streams of work, so they become subprojects, not lessons (EARS-350).
+- **Per-project budgets.** A budget per project with a project selector on the
+  dashboard, instead of one global budget or a date cut-off.
+- **Team vs Contractors — membership, no flag** (answer 2026-12-10, replacing
+  the «flag on the participant» wording of 2026-12-08). A payout is the
+  team's — «Команда» — exactly when its payee counterparty is linked to a
+  portal member (`core.member`, the registry that holds the whole team);
+  every other payout is «Подрядчики», whatever the payment form
+  (self-employed, sole proprietor). There is no team flag anywhere. History
+  is re-derived automatically from the link.
+- **Cost split.** The hours entry records hours per node; any expense
+  request may carry a % split across nodes. A request filed on one node stays
+  100 % there; only a request filed «по часам» is split by hours — a payout
+  by its payee's hours of the work period it pays, picked on the request
+  from the `/p/hours` periods, any other expense by its author's hours of the
+  period containing the money date; what the hours cannot place stays on the
+  booked node, visibly, as «не распределено». Every request posted before
+  this amendment reads as filed on its one node, so history does not move
+  (answers to Q1/Q2, 2026-12-09).
+- **Hours on any node** (answer to Q9, 2026-12-10). Hours may be logged on
+  any node of the tree, from a project down to a lesson, and on the root's
+  common node «BBM — общее»; how detailed is each person's choice;
+  distributing is optional and undistributed hours stay visible. The lesson
+  unit-cost / break-even formula (platform amortisation, preparation costs,
+  contact cost) is the finance lead's unit-economics model, outside #700:
+  the system collects the costs and hours on nodes that model needs.
+- **The platform investment split** (2026-12-10, correcting the 2026-12-08
+  record; source: the meeting transcript of 2026-12-03, l.1120). The BBM
+  portal and the Doctor School platform are built on one investment fund (the
+  investor's funding, not income) and cannot be separated honestly. Of the
+  shared infrastructure and development spend, a configurable share (now
+  3 %) counts as the investment in BBM's platform — «the fund lends it to
+  BBM»; BBM's platform is what everything else runs on — and the rest (now
+  97 %) as the investment in the Doctor School platform. None of the portal's spend is charged into Doctor School's
+  cost or any other project's. Changing the share recomputes history. The
+  earlier record — «3 % of the portal's spend is charged into the other
+  projects' cost, the rest stays on the portal» — was wrong and is replaced.
+- **The 3 % of Doctor School's profit** (income side, deferred). WHEN Doctor
+  School has revenue, 3 % of its profit goes to the BBM fund; whether that is
+  gross or net profit is settled before the first revenue (open questions
+  below). Nothing in this section builds it.
+
+The earlier owner rules this section keeps: data is never fitted to the
+system — what was claimed and what was paid stay separately visible (#630,
+owner 2026-12-01) — and money that is not BBM's is not recorded in BBM's
+books at all (#682, owner 2026-12-09).
+
+**What this supersedes.** Decision 16 (one flat project level,
+`338-product.md`) is replaced by the tree. Ruling 1's «no allocation base in
+v1» and ruling 2's «not split by percentage» no longer bind the attribution
+overlay below — the owner chose percentage bases. What does **not** change:
+EARS-334 — no allocation, split or charge is ever posted; the overlay is the
+«computed overlay, never a posting» the cross-cutting principle under the
+rulings already prescribes, brought forward from F3. That is also what makes
+the owner's «history is re-derived» and «changing the share recomputes
+history» possible without touching an immutable posting (EARS-313).
+
+**The modelling choices.** Each is tagged: **(owner)** — a product fork the
+owner answered on this PR; **(lead)** — closed by the lead inside the owner's
+decisions; **(agent zone)** — an engineering choice, recorded here and not
+asked.
+
+1. **Booked vs attributed** (agent zone). A posting keeps the node it was
+   booked on; whose cost a value is — its **attribution** — is a read model
+   recomputed on every read from the request's own split, the logged hours,
+   the counterparty's member link and the capitalisation policy (EARS-356).
+   One overlay carries every owner mechanism, so they cannot disagree. The booked
+   node is where a value is booked, never a bound on whose cost it is: an
+   attribution may name any node of the tree (EARS-571).
+2. **The fund is the root** (agent zone). The existing fund row «Фонд BBM»
+   (EARS-304) — already the umbrella of §D — becomes the tree's root; its own
+   node is BBM's common spend, and its budget is the overall investment
+   limit. The budgets below it are read as carved from that limit, and
+   carving more than the limit is shown, never refused (EARS-351).
+3. **The lesson is a product row; today's products are subprojects**
+   (agent zone, on the owner's tree). The tree's lesson level is the product
+   reference (decision 19: lessons and courses are the production units),
+   and a course is the subproject its lessons sit under. The six products in
+   production today are streams of work, not lessons, so the migration turns
+   each into a subproject and the postings naming it read there (EARS-350).
+   A lesson's postings roll up under its parent as the tree stands at read
+   time, so moving a lesson rewrites nothing (EARS-349/350).
+4. **«The project's common node»** (owner, Q1) is the node an expense is
+   booked on. A request that has no split of its own names that node (by
+   default the root), and anything the hours rule cannot place stays there,
+   marked «не распределено» (EARS-360).
+5. **A request on one node is its own split** (owner, Q1). Picking one node
+   is a split of one line, 100 % on that node, so a direct cost — an invoice
+   for one lesson — is never smeared by somebody's hours. The hours rule
+   applies only to a request filed as shared («по часам», spec 339
+   EARS-570). Every request posted before this amendment reads as filed on
+   its one node (EARS-367).
+6. **«That month» for a payout is the work period it pays** (owner, Q2),
+   picked on the request from the `/p/hours` periods; for any other expense
+   it is the hours period that contains the day the money moved (EARS-358,
+   spec 339 EARS-572).
+7. **«Команда» is membership** (owner, Q3). A payout is the team's exactly
+   when the counterparty it is filed against (spec 339 EARS-532) is linked to
+   a platform member (spec 339 EARS-569) — the same link through which it
+   finds its payee's hours. The counterparty reference also names
+   contractors who are not platform members; they are «Подрядчики». No flag
+   exists. Membership is read as it stands now, undated (open questions
+   below).
+8. **The platform split is a reading, not a charge** (lead, encoding the
+   owner's rule of 2026-12-10: one fund builds two platforms whose shared
+   spend cannot be separated, so 3 % of it counts as the investment in
+   BBM's platform and 97 % as the investment in Doctor School's). The
+   capitalisation policy names the platform node, the **partner project**
+   — the project whose platform the same spend builds (now Doctor School),
+   configurable rather than hard-coded — and BBM's share (now 3 %). «Shared
+   spend» is read as the values attributed to the platform node's subtree;
+   shared spend booked elsewhere — today partly on «Фонд BBM» — enters the
+   split by an own split re-attributing it to the platform node (spec 339
+   EARS-571), data work of #709. Every value on the platform subtree stays
+   there and is read as the two investments; nothing moves to another node,
+   so no project's cost, budget or runway carries any of it (EARS-364).
+9. **The split is taken part by part** (agent zone). Each attributed part on
+   the platform's subtree is split on its own, dated on its own operation and
+   converted with it, so both investments are exact in every display
+   currency, fall on the right side of any budget's `starts_on`, and are
+   provisional or withheld exactly when the part they come from is
+   (EARS-364).
+10. **Arithmetic is exact** (agent zone). Every weight — basis points, hours
+    — is an exact rational and every split is integer arithmetic with
+    largest-remainder rounding, never floating point (EARS-361).
+
+**Platform-primitive cross-check.** Every new editable input — node, parent,
+code, the payout attribute, the member link, a request's split, the
+capitalisation policy — is an audited `platformTransaction` write (spec
+201); no history or journal table is added. Who edits: reference
+administration (EARS-330 as amended, spec 339 EARS-529) for the tree, codes,
+the payout attribute and the link; `finance-approve` for budgets
+and the policy (EARS-339's reasoning — both govern the spend reading); the
+submitter exemption (spec 339 EARS-502) for a request's own split before
+approval. Hours stay the hours module's (spec 124 EARS-101…106), read through
+its public API. Migrations are expand-only (ADR-004). No new role, rate
+source or audit trail.
+
+**Donor & benchmark pass:** a coded cost-object hierarchy with roll-up is the
+standard project / cost-centre structure (a WBS with codes; 1C's analytics
+dimensions carry codes for exactly this export). The precedence own split →
+driver → unallocated follows cost-assignment practice: specific
+identification first, a resource driver second (labour distributed by logged
+time is the time-driven ABC and project-accounting norm), and what has no
+driver kept visible rather than spread — CIMA's line between allocation and
+arbitrary apportionment, which ruling 1 already cites. The platform split
+is deliberately not an internal service charge (chargeback): it is the
+owner's own rule — one fund's investment in shared infrastructure and
+development, read by the platform it builds, and charged into no project's
+operating cost — and this spec cites no standard for it. The «one flat
+level» constraint (decision 16) and the
+«no percentage split» test (rulings 1–2) are this spec's own earlier
+choices, not inherited constraints; the owner reversed them. No owner
+question below asks what this research answers.
+
+#### Tree and codes
+
+- **EARS-346.** The project reference shall be a tree. Its root is the fund
+  row «Фонд BBM» (EARS-304), which stands for BBM as a whole; a **project** is
+  a child of the root; a **subproject** is a child of a project; a **lesson** —
+  a product row (EARS-301), the unit of accounting — is a child of a
+  subproject. The system shall refuse every other shape — a project under a
+  project or under a subproject, a subproject under the root or under a
+  subproject, a lesson under the root or under a project, a second root, a
+  cycle — with a readable message (EARS-326). _(owner, 2026-12-08,
+  reconfirmed 2026-12-10: project → subproject → lesson, the lesson under a
+  subproject; the root and the lesson as product are agent-zone choices
+  2–3)_
+- **EARS-347.** Every node, the root included, shall carry a **code** that is
+  unique across the whole tree — project, subproject and lesson codes share
+  one namespace, compared case-insensitively — and every surface that names a
+  node shall show its code beside its name. A 1C export shall use the same
+  code unchanged (owner). The code's format and numbering are **open input
+  1**: until the finance lead's format is recorded on #701, the system shall
+  accept any non-empty code under the uniqueness rule; once it is recorded,
+  the system shall refuse a code that does not match it, and every existing
+  code shall be brought to it in the same change. Codes are edited by
+  reference administration (EARS-330 as amended) and every change is
+  audited (spec 201).
+- **EARS-348.** Every reading of a node — spend, income, a budget's figures,
+  a breakdown line — shall include the attributed values (EARS-356) of the
+  node itself and of all its descendants, so a value attributed to a lesson
+  counts in the lesson, its subproject, its project and the root, once at
+  each level. The root's reading is all of BBM. A node's own part, apart
+  from its descendants, is shown as «\<node\> — общее».
+- **EARS-349.** Moving a node to another parent shall be a reference edit,
+  allowed only into a shape EARS-346 accepts and audited (spec 201); it shall
+  rewrite no posting (EARS-309), and every reading — past periods included —
+  shall from then on roll the node's values up under its new parent. This
+  holds for a lesson too: a posting that names a product is that lesson's
+  value — or, for a product the migration converted, its subproject's
+  (EARS-350) — and it rolls up under that node's parent as the tree stands
+  at read time, never under the parent the posting's `project` column
+  recorded. Retiring a node that still has an unretired child, or that is
+  the platform node or the partner project of the capitalisation policy
+  (EARS-363), shall be refused; EARS-308 otherwise applies unchanged.
+- **EARS-350.** A posting shall name its node through its `project` column —
+  the root, a project or a subproject — and, for a lesson, also through its
+  `product` column, whose parent shall be that project node; the system shall
+  refuse a new operation whose product's parent is not its project node. A
+  reversal is exempt: it mirrors the original's dimensions exactly
+  (EARS-314), so the parent check is not applied to it, and a lesson moved
+  since the original was posted (EARS-349) never blocks its correction. For
+  every reading — the original, its reversal and every other posting naming
+  a product — the node is the product, rolled up under its current parent
+  (EARS-348/349); the `project` column of such a posting is where it was
+  booked at the time and is read as history only. The migration places each
+  existing project directly under the root. The products that exist before
+  it are streams of work, not lessons (owner, 2026-12-10), so the migration
+  shall convert each into a subproject: it creates a subproject under the
+  product's project with the product's name, records it in the product's
+  `converted_to` and retires the product. Every reading of a posting that
+  names a converted product — its reversal included — shall read it on that
+  subproject, exactly as if it had been booked there, and no posting is
+  rewritten; a converted product is never a lesson and is offered nowhere.
+  A product whose parent is the fund row would become a subproject under
+  the root, a shape EARS-346 refuses: the migration shall check for one
+  first and, IF any exists, THEN refuse to run and name each such product;
+  its build issue (#705) checks production read-only before the migration
+  is written, and such a product is moved under a project by a reference
+  edit before the migration runs. Three further cases the migration
+  settles:
+  1. **Codes.** Every node it leaves — the root, each project, each
+     subproject it creates — shall receive a code in the same migration, so
+     EARS-347's non-empty rule holds from the first read: a provisional code
+     derived from the row's id (`P-<id>` for a project row, the root
+     included; `L-<id>` for a product row), replaced in one change when the
+     finance lead's format is recorded (EARS-347). A converted product is
+     retired and is no node, so it needs none.
+  2. **Unposted items.** An intake item not yet posted (`draft`,
+     `submitted`, `approved`) that names a product shall be re-pointed by
+     the migration to that product's subproject with no product, audited
+     (spec 201). (No split line exists yet: spec 339 EARS-570 arrives with
+     this amendment.) The item's money and its attribution do not change — it
+     already read on that subproject — so an `approved` item stays
+     `approved`.
+  3. **`required` purposes.** Until lessons exist, no item can satisfy a
+     purpose whose `product_binding` is `required` (EARS-320), and an
+     unposted item under one would lose its product in case 2. #705 checks
+     production read-only for such purposes in use; IF any exists, THEN
+     its binding is set to `optional` by a reference edit before the
+     migration (EARS-331; history stands, EARS-332) and back to `required`
+     once its lessons are created.
+
+  Lessons are created after the migration, as new product rows under
+  subprojects.
+
+#### Budgets on any node
+
+- **EARS-351.** A budget (EARS-338) may be set on any node, at most one
+  unretired budget per node. A budget on a node other than the root shall be
+  in the root budget's currency, and the system shall refuse another
+  currency (lead: one `B` per tree keeps every roll-up a plain sum). The
+  system shall refuse a budget on a node other than the root WHILE the root
+  has no unretired budget, and shall refuse retiring the root's budget or
+  changing its currency WHILE any other node carries an unretired budget,
+  naming those nodes — so `B` changes only when no node budget is in force.
+  The root's budget is the overall investment limit (owner, §D), and the
+  budgets beneath it are read as carved from it (lead reading, choice 2):
+  the reading of a node shall show how much of its limit is carved into the
+  budgets of its nearest budgeted descendants and how much is not — the rest
+  shown negative when the descendants' limits exceed it. Carving beyond the
+  parent shall be shown, never refused: a limit is plan (EARS-338).
+- **EARS-352.** For a budget on a node other than the root, «spent» shall be
+  the EARS-341 part (a) values attributed (EARS-356) to the node's subtree,
+  windowed by that budget's own `starts_on`; remaining, share used and the
+  runway follow from it exactly as at the root (EARS-342; spec 584). The
+  part (b) exchange results belong to no node (EARS-345) and count only in
+  the root's «spent». Income on a node is the income postings booked in its
+  subtree. Contributed, owed to members, cash at cost and the EARS-344
+  relation are figures of BBM as a whole and exist only at the root.
+
+#### Payouts, the member link and «Команда» / «Подрядчики»
+
+- **EARS-353.** A purpose shall carry a **payout** attribute — «оплата работы
+  человека» — declared on the purpose as master data like its
+  `product_binding` (EARS-331): never answered per operation, edited by
+  reference administration as spec 339 EARS-529 defines it (`platform-admin`
+  or `finance-entry`, owner decision 34) and audited (spec 201). An expense is a **payout** exactly when its
+  purpose carries the attribute, and its **payee** is the counterparty of the
+  intake item that posted it (spec 339 EARS-532). A member's reimbursement
+  for a service the member paid (spec 339 EARS-528) is a transfer, not an
+  expense, and the service's own expense carries the service's purpose — so
+  it is never a payout to that person (confirmed at the 2026-12-03 meeting).
+- **EARS-354.** The counterparty reference shall carry an optional link to
+  one platform member (`core.member`, spec 339 EARS-569) — a reference edit,
+  audited — and no team flag. The link is the payee's only property this
+  section reads: a payee linked to a member is the **team**, any other payee
+  a **contractor**; the payment form — self-employed, sole proprietor,
+  through a payment agent — plays no part. The member registry holds the
+  whole team, so linking a team member's counterparty to their member is
+  the one act that makes their payouts the team's. _(owner, 2026-12-10, Q3:
+  membership via the counterparty's member link, no flag anywhere;
+  «whatever the payment form», owner 2026-12-08)_
+- **EARS-355.** Every reading that groups spend by category shall show a
+  payout under «Команда» WHERE its payee counterparty links to a member and
+  under «Подрядчики» WHERE it does not, in place of the payout's posted
+  category; a payout whose item names no counterparty shall show under
+  «Выплата без получателя», visibly, rather than be guessed into either. The
+  class shall be read from the link as it stands at read time, so linking or
+  unlinking a counterparty re-derives every past payout of that payee in
+  every reading, with no edit of any request or posting. The posted category
+  stays exactly as recorded (EARS-309/327/332); this is the one sanctioned
+  read-time category cut — EARS-332's «no read-time reclassification» and
+  the out-of-scope line on reclassification carry a pointer here — and it
+  reads nothing but the payout attribute and the link. A commission paid to
+  a payment agent for carrying a payout is its own expense under its own
+  purpose, never a payout. _(owner: «Команда» / «Подрядчики» by membership,
+  history re-derived automatically; lead, Q6 closed 2026-12-10: the class is
+  shown in place of the posted category line, and a payout with no
+  counterparty shows as «Выплата без получателя»)_
+
+#### The attribution overlay
+
+- **EARS-356.** The finance module shall compute at read time, for every
+  EARS-341 part (a) value, its **attribution** — the nodes it belongs to and
+  each one's part — and shall write none of it to the ledger (EARS-334 stays):
+  the posting keeps the node it was booked on. The attribution is a read
+  model over postings, intake items (their attribution mode and split, spec
+  339 EARS-570), the hours logged in `/p/hours` (spec 124 EARS-101…106, read
+  through the hours module's public API, ADR-002 §3) and the capitalisation
+  policy (EARS-363), and it is stored nowhere. WHEN any of those inputs
+  changes, every reading — past periods included — shall re-derive.
+- **EARS-357.** The attribution of an expense shall be decided in this order,
+  the first that applies giving the answer. _(owner, 2026-12-08: the order —
+  a request's own split, then hours, then visibly on the common node; owner,
+  2026-12-09, Q1: a request on one node counts as its own split (item 1),
+  and the hours rule applies only to an item filed «по часам» (item 2))_
+  1. the item's **own split** — one node at 100 % (attribution mode
+     «целиком»), or two or more nodes with their percentages (mode «по
+     долям»), spec 339 EARS-570;
+  2. the **hours rule** of EARS-358, for an item filed as shared (mode «по
+     часам»);
+  3. otherwise, and for any part the hours rule leaves, the node the item is
+     booked on, marked «не распределено» (EARS-360).
+
+  An expense posting with no intake item stays on the node it was booked
+  on, as its own split.
+
+- **EARS-358.** The **hours split** of a member for an hours period shall be
+  each node's share in the hours the member logged for that period: the
+  node's hours ÷ the member's total hours of the period (spec 124
+  EARS-101/102). Under the hours rule a **payout** takes its payee's split —
+  the payee being the member its counterparty links to (spec 339 EARS-569) —
+  for the hours period the payout pays (spec 339 EARS-572); any **other**
+  expense takes its request author's split — the item's `created_by` — for
+  the hours period whose dates contain the operation's `occurred_on`.
+  _(owner: the payee's hours for a payout, the author's for anything else;
+  owner, 2026-12-09, Q2: «that month» read per choice 6; owner, 2026-12-10,
+  Q3: the payee's member found through the counterparty's link)_ A node may
+  be any node of the tree — the root's common node, a project, a subproject
+  or a lesson (spec 124 EARS-101). Hours the member logged without a node
+  form an undistributed share. IF the counterparty links to no member, no
+  such period exists, or the member logged no hours in it, THEN the hours
+  rule yields nothing and the whole value stays per EARS-357 item 3; an
+  undistributed share stays the same way. A team payout (EARS-354) whose
+  payee logged no hours in its period is a data-quality signal only: its
+  drill-down row (spec 584 EARS-737) is marked «нет часов за период», and
+  nothing is refused.
+- **EARS-359.** WHERE an expense's purpose has `product_binding = required`,
+  the hours rule shall not apply: the request names its lesson (EARS-320),
+  and an item filed without a split of its own reads as its own split, 100 %
+  on that lesson. WHERE the binding is `forbidden`, no part of the expense
+  shall be attributed to a lesson — spec 339 EARS-570 refuses such a split
+  line, and an hours share the member logged on a lesson counts, for such
+  an expense, on that lesson's subproject (agent zone: the binding is the
+  purpose's rule and the hours are the member's, so the share is kept at the
+  nearest node the binding admits rather than left undistributed).
+- **EARS-360.** A value or part that EARS-357 item 3 leaves on a node shall be
+  shown there as «не распределено», with its sum, in every reading that
+  shows the node and its drill-down, and shall never be spread onto the
+  node's children, siblings or parent. A value that a split of one line puts
+  on its node is the filer's own attribution and carries no such mark.
+- **EARS-361.** A value `v` attributed by weights `w₁…wₙ` (summing to one)
+  shall be split into parts that sum to `v` exactly: each part is
+  `⌊v × wᵢ⌋` toward zero, and the minor units left over go one each to the
+  parts with the largest remainders, ties broken by node code in ascending
+  order and then, for two parts on one node, by source in the order EARS-362
+  lists them. Every weight shall be an exact rational and every part shall
+  be computed in integer arithmetic, never in floating point: a share in
+  basis points is `bpᵢ ÷ 10 000`, and an hours weight is `hᵢ ÷ H`, each
+  hours value taken as the decimal its stored `double precision` prints as
+  (the shortest form that reads back to the same value), so a part is
+  `⌊v × hᵢ ÷ H⌋` over integers. The same weights shall split the value's amount in any display
+  currency (spec 584 EARS-728/729), after that amount is converted, so every
+  line, month and drill-down row sums exactly in every currency. The part
+  (b) exchange results are not attributed (EARS-352). A part of a
+  provisional value is provisional, a part of a withheld value is withheld
+  (spec 584 EARS-719/720).
+- **EARS-362.** Every attributed part shall carry its **source** — own split,
+  the payee's hours (naming the member and the period), the author's hours
+  (the same), or not allocated — and every drill-down row that shows a part
+  shall show it (spec 584 EARS-737).
+
+#### The platform investment split
+
+- **EARS-363.** The finance module shall keep one **capitalisation policy**:
+  the **platform node** — a project, a child of the root, that carries the
+  infrastructure and development spend which builds, out of one fund, both
+  BBM's platform and the partner project's; the **partner project** —
+  another child of the root (now Doctor School); and **BBM's share**, a percentage
+  with two decimals from 0 to 100. It is recorded on `/p/finance` beside the
+  budget reading (spec 584 EARS-741) by a session holding `finance-approve`
+  and refused to any other however it is reached, exactly as a budget is
+  (EARS-339); the system shall refuse the same node as platform and partner.
+  Every change is audited (spec 201) and no history table exists. Its
+  values are data entered through that form and shall be written by no
+  migration, seed or production fixture; a test fixture uses synthetic
+  values, and the docs may quote the owner's stated share as the example it
+  is. WHILE no policy is recorded, no node is the platform and nothing is
+  split. _(lead, encoding the owner's rule of 2026-12-10 — choice 8: the
+  configurable partner project and the platform subtree as «the shared
+  spend» are the lead's)_
+- **EARS-364.** The split shall be taken **part by part**. For every part
+  `p` that EARS-357 attributes to the platform node's subtree, the
+  **investment in BBM's platform** shall be
+  `b = round_half_away_from_zero(p × s)`, `s` BBM's share as an exact
+  rational (basis points ÷ 10 000), and the **investment in the partner's
+  platform** `p − b`. Both are readings of `p` where
+  `p` is: neither moves to another node, and neither enters the spend, the
+  budget or the runway of the partner project or of any other node — the
+  owner's rule is that none of the platform's spend is charged into Doctor
+  School's cost. Both are dated on `p`'s own operation (its `occurred_on`)
+  and, in a display currency, computed from `p`'s amount in that currency
+  (EARS-361) — so they convert with the value they come from (spec 584
+  EARS-728) and sum to `p` exactly in every currency. Each is provisional
+  exactly when `p` is (EARS-361); IF `p` is withheld (spec 584 EARS-720),
+  THEN both are withheld with it, and they appear when the value does
+  (EARS-356). Spend outside the platform node's subtree — the root's own
+  common spend included — is not split; shared infrastructure or
+  development spend booked outside it enters the split only when an own
+  split re-attributes it to the platform node (spec 339 EARS-571; choice
+  8). _(owner, 2026-12-10: of the shared infrastructure and development
+  spend, 3 % counts as the investment in BBM's platform and the rest as the
+  investment in Doctor School's, with no charge into Doctor School's cost;
+  agent zone, choice 9: the part-by-part computation, its dating and its
+  provisional/withheld rules)_
+- **EARS-365.** The share in force shall apply to every month: WHEN BBM's
+  share, the platform node or the partner project changes, every reading,
+  past months included, shall re-derive with the new values (owner:
+  changing the share recomputes history). Earlier values stay readable in
+  the audit trail only.
+- **EARS-366.** The platform node's own reading — its budget included —
+  shall be read on its full attributed spend, all of which stays on it, and
+  shall show beside it the two investments of EARS-364, labelled
+  «вложение в платформу BBM» and «вложение в платформу \<партнёр\>» with
+  the share in force. The partner project's reading shall show the
+  investment in its platform as a labelled figure beside its own spend, never
+  inside its spend, its budget or its runway. The root shall show both
+  investments as figures of their own (spec 584 EARS-740). Every one of
+  these figures is windowed by the operation dates its parts carry
+  (EARS-364), so a budget's `starts_on` cuts them like any other value.
+  _(owner, 2026-12-10; the placement of the figures is the lead's)_
+
+#### Invariants and history
+
+- **EARS-367.** Every intake item posted before the request attribution of
+  spec 339 EARS-570 exists shall read as its own split of one line, 100 % on
+  the node it was booked on — what its filer said under the one-project rule
+  — so this amendment moves no historical value by the hours rule. _(owner,
+  2026-12-09, Q1: history does not move)_ An own split entered on such an item
+  later (spec 339 EARS-571), its lines on any nodes of the tree whatever
+  node the item was booked on, re-attributes it with no reversal; that is
+  how a bucket project's historical payouts (#521) are re-attributed, by the
+  owner's instruction. The hours rule is no route for history: an
+  assessment saved before this amendment carries no distribution and a
+  closed period cannot gain one (spec 124 EARS-104/105). An expense posted
+  with no intake item is re-attributed only by reversal and re-entry
+  (EARS-314).
+- **EARS-368.** Attribution shall never change a total: for every value the
+  parts sum to it (EARS-361), the root's «spent» and every §D figure
+  (EARS-340…345) are the same with or without the overlay, the policy or the
+  member links, and the EARS-344 relation is untouched. Only expense values
+  are attributed: a transfer, a conversion leg, a contribution and a
+  reimbursement are never attributed and never enter a node's spend. Money
+  that is not BBM's is not recorded in BBM's books at all (#682, owner
+  2026-12-09), so it never reaches the overlay. Attribution splits what was
+  posted — the paid value — and never a request's claimed amount; a variance
+  between them stays visible on the request (#630).
+
+**Coexistence with #630.** The debt model that issue brings changes how
+money moves between accounts and parties; it adds no expense value and so no
+attribution input. Whatever «owed to members» becomes under #630 (party
+balances, an advance as its own line), the dashboard's «debts» reads that
+figure (spec 584 EARS-733).
+
+**Coexistence with #518 forks 8–9 and #521.** Fork 8 («people twice») is
+settled for this section's needs by the counterparty's member link (spec 339
+EARS-569); fork 9 («the bucket project») by the request split and the hours
+rule, read-time rather than posted per product — the per-product allocation
+shape #521 proposed is superseded. The liability view's resolution of a
+member through the link, and re-attributing the bucket's historical rows by
+the owner's instruction (EARS-367), stay #521's; its re-scope is the owner's
+call, proposed on #521.
 
 ## Accounting policy — rulings accepted at the stage-2 go
 
@@ -880,6 +1455,16 @@ The owner ruled (decision 22) that overhead treatment follows proper-accounting
 best practice, researched by this spec and signed off at the go. All three
 rulings below were **accepted by the owner on 2026-08-26 (#338)** — ruling 1
 with five amendments, folded into its text.
+
+_(Amended 2026-12-09 by §E (#701): the owner's
+decisions of 2026-12-08 introduce percentage bases — a request's own split
+and logged hours — for the read-time attribution overlay of EARS-356…362,
+and the platform investment split of EARS-363…366 is a percentage of the
+platform's spend. Ruling 1's «no allocation base in v1» (ladder step 3)
+and ruling 2's «it is not split by percentage» no longer bind that overlay.
+The ledger side of both rulings stands: the binding is still declared on the
+purpose, product attribution on a posting is still direct, and nothing is
+posted by an allocation (EARS-334).)_
 
 **Ruling 1 — product-less overhead (closes #338 OQ4).** The governing texts for
 a service/digital product are IAS 38.67(a) (selling, administrative and other
@@ -1000,14 +1585,25 @@ migrations.
 
 ## CRUD check (task-cycle stage 1a)
 
-| Resource (`/p/admin/finance/…`) | Create                                                                        | Read                                  | Update                                                                        | Delete                                                             |
-| ------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| currencies                      | yes (code, name, precision)                                                   | yes                                   | name; precision only while unused (EARS-303)                                  | retire; hard delete only if never referenced (EARS-308)            |
-| accounts                        | yes (money kinds only)                                                        | yes (system accounts shown read-only) | name                                                                          | retire; same rule                                                  |
-| projects                        | yes                                                                           | yes                                   | name                                                                          | retire; the fund row is neither retirable nor deletable (EARS-304) |
-| products                        | yes (under a project)                                                         | yes                                   | name, sale price                                                              | retire; same rule                                                  |
-| purposes                        | yes (binding mandatory, EARS-306)                                             | yes                                   | name, category link, binding (admin only, EARS-331; history stands, EARS-332) | retire; same rule                                                  |
-| categories                      | yes (the table ships empty; first values follow owner review of real history) | yes                                   | name, allocable flag                                                          | retire; same rule                                                  |
+| Resource (`/p/admin/finance/…`) | Create                                                                        | Read                                  | Update                                                                        | Delete                                                                 |
+| ------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| currencies                      | yes (code, name, precision)                                                   | yes                                   | name; precision only while unused (EARS-303)                                  | retire; hard delete only if never referenced (EARS-308)                |
+| accounts                        | yes (money kinds only)                                                        | yes (system accounts shown read-only) | name                                                                          | retire; same rule                                                      |
+| projects                        | yes                                                                           | yes                                   | name                                                                          | retire; the fund row is neither retirable nor deletable (EARS-304)     |
+| products                        | yes (under a project)                                                         | yes                                   | name, sale price                                                              | retire; same rule                                                      |
+| purposes                        | yes (binding mandatory, EARS-306)                                             | yes                                   | name, category link, binding (admin only, EARS-331; history stands, EARS-332) | retire; same rule                                                      |
+| categories                      | yes (the table ships empty; first values follow owner review of real history) | yes                                   | name, allocable flag                                                          | retire; same rule                                                      |
+| projects — tree (§E)            | yes: project or subproject, with parent and code (EARS-346/347)               | yes, as a tree with codes             | name, code, parent — into an accepted shape only (EARS-347/349)               | retire; refused with an unretired child or as a policy node (EARS-349) |
+| products — lessons (§E)         | yes: under a subproject, with a code (EARS-346/347)                           | yes, in the tree with codes           | name, sale price, code, parent (EARS-349)                                     | retire; same rule                                                      |
+| purposes — payout (§E)          | the payout attribute is set at creation like the binding (EARS-353)           | yes                                   | the payout attribute (reference administration, audited)                      | — (the purpose's own rule)                                             |
+| counterparties — member (§E)    | member link set at creation or later (EARS-354, spec 339 EARS-569)            | yes                                   | the member link                                                               | — (the counterparty's own rule, spec 339)                              |
+
+§E on `/p/finance` (not `/p/admin`), by `finance-approve` only: a **budget on
+any node** — create, read by every member, update with an audit trail, retire,
+never delete (EARS-351, as EARS-339); the **capitalisation policy** — create
+once, read by every member, update (platform node, partner project, BBM's
+share) with an audit trail, no delete and no retire — the policy is changed,
+never removed (EARS-363).
 
 Deliberately unsupported: creating/editing system accounts (EARS-305); any
 cabinet surface for operations or postings — the fact core is written only by
@@ -1017,7 +1613,12 @@ second unretired budget on one project (EARS-338); any budget surface in
 `/p/admin` — the budget is recorded on `/p/finance` by `finance-approve`, read by
 every member, edited with an audit trail and retired, never deleted (EARS-339);
 a cabinet surface for contributions — they enter through intake (spec 339 EARS-567; EARS-337);
-editing or retiring the system `equity` accounts (EARS-335).
+editing or retiring the system `equity` accounts (EARS-335). §E adds: a
+budget on a node in another currency than the root's (EARS-351); a second
+capitalisation policy, or a policy whose platform node is not a child of the
+root (EARS-363); posting an allocation, a split or a platform charge
+(EARS-334/356); editing a booked node after posting (spec 339 EARS-571); an
+hours split on a lesson or on the root (spec 124 EARS-101).
 
 ## Acceptance scenarios
 
@@ -1100,6 +1701,34 @@ Owner walkthrough, on a live stand, after the go and the build:
    (EARS-340 items 3 and 5). The reading surface is #584's; until
    it ships, the agent reads the module's query on the stand and pastes the
    figures into the issue.
+10. **The tree, its codes and whose cost a value is** (§E, 2026-12-09). In
+    `/p/admin`, under «Фонд BBM», create two projects, a subproject under the
+    first and a lesson under the subproject, each with a code — every list
+    shows the code beside the name; a second node with a code that differs
+    only in letter case, a subproject under the root, a project under a
+    project and a lesson directly under a project are each refused with a
+    readable message (EARS-346/347). On a stand migrated from a copy of the
+    pre-amendment references, each former product shows as a subproject of
+    its project and its old postings read there (EARS-350). As a
+    `finance-approve` holder, record a budget on the first project in the
+    root's currency — its reading shows only its subtree's spend, and the
+    root shows how much of its limit is carved out; a budget in another
+    currency is refused (EARS-351/352). Link a contractor counterparty to a
+    platform member: every past payout to it moves from «Подрядчики» to
+    «Команда» in every reading, with no request edited; remove the link and
+    it moves back (EARS-354/355). File three requests: one on the lesson «целиком» — 100 % on
+    the lesson; one service request «по часам» by a member who logged hours
+    on both projects in that period — split in proportion to those hours, the
+    parts summing exactly to the amount, each naming «часы автора»; one «по
+    часам» by a member with no hours that period — it stays on its booked
+    node marked «не распределено» (EARS-357…362). Record the capitalisation
+    policy with the second project as the platform node, the first as the
+    partner and BBM's share 3 %: the platform's reading and budget keep its
+    full spend with «вложение в платформу BBM» (3 %) and «вложение в
+    платформу \<партнёр\>» (97 %) beside it; the first project's spend and budget do not
+    move and show the investment in its platform beside them; the root
+    shows both investments and its «spent» is unchanged; change the share to
+    5 % — every past month re-derives (EARS-363…366, EARS-368).
 
 ### Verified by CI, not by the owner
 
@@ -1195,6 +1824,26 @@ pinned rather than assumed.
    not alter the pair rate. The final RUB aggregate `10_000` plus converted USD
    `22_500` makes an exact RUB total `32_500`. Endpoint money postings, the fee
    and system legs create no additional pair-rate event.
+
+**§E (2026-12-09, #701) — CI, on synthetic ledgers.** The tree shapes and
+code uniqueness (EARS-346/347); a lesson moved after a posting: its reversal
+is accepted and every reading rolls both under the new parent (EARS-349/350);
+the migration's refusal while a product sits under the fund, and its
+conversion of every earlier product into a subproject with the postings
+naming it read there, reversals included (EARS-350); a lesson directly under
+a project refused (EARS-346); a node budget refused without a root budget
+and the root's retirement refused under a node budget (EARS-351); the
+attribution order and its sources, hours on a lesson and on the root's
+common node, and an hours share on a lesson counted on its subproject for a
+`forbidden` purpose (EARS-357…362); largest-remainder splits computed in
+integers, including a tie between two parts on one node and hours that are
+not binary fractions (EARS-361); the platform split per part — the
+investments in BBM's and in the partner's platform summing exactly to the part in `B` and in a
+second display currency, a mid-month `starts_on` cutting them by the
+operation's date, a withheld platform part withholding both, and the
+partner project's spent, budget and burn unchanged by the policy
+(EARS-364/366); every total unchanged with and without the overlay, the
+policy and the member links (EARS-368).
 
 ### §D fixtures — budget and funding (CI)
 
@@ -1343,8 +1992,29 @@ every fixture whose figures are numeric also asserts EARS-344's identity.
 - Reclassification of a posted operation (moving a dimension without reversing
   it): in F1 and F2 the only correction is reversal (EARS-313/314/332). There is
   no read-time category substitution or posting-mutation reclassification.
+  _(Amended 2026-12-09 by §E (#701): posting-mutation
+  reclassification stays out. Two read-time readings are now in scope and
+  touch no posting: the «Команда» / «Подрядчики» class of a payout, read from
+  the payee counterparty's member link (EARS-355), and a value's attribution, which an
+  approver may correct on a posted item (EARS-356, spec 339 EARS-571).)_
 - Any allocation, absorption or ABC run: F1 posts none by design (EARS-334) and
-  F3 computes such views as overlays.
+  F3 computes such views as overlays. _(Amended 2026-12-09 by §E (#701): the
+  attribution overlay of EARS-356…362 — own split, hours rule — and the
+  platform investment split of EARS-363…366 are in scope now and are still
+  never posted; absorption into unit cost and any other allocation view stay
+  F3's.)_
+- §E, not now: the 1C export file itself (a later issue once open input 1
+  fixes the code format); charging any part of the platform's spend into
+  another project's cost (the owner's rule is that none is charged,
+  EARS-364); pushing an unallocated part down to lessons; the lesson
+  unit-cost / break-even formula — platform amortisation, preparation costs,
+  contact cost — which is the finance lead's unit-economics model, outside
+  #700 (§E only collects the costs and hours on nodes it needs); the 3 % of
+  Doctor School's profit to the BBM fund (income side, deferred with its
+  trigger in «Open questions — §E»); dated membership (the same); a history
+  screen of the capitalisation policy (the audit trail holds it);
+  attributing income by split or hours (income is booked on its node and
+  read there).
 - Reports beyond the balances card: operations register UI; period P&L and
   period cash flow; project/category/product cuts; unit cost, break-even and
   capitalization display; comparison and drill-down — **F3 (#340)**. The
@@ -1400,3 +2070,60 @@ One data question is routed, not open here: whether a payment agent holds a
 prepaid BBM balance. It belongs to #583 (opening the real money accounts in production); if such a balance
 exists it is a money account (EARS-301) and enters this reading as company
 money, and nothing in this amendment is built for it.
+
+### Open questions — §E (2026-12-09, #701)
+
+**Open input 1 — the node code format.** The format and numbering of the
+node codes come from the finance lead's 1C requirements (owner, 2026-12-08).
+Until they are recorded on #701, EARS-347 accepts any non-empty unique code;
+#705 cannot close without the format, and the 1C export is a later issue.
+
+**Deferred, each with its trigger:**
+
+- **Gross or net profit for the 3 % to the BBM fund.** WHEN Doctor School
+  has revenue, 3 % of its profit goes to the BBM fund (owner, 2026-12-10);
+  the owner said gross profit and the finance lead said net, so
+  the base is settled before it is built. _Trigger:_ Doctor School's first
+  revenue. Nothing in §E reads or builds it.
+- **Dated membership.** «Команда» reads the counterparty's member link as
+  it stands now (EARS-354/355), so a person who moves between contractor and
+  team re-labels all their past payouts at once. _Trigger:_ the first person
+  who switches status with payouts on both sides of the switch, or the start
+  of the circles/membership module — whichever comes first.
+
+**Decided on the #704 header draft, not in this spec.** Q7 — the sober
+runway (spec 584 EARS-734): the remaining limit minus approved-but-unpaid
+expense requests, divided by the higher of the last complete month's spend
+and the trailing average. Q8 — «debts» in the header (spec 584 EARS-733):
+money owed to members (EARS-343), with the approved-but-unpaid requests shown
+beside it as a separate labelled figure. Both stand as the lead's readings
+in those clauses; the owner decides them on the #704 header draft shown on
+real numbers, and a different answer is folded into spec 584 there.
+
+**Answered on this amendment's PR (#712, 2026-12-09/10).** Q1 (a request on
+one node is its own split; history does not move), Q2 (the work period a
+payout pays), Q3 (membership via the member link, no flag), Q9 (hours on
+any node, the lesson and the root's common node included, optional) and the
+corrected platform split (which made the earlier Q4 — distributing a charged
+share — and Q5 — the platform's budget read on a retained share — moot) are
+the owner's answers, folded into the «What the owner decided» bullets and
+the clauses they name. Q6 (the class in place of the category line; a
+payment agent's commission as its own expense) and Q10 (only
+`finance-approve` corrects a posted item's attribution, spec 339 EARS-571)
+were closed by the lead.
+
+**Agent-zone choices — recorded, not asked.** Engineering choices inside the
+owner's decisions; each is stated in its clause and listed here so the owner
+sees the whole set: booked vs attributed, and attribution never bounded by
+the booked node (choice 1, EARS-356, spec 339 EARS-571); the fund as root
+and node budgets carved from its limit, over-carving shown not refused, a
+node budget only under a root budget in the same currency (choice 2,
+EARS-351); the lesson as a product row, today's products converted into
+subprojects with their postings read there, a lesson rolled up under its
+current parent, reversals exempt from the parent check and a pre-migration
+check for products under the fund (choice 3, EARS-349/350); an hours share
+on a lesson counted on its subproject for a `forbidden` purpose (EARS-359);
+the platform split taken part by part (choice 9, EARS-364); exact rational
+arithmetic (choice 10, EARS-361); the form's preselected attribution mode
+(spec 339 EARS-570, a control default — the filer always sees and can
+change it).

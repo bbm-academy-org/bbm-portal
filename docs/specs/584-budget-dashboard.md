@@ -1,7 +1,7 @@
 ---
 status: In dev
 issue: 584
-updated: 2026-11-26
+updated: 2026-12-09
 ---
 
 # Finance — BBM budget dashboard: burn, runway, waterline — spec (issue #584)
@@ -11,6 +11,13 @@ updated: 2026-11-26
   class for the whitelist — the visual language) and #586 (the build). #586 is
   also blocked by #583 (real posted data) and depends on #593, which builds the
   spec 338 §D read model this screen renders.
+- **Issues (§I, project selector, header and attribution, 2026-12-09):**
+  #701 (the methodology amendment that adds §I here and §E to spec 338)
+  under #700 «finance dashboard v2», a sub-issue of epic #115. The header row
+  and the revised runway are #704; the project selector and per-node
+  readings #706; the «Команда» / «Подрядчики» grouping #707; the platform
+  investment figures and the capitalisation policy form #709. The figures they
+  read are spec 338 §E (EARS-346…368).
 - **Go:** Anton, in chat on 2026-11-26, chose «Да, параллельно» — build #586
   on synthetic data before #583 lands; the spec itself was settled in PR #600.
 - **Product source:** `docs/product/finance/340-product.md` → «BBM's budget» and
@@ -164,6 +171,13 @@ provisional rendering (EARS-719/720); how any of it looks is #585's whitelist
 row and the owner's Stage-A pick — this spec fixes forms and data only, and
 names no colour, font or library.
 
+_(Amended 2026-12-09 by §I (#701): above tier 1
+the header gains the project selector (EARS-730) and a first row of five
+figures — investment, income, spent, debts, account balances — with the net
+result as a loss (EARS-733); tier 1 then reads the selected node. The order
+of the tiers below is unchanged; the visual direction is the redesign's
+Stage-A pick under #700.)_
+
 **Design-source:** the covering provenance row for this route,
 `src/app/(platform)/p/(workspace)/finance/reports/budget/**`, is `finance/BudgetDashboard.html`
 at `fidelity: visual` — the owner's Stage-A pick, Антон, 2026-11-25, recorded on
@@ -220,6 +234,11 @@ decimal, rounded half away from zero.
   figure, read no posting and import no table file (ADR-004 §6), and no
   bucket or group shall re-value an item: a value enters a month, a line or a
   drill-down row exactly as the replay produced it.
+  _(Amended 2026-12-09 by §I (#701): a value may now
+  enter a reading as several **parts** — its spec 338 EARS-356 attribution —
+  each part entering exactly one line, month or row; the parts sum exactly
+  to the value in every display currency (spec 338 EARS-361), so no group
+  re-values an item.)_
 - **EARS-703.** The header shall show the budget's name, its currency `B`, its
   `starts_on`, and the moment the reading was computed (US-14). WHILE any
   shown figure includes a provisional value (EARS-719), or a Bank of Russia
@@ -267,6 +286,13 @@ decimal, rounded half away from zero.
   provisional mark under EARS-719. It is computed in `B` and is the same
   number in every display currency; in another currency the averages beside
   it are the converted ones (EARS-722 items 3 and 4).
+
+  _(Amended 2026-12-09 by §I (#701): the runway's
+  numerator, divisor and case list are EARS-734's — remaining less the
+  approved commitments, divided by the higher of the last complete month and
+  the exact trailing average, with a case for a limit promised but not yet
+  spent. The rounding, the provisional mark and the net-burn cash view
+  stay.)_
 
 ### C. Contributed vs spent (cash)
 
@@ -369,6 +395,11 @@ months available)`, months with no spend counted as zero, each rounded once
   no project, category or counterparty, and each grouping's lines shall sum
   exactly to the period's spent. A retired category, project or counterparty
   keeps its line under its current name.
+  _(Amended 2026-12-09 by §I (#701): the project
+  grouping reads the attributed parts of the selected node's subtree, one
+  line per child plus «— общее» (EARS-735), and the category grouping shows
+  payouts under «Команда» / «Подрядчики» (EARS-736); a part is grouped by
+  the node it is attributed to, not the node it was booked on.)_
 - **EARS-717.** Lines shall be ordered by value, largest first, with the
   exchange-result line last; each shall show its value in the reporting
   currency and its share of the grouping's shown total as a percentage
@@ -672,6 +703,161 @@ check.
   concerns, or above the form when it concerns none. The submit control shall
   be disabled while a write is pending.
 
+### I. Project selector, header and attribution (2026-12-09, #701)
+
+_New 2026-12-09 (#701, umbrella #700). The figures are spec 338 §E
+(EARS-346…368) and §D; this section fixes how the dashboard reads them per
+node and what its header shows. The header's direction is the owner's own
+at the 2026-12-03 meeting — make it alarming: spend with no income against
+the investment, debts and balances, the net result in red, a runway less
+optimistic. The owner's answers of 2026-12-09/10 on the PR are folded in,
+and the owner gave the go on the amended text on 2026-12-10; Q7 and Q8 stay the lead's readings until the owner decides them on the #704
+header draft (spec 338 → «Open questions — §E»)._
+
+- **EARS-730.** The header shall offer a **project selector** listing the
+  root «Фонд BBM» and every node that carries an unretired budget (spec 338
+  EARS-351), as a tree indented by level with each node's code beside its
+  name. The choice shall travel in the page URL as `node`, an unknown,
+  retired or unbudgeted node falling back to the root, which is the
+  default. It shall govern every tier; the currency switch and the period
+  selector keep their own scope (EARS-715, EARS-722).
+- **EARS-731.** WHEN a node other than the root is selected, the glass, the
+  runway, the monthly burn, the waterline and the breakdown shall read that
+  node's budget and the spec 338 EARS-352 figures of its subtree — spent
+  being the part (a) values attributed into it, windowed by that budget's
+  own `starts_on`; the money tier (EARS-708/709) exists only at the root.
+  The header row's debts and account balances (EARS-733) stay figures of
+  BBM as a whole and shall be labelled «по всему BBM» on a non-root node.
+- **EARS-732.** The glass of a node whose limit is carved into budgets
+  below it shall show, beside its own figures, the part of its limit carved
+  out and the part not carved — the latter shown negative WHEN the
+  descendants' limits exceed the node's (spec 338 EARS-351); nothing is
+  refused for it.
+- **EARS-733.** Above tier 1 the header shall show one **first row** of
+  figures, in this order:
+  1. **Investment** — the selected node's limit; at the root, the overall
+     investment limit;
+  2. **Income** — the node's income in the budget's window, shown even at
+     zero;
+  3. **Spent** — the node's spent (EARS-731);
+  4. **Debts** — owed to members (spec 338 EARS-343), and beside it,
+     labelled «одобрено к оплате», the sum of approved and not yet posted
+     `expense` items — a reimbursement transfer awaiting posting is not
+     counted, its debt being already in «owed to members» — each converted
+     to `B` exactly as the payment queue converts it (spec 339 EARS-550);
+     IF any such item has no Bank of Russia rate there, THEN the sum is
+     withheld, naming the currency (EARS-720);
+  5. **Account balances** — cash at cost labelled «по себестоимости»,
+     opening to the per-account rows of the `/p/finance` balances card.
+
+  Below it the **net result** — income − spent — shall be shown as a loss,
+  «убыток», in the loss colour while it is negative. Every figure follows
+  the currency switch as tier 1 does (EARS-722) and carries the provisional
+  and withheld marks of §F. _(owner, meeting 2026-12-03: the five figures
+  and the net result as a loss in red; lead reading, decided by the owner on
+  the #704 header draft — Q8 in spec 338 §E: what «debts» is, and «одобрено
+  к оплате» beside it)_
+
+- **EARS-734.** Runway shall be (remaining − **committed**) ÷ **burn**, in
+  months, one decimal, rounded toward zero, labelled «≈ N мес. при текущем
+  темпе», where **committed** is the approved and not yet posted `expense`
+  items (EARS-733 item 4) attributed into the selected node's subtree — by
+  their own split, a «по часам» item counting on its booked node (spec 339
+  EARS-570) — converted as in EARS-733 item 4, and **burn** is the higher of
+  the last complete month's gross burn `L` and the EARS-712 trailing average
+  gross burn taken exactly as `Σ ÷ N`, never its rounded display. The
+  runway is computed exactly — `(remaining − committed) ÷ L` or
+  `(remaining − committed) × N ÷ Σ`, whichever divisor is higher — and
+  rounded once. `L`, the average and committed are shown beside it, each
+  rounded for display, so a reader's check from the shown values agrees to
+  the shown decimal or differs only by that rounding. The cases shall be
+  decided in this order, the first that holds giving the answer:
+  1. remaining is withheld, or committed is withheld (EARS-733 item 4) →
+     runway withheld;
+  2. remaining is zero or negative → «лимит исчерпан»;
+  3. remaining − committed is zero or negative → «лимит занят одобренными
+     заявками», no number — the limit is promised, not yet spent;
+  4. any averaged month, or the last complete month, is withheld → runway
+     withheld;
+  5. no complete month exists yet → «нужен хотя бы один полный месяц», no
+     number;
+  6. burn is zero or negative → «за последние N мес. расходов по бюджету не
+     было», no number;
+  7. otherwise the number.
+
+  This supersedes EARS-707's numerator, divisor and case list; EARS-707's
+  rounding, provisional mark, independence from the period selector and
+  net-burn cash view stand. _(owner: a less optimistic runway; lead
+  reading, decided by the owner on the #704 header draft — Q7 in spec 338
+  §E: this rule)_
+
+- **EARS-735.** The breakdown's project grouping shall show one line per
+  child of the selected node with its subtree's attributed parts, plus one
+  line «\<node\> — общее» for the parts on the node itself (spec 338
+  EARS-348), and, under any line that holds them, a sub-line «не
+  распределено» with its sum (spec 338 EARS-360). The platform node's line
+  shall show, beside its value, the two investments it splits into (spec
+  338 EARS-366), and the partner project's line the investment in its
+  platform beside its value, never inside it. At the
+  root the lines and the exchange-result line shall sum exactly to the
+  period's spent (EARS-716); on any other node there is no exchange-result
+  line — the part (b) results belong to no node and count only at the root
+  (spec 338 EARS-352) — and the lines alone sum exactly to the node's spent.
+- **EARS-736.** The category grouping shall show a payout under «Команда»
+  or «Подрядчики» by its payee counterparty's member link at read time
+  (spec 338 EARS-354/355), and «Выплата без
+  получателя» where the payout names no counterparty (spec 338 EARS-355);
+  every other expense keeps its posted category.
+- **EARS-737.** A drill-down row (EARS-718) that shows a part rather than a
+  whole value shall show the part, the whole value small beside it, and the
+  part's source — own split, the payee's or the author's hours with the
+  member and the period, or not allocated (spec 338 EARS-362) — and, for a
+  team payout whose payee logged no hours in its period, the mark «нет
+  часов за период» (spec 338 EARS-358).
+- **EARS-738.** The methodology block (EARS-722 item 5) shall name the
+  attribution rules in plain words: a request's own split first, then the
+  hours of the payee or the author for the period, else «не распределено»
+  on the booked node; the payee's member link deciding «Команда» /
+  «Подрядчики» at read time; the platform split — of the shared platform
+  spend, BBM's share counted as the investment in BBM's platform and the
+  rest as the investment in the partner's, none of it charged into any
+  project's cost; and that changing
+  any of them re-derives past months.
+- **EARS-739.** The monthly burn of a selected node (EARS-710) shall be its
+  subtree's attributed parts bucketed by their operation's `occurred_on`
+  month; the platform split moves no value between nodes (spec 338
+  EARS-364), so it changes no node's burn.
+- **EARS-740.** At the root the header shall show the **platform
+  investment** — the platform node's attributed parts whose operation date
+  is on or after the root budget's `starts_on` — split into «вложение в
+  платформу BBM» and «вложение в платформу \<партнёр\>» (spec 338
+  EARS-364/366), as figures of their own beside spent, labelled with BBM's
+  share in force; they are part of spent, never added to it. WHILE no
+  capitalisation policy is recorded they are not shown.
+- **EARS-741.** WHERE the session holds `finance-approve`, the header shall
+  offer «Доли платформы», opening a form in a sheet with the platform node
+  and the partner project (two different picks among the root's children,
+  with codes) and BBM's share (a percentage with two decimals, 0–100),
+  prefilled when a policy exists;
+  saving writes the spec 338 EARS-363 policy through
+  `PUT /p/finance/api/capitalisation-policy`, and its success and refusals
+  behave exactly as the limit form's (EARS-723, EARS-727). The form shall
+  say that a change re-derives every past month. Any other session sees the
+  policy in the methodology block only.
+
+The budget limit form (§H) shall work on the selected node: «Задать
+бюджет» on a node without one, «Изменить лимит» / «Закрыть бюджет» on its
+own budget, the currency fixed to the root budget's on a non-root node
+(spec 338 EARS-351). Its refusals there follow EARS-351 and show as the
+form's readable messages (EARS-727): a budget on a node while the root has
+none, and closing the root's budget or changing its currency while a node
+budget is in force, naming those nodes.
+
+**Coexistence with #630.** WHEN #630 changes what «owed to members» is
+(party balances, an advance as its own line), EARS-733 item 4 shall read
+that figure; this section fixes the place in the header, not the debt
+model.
+
 ## CRUD check (task-cycle stage 1a) — the budget limit
 
 | Op     | Supported | How                                                                                                  |
@@ -683,7 +869,18 @@ check.
 
 Not supported in v1: a screen listing the limit's change history — the history
 is in `core.audit_event` (spec 201) and readable there; a budget on a project
-other than the fund (EARS-338 v1).
+other than the fund (EARS-338 v1). _(Amended 2026-12-09 by §I (#701): a
+budget may now be set on any node of the tree, with the same four
+operations on the selected node — spec 338 EARS-351.)_
+
+**§I — the capitalisation policy (spec 338 EARS-363):**
+
+| Op     | Supported | How                                                                                                                   |
+| ------ | --------- | --------------------------------------------------------------------------------------------------------------------- |
+| Create | yes       | `finance-approve`, EARS-741; at most one policy                                                                       |
+| Read   | yes       | every member — the methodology block (EARS-738) and the platform investment figure (EARS-740)                         |
+| Update | yes       | `finance-approve`, EARS-741 — platform node, partner project, BBM's share; each change audited and re-derives history |
+| Delete | **no**    | the policy is changed, never removed; its past values stay in the audit trail (spec 338 EARS-365)                     |
 
 ## Acceptance scenarios
 
@@ -748,10 +945,45 @@ ledger is written into the repo or the PR.
 13. **Close.** «Закрыть бюджет» → confirm: the page returns to «Бюджет не
     задан»; set the budget again to leave the stand as found (EARS-726,
     EARS-704).
+14. **The header row (§I).** At the root the first row reads investment,
+    income (zero), spent, debts with «одобрено к оплате» beside them, and
+    account balances «по себестоимости»; the net result shows as «убыток»;
+    runway says «≈ N мес. при текущем темпе» and, checked by hand from the
+    shown values — (remaining − committed) ÷ the higher of last month and
+    the trailing average — agrees to the shown decimal or differs only by
+    the display rounding EARS-734 names (EARS-733, EARS-734).
+15. **Per project.** Set a budget on a project as the approver, pick it in
+    the selector: the URL carries `node`, the glass and the burn show only
+    that subtree, the root's glass shows the carved part; debts and balances
+    say «по всему BBM» (EARS-730…732).
+16. **Where it went, per node.** The project grouping lists the node's
+    children and «— общее», with «не распределено» sub-lines where present;
+    the category grouping shows «Команда» and «Подрядчики»; a drill-down row
+    of a split request shows its part, the whole and the source (EARS-735…737).
+17. **Platform split.** As the approver set «Доли платформы» to the
+    platform project, the partner project and BBM's share 3 %: the root
+    shows «вложение в платформу BBM» (3 % of the platform's spend) and
+    «вложение в платформу \<партнёр\>» (97 %), the platform's line keeps its full spend
+    with both beside it, the partner's spend and budget do not move, and
+    the root's spent does not move; change it to 5 % and the past months
+    re-derive; as a member without the role the control is absent
+    (EARS-735, EARS-740, EARS-741, EARS-738).
 
 ### Verified by CI, not by the owner
 
 On synthetic ledgers built from spec 338's §D fixtures (no real amounts):
+
+- §I: every reading of every node sums exactly across its children, «—
+  общее» and «не распределено», in `B` and in each display currency; the
+  root's spent equal with and without the overlay, the policy and the
+  member links (spec 338 EARS-368); the runway's committed and burn terms, the exact
+  `Σ ÷ N` against a rounded one, a withheld committed sum, «лимит занят
+  одобренными заявками» and the rest of EARS-734's cases; a non-root node's
+  breakdown with no exchange-result line (EARS-735); the platform split
+  summing exactly to the platform's spend in every display currency, dated
+  by its operation, and leaving every node's spent and burn unchanged
+  (EARS-739/740);
+  the `node` URL fallback (EARS-730);
 
 - months and lines summing exactly to spent in `B` (EARS-702, EARS-710,
   EARS-716, EARS-718); a refund's reversal moving its month (EARS-714);
@@ -825,6 +1057,8 @@ On synthetic ledgers built from spec 338's §D fixtures (no real amounts):
 - The build and the live-stand acceptance — #586; the §D read model — #593.
 - A project filter over the whole screen (the per-project numbers are the
   project grouping and its drill-down); per-project budgets (EARS-338 v1).
+  _(Amended 2026-12-09 by §I (#701): both are now in scope — the project
+  selector (EARS-730) and budgets on any node (spec 338 EARS-351).)_
 - A forecast exhaustion date or any what-if — F5 (#342); runway is the one
   forward-looking ratio the owner asked for.
 - The register, P&L, cash-flow, unit-cost and break-even reports — F3 (#340).

@@ -2,7 +2,7 @@
 status: Draft
 epic: finance (#115) — see ./brief.md
 surface: user-facing
-updated: 2026-11-24
+updated: 2026-12-09
 ---
 
 # F3 — Reports: register, P&L, cash flow, unit cost, break-even (#340)
@@ -123,7 +123,12 @@ what they cost and what is left of that cost — and the budget's exchange-resul
 line is not the ledger's own exchange-result entries, which are kept per
 currency pair and miss holdings already spent. The budget reading is the one
 that adds up to the money contributed. Approved but unpaid requests are not spending (cash basis, decision 14
-stays deferred); income does not extend the limit. The limit is plan and the
+stays deferred); income does not extend the limit. _(Amended 2026-12-09,
+#701, owner go 2026-12-10: the budget is also read per project — a budget on
+any node of the project tree, carved from the overall limit, picked in the
+dashboard's header — and approved but unpaid requests, still not spending,
+are shown beside the debts and taken off the remaining limit for the
+runway only; US-31…US-36, spec 584 §I.)_ The limit is plan and the
 rest is fact, so the two are never blended into one line. Every number is in
 the budget's own currency and built from recorded operations (decision 18), with
 one exception the owner set: a member's card debt in a foreign currency counts
@@ -276,6 +281,28 @@ the two that decide the rest.
 - **US-30** — As a member, I can tell a provisional or withheld figure from a
   final one at a glance, and I see why it is so. _(lead reading of #581's
   provisional rule, recorded in spec 584)_
+- **US-31** — As a member, I pick a project in the dashboard's header and
+  every block reads that project's budget and spend, its subprojects and
+  lessons included. _(owner, 2026-12-08, #701; spec 584 §I)_
+- **US-32** — As a member, the first thing I see is the alarming truth: the
+  investment, income (zero), what is spent, the debts and the account
+  balances, with the net result shown as a loss in red. _(owner, meeting
+  2026-12-03, #704)_
+- **US-33** — As a member, the runway is sober: it takes off what is
+  already approved but not yet paid and divides by the faster of the last
+  month and the recent average. _(owner asked for «less optimistic»; the
+  rule is the lead's reading, decided by the owner on the #704 header
+  draft — Q7 in spec 338 §E)_
+- **US-34** — As a member, I see what goes to the team — payees linked to a
+  portal member — and what goes to contractors as two separate lines.
+  _(owner, 2026-12-08 and 2026-12-10, #701)_
+- **US-35** — As a member, I see the platform investment as its own
+  figures: of the shared infrastructure and development spend, the
+  investment in BBM's platform (now 3 %) and in Doctor School's (the rest), with none
+  of it charged into any project's cost. _(owner, 2026-12-10, #701)_
+- **US-36** — As a member, a cost nothing could place on a project is shown
+  as «не распределено» where it sits, never spread silently. _(owner,
+  2026-12-08, #701 — «stays on the project's common node, visibly»)_
 
 ## Flows
 
@@ -293,7 +320,12 @@ it → picking "the fund" or "all of BBM" widens them again. The same screens.
 Owner picks a project and its product (decision 9) → the report shows the
 allocatable cost attributed to the unit, its breakdown by category, the number of
 units the period produced, and the cost per unit → beside it, the break-even
-price and the current price if one is set.
+price and the current price if one is set. _(Amended 2026-12-10, #701: the
+lesson unit-cost and break-even formula — platform amortisation,
+preparation costs, contact cost — is the finance lead's unit-economics
+model and is not part of the dashboard v2 work (#700); that work only
+collects what the model needs, the costs and the hours on every node of the
+project tree, a lesson included — spec 338 §E.)_
 
 **Multi-currency total.**
 A period report opens in RUB and converts its operation amounts at **each

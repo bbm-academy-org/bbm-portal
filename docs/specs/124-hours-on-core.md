@@ -1,7 +1,7 @@
 ---
 status: In dev
 issue: 124
-updated: 2026-08-30
+updated: 2026-12-09
 ---
 
 # /p/hours on the `core` schema — data model & migration off JSON — spec (issue #124)
@@ -14,6 +14,16 @@ semantics below do not change. Their administrative surface moves to
 `/p/admin/hours/*` under claim-gated `/api/p/hours/admin/*` handlers. EARS-19
 and EARS-32 are superseded as stated inline; the old `/p/hours/admin` routes
 are deleted per spec 311 EARS-452.
+
+**Amendment, issue #701 (2026-12-09; owner go 2026-12-10, PR #712).** The owner
+decided on 2026-12-08 that the hours entry records hours **per project**, so
+that finance can attribute a payout or a shared expense by them (spec 338
+§E, EARS-356…358), and on 2026-12-10 that hours may sit on any node of the
+finance project tree, from the root's common node down to a lesson. This is the first domain change to the hours product
+since the cutover: an assessment may now distribute its hours across nodes
+of the finance project tree — «Hours per project» below, EARS-101…106. No
+spec 081 formula, snapshot or publication rule changes; the money side of
+an assessment is untouched. Build issue: #708 (under umbrella #700).
 
 ## Why
 
@@ -306,15 +316,75 @@ migration off JSON — **with no product change**: the owner's decision in sessi
   restoration if the archive rename already happened) is written into the
   cutover task's runbook.
 
+### Hours per project (2026-12-09, #701)
+
+_Ids continue the free hundred-block 101–199; this spec's earlier clauses
+keep their low ids (`docs/specs/README.md` → EARS)._
+
+- **EARS-101.** WHEN a participant saves an assessment for an open period,
+  the form shall let the participant distribute the period's hours across
+  nodes of the finance project tree — any node: the root, offered as
+  «BBM — общее», a project, a subproject or a lesson (spec 338 EARS-346),
+  retired nodes not offered — each node at most once, each amount ≥ 0 in
+  the same units and steps as `hours`. How detailed a distribution is — a
+  project or down to a lesson — is the participant's choice. The distributed sum shall not exceed the assessment's
+  `hours`; the system shall refuse a sum above it with a readable message
+  (EARS-20's pattern). The rest is **undistributed** and is shown as such.
+  Distributing is optional: an assessment with no distribution saves
+  exactly as today. _(owner, 2026-12-08: hours per project; owner,
+  2026-12-10, Q9 in spec 338 §E: any node, the lesson and the root's common
+  node included, distributing optional and the undistributed rest visible)_
+- **EARS-102.** The hours module shall store the distribution in
+  `core.hours_assessment_node` — `period` (FK → `hours_period`), `member`
+  (FK → `member`), and the node by exactly one of two columns — `node`
+  (nullable SQL FK → `core.finance_project`: the root, a project or a
+  subproject) or `lesson` (nullable SQL FK → `core.finance_product`), with
+  `CHECK (num_nonnulls(node, lesson) = 1)`, the shape of spec 339's split
+  lines — so a lesson row stores no parent, and a lesson moved later (spec
+  338 EARS-349) is read under its current parent with no stale one left in
+  a closed period; no TypeScript import of finance tables (ADR-004 §6);
+  `hours` (`double precision`, as the assessment's `hours`); two partial
+  unique indexes, (`period`, `member`, `node`) WHERE `node` IS NOT NULL and
+  (`period`, `member`, `lesson`) WHERE `lesson` IS NOT NULL, so no node
+  repeats in one assessment — written in
+  the same transaction and under the same advisory lock as the assessment
+  upsert (EARS-10), replaced whole on every re-save, and registered with the
+  audit-coverage guard (spec 201) in the PR that creates it. It shall change
+  no spec 081 formula and no stored snapshot, and it shall stay out of the
+  `preview_fingerprint` input (EARS-22) and out of the publication
+  messages (spec 100).
+- **EARS-103.** The dependency shall run one way per direction and never in
+  a cycle: the hours module shall not import the finance module — the
+  `/p/hours` route reads the node list (id, code, name, parent) from the
+  finance module's public API (its lessons included, each naming its
+  parent) and passes it to the form, and the hours
+  module validates a submitted node only by the SQL FK and the list it was
+  given; the finance module reads the distribution only through the hours
+  module's public API (ADR-002 §3; the dependency-cruiser rules of EARS-8
+  extend to the pair).
+- **EARS-104.** WHILE a period is closed, its distribution shall be
+  refused exactly as its assessment is (EARS-29); reopening allows it
+  again. A change of the period's dates (EARS-30) shall not touch the
+  distribution.
+- **EARS-105.** An assessment saved before this amendment shall have no
+  distribution: all its hours are undistributed, nothing is inferred, and
+  finance reads it as «no hours on any node» (spec 338 EARS-358). A
+  participant may add a distribution only while the period is open.
+- **EARS-106.** The summary on `/p/hours` shall show each participant's
+  distribution beside their hours — the nodes with their codes and hours,
+  and the undistributed rest — to every logged-in viewer of the summary
+  (the summary's existing audience, 081 §9).
+
 ### CRUD check (task-cycle stage 1a — forms unchanged, storage semantics restated)
 
-| Form                     | Create                                                        | Read                                       | Update                                                                                                                                | Delete                                                     |
-| ------------------------ | ------------------------------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| Participant (admin)      | upsert by email; unknown email also creates `member` (EARS-9) | table on `/p/hours` (member ∪ hours attrs) | «Изменить» pre-fills; email read-only; edits `name`/`role` on the shared registry                                                     | **not supported** (deliberate, 081 §16) — SQL escape hatch |
-| Period (admin)           | label + dates; ≥1 weekday                                     | list with status                           | label/dates with recompute (081 §24) **unless publication-locked** (spec 100 req. 12; EARS-31); open/close/reopen under the same lock | only while no assessments (081 §16)                        |
-| Assessment (participant) | self-only save in open period                                 | summary table, all logged-in               | re-save while open re-freezes snapshots (upsert, EARS-4)                                                                              | **not supported** (deliberate — history is the product)    |
-| Publication (admin)      | preview → publish per spec 100; one batch per period (EARS-6) | panel state                                | delivery updates the batch per spec 100                                                                                               | **not supported** (delivery record)                        |
-| Alias (member cabinet)   | kind + value (+ note), spec 311 EARS-444                      | member cabinet + member API (EARS-18)      | yes                                                                                                                                   | yes                                                        |
+| Form                               | Create                                                        | Read                                                                             | Update                                                                                                                                | Delete                                                                           |
+| ---------------------------------- | ------------------------------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Participant (admin)                | upsert by email; unknown email also creates `member` (EARS-9) | table on `/p/hours` (member ∪ hours attrs)                                       | «Изменить» pre-fills; email read-only; edits `name`/`role` on the shared registry                                                     | **not supported** (deliberate, 081 §16) — SQL escape hatch                       |
+| Period (admin)                     | label + dates; ≥1 weekday                                     | list with status                                                                 | label/dates with recompute (081 §24) **unless publication-locked** (spec 100 req. 12; EARS-31); open/close/reopen under the same lock | only while no assessments (081 §16)                                              |
+| Assessment (participant)           | self-only save in open period                                 | summary table, all logged-in                                                     | re-save while open re-freezes snapshots (upsert, EARS-4)                                                                              | **not supported** (deliberate — history is the product)                          |
+| Publication (admin)                | preview → publish per spec 100; one batch per period (EARS-6) | panel state                                                                      | delivery updates the batch per spec 100                                                                                               | **not supported** (delivery record)                                              |
+| Alias (member cabinet)             | kind + value (+ note), spec 311 EARS-444                      | member cabinet + member API (EARS-18)                                            | yes                                                                                                                                   | yes                                                                              |
+| Hours per node (participant, #701) | with the self-assessment in an open period (EARS-101)         | the summary, all logged-in (EARS-106); finance through the public API (EARS-103) | re-save while open replaces it whole (EARS-102)                                                                                       | a node is removed by re-saving without it; nothing in a closed period (EARS-104) |
 
 ## Acceptance scenarios
 
@@ -350,12 +420,22 @@ migration off JSON — **with no product change**: the owner's decision in sessi
    known external handle (e.g. the Mattermost login «dobroyar»); the member
    module lookup resolves it to the same person, and canonical email lookup
    resolves too. (EARS-14, EARS-17, EARS-18; spec 311 EARS-444)
+8. **Hours per project** (#701). In an open period the owner saves an
+   assessment of 120 hours with 60 on one project, 30 on a subproject, 10
+   on a lesson under it and 10 on «BBM — общее» — the summary shows the four
+   lines with their codes and «не распределено 10»;
+   distributing 130 is refused with a readable message; the computed rate,
+   accrual and the publication preview are the same as without the
+   distribution. Close the period — editing the distribution is refused
+   (EARS-101, EARS-102, EARS-104, EARS-106).
 
 ## Out of scope
 
 - Any UI or behavior change: approval flows, edit journals, post-publication
   locking beyond what spec 100 already ships — separate tasks if ever (owner,
-  2026-08-11).
+  2026-08-11). _(Amended 2026-12-09 by #701: hours per project,
+  EARS-101…106, is the one behaviour change taken in, by the owner's
+  decision of 2026-12-08; the rest of this line stands.)_
 - Further hours-cabinet redesign beyond the behavior-preserving move in #317.
 - `membership`, `event_log`, `outbox` tables and any propagation — epics #111
   tail / #113; this spec creates only `member` (+ `member_alias`) and the hours
