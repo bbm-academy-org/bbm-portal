@@ -51,11 +51,13 @@ export { REGION_GAP, REGION_SIZE, REGION_STRIDE, STOP_STEP, type Cell, type Side
  *      (EARS-828), two lines off the far edge;
  *   3. the rest in the file's order, an anchor before what is near it, each on
  *      the first free cell of its own preferences — around its anchor, or its
- *      home cell (picked by its id) — off the stops, the bands and the cells
+ *      home cell (picked by its id among the region's middle 3×3) — off the stops, the bands and the cells
  *      each obstacle's road needs, a place before the region's first obstacle
- *      (EARS-821/823/828); in the capital off its edge ring, kept for exits;
+ *      (EARS-821/823/828); in the capital off its edge ring, kept for exits,
+ *      off its middle cell, the castle's, and off the square in front of it;
  *   4. the road's cells laid again round everything standing (`relay`); where
- *      that fails, the fallbacks of `placeRegion` step objects aside.
+ *      a pinned object leaves it no way through, the file is rejected naming
+ *      that pin — nothing steps aside to make room for it (#717).
  *
  * Then every road is joined up on the world grid (EARS-829): from its own
  * capital exit, across the ground between regions to each region it passes,
@@ -96,7 +98,7 @@ export interface RoutedRoad {
    * obstacle's own cell for an obstacle, the road cell beside it for a place or a goal.
    */
   stops: Array<{ id: string; index: number }>
-  /** The capital side the road leaves by and that side's cell (0…7). */
+  /** The capital side the road leaves by and that side's cell (0…6). */
   exit: { side: Side; cell: number }
 }
 
@@ -174,11 +176,16 @@ function placeRegion(
     pinCells.set(item.id, { x, y })
   }
   if (input.capital) {
-    const other = pinned.get(keyOf(CASTLE_CELL))
-    if (other) {
-      errors.push(
-        `«${other}»: закреплён (pin) в клетке [${CASTLE_CELL.x}, ${CASTLE_CELL.y}] — там стоит замок столицы «${regionId}»; перенесите pin`,
-      )
+    for (const [c, what] of [
+      [CASTLE_CELL, 'стоит замок'],
+      [SQUARE_CELL, 'площадь перед замком'],
+    ] as const) {
+      const other = pinned.get(keyOf(c))
+      if (other) {
+        errors.push(
+          `«${other}»: закреплён (pin) в клетке [${c.x}, ${c.y}] — там, в середине столицы «${regionId}», ${what}; перенесите pin`,
+        )
+      }
     }
   }
   const exits = new Set<string>()
@@ -197,16 +204,11 @@ function placeRegion(
   const loose = items.filter((item) => !item.object.pin && !stopIds.has(item.id))
 
   /**
-   * One way of placing the region. `strict`: the road's stops are laid with
-   * every pinned object in their way; otherwise only the pinned stops — a
-   * pinned object that is not a stop blocks a stop's own cell, never the road
-   * to it, which is laid round it afterwards. `clear`: the other objects keep
-   * off the ground next to the places and goals on the road (`'fronts'`), or
-   * off the road as laid with the stops (`'road'`) — the fallbacks, where the
-   * road cannot be laid round them.
+   * The region's placement: the road's stops are laid with only the pinned
+   * stops in their way — a pinned object that is not a stop blocks a stop's
+   * own cell, never the road to it, which is laid round it afterwards (#699).
    */
-  const stage = (strict: boolean, clear: 'none' | 'fronts' | 'road') => {
-    const avoidRoad = clear === 'road'
+  const stage = () => {
     const taken = new Map(pinned)
     const local = new Map(pinCells)
     const bands = new Set<string>()
@@ -218,13 +220,11 @@ function placeRegion(
     }
     const free = (c: Cell) =>
       insideRegion(c) && !taken.has(keyOf(c)) && !bands.has(keyOf(c)) && !onRoad.has(keyOf(c))
-    const walkable = strict
-      ? free
-      : (c: Cell) => {
-          if (!insideRegion(c) || bands.has(keyOf(c)) || onRoad.has(keyOf(c))) return false
-          const id = taken.get(keyOf(c))
-          return !id || (!!byId.get(id)?.object.pin && !stopIds.has(id))
-        }
+    const walkable = (c: Cell) => {
+      if (!insideRegion(c) || bands.has(keyOf(c)) || onRoad.has(keyOf(c))) return false
+      const id = taken.get(keyOf(c))
+      return !id || (!!byId.get(id)?.object.pin && !stopIds.has(id))
+    }
 
     // 2. The road's stops (EARS-827): each from the road's stops before it,
     //    the pins and the bands only — never from the region's other objects
@@ -241,7 +241,7 @@ function placeRegion(
         free,
         walkable,
       })
-      if ('error' in laid) return { error: laid.error, relay: false }
+      if ('error' in laid) return { errors: [laid.error] }
     }
     const firstObstacleDepth = laid?.firstObstacleDepth ?? null
     const nearPart = (item: Item, c: Cell) =>
@@ -251,53 +251,52 @@ function placeRegion(
 
     // 3. Everything else, each on a cell of its own (`placeLoose`): off the
     //    pins, the stops, the bands, the cells each obstacle's road needs and
-    //    the capital's exits — and off the road between the stops only in the
-    //    fallback; otherwise that road is laid again round them (#699).
-    const provisional = new Set(road.map(keyOf))
-    const fronts = new Set(
-      clear === 'fronts'
-        ? (visit?.stops ?? [])
-            .filter((st) => st.list !== 'obstacles' && local.has(st.id))
-            .flatMap((st) => neighbours(local.get(st.id)!).map(keyOf))
-        : [],
-    )
+    //    the capital's exits, and never on a cell the road needs to get round
+    //    the others — the road is laid again round them (#699).
     const keep = laid?.keep ?? new Set<string>()
     const placed = placeLoose(
       loose,
       local,
       (c) =>
-        taken.has(keyOf(c)) ||
-        bands.has(keyOf(c)) ||
-        exits.has(keyOf(c)) ||
-        keep.has(keyOf(c)) ||
-        fronts.has(keyOf(c)) ||
-        (avoidRoad && provisional.has(keyOf(c))),
+        taken.has(keyOf(c)) || bands.has(keyOf(c)) || exits.has(keyOf(c)) || keep.has(keyOf(c)),
       nearPart,
       input.capital,
-      // An object never takes the cell the road needs to get round the others.
-      visit && laid && !avoidRoad
+      visit && laid
         ? (cells) =>
             !('error' in relay(visit, regionId, byId, taken, local, cells, exits, laid!.road))
         : undefined,
     )
     let regionRoad = laid?.road ?? null
-    if (visit && !avoidRoad) {
-      const final = relay(visit, regionId, byId, taken, local, placed.cells, exits, laid!.road)
-      if ('error' in final) return { error: final.error, relay: true }
+    if (visit && laid) {
+      const final = relay(visit, regionId, byId, taken, local, placed.cells, exits, laid.road)
+      if ('error' in final) {
+        return { errors: blockedBy(visit, laid.road) ?? [final.error] }
+      }
       regionRoad = final.road
     }
     return { local, placed, regionRoad, bands: laid?.bands ?? new Map<string, Cell[]>(), nearPart }
   }
 
-  // The road is laid round what stands; where it cannot be, the objects next
-  // to its places step aside, then its stops go round the pinned objects, and
-  // last the objects on its way step off it (spec 633 §C, #699).
-  let result = stage(false, 'none')
-  if (result.error !== undefined && result.relay) result = stage(false, 'fronts')
-  if (result.error !== undefined) result = stage(true, 'none')
-  if (result.error !== undefined && result.relay) result = stage(true, 'road')
-  if (result.error !== undefined) {
-    errors.push(result.error)
+  /**
+   * The road cannot be laid round what stands: the objects placed in step 3
+   * never take a cell it needs, so pinned objects that are not stops stand
+   * across its way. Named is every such pin on the road as first laid — the
+   * way it takes when it may pass through them — so one edit of the file
+   * clears them all. Nothing steps aside to make room (#717).
+   */
+  const blockedBy = (visit: RoadVisit, first: RegionRoad): string[] | null => {
+    const onFirst = new Set(first.cells.map(keyOf))
+    const across = [...pinCells].filter(([id, c]) => !stopIds.has(id) && onFirst.has(keyOf(c)))
+    if (across.length === 0) return null
+    return across.map(
+      ([id, c]) =>
+        `«${id}»: закреплён (pin) в клетке [${c.x}, ${c.y}] — перекрывает дорогу «${visit.road}»; перенесите pin`,
+    )
+  }
+
+  const result = stage()
+  if (result.errors) {
+    errors.push(...result.errors)
     return null
   }
   const { local, placed, regionRoad, bands, nearPart } = result
@@ -645,14 +644,24 @@ function relay(
   )
 }
 
-/** The capital's objects make their homes on the 4×4 cells inside its castle's corner cell. */
-const CAPITAL_HOMES = 4
 /**
- * The capital's castle corner (scenery, spec 633 §C): its bottom-right cell —
- * the one corner no road exit can take (exits use cells 0…6 of a side) — kept
- * free of objects and pins.
+ * The middle 3×3 cells of a region: an object with no anchor makes its home on
+ * one of them, so a region's objects gather in its middle rather than spread
+ * over its whole grid (#713) — in the capital round its castle.
  */
-export const CASTLE_CELL: Cell = { x: REGION_SIZE - 1, y: REGION_SIZE - 1 }
+const HOMES = 3
+/**
+ * The capital's castle (scenery, spec 633 §C, #713): its middle cell — on no
+ * edge, so no road exit ever takes it — kept free of objects and pins; its
+ * town stands round it.
+ */
+export const CASTLE_CELL: Cell = { x: (REGION_SIZE - 1) / 2, y: (REGION_SIZE - 1) / 2 }
+/**
+ * The capital's square, the cell in front of (below) its castle (#713): where
+ * the capital's people stand; kept free of objects and pins like the castle's
+ * own, so the square — and who stands on it — never moves with the town.
+ */
+export const SQUARE_CELL: Cell = { x: CASTLE_CELL.x, y: CASTLE_CELL.y + 1 }
 
 /** 32-bit FNV-1a: a fixed, platform-independent hash for the engine's own choices. */
 function hash(text: string): number {
@@ -666,25 +675,29 @@ function hash(text: string): number {
 
 /**
  * The cells an object tries, best first — a function of its own id and its
- * anchor's cell only, never of the other objects (#699): around its anchor,
- * nearest first; without one, around its own home cell, which its id picks
- * among the region's inner cells — in the capital, among the 4×4 cells inside
- * its castle's corner, so its town stands round the castle. Equal distances are ordered by the id too,
- * so two objects near one anchor rarely want the same cell.
+ * anchor's cell only, never of the other objects (#699): the ring round its
+ * anchor first (diagonal neighbours count as next to it), then the next ring
+ * out; without an anchor, round its own home cell, which its id picks among
+ * the region's middle `HOMES × HOMES` cells. Within a ring the cells nearer the
+ * region's middle come first (#713), so a region's town stands together — in
+ * the capital round its castle, whichever way its `near` chain runs; equal
+ * cells are ordered by the id, so two objects near one anchor rarely want the
+ * same cell.
  */
-function preferences(id: string, anchor: Cell | undefined, homes: number, capital = false): Cell[] {
-  const h = hash(id) % (homes * homes)
-  // In the capital the homes are the 4×4 cells inside the castle's corner.
-  const first = capital ? REGION_SIZE - 1 - homes : 1
-  const from = anchor ?? { x: first + (h % homes), y: first + Math.floor(h / homes) }
+function preferences(id: string, anchor: Cell | undefined): Cell[] {
+  const h = hash(id) % (HOMES * HOMES)
+  const first = (REGION_SIZE - HOMES) / 2
+  const from = anchor ?? { x: first + (h % HOMES), y: first + Math.floor(h / HOMES) }
+  const middle = (REGION_SIZE - 1) / 2
   return cellsAround(from.x, from.y)
     .map((c) => ({
       c,
-      d: Math.abs(c.x - from.x) + Math.abs(c.y - from.y),
       k: Math.max(Math.abs(c.x - from.x), Math.abs(c.y - from.y)),
+      m: Math.abs(c.x - middle) + Math.abs(c.y - middle),
+      d: Math.abs(c.x - from.x) + Math.abs(c.y - from.y),
       t: hash(`${id}|${c.x},${c.y}`),
     }))
-    .sort((p, q) => p.d - q.d || p.k - q.k || p.t - q.t)
+    .sort((p, q) => p.k - q.k || p.m - q.m || p.d - q.d || p.t - q.t)
     .map(({ c }) => c)
 }
 
@@ -698,7 +711,8 @@ function preferences(id: string, anchor: Cell | undefined, homes: number, capita
  * cell no other object has and moves none of them; and an object stands
  * anywhere but its first choice only where an object listed before it took
  * that cell. In the capital an object takes a cell of the edge ring, kept for
- * road exits, only when no other cell is left, and never the castle's corner.
+ * road exits, only when no other cell is left, and never the castle's middle cell
+ * or the square in front of it.
  */
 function placeLoose(
   loose: readonly Item[],
@@ -718,7 +732,7 @@ function placeLoose(
     !blocked(c) &&
     !occupied.has(keyOf(c)) &&
     allowed(item, c) &&
-    !(capital && sameCell(c, CASTLE_CELL))
+    !(capital && (sameCell(c, CASTLE_CELL) || sameCell(c, SQUARE_CELL)))
   /** Objects waiting for an anchor listed after them, by that anchor's id. */
   const waiting = new Map<string, Item[]>()
   const place = (item: Item): void => {
@@ -728,8 +742,7 @@ function placeLoose(
       return
     }
     const anchor = near ? (cells.get(near) ?? fixed.get(near)) : undefined
-    const homes = capital ? CAPITAL_HOMES : REGION_SIZE - 2
-    const prefs = preferences(item.id, anchor, homes, capital)
+    const prefs = preferences(item.id, anchor)
     const fits = (x: Cell) => ok(item, x) && roadOk(new Map([...cells, [item.id, x]]))
     const c =
       prefs.find((x) => !(capital && onRing(x)) && fits(x)) ??

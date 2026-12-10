@@ -1,8 +1,17 @@
 import { spawnSync } from 'node:child_process'
 import { EventEmitter } from 'node:events'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { delimiter, dirname, join } from 'node:path'
 import { PassThrough, Readable, Writable } from 'node:stream'
 
 import { afterAll, describe, expect, it, vi } from 'vitest'
@@ -802,8 +811,99 @@ describe('buildCheckpointScript', () => {
     // stage's whole claim is "a fresh dump exists before we migrate", so it
     // checks the artifact's mtime, not the exit code.
     expect(script).toMatch(new RegExp(`-name '${CHECKPOINT_DUMP_GLOB.replace('*', '\\*')}'`))
-    expect(script).toMatch(/-mmin -\d+/)
     expect(script).toMatch(/no fresh dump/i)
+  })
+
+  it('measures freshness against the checkpoint START, not a wall-clock window (#715)', () => {
+    // 2026-12-09: backup-portal.sh dumped at 05:32Z, then spent ~16 min on its
+    // off-site copy step and exited at 05:48Z. `find … -mmin -15`, evaluated
+    // AFTER the script, called that dump stale and failed a healthy deploy.
+    // Freshness is "written after this checkpoint began", whatever the run time.
+    expect(script).not.toMatch(/-mmin/)
+    const markerAt = script.search(/marker=\$\(mktemp/)
+    expect(markerAt).toBeGreaterThan(-1)
+    expect(markerAt).toBeLessThan(script.indexOf(`bash ${CHECKPOINT_SCRIPT}`))
+    expect(script).toMatch(/find [^\n]*-newer "\$marker"/)
+    // The marker never outlives the stage, whichever way it exits.
+    expect(script).toMatch(/trap '[^']*rm -f "\$marker"[^']*' EXIT/)
+    expect(script).not.toMatch(/trap - EXIT/)
+    // Under `-e` a failing `kill` of an already-dead heartbeat must not abort
+    // the trap before the marker is removed, nor replace the script's exit code.
+    expect(script).toMatch(/kill "\$keepalive" 2>\/dev\/null \|\| :; rm -f/)
+  })
+
+  describe('run against a fake box (#715)', { timeout: 15_000 }, () => {
+    // The generated script, pointed at a sandbox instead of /home/deploy and
+    // /tmp, with `rclone` stubbed. Run exactly as prod runs it: `-euo pipefail`.
+    const runOnFakeBox = (backupScript: string, { staleDump = false } = {}) => {
+      const root = mkdtempSync(join(tmpdir(), 'bbm-checkpoint-'))
+      try {
+        mkdirSync(join(root, 'box', 'data'), { recursive: true })
+        mkdirSync(join(root, 'tmp'))
+        mkdirSync(join(root, 'bin'))
+        // Linux stamps mtimes per clock tick (1-4 ms): a dump written within the
+        // same tick as the marker would not be `-newer`. pg_dump never is.
+        writeFileSync(join(root, 'box', 'backup-portal.sh'), `sleep 0.1\n${backupScript}`)
+        writeFileSync(join(root, 'box', '.s3-backup.env'), 'S3_BUCKET=fake\n')
+        writeFileSync(join(root, 'bin', 'rclone'), '#!/bin/sh\necho "rclone $*"\n', { mode: 0o755 })
+        if (staleDump) {
+          const stale = join(root, 'box', 'data', 'cms-stale.sql.gz')
+          writeFileSync(stale, '')
+          const anHourAgo = new Date(Date.now() - 3600_000)
+          utimesSync(stale, anHourAgo, anHourAgo)
+        }
+        const local = script
+          .replaceAll('/home/deploy/portal-backup', 'box')
+          .replace('/tmp/portal-checkpoint-start', 'tmp/portal-checkpoint-start')
+          // The heartbeat's orphaned `sleep` holds the pipe until it wakes;
+          // a short beat keeps the test fast without changing the logic.
+          .replace(`sleep ${CHECKPOINT_KEEPALIVE_S};`, 'sleep 1;')
+        const res = spawnSync('bash', ['--norc', '-euo', 'pipefail', '-c', local], {
+          cwd: root,
+          encoding: 'utf8',
+          env: { ...process.env, PATH: `${join(root, 'bin')}${delimiter}${process.env.PATH}` },
+        })
+        if (res.error) return null // no bash on this machine — skip rather than fail
+        return {
+          status: res.status,
+          out: res.stdout + res.stderr,
+          leftover: readdirSync(join(root, 'tmp')),
+        }
+      } finally {
+        rmSync(root, { recursive: true, force: true })
+      }
+    }
+
+    it('pins a dump the script wrote at its START and ignores one from before the stage', () => {
+      // The script dumps first and THEN spends minutes to hours off-site; the
+      // dump's age at check time is irrelevant, only "written during this stage".
+      const res = runOnFakeBox(
+        'd=box/data\necho x > "$d/cms-1.sql.gz"\necho y > "$d/platform-1.sql.gz"\n',
+        { staleDump: true },
+      )
+      if (!res) return
+      expect(res.out).toContain('pinned: checkpoints/pre-migrate-')
+      expect(res.out).toContain('cms-1.sql.gz')
+      expect(res.out).toContain('platform-1.sql.gz')
+      expect(res.out).not.toContain('cms-stale.sql.gz')
+      expect(res.status).toBe(0)
+      expect(res.leftover).toEqual([])
+    })
+
+    it('fails closed when the script wrote nothing new, and still removes the marker', () => {
+      const res = runOnFakeBox('true\n', { staleDump: true })
+      if (!res) return
+      expect(res.out).toMatch(/no fresh dump/)
+      expect(res.status).toBe(1)
+      expect(res.leftover).toEqual([])
+    })
+
+    it("keeps the backup script's own exit code and removes the marker when it fails", () => {
+      const res = runOnFakeBox('exit 3\n')
+      if (!res) return
+      expect(res.status).toBe(3)
+      expect(res.leftover).toEqual([])
+    })
   })
 
   // ── two databases, one checkpoint (#125) ───────────────────────────────────

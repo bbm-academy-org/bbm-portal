@@ -619,6 +619,13 @@
 [data-world-game] .wg-atlas .wg-h3:first-child {
   margin-top: 0;
 }
+/* a place's label over its works in the atlas (#720): a quieter tier than the section heading */
+[data-world-game] .wg-atlas .wg-place small {
+  display: block;
+  margin: 8px 0 0;
+  font: 700 13px/1.2 var(--wg-font);
+  color: var(--wg-muted);
+}
 
 /* problems list (slice 6d): label, title, reason, then «Показать» right after the text */
 [data-world-game] .wg-prob {

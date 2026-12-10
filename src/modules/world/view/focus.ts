@@ -43,7 +43,6 @@ export function targetOfSprite(s: SceneSprite): WorldTarget | null {
       return { kind: 'work', id: s.objectId }
     case 'character':
     case 'pile':
-    case 'bench':
       return { kind: 'person', id: s.objectId }
     case 'obstacle':
       return { kind: 'obstacle', id: s.objectId }

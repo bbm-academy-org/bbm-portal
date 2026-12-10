@@ -119,6 +119,29 @@ test.describe('the game world panels (spec 633 slice 6c)', () => {
     await expect(page.locator('[data-world-atlas]')).toBeFocused()
   })
 
+  test('EARS-868 (#720): a work nobody does is reached from the atlas, under its place; the camera flies to it', async ({
+    page,
+  }) => {
+    await openWorld(page)
+    const scene = page.locator('[data-world-scene]')
+    await page.locator('[data-world-atlas]').focus()
+    await page.keyboard.press('Enter')
+    const atlas = panel(page, 'atlas')
+    await expect(atlas.getByRole('heading', { level: 3, name: 'Места' })).toBeVisible()
+    const entry = atlas.locator('.wg-place').first().getByRole('button').first()
+    const title = (await entry.locator('b').textContent()) ?? ''
+    const before = await scene.getAttribute('data-scroll-x')
+    await entry.focus()
+    await page.keyboard.press('Enter')
+    const card = panel(page, 'card')
+    await expect(card.getByRole('heading', { level: 2 })).toHaveText(title)
+    await expect(scene).toHaveAttribute('data-focus', /^work:/)
+    // The camera moved to the work's chair or place.
+    await expect.poll(() => scene.getAttribute('data-scroll-x')).not.toBe(before)
+    await page.keyboard.press('Escape')
+    await expect(page.locator('[data-world-panel]')).toHaveCount(0)
+  })
+
   test('EARS-860/849/845: clicking a character, an obstacle or a goal in the scene opens its panel', async ({
     page,
   }) => {

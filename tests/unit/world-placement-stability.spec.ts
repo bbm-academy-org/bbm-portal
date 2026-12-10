@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { parse as parseYaml, stringify } from 'yaml'
 
-import { CASTLE_CELL, parseWorld, type WorldLayout } from '@/lib/world'
+import { CASTLE_CELL, parseWorld, SQUARE_CELL, type WorldLayout } from '@/lib/world'
 
 import { scenario10After, scenario10Before } from './fixtures/world-scenario-10'
 
@@ -238,16 +238,18 @@ describe('EARS-824: filling a region one object at a time never moves what stand
     }
   }
 
-  it("the capital's castle corner is never taken: not by an object, not by a pin, not by a road exit", () => {
+  it("the capital's castle cell and its square are never taken: not by an object, not by a pin, not by a road exit", () => {
     const data = dataOf(EXAMPLE)
     for (let i = 0; i < 60; i++) {
       data.places.push({ id: `cap-${i}`, title: `Дом ${i}`, kind: 'building', region: 'capital' })
       const after = layoutIfValid(data)
       if (!after) break
-      const castle = Object.values(after.objects).find(
-        (o) => o.region === 'capital' && o.local.x === CASTLE_CELL.x && o.local.y === CASTLE_CELL.y,
-      )
-      expect(castle, `cap-${i}`).toBeUndefined()
+      for (const kept of [CASTLE_CELL, SQUARE_CELL]) {
+        const on = Object.values(after.objects).find(
+          (o) => o.region === 'capital' && o.local.x === kept.x && o.local.y === kept.y,
+        )
+        expect(on, `cap-${i} on ${kept.x},${kept.y}`).toBeUndefined()
+      }
     }
     const pinned = dataOf(EXAMPLE)
     pinned.places.push({
@@ -260,6 +262,17 @@ describe('EARS-824: filling a region one object at a time never moves what stand
     const parsed = parseWorld(stringify(pinned))
     expect(parsed.ok).toBe(false)
     if (!parsed.ok) expect(parsed.errors.join(' ')).toMatch(/«on-castle».*замок/)
+    const onSquare = dataOf(EXAMPLE)
+    onSquare.places.push({
+      id: 'on-square',
+      title: 'Дом',
+      kind: 'building',
+      region: 'capital',
+      pin: [SQUARE_CELL.x, SQUARE_CELL.y],
+    })
+    const square = parseWorld(stringify(onSquare))
+    expect(square.ok).toBe(false)
+    if (!square.ok) expect(square.errors.join(' ')).toMatch(/«on-square».*площадь перед замком/)
   })
 })
 

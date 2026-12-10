@@ -1,3 +1,4 @@
+import { ArrowLeftIcon } from 'lucide-react'
 import Link from 'next/link'
 import { forbidden, redirect } from 'next/navigation'
 
@@ -16,6 +17,7 @@ import {
   type FinanceActor,
 } from '@/lib/finance'
 import { PLATFORM_USER_ROLE, resolveClaimGate } from '@/lib/platform/authGate'
+import { Button } from '@/ui/button'
 import { cn } from '@/ui/utils'
 
 import { formatDate } from '../../requests/constants'
@@ -124,7 +126,7 @@ export default async function BudgetDashboardPage({
   }))!
   const B = dashboard.currency
   const D = dashboard.display.currency
-  const precision = currencies.find((c) => c.code === D)?.precision ?? 2
+  const precision = dashboard.precisions.get(D) ?? 2
   const money = (figure: BudgetFigure | null, cents = false) =>
     figureText(figure, D, precision, { cents }).text
   const diff = (amount: bigint | null) =>
@@ -259,7 +261,7 @@ export default async function BudgetDashboardPage({
           counterparty: row.counterparty ?? '—',
           own: row.ownAmounts
             .map((own) => {
-              const p = currencies.find((c) => c.code === own.currency)?.precision ?? 2
+              const p = dashboard.precisions.get(own.currency) ?? 2
               return figureText({ status: 'known', amount: own.amount }, own.currency, p, {
                 cents: true,
               }).text
@@ -439,13 +441,15 @@ function Header({
   return (
     <header className="flex flex-col items-start justify-between gap-6 md:flex-row">
       <div>
-        <div className="text-xs text-muted-foreground">
-          <Link href="/p/finance" className="hover:text-foreground hover:underline">
+        {/* #702: the muted «Финансы / Отчёты» crumb did not read as a way back
+            (owner, 2026-12-03 demo); the refine-ui views' back affordance does. */}
+        <Button asChild variant="ghost" size="sm" className="-ml-2.5 text-muted-foreground">
+          <Link href="/p/finance" data-testid="budget-back">
+            <ArrowLeftIcon aria-hidden />
             Финансы
-          </Link>{' '}
-          / Отчёты
-        </div>
-        <h1 id="budget-heading" className="mt-0.5 mb-1 text-2xl font-semibold tracking-tight">
+          </Link>
+        </Button>
+        <h1 id="budget-heading" className="mt-1 mb-1 text-2xl font-semibold tracking-tight">
           {title}
         </h1>
         <div className="text-[13px] text-muted-foreground">{meta}</div>

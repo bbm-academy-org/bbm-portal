@@ -112,7 +112,7 @@ describe('the scene projection (EARS-831)', () => {
     expect(SCENE_TILT).toBeLessThan(1)
   })
 
-  it('every line of a region’s 8×8 grid has its fixed place, used or not — columns SCENE_CELL apart, rows ROW_PITCH apart, centred on the region (#699)', () => {
+  it('every line of a region’s grid has its fixed place, used or not — columns SCENE_CELL apart, rows ROW_PITCH apart, centred on the region (#699)', () => {
     for (const pitch of [SCENE_CELL, ROW_PITCH]) {
       const offsets = Array.from({ length: REGION_SIZE }, (_, line) => lineOffset(line, pitch))
       for (let i = 1; i < offsets.length; i += 1) expect(offsets[i] - offsets[i - 1]).toBe(pitch)
@@ -193,10 +193,9 @@ describe('the scene projection (EARS-831)', () => {
       }
       expect(s.src).toMatch(/^\/p\/world\/[a-z0-9-]+\.png$/)
     }
-    // A `gate` place and the empty chair have no art yet → placeholders (#648 review),
-    // which the scene paints as the meaning's style-B stand-in.
+    // The empty chair is cut art since the second sheet (#636).
     const chair = one(scene(), 'release-launch', 'chair')
-    expect(chair.placeholder).toBe(true)
+    expect(chair.placeholder).toBe(false)
     expect(chair.art).toBe('item/empty-chair')
     const workshop = one(scene(), 'client-workshop')
     expect(workshop.art).toMatch(/^place\/[a-z]+\/unlit$/)

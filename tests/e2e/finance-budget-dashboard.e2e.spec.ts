@@ -39,6 +39,8 @@ test.describe('budget dashboard (spec 584)', () => {
     await expect(page.getByRole('heading', { name: 'Бюджет BBM', level: 1 })).toBeVisible({
       timeout: 90_000,
     })
+    // #702 — the header leads back to the Finance section
+    await expect(page.getByTestId('budget-back')).toHaveAttribute('href', '/p/finance')
     await expect(page.getByTestId('budget-glass')).toBeVisible()
     await expect(page.getByTestId('budget-runway')).toBeVisible()
     await expect(page.getByTestId('budget-money')).toBeVisible()
@@ -50,7 +52,18 @@ test.describe('budget dashboard (spec 584)', () => {
 
     // a breakdown line opens its operations
     await page.getByTestId('budget-breakdown-rows').getByRole('button').first().click()
-    await expect(page.getByRole('dialog')).toBeVisible()
+    const sheet = page.getByRole('dialog')
+    await expect(sheet).toBeVisible()
+    // #702 — the operations table stays inside its sheet: no column runs off the edge
+    await expect(sheet.locator('table tbody tr').first()).toBeVisible()
+    await expect
+      .poll(() =>
+        sheet.evaluate((node) => {
+          const table = node.querySelector('table')!.getBoundingClientRect()
+          return table.right - node.getBoundingClientRect().right
+        }),
+      )
+      .toBeLessThanOrEqual(0)
     await page.keyboard.press('Escape')
 
     // EARS-721 — one click on the segmented switch travels in the URL and converts every tier,

@@ -32,6 +32,7 @@ export { parseWorld, type WorldParseResult } from './parse'
 export {
   placeWorld,
   CASTLE_CELL,
+  SQUARE_CELL,
   REGION_GAP,
   REGION_SIZE,
   REGION_STRIDE,
@@ -109,7 +110,6 @@ export {
   standsOnRevealed,
   ART_ASPECT,
   packCharacters,
-  ABOVE_PILE,
   spriteBox,
   tagBox,
   type CharacterShape,

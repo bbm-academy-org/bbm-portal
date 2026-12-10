@@ -9,7 +9,6 @@ import {
   characterPlans,
   currentStatuses,
   ART_ASPECT,
-  ABOVE_PILE,
   boxesOverlap,
   packCharacters,
   spriteBox,
@@ -23,6 +22,9 @@ import {
   type WorldLayout,
   type WorkStatus,
 } from '@/lib/world'
+
+import type { Look, Pose } from '@/lib/world/catalogue'
+import { figureWidth } from '@/lib/world/scene'
 
 import { revealEverything } from './fixtures/world-reveal'
 
@@ -182,39 +184,38 @@ describe('the status actions (EARS-857)', () => {
 })
 
 describe('asleep, buried, in the capital (EARS-853, EARS-854, EARS-855)', () => {
-  it('EARS-854: a non-overloaded person whose shown work is stale sleeps on a bench at that place', () => {
+  it('EARS-854: a non-overloaded person whose shown work is stale sleeps in an armchair at that place', () => {
     const m = scene({ 'line-frame': ['in_progress', 20] })
     const boris = characterOf(m, 'boris')
     expect(boris.pose).toBe('asleep')
-    // Lying down on the bench.
-    expect(Math.abs(boris.rotation ?? 0)).toBeGreaterThan(60)
-    const bench = m.sprites.filter((s) => s.kind === 'bench' && s.objectId === 'boris')
-    expect(bench).toHaveLength(1)
-    expect(Math.abs(bench[0].x - boris.x)).toBeLessThan(40)
-    expect(boris.depth).toBeGreaterThan(bench[0].depth)
+    // One sprite (#636): the armchair is part of the sleeping figure's art.
+    expect(boris.art).toMatch(/^character\/[a-z]+\/asleep$/)
+    expect(boris.placeholder).toBe(false)
+    expect(boris.rotation).toBeUndefined()
+    expect(m.sprites.filter((s) => s.objectId === 'boris')).toHaveLength(1)
     const factory = anchorOf(m, 'factory')
-    expect(Math.abs(bench[0].x - factory.x)).toBeLessThan(260)
+    expect(Math.abs(boris.x - factory.x)).toBeLessThan(260)
   })
 
+  const overloaded = (extra: number, source?: string) => {
+    const seed: Seed = { 'line-frame': 'in_progress', 'quality-check': 'in_progress' }
+    for (let i = 0; i < extra; i += 1) seed[`extra-${i}`] = 'in_progress'
+    return scene(seed, source ?? withExtraWorks(extra))
+  }
+
   it('EARS-855: an overloaded person is buried under the place material — parts at a factory', () => {
-    const m = scene(
-      {
-        'line-frame': 'in_progress',
-        'quality-check': 'in_progress',
-        'extra-0': 'in_progress',
-        'extra-1': 'in_progress',
-      },
-      withExtraWorks(2),
-    )
+    const m = overloaded(4) // 6 active, threshold 3 → over by 3
     const boris = characterOf(m, 'boris')
     expect(boris.pose).toBe('buried')
-    const pile = m.sprites.filter((s) => s.kind === 'pile' && s.objectId === 'boris')
-    expect(pile.length).toBeGreaterThan(2)
-    expect(pile.every((s) => s.art.startsWith('conveyor-part/') || s.art === 'item/crate')).toBe(
+    expect(boris.art).toMatch(/^character\/[a-z]+\/buried-parts$/)
+    expect(boris.placeholder).toBe(false)
+    const spill = m.sprites.filter((s) => s.kind === 'pile' && s.objectId === 'boris')
+    expect(spill.length).toBeGreaterThan(2)
+    expect(spill.every((s) => s.art.startsWith('conveyor-part/') || s.art === 'item/crate')).toBe(
       true,
     )
-    // The pile is in front of the character.
-    expect(Math.min(...pile.map((s) => s.depth))).toBeGreaterThan(boris.depth)
+    // What spills lies in front of the person.
+    expect(Math.min(...spill.map((s) => s.depth))).toBeGreaterThan(boris.depth)
   })
 
   it('EARS-855: papers everywhere else, and a place may name its own material', () => {
@@ -225,50 +226,57 @@ describe('asleep, buried, in the capital (EARS-853, EARS-854, EARS-855)', () => 
           'release-content': 'in_progress',
           'extra-0': 'in_progress',
           'extra-1': 'in_progress',
+          'extra-2': 'in_progress',
+          'extra-3': 'in_progress',
         },
         source,
-      ).sprites.filter((s) => s.kind === 'pile' && s.objectId === 'vera')
-    const papers = vera(withExtraWorks(2, 'client-workshop', 'vera'))
-    expect(papers.length).toBeGreaterThan(2)
-    expect(papers.every((s) => s.art === 'item/document')).toBe(true)
+      ).sprites.filter((s) => s.objectId === 'vera')
+    const papers = vera(withExtraWorks(4, 'client-workshop', 'vera'))
+    expect(papers.find((s) => s.kind === 'character')!.art).toMatch(/\/buried-papers$/)
+    const paperSpill = papers.filter((s) => s.kind === 'pile')
+    expect(paperSpill.length).toBeGreaterThan(2)
+    expect(paperSpill.every((s) => s.art === 'item/document')).toBe(true)
     const parts = vera(
-      withExtraWorks(2, 'client-workshop', 'vera').replace(
+      withExtraWorks(4, 'client-workshop', 'vera').replace(
         'kind: building\n    region: client-land',
         'kind: building\n    material: parts\n    region: client-land',
       ),
     )
-    expect(parts.every((s) => s.art.startsWith('conveyor-part/') || s.art === 'item/crate')).toBe(
-      true,
-    )
+    expect(parts.find((s) => s.kind === 'character')!.art).toMatch(/\/buried-parts$/)
+    expect(
+      parts
+        .filter((s) => s.kind === 'pile')
+        .every((s) => s.art.startsWith('conveyor-part/') || s.art === 'item/crate'),
+    ).toBe(true)
   })
 
   it('EARS-855: the pile grows with how far over the threshold the person is — wider, never over the shoulders', () => {
     const pileOf = (extra: number, source?: string) => {
-      const seed: Seed = { 'line-frame': 'in_progress', 'quality-check': 'in_progress' }
-      for (let i = 0; i < extra; i += 1) seed[`extra-${i}`] = 'in_progress'
-      const m = scene(seed, source ?? withExtraWorks(extra))
-      const pile = m.sprites.filter((s) => s.kind === 'pile' && s.objectId === 'boris')
+      const m = overloaded(extra, source)
       const boris = characterOf(m, 'boris')
-      const boxes = pile.map((s) => spriteBox(s))
+      const spill = m.sprites.filter((s) => s.kind === 'pile' && s.objectId === 'boris')
+      const boxes = [boris, ...spill].map((s) => spriteBox(s))
       return {
         boris,
-        arts: pile.map((s) => s.art),
-        count: pile.length,
+        arts: spill.map((s) => s.art),
+        count: spill.length,
         width: Math.max(...boxes.map((b) => b.right)) - Math.min(...boxes.map((b) => b.left)),
-        top: Math.min(...boxes.map((b) => b.top)),
+        top: Math.min(...spill.map((s) => spriteBox(s).top)),
       }
     }
-    const one = pileOf(2) // 4 active, threshold 3 → over by 1
+    const one = pileOf(2) // 4 active, threshold 3 → over by 1: the buried art alone
     const three = pileOf(4) // over by 3
     const seven = pileOf(8) // over by 7
+    expect(one.count).toBe(0)
     expect(three.count).toBeGreaterThan(one.count)
+    expect(seven.count).toBeGreaterThan(three.count)
     expect(seven.width).toBeGreaterThan(three.width)
     expect(three.width).toBeGreaterThan(one.width)
-    // Head and shoulders always above every piece, however far over.
-    for (const { boris, top } of [one, three, seven]) {
+    // Nothing that spills rises past the lower half of the buried figure.
+    for (const { boris, top } of [three, seven]) {
       const figure = spriteBox(boris)
-      expect(top, 'pile top').toBeGreaterThanOrEqual(
-        figure.top + ABOVE_PILE * (figure.bottom - figure.top) - 0.5,
+      expect(top, 'spill top').toBeGreaterThanOrEqual(
+        figure.top + 0.5 * (figure.bottom - figure.top),
       )
     }
     // Under papers too (a place that names its own material).
@@ -276,11 +284,8 @@ describe('asleep, buried, in the capital (EARS-853, EARS-854, EARS-855)', () => 
       4,
       withExtraWorks(4).replace(/(\n  - id: factory\n)/, '$1    material: papers\n'),
     )
-    const figure = spriteBox(papers.boris)
+    expect(papers.boris.art).toMatch(/\/buried-papers$/)
     expect(papers.arts.every((a) => a === 'item/document')).toBe(true)
-    expect(papers.top).toBeGreaterThanOrEqual(
-      figure.top + ABOVE_PILE * (figure.bottom - figure.top) - 0.5,
-    )
   })
 
   it('EARS-853: a person with no active current work stands in the capital', () => {
@@ -354,7 +359,7 @@ describe('several characters at one place (EARS-825)', () => {
       withExtraWorks(2),
     )
     const drawn = m.sprites.filter((s) => (s.kind === 'character' || s.kind === 'pile') && s.src)
-    expect(drawn.length).toBeGreaterThan(5)
+    expect(drawn.length).toBeGreaterThan(2)
     for (const s of drawn) {
       const png = readFileSync(join(process.cwd(), 'public', s.src))
       const ratio = png.readUInt32BE(20) / png.readUInt32BE(16)
@@ -474,18 +479,9 @@ function artBox(s: SceneSprite): SceneBox {
   return spriteBox(s)
 }
 
-/** The full width each action is drawn at, per look (the design's scale). */
-const FULL_WIDTH: Record<string, number> = {
-  'a:stand': 76,
-  'b:stand': 78,
-  'doctor:stand': 64,
-  kneel: 100,
-  carry: 90,
-}
-
 /**
  * The hard rules of #641 for every character of a scene: its figure (with its
- * pile or bench) meets no building, obstacle, conveyor, goal, key or chair, no
+ * spill) meets no building, obstacle, conveyor, goal, key or chair, no
  * other character, no name tag and no street; it is drawn at ≥ 90 % of its
  * full size; its tag hangs under it and meets no other tag.
  */
@@ -494,15 +490,11 @@ function expectCharactersClear(m: SceneModel) {
   const figureOf = (c: SceneSprite) =>
     union(
       m.sprites
-        .filter(
-          (s) =>
-            s.objectId === c.objectId &&
-            (s.kind === 'character' || s.kind === 'pile' || s.kind === 'bench'),
-        )
+        .filter((s) => s.objectId === c.objectId && (s.kind === 'character' || s.kind === 'pile'))
         .map(spriteBox),
     )
   const tagOf = (s: SceneSprite) => tagBox(s.label!, s.x, s.labelY ?? s.y + 10)
-  const art = m.sprites.filter((s) => !['character', 'pile', 'bench'].includes(s.kind))
+  const art = m.sprites.filter((s) => !['character', 'pile'].includes(s.kind))
   const objectTags = art
     .filter((s) => s.label && s.kind !== 'goal')
     .map((s) => ({ key: s.key, box: tagOf(s) }))
@@ -543,11 +535,8 @@ function expectCharactersClear(m: SceneModel) {
     )
     expect(tag.top, `${c.key} tag under the figure`).toBeGreaterThanOrEqual(figure.bottom - 15)
     // Never drawn smaller than 90 % of its full size.
-    const look = c.art.split('/')[1]
-    const full =
-      c.pose === 'kneel' || c.pose === 'carry'
-        ? FULL_WIDTH[c.pose]
-        : FULL_WIDTH[`${look}:stand`] - (c.pose === 'asleep' ? 6 : 0)
+    const [, look, pose] = c.art.split('/')
+    const full = figureWidth(look as Look, pose as Pose)
     expect(c.width, `${c.key} size`).toBeGreaterThanOrEqual(0.9 * full)
   }
 }
@@ -632,10 +621,8 @@ describe('a crowd at one place stays readable (EARS-852, EARS-825)', () => {
       expect(ids.some((id) => characterOf(m, id).pose === 'buried')).toBe(true)
       // Up to four stand side by side on one front line, as the design shows them.
       if (ids.length <= 4) {
-        const feet = ids.map((id) => {
-          const c = characterOf(m, id)
-          return c.pose === 'asleep' ? c.labelY! - 10 : c.y
-        })
+        // Everyone, asleep in an armchair or buried too, stands on the art's foot.
+        const feet = ids.map((id) => characterOf(m, id).y)
         expect(new Set(feet).size, feet.join(' ')).toBe(1)
       }
       expectCharactersClear(m)
@@ -700,9 +687,11 @@ describe('a crowd at one place stays readable (EARS-852, EARS-825)', () => {
 
   it('EARS-852: characters are always drawn at full size — never shrunk to fit', () => {
     const m = scene({ 'line-frame': 'in_progress', 'line-belt': 'in_progress' })
-    // Both kneel: the kneeling cut at its full width.
-    expect(characterOf(m, 'boris').width).toBe(100)
-    expect(characterOf(m, 'anna').width).toBe(100)
+    // Both kneel: each look's kneeling cut at its full width.
+    for (const id of ['boris', 'anna']) {
+      const c = characterOf(m, id)
+      expect(c.width, id).toBe(figureWidth(c.art.split('/')[1] as Look, 'kneel'))
+    }
     const crowd = scene(cases[4][1], crowdedFactory(2, 4))
     for (const c of characters(crowd)) {
       expect(c.width, c.key).toBeGreaterThanOrEqual(64)
@@ -742,7 +731,6 @@ describe('no badges, no ratings (EARS-850, EARS-856)', () => {
         'chair',
         'character',
         'pile',
-        'bench',
       ]).toContain(k)
     }
     for (const c of characters(m)) {
@@ -750,7 +738,7 @@ describe('no badges, no ratings (EARS-850, EARS-856)', () => {
       expect(c.label).toMatch(/^[А-ЯЁA-Z][а-яёa-z]+$/)
       // Nothing of the person's own hangs above the head.
       const above = m.sprites.filter(
-        (s) => s.objectId === c.objectId && s !== c && s.kind !== 'pile' && s.kind !== 'bench',
+        (s) => s.objectId === c.objectId && s !== c && s.kind !== 'pile',
       )
       expect(above).toHaveLength(0)
     }

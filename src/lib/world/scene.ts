@@ -1,10 +1,15 @@
+import ART_SIZES from './art-sizes.json'
 import {
   CONVEYOR_PART_IDS,
   meaningKey,
   type ConveyorPart,
   type Look,
   meaningOfPlace,
+  type Obstacle,
+  type Pose,
+  SPRITES,
   spriteFor,
+  spriteNameOf,
   type Meaning,
   type PlaceState,
 } from './catalogue'
@@ -28,6 +33,7 @@ import { FOG_EDGE, revealedGround, type RevealedGround } from './fog'
 import {
   CASTLE_CELL,
   REGION_SIZE,
+  SQUARE_CELL,
   REGION_STRIDE,
   type Cell,
   type RoutedRoad,
@@ -64,11 +70,12 @@ const OBJECT_HEIGHT = 250
  */
 export const ROW_PITCH = 560
 /** Free ground kept between a region's edge and its outermost objects. */
-const REGION_PAD = 300
+const REGION_PAD = 200
 
 /**
  * A region's patch of ground on the scene plane — room for every line of its
- * 8×8 grid at its fixed place — and the gap between neighbouring regions.
+ * grid (`REGION_SIZE` × `REGION_SIZE`) at its fixed place — and the gap between
+ * neighbouring regions.
  */
 export const REGION_PX = {
   width: (REGION_SIZE - 1) * SCENE_CELL + 2 * REGION_PAD,
@@ -78,7 +85,7 @@ export const REGION_PX = {
 } as const
 
 /**
- * Where line `line` (0…7) of a region's 8×8 placement grid stands on one scene
+ * Where line `line` (0…6) of a region's placement grid stands on one scene
  * axis, from the region's middle. Every line has its fixed place, `pitch`
  * apart, whether an object stands on it or not: an object's own cell alone
  * decides where it is drawn, so nothing added to or removed from its region
@@ -190,23 +197,13 @@ export interface SceneSprite {
   key: string
   /** The world-file object this sprite belongs to (a place, obstacle, goal or work). */
   objectId: string
-  kind:
-    | 'place'
-    | 'conveyor'
-    | 'part'
-    | 'obstacle'
-    | 'goal'
-    | 'key'
-    | 'chair'
-    | 'character'
-    | 'pile'
-    | 'bench'
+  kind: 'place' | 'conveyor' | 'part' | 'obstacle' | 'goal' | 'key' | 'chair' | 'character' | 'pile'
   /** The image (style-B sprite or its placeholder); empty for a goal, which is a flag drawn by code. */
   src: string
   placeholder: boolean
   /**
    * The catalogue meaning drawn (`meaningKey`, e.g. `place/factory/unlit`): with
-   * no art yet the scene paints that meaning's code-drawn style-B stand-in.
+   * no art yet the scene paints its category's placeholder (EARS-832).
    */
   art: string
   /** Bottom-centre anchor on the scene plane. */
@@ -228,7 +225,7 @@ export interface SceneSprite {
   /** A character's action (EARS-852/857): what the character is seen doing. */
   pose?: CharacterAction
   /**
-   * Turned by this many degrees (a sleeper lying on the bench, a pile piece).
+   * Turned by this many degrees (a piece spilled off a buried person's pile).
    * A rotated sprite's (x, y) is its CENTRE, not its bottom-centre.
    */
   rotation?: number
@@ -236,7 +233,7 @@ export interface SceneSprite {
   motion?: 'working' | 'impatient'
   /** Which way a character looks: −1 left, 1 right — towards its place or obstacle. */
   toward?: -1 | 1
-  /** Where the name tag hangs when not under (x, y) — a sleeper's, under the bench. */
+  /** Where the name tag hangs when not under (x, y) — a buried person's, under the spill. */
   labelY?: number
   /**
    * An obstacle on its road (EARS-828, 841): the scene axis its line runs
@@ -284,7 +281,7 @@ const PLACE_WIDTH: Record<string, number> = {
   construction: 250,
 }
 const OBSTACLE_WIDTH: Record<string, number> = { barrier: 150, fence: 260, wall: 280 }
-const WIDTH = { conveyor: 240, goal: 120, key: 50, chair: 84, bench: 170 }
+const WIDTH = { conveyor: 240, goal: 120, key: 50, chair: 68 }
 /** Loose conveyor parts at the design's scale (cut width × 0.42). */
 const PART_WIDTH: Record<string, number> = {
   belt: 154,
@@ -417,6 +414,20 @@ function conveyorPartSpots(
 /** Room kept between loose conveyor parts. */
 const PART_GAP = 8
 
+/**
+ * The capital's castle stands this far below its row's line (#713): it is
+ * taller than a building (`CASTLE_BOX`), so its top stays lower than a
+ * building's, clear of the street of the row behind it.
+ */
+const CASTLE_DROP = 80
+/** The capital's plate hangs this far under the castle's foot. */
+const CASTLE_PLATE = 24
+/**
+ * The street of the castle's row runs this far below the row's line: in front
+ * of the castle and clear of its plate (`plateBox`), a little to spare.
+ */
+const CASTLE_STREET = CASTLE_DROP + CASTLE_PLATE + 90 + STREET_EDGE + 4
+
 /** A deterministic 0..1 hash, so the same file always grows the same trees. */
 function hash(a: number, b: number, salt: number): number {
   const n = Math.sin(a * 12.9898 + b * 78.233 + salt * 37.719) * 43758.5453
@@ -541,11 +552,42 @@ export function buildScene(
           tagBox(f.title, x, y + 10),
         ]
       })
+      // The capital's castle and its plate, where they stand beside or below (#713).
+      const dx = CASTLE_CELL.x - o.local.x
+      const dy = CASTLE_CELL.y - o.local.y
+      const castle =
+        region.capital === true && Math.abs(dx) <= 2 && dy >= 0 && dy <= 1
+          ? [
+              shift(CASTLE_BOX, dx * SCENE_CELL, dy * ROW_PITCH + CASTLE_DROP),
+              shift(
+                plateBox({ x: 0, y: CASTLE_DROP + CASTLE_PLATE }),
+                dx * SCENE_CELL,
+                dy * ROW_PITCH,
+              ),
+            ]
+          : []
+      // The row behind the castle: its street runs across the town above the
+      // castle's top, so every yard of that row ends a street's width above it.
+      // The castle's own row: its street runs in front of the castle and above
+      // the square, so a crowded neighbour never pushes it onto the square,
+      // where the capital's people stand (#713 review).
+      const floor =
+        dy === 1
+          ? ROW_PITCH + CASTLE_DROP + CASTLE_BOX.top - 2 * STREET_EDGE - 14
+          : CASTLE_DROP + CAPITAL_SQUARE.top - 2 * STREET_EDGE - 14
+      if (region.capital === true && (dy === 0 || dy === 1)) {
+        castle.push({
+          left: -YARD_MAX_HALF,
+          right: YARD_MAX_HALF,
+          top: floor,
+          bottom: YARD_MAX_DEPTH,
+        })
+      }
       const yard = sizeYard(
         who.map((p) => peopleById.get(p)!),
         world,
         baseHalf,
-        [...(title ? [tagBox(title, 0, 10)] : []), ...beside],
+        [...(title ? [tagBox(title, 0, 10)] : []), ...beside, ...castle],
       )
       yards.set(id, yard)
       yardHalf.set(o.local.x, Math.max(yardHalf.get(o.local.x) ?? baseHalf, yard.half))
@@ -570,10 +612,19 @@ export function buildScene(
       ),
       right: Math.max(230, (yardHalf.get(colLines[colLines.length - 1]) ?? 0) + 30),
     })
-    // A row's street runs under its yard.
-    const lines = [...new Set(objects.map((o) => o.y))].sort((a, b) => a - b)
+    // A row's street runs under its yard. The capital's castle stands on a row
+    // of its own town (#713): a street runs in front of it, clear of its plate,
+    // and another in front of the square below it.
+    const capital = region.capital === true
+    const lines = [
+      ...new Set([...objects.map((o) => o.y), ...(capital ? [CASTLE_CELL.y, SQUARE_CELL.y] : [])]),
+    ].sort((a, b) => a - b)
     const offsets = lines.map((line) =>
-      Math.max(STREET_OFFSET, (yardDepth.get(line) ?? 0) + STREET_EDGE + 10),
+      Math.max(
+        STREET_OFFSET,
+        (yardDepth.get(line) ?? 0) + STREET_EDGE + 10,
+        capital && line === CASTLE_CELL.y ? CASTLE_STREET : 0,
+      ),
     )
     const rows = new Map(lines.map((line) => [line, lineOffset(line, ROW_PITCH)]))
     // The hub (the middle of the region's grid) sits at the region's centre;
@@ -587,13 +638,12 @@ export function buildScene(
     lines.forEach((line, i) => {
       streetOffsetOf.set(`${region.id}:${hub.y + rows.get(line)!}`, offsets[i])
     })
-    const capital = region.capital === true
-    // The castle stands on the capital's castle corner (`CASTLE_CELL`), which
-    // no object, pin or road exit takes (#699) — so it never moves.
+    // The castle stands on the capital's middle cell (`CASTLE_CELL`), which no
+    // object, pin or road exit takes (#699, #713) — so it never moves.
     const landmark = capital
       ? {
           x: hub.x + lineOffset(CASTLE_CELL.x, SCENE_CELL),
-          y: hub.y + lineOffset(CASTLE_CELL.y, ROW_PITCH),
+          y: hub.y + lineOffset(CASTLE_CELL.y, ROW_PITCH) + CASTLE_DROP,
         }
       : undefined
     return {
@@ -609,7 +659,7 @@ export function buildScene(
       // above the top-left of its grid, clear of the first column — a fixed
       // place, so it never moves with the objects (#699).
       plate: landmark
-        ? { x: landmark.x, y: landmark.y + 24 }
+        ? { x: landmark.x, y: landmark.y + CASTLE_PLATE }
         : {
             x: hub.x + lineOffset(0, SCENE_CELL) - 250,
             y: hub.y + lineOffset(0, ROW_PITCH) - OBJECT_HEIGHT - 70,
@@ -642,6 +692,18 @@ export function buildScene(
     const own = [...anchors.entries()]
       .filter(([id]) => regionOf.get(id) === region.id)
       .map(([, a]) => a)
+    // The castle stands in the middle of the capital's town (#713): its streets
+    // always frame the town's middle block — the castle's row and the square's,
+    // a column either side — so the castle and its square stand inside them.
+    if (region.landmark) {
+      const lines = linesOf.get(region.id)!
+      const castleRow = lines.hub.y + lineOffset(CASTLE_CELL.y, ROW_PITCH)
+      const squareRow = lines.hub.y + lineOffset(SQUARE_CELL.y, ROW_PITCH)
+      own.push(
+        { x: region.landmark.x - SCENE_CELL, y: castleRow },
+        { x: region.landmark.x + SCENE_CELL, y: squareRow },
+      )
+    }
     if (own.length === 0) continue
     const rowYs = [...new Set(own.map((a) => a.y))].sort((a, b) => a - b)
     const lane = laneOf.get(region.id) ?? { left: 230, right: 230 }
@@ -659,14 +721,6 @@ export function buildScene(
     }
     // One lane down the left joins the rows; the roads meet the streets' ends.
     if (bottom > top) street({ x: left, y: top }, { x: left, y: bottom })
-    // The capital's castle opens onto its first street.
-    if (region.landmark) {
-      // Across to the streets' edge on the castle's side, then along it to the
-      // first street — one lane with the roads' exits there, not a second one beside it.
-      const end = region.landmark.x > right ? right : left
-      street({ x: region.landmark.x, y: region.landmark.y }, { x: end, y: region.landmark.y })
-      street({ x: end, y: region.landmark.y }, { x: end, y: top })
-    }
   }
 
   // ── roads (EARS-836): the routed cell path on the scene plane ─────────────
@@ -703,9 +757,10 @@ export function buildScene(
   const endOf = new Map(world.roads.map((r) => [r.id, goalRegion.get(r.to) ?? r.to]))
   const capitalEdges = capital ? edges.get(capital.id) : undefined
   // A road north runs from a street behind the top row's roofs, so it never
-  // climbs through a place of that row.
+  // climbs through a place of that row — or through the castle (#713).
   const capitalTop = Math.min(
     ...[...anchors].filter(([id]) => regionOf.get(id) === capital?.id).map(([, a]) => a.y),
+    ...(capital?.landmark ? [capital.landmark.y + CASTLE_BOX.top + OBJECT_HEIGHT] : []),
   )
   const behind = capitalTop - OBJECT_HEIGHT - 40
   /** Where the capital's roads meet its street ends, per side: the lanes to add. */
@@ -719,17 +774,26 @@ export function buildScene(
   const roadCellBoxes = new Map<string, SceneBox>()
   /** Every road's whole line, fogged stretches too: the scenery keeps off it, so trees never move with the fog. */
   const wholeRoads: SceneRoad[] = []
+  /** Cells an object stands on: a goal's patch keeps them whole (#719). */
+  const objectCells = new Set(Object.values(layout.objects).map((o) => `${o.x},${o.y}`))
+  /** A revealed cell's ground: its box, a goal patch's outer rows cut to the square clearing. */
+  const revealedBox = (c: Cell, box: SceneBox) => {
+    const goals = ground.patches?.get(`${c.x},${c.y}`)
+    return goals && !objectCells.has(`${c.x},${c.y}`) ? patchBox(grid, c, box, goals) : box
+  }
   const mapped = layout.roads.map((road) => {
     const scene = roadToScene(grid, road.path, road.stops)
     road.path.forEach((c, i) => {
-      if (ground.has(c)) roadCellBoxes.set(`${c.x},${c.y}`, cellBox(grid, c, scene.leans[i]))
+      if (ground.has(c)) {
+        roadCellBoxes.set(`${c.x},${c.y}`, revealedBox(c, cellBox(grid, c, scene.leans[i])))
+      }
     })
     return scene
   })
   /** The revealed ground before the roads widen it (#687 re-review): what a run's end must keep on. */
   const ground0: SceneBox[] = [...ground.keys].map((key) => {
     const [x, y] = key.split(',').map(Number)
-    return roadCellBoxes.get(key) ?? cellBox(grid, { x, y })
+    return roadCellBoxes.get(key) ?? revealedBox({ x, y }, cellBox(grid, { x, y }))
   })
   const roads: SceneRoad[] = layout.roads.flatMap((road, r) => {
     const region = endOf.get(road.id) ?? ''
@@ -794,7 +858,7 @@ export function buildScene(
   for (const run of roads) widenRoadGround(run, roadCellBoxes)
   const revealed: SceneRevealedCell[] = [...ground.keys].map((key) => {
     const [x, y] = key.split(',').map(Number)
-    return { x, y, box: roadCellBoxes.get(key) ?? cellBox(grid, { x, y }) }
+    return { x, y, box: roadCellBoxes.get(key) ?? revealedBox({ x, y }, cellBox(grid, { x, y })) }
   })
   for (const region of regions) {
     region.plateRevealed = standsOnRevealed(revealed, plateBox(region.plate))
@@ -1208,7 +1272,10 @@ export function buildScene(
         kind: 'place',
         meaning: meaningOfPlace(place.kind, state),
         ...at,
-        width: PLACE_WIDTH[state === 'construction' ? 'construction' : place.kind] ?? 220,
+        width: placeWidth(
+          meaningOfPlace(place.kind, state),
+          PLACE_WIDTH[state === 'construction' ? 'construction' : place.kind] ?? 220,
+        ),
         look,
         state,
         label: place.title,
@@ -1228,7 +1295,7 @@ export function buildScene(
         kind: 'obstacle',
         meaning: { kind: 'obstacle', obstacle: obstacle.kind, state },
         ...anchorOf(obstacle.id),
-        width: OBSTACLE_WIDTH[obstacle.kind] ?? 220,
+        width: obstacleWidth(obstacle.kind, state),
         // EARS-841: drawn, closed or open, as soon as its cell is revealed.
         look: laterOf(obstacle.id) ? 'grey' : 'full',
         state,
@@ -1282,7 +1349,10 @@ export function buildScene(
     // The capital's people stand on its square, which is always revealed.
     cellOf: (spot) =>
       spot === '' && capital
-        ? { x: layout.regions[capital.id].x + 3, y: layout.regions[capital.id].y + 3 }
+        ? {
+            x: layout.regions[capital.id].x + SQUARE_CELL.x,
+            y: layout.regions[capital.id].y + SQUARE_CELL.y,
+          }
         : cellOf(spot),
     anchorOf: (id) => anchors.get(id),
     laterOf,
@@ -1345,7 +1415,8 @@ export function buildScene(
     ...(capital?.landmark
       ? [
           { x: capital.landmark.x - 220, y: capital.landmark.y - 300 },
-          { x: capital.landmark.x + 220, y: capital.landmark.y + 80 },
+          // Its square in front, where the capital's people stand (#713).
+          { x: capital.landmark.x + 220, y: capital.landmark.y + CAPITAL_SQUARE.bottom },
         ]
       : []),
     // Where the first road leaves the capital's streets.
@@ -1367,10 +1438,14 @@ export function buildScene(
     revealed,
     // EARS-835: a street is drawn only on revealed ground.
     streets: clipStreets(streets, revealed),
-    // Inside a region: its sparse trees, off its bands, which carry forest.
-    scenery: growScenery(regions, wholeRoads, streets, everySprite, width, height, revealed).filter(
-      (t) =>
-        regions.some((r) => insideBox(t, regionBox(r))) && !bands.some((b) => insideBox(t, b.box)),
+    // Inside a region: its trees along its edges, off its bands, which carry forest (#713).
+    scenery: keepRegionScenery(
+      growScenery(regions, wholeRoads, streets, everySprite, width, height, revealed),
+      regions,
+      bands,
+      streets,
+      wholeRoads,
+      everySprite,
     ),
     forest,
     sprites,
@@ -1640,6 +1715,37 @@ function widenRoadGround(run: SceneRoad, boxes: Map<string, SceneBox>): void {
 }
 
 /**
+ * A cell of a goal's patch that only the patch reveals, cut to the square
+ * clearing round the goal (#719): rows stand `ROW_PITCH` apart and columns
+ * `SCENE_CELL`, so the patch's three rows would read as a tall strip. A cell
+ * above or below the goal's row keeps the part of its box within the patch's
+ * half-width of the goal's row line; a cell level with a goal (of any patch it
+ * lies in) stays whole. The cells revealed stay the same (#671) — only how much
+ * of their ground the fog uncovers changes, and everything drawn on the ground
+ * clips to that (EARS-835).
+ */
+export function patchBox(
+  grid: SceneGrid,
+  cell: Cell,
+  box: SceneBox,
+  goals: readonly Cell[],
+): SceneBox {
+  let top = Infinity
+  let bottom = -Infinity
+  for (const goal of goals) {
+    if (goal.y === cell.y) return box
+    const line = gridToScene(grid, goal).y
+    const half =
+      (cellBox(grid, { x: goal.x + 1, y: goal.y }).right -
+        cellBox(grid, { x: goal.x - 1, y: goal.y }).left) /
+      2
+    top = Math.min(top, cell.y < goal.y ? Math.max(box.top, line - half) : box.top)
+    bottom = Math.max(bottom, cell.y > goal.y ? Math.min(box.bottom, line + half) : box.bottom)
+  }
+  return { ...box, top, bottom: Math.max(top, bottom) }
+}
+
+/**
  * The ground a world-grid cell takes on the scene plane: between its edges
  * (half a cell either side) through `gridToScene`, with the same `lean` its
  * point takes — so a road cell's box is around its road point, and a cell
@@ -1678,7 +1784,7 @@ export function gapLean(grid: SceneGrid, cell: Cell): { x?: string; y?: string }
 }
 
 /**
- * A region-local grid line (`0…7`, fractional between lines) on the scene
+ * A region-local grid line (`0…6`, fractional between lines) on the scene
  * plane: the region's used lines where they are, unused ones in between by
  * straight interpolation, out to the region's edges beyond the outermost.
  */
@@ -2407,8 +2513,7 @@ export function footprintOf(s: Pick<SceneSprite, 'x' | 'y' | 'width' | 'kind'>):
     s.kind === 'chair' ||
     s.kind === 'part' ||
     s.kind === 'character' ||
-    s.kind === 'pile' ||
-    s.kind === 'bench'
+    s.kind === 'pile'
   const half = small ? s.width / 2 + 30 : Math.max(s.width / 2, 150) + 30
   const tall = small ? 120 : OBJECT_HEIGHT + 30
   return { left: s.x - half, right: s.x + half, top: s.y - tall, bottom: s.y + 70 }
@@ -2516,6 +2621,87 @@ export function growScenery(
   }
   // Painted back to front, like everything else.
   return out.sort((a, b) => a.y - b.y || a.x - b.x)
+}
+
+/** How far in from a region's edge its trees grow freely: its edge strip, the pad round its grid. */
+export const SCENERY_EDGE = REGION_PAD
+/** How far the capital's wood keeps off its town's block (streets, castle, buildings). */
+const CAPITAL_CLEARING = 120
+/** The share of the interior's lattice points that may grow a tree outside the capital. */
+const INTERIOR_TREES = 0.2
+/** How far an interior tree keeps off an object's footprint, and off a road's or street's middle line. */
+const INTERIOR_CLEAR = { object: 60, way: 170 }
+
+/**
+ * Which of `growScenery`'s trees stand inside a region (#713): a region reads as
+ * a settled clearing, its trees along its edges, where it meets the wild wood
+ * between regions. On a region's edge strip (`SCENERY_EDGE`) trees grow as
+ * `growScenery` plants them — in the capital never on its built area (its
+ * streets, its castle and its places). Further in, the capital grows none, and
+ * any other region only a sparse few (`INTERIOR_TREES` of the lattice), each
+ * well clear of every object and way (`INTERIOR_CLEAR`). Never on a band, which
+ * carries its own forest. A pure function of the scene's file-derived inputs,
+ * so the same file always keeps the same trees.
+ */
+function keepRegionScenery(
+  trees: readonly SceneScenery[],
+  regions: readonly SceneRegion[],
+  bands: readonly BandBox[],
+  streets: readonly SceneStreet[],
+  roads: readonly SceneRoad[],
+  sprites: readonly SceneSprite[],
+): SceneScenery[] {
+  const capital = regions.find((r) => r.capital)
+  const capitalBox = capital ? regionBox(capital) : undefined
+  const built: SceneBox | undefined =
+    capital?.landmark && capitalBox
+      ? grow(
+          [
+            shift(CASTLE_BOX, capital.landmark.x, capital.landmark.y),
+            plateBox(capital.plate),
+            ...streets
+              .filter((st) => st.region === capital.id)
+              .map((st) => ({
+                left: Math.min(st.from.x, st.to.x),
+                right: Math.max(st.from.x, st.to.x),
+                top: Math.min(st.from.y, st.to.y),
+                bottom: Math.max(st.from.y, st.to.y),
+              })),
+            ...sprites
+              .filter((s) => s.kind === 'place' || s.kind === 'conveyor')
+              .filter((s) => insideBox(s, capitalBox))
+              .map(footprintOf),
+          ].reduce((a, b) => ({
+            left: Math.min(a.left, b.left),
+            right: Math.max(a.right, b.right),
+            top: Math.min(a.top, b.top),
+            bottom: Math.max(a.bottom, b.bottom),
+          })),
+          STREET_EDGE,
+        )
+      : undefined
+  // The objects only — they stand where the file puts them, so no status moves a tree.
+  const objects = sprites
+    .filter((s) => ['place', 'conveyor', 'obstacle', 'goal'].includes(s.kind))
+    .map((s) => grow(footprintOf(s), INTERIOR_CLEAR.object))
+  const ways = wayLines(roads, streets)
+  const depthIn = (p: { x: number; y: number }, b: SceneBox) =>
+    Math.min(p.x - b.left, b.right - p.x, p.y - b.top, b.bottom - p.y)
+  return trees.filter((t) => {
+    const region = regions.find((r) => insideBox(t, regionBox(r)))
+    if (!region || bands.some((b) => insideBox(t, b.box))) return false
+    const box = sceneryBox(t)
+    // The capital is a clearing round its town (#719): its wood grows up to
+    // the town's block, kept a street's width clear of it.
+    if (region.capital && built) return !boxesOverlap(box, grow(built, CAPITAL_CLEARING))
+    if (depthIn(t, regionBox(region)) < SCENERY_EDGE) return true
+    if (region.capital) return false
+    return (
+      hash(t.x, t.y, 9) < INTERIOR_TREES &&
+      !objects.some((b) => boxesOverlap(b, box)) &&
+      !ways.some(([a, b]) => distanceToSegment(t, a, b) <= INTERIOR_CLEAR.way)
+    )
+  })
 }
 
 /**
@@ -2690,98 +2876,130 @@ export function problemCount(world: World, statuses: CurrentStatuses, now: Date)
 type SpriteInput = Omit<SceneSprite, 'depth' | 'src' | 'placeholder' | 'cell' | 'look' | 'art'> & {
   meaning: Meaning | null
   look?: SceneLook
-  /** Draw order when it is not the screen row (a sleeper on its bench, a pile over its person). */
+  /** Draw order when it is not the screen row (a piece spilled in front of its person). */
   depth?: number
 }
 
-/** A character's display width per action, at the design's scale (`round3/_src/scene.mjs`). */
+/** A look's standing width, at the design's scale (`round3/_src/scene.mjs`). */
 const STAND_WIDTH: Record<Look, number> = { a: 76, b: 78, doctor: 64 }
-const ACTION_WIDTH: Partial<Record<CharacterAction, number>> = { kneel: 100, carry: 90 }
-/** The pose whose art draws an action: sleeping, buried and waiting people are the standing cut-out. */
-const ART_POSE: Record<CharacterAction, 'stand' | 'kneel' | 'carry'> = {
-  buried: 'stand',
-  asleep: 'stand',
+/** Sheet B's own kneeling and carrying figures (look A), at the design's scale. */
+const SHEET_B_ACTION_WIDTH: Readonly<Record<string, number>> = { 'a/kneel': 100, 'a/carry': 90 }
+/** The pose whose art draws an action (a buried person's art is chosen by the pile's material). */
+const ART_POSE: Record<Exclude<CharacterAction, 'buried'>, Pose> = {
+  asleep: 'asleep',
   kneel: 'kneel',
   carry: 'carry',
-  wait: 'stand',
+  wait: 'wait',
   stand: 'stand',
 }
 
-/** The pieces of a parts pile, in order (the 3b mockup's pile at the conveyor), with their widths. */
-const PILE_PARTS: ReadonlyArray<readonly [ConveyorPart | 'crate', number]> = [
-  ['panel-2', 93],
-  ['crossbar-2', 94],
-  ['crate', 92],
-  ['panel-1', 98],
-  ['panel-gear', 96],
-  ['roller-2', 48],
-  ['gear', 38],
-  ['panel-3', 99],
-  ['screws', 46],
-  ['roller-1', 64],
+/**
+ * EARS-855: what spills off a buried person's pile, one more piece of the
+ * material for each work over the threshold past the first (the buried art
+ * itself shows the first), with its width; parts in this order.
+ */
+const SPILL_PARTS: ReadonlyArray<readonly [ConveyorPart | 'crate', number]> = [
+  ['gear', 24],
+  ['panel-2', 46],
+  ['crate', 40],
+  ['roller-2', 28],
+  ['screws', 28],
+  ['panel-gear', 46],
+  ['roller-1', 34],
+  ['crossbar-2', 46],
 ]
-const PAPER_WIDTH = 48
-/**
- * How a pile is stacked: `rise` between layers, `step` between pieces of a
- * layer; at most `layers` high — more overload makes it wider, not higher —
- * and `cols` wide.
- */
-const PARTS_PILE = { rise: 15, step: 36, layers: 3, cols: 8 }
-const PAPER_PILE = { rise: 14, step: 30, layers: 3, cols: 8 }
-/**
- * How much of a buried figure always stays above its pile, from the top: the
- * head and the shoulders (#641 review — the pile never covers the face).
- */
-export const ABOVE_PILE = 0.5
+const SPILL_PAPER_WIDTH = 26
+/** Pieces per work over the threshold, the most that spill, and their spacing outwards. */
+const SPILL_PER_WORK = 3
+const SPILL_MAX = 18
+const SPILL_STEP = 18
+
+/** A cut sprite's size in its sheet's pixels (`art-sizes.json`, written by `pnpm world:cut`). */
+function cutSize(meaning: Meaning): readonly [number, number] | undefined {
+  const name = spriteNameOf(meaning)
+  const size = name ? (ART_SIZES as Record<string, number[]>)[name] : undefined
+  return size ? [size[0], size[1]] : undefined
+}
 
 /**
- * The art's height over its width (the cut PNG in `public/p/world/`), so the
- * scene knows the box a sprite covers without loading it. Checked against the
- * files in world-characters.spec (characters, piles) and world-scene.spec
- * (every conveyor part, #690).
+ * The art's height over its width, per meaning (`meaningKey`), so the scene
+ * knows the box a sprite covers without loading it. Read from the cut itself
+ * (`art-sizes.json`), so a re-cut sheet resizes the scene with it.
  */
-export const ART_ASPECT: Readonly<Record<string, number>> = {
-  'character/a/stand': 293 / 180,
-  'character/a/kneel': 232 / 213,
-  'character/a/carry': 292 / 216,
-  'character/b/stand': 290 / 187,
-  'character/doctor/stand': 305 / 172,
-  'item/document': 155 / 149,
-  'item/crate': 193 / 225,
-  'item/key': 139 / 137,
-  'conveyor-part/belt': 105 / 367,
-  'conveyor-part/panel-1': 69 / 218,
-  'conveyor-part/panel-2': 68 / 207,
-  'conveyor-part/panel-3': 72 / 219,
-  'conveyor-part/panel-gear': 79 / 214,
-  'conveyor-part/crossbar-1': 65 / 218,
-  'conveyor-part/crossbar-2': 65 / 208,
-  'conveyor-part/roller-1': 71 / 135,
-  'conveyor-part/roller-2': 64 / 89,
-  'conveyor-part/gear': 68 / 72,
-  'conveyor-part/screws': 49 / 99,
-  'conveyor-part/leg-1': 81 / 56,
-  'conveyor-part/leg-2': 79 / 56,
+export const ART_ASPECT: Readonly<Record<string, number>> = Object.fromEntries(
+  SPRITES.flatMap(({ meaning }) => {
+    const size = cutSize(meaning)
+    return size ? [[meaningKey(meaning), size[1] / size[0]]] : []
+  }),
+)
+
+/**
+ * The poses of the second sheet (#636) are drawn at their own sheet's scale:
+ * a look's figures on 2a/2d take the scale that stands its waiting figure as
+ * tall as its standing one (sheet B), and the buried figures of 2c one fixed
+ * scale, measured by eye so their heads match sheet B's (2026-12-10).
+ */
+const BURIED_SCALE = 0.33
+
+/** A character's display width for a pose of its look's art (EARS-852: always at full size). */
+export function figureWidth(look: Look, pose: Pose): number {
+  if (pose === 'stand' || pose === 'walk') return STAND_WIDTH[look]
+  const sheetB = SHEET_B_ACTION_WIDTH[`${look}/${pose}`]
+  if (sheetB) return sheetB
+  const size = cutSize({ kind: 'character', look, pose })
+  if (!size) return STAND_WIDTH[look]
+  if (pose === 'buried-parts' || pose === 'buried-papers') return Math.round(size[0] * BURIED_SCALE)
+  const wait = cutSize({ kind: 'character', look, pose: 'wait' })
+  const stand = STAND_WIDTH[look] * (ART_ASPECT[`character/${look}/stand`] ?? 1)
+  return Math.round((size[0] * stand) / (wait?.[1] ?? size[1]))
+}
+
+/**
+ * How much taller than its footprint (`BUILDING_ASPECT`) a building's art may
+ * stand: the code-drawn buildings it replaces rose this far with their roofs
+ * and chimneys, so the art keeps their size on the map.
+ */
+export const BUILDING_RISE = 1.2
+
+/**
+ * A building's display width: the kind's width, narrowed only where its art
+ * would rise more than `BUILDING_RISE` over the footprint (the tall factory).
+ */
+export function placeWidth(meaning: Meaning, footprint: number): number {
+  const aspect = ART_ASPECT[meaningKey(meaning)]
+  if (!aspect) return footprint
+  return Math.round(Math.min(footprint, (footprint * BUILDING_ASPECT * BUILDING_RISE) / aspect))
+}
+
+/**
+ * An obstacle's display width: its art at the scale its kind's sheet-B art is
+ * drawn at (`OBSTACLE_WIDTH`) — the closed fence's gate, the open fortress —
+ * so the second sheet's open gate and guarded fortress stand at the same
+ * scale. A barrier keeps its width in both states.
+ */
+export function obstacleWidth(kind: Obstacle, state: 'open' | 'closed'): number {
+  const width = OBSTACLE_WIDTH[kind] ?? 220
+  if (kind === 'barrier') return width
+  const reference = cutSize({
+    kind: 'obstacle',
+    obstacle: kind,
+    state: kind === 'fence' ? 'closed' : 'open',
+  })
+  const own = cutSize({ kind: 'obstacle', obstacle: kind, state })
+  if (!reference || !own) return width
+  // The fence's open gate (2c) is one gate of the locked fence (sheet B): as
+  // tall as it. The guarded fortress (2c) is the open one with its guards: as wide.
+  if (kind === 'fence') return Math.round((own[0] * width * reference[1]) / reference[0] / own[1])
+  return Math.round((own[0] * width) / reference[0])
 }
 
 /**
  * The box a drawn sprite covers on the scene plane: a cut sprite stands on its
- * bottom-centre, a turned one is placed by its centre; the code-drawn bench and
- * empty chair by their stand-in's foot (`view/stand-ins.ts`).
+ * bottom-centre, a turned one is placed by its centre.
  */
 export function spriteBox(
   s: Pick<SceneSprite, 'x' | 'y' | 'width' | 'kind' | 'art'> & { rotation?: number },
 ): SceneBox {
-  if (s.kind === 'bench') {
-    // The bench stand-in: seat and back 188 wide over a body of 180, 110 tall.
-    const k = s.width / 180
-    return { left: s.x - 94 * k, right: s.x + 94 * k, top: s.y - 110 * k, bottom: s.y + 10 * k }
-  }
-  if (s.art === 'item/empty-chair') {
-    // The empty-chair stand-in: the stool and the dashed figure, 140 × 165 over a body of 141.
-    const k = s.width / 141
-    return { left: s.x - 70 * k, right: s.x + 70 * k, top: s.y - 160 * k, bottom: s.y + 5 * k }
-  }
   const h = s.width * (ART_ASPECT[s.art] ?? 1)
   if (!s.rotation) {
     return { left: s.x - s.width / 2, right: s.x + s.width / 2, top: s.y - h, bottom: s.y }
@@ -2823,7 +3041,7 @@ const grow = (b: SceneBox, by: number): SceneBox => ({
 
 /** A character's shape for packing, relative to its foot. */
 export interface CharacterShape {
-  /** The figure with its pile or bench. */
+  /** The figure with what spills off its pile. */
   figure: SceneBox
   /** Its name tag. */
   tag: SceneBox
@@ -2839,7 +3057,7 @@ const PACK_STEP = 4
  * — the nearest line whose figures all clear `area.top` (the spot's base: no
  * one stands on a building) — nearest the spot's middle, right before left;
  * when the line is full, the next steps forward, further down the yard. No
- * figure, pile, bench or tag meets another's or a `blocked` box (the spot's
+ * figure, spill or tag meets another's or a `blocked` box (the spot's
  * own tag), and none leaves `area`. A shape that fits nowhere gets `null`.
  */
 export function packCharacters(
@@ -2915,7 +3133,7 @@ export interface Yard {
 
 /**
  * The widest a person can ever be drawn (EARS-820/825): the union of every
- * action's figure and tag — the bench, and the pile at the tallest overload
+ * action's figure and tag — the armchair, and the spill at the tallest overload
  * the file allows (all of the person's works active), of either material.
  */
 function widestShape(person: World['people'][number], world: World): CharacterShape {
@@ -3218,10 +3436,38 @@ interface CrowdContext {
   capital: SceneRegion | undefined
 }
 
-/** The capital's castle (`view/stand-ins.ts`, drawn 330 wide), relative to its foot. */
+/** The ground the capital's castle takes, relative to its foot. */
 export const CASTLE_BOX: SceneBox = { left: -170, right: 170, top: -300, bottom: 4 }
-/** The square around the castle where the capital's people stand. */
-const CAPITAL_SQUARE: SceneBox = { left: -440, right: 440, top: -140, bottom: 320 }
+/**
+ * The capital's castle (the landmark, sheet 2b): its art fitted into
+ * `CASTLE_BOX` — wider and taller than any building (`PLACE_WIDTH`,
+ * `BUILDING_ASPECT`), standing on the region's `landmark` point.
+ */
+export const CASTLE_ART: { src: string; width: number } = (() => {
+  const meaning: Meaning = { kind: 'landmark', landmark: 'castle' }
+  const aspect = ART_ASPECT[meaningKey(meaning)] ?? 1
+  const room = CASTLE_BOX.right - CASTLE_BOX.left
+  return {
+    src: spriteFor(meaning).src,
+    width: Math.round(Math.min(room, -CASTLE_BOX.top / aspect)),
+  }
+})()
+/** The tallest building's height over its anchor (a factory: 300 × `BUILDING_ASPECT`). */
+const TALLEST = 260
+/**
+ * The capital's square, where its people stand (#713): the ground of the
+ * square's cell (`SQUARE_CELL`, in front of the castle), relative to the
+ * castle's foot — under the street of the castle's row (which never runs lower
+ * than the next row's roofs) and above the square's own street, between the
+ * town's buildings either side. Nothing else ever stands there, so the
+ * people on it never move with the town.
+ */
+export const CAPITAL_SQUARE: SceneBox = {
+  left: -220,
+  right: 220,
+  top: ROW_PITCH - TALLEST - CASTLE_DROP + 10,
+  bottom: ROW_PITCH + STREET_OFFSET - STREET_EDGE - CASTLE_DROP - 10,
+}
 /** How far the capital's people keep inside the capital's own ground (#679). */
 const CAPITAL_EDGE = 20
 
@@ -3340,7 +3586,7 @@ function drawCrowds(
   }
 }
 
-/** The figure (with its pile or bench) and the tag a character takes, relative to its foot. */
+/** The figure (with its spill) and the tag a character takes, relative to its foot. */
 function characterShape(plan: CharacterPlan, person: World['people'][number]): CharacterShape {
   const sprites = characterSprites(plan, person, { x: 0, y: 0 }, 'full', 1, 0)
   const figure = sprites
@@ -3364,16 +3610,16 @@ function characterSprites(
   toward: -1 | 1,
   depth: number,
 ): SpriteInput[] {
-  const pose = ART_POSE[plan.action]
-  // A look with no cut art for this pose yet borrows look A's (sheet B cuts
-  // kneel and carry for A only) so the action still reads; sheet 2 (#636) adds
-  // the rest. A look's standing figure always exists.
+  const papers = plan.material !== 'parts'
+  const pose: Pose =
+    plan.action === 'buried' ? (papers ? 'buried-papers' : 'buried-parts') : ART_POSE[plan.action]
+  // A look with no cut art for this pose borrows look A's, so the action
+  // still reads. A look's standing figure always exists.
   const exact: Meaning = { kind: 'character', look: person.look, pose }
-  const meaning: Meaning =
-    pose !== 'stand' && spriteFor(exact).placeholder
-      ? { kind: 'character', look: 'a', pose }
-      : exact
-  const base = {
+  const artLook: Look = pose !== 'stand' && spriteFor(exact).placeholder ? 'a' : person.look
+  const meaning: Meaning = { kind: 'character', look: artLook, pose }
+  // Always at full size (#641): room is made by the yard, never by shrinking.
+  const figure: SpriteInput = {
     key: `character:${person.id}`,
     objectId: person.id,
     kind: 'character' as const,
@@ -3382,104 +3628,48 @@ function characterSprites(
     pose: plan.action,
     toward,
     label: person.name,
+    ...at,
+    width: figureWidth(artLook, pose),
+    depth,
+    ...(plan.action === 'kneel' ? { motion: 'working' as const } : {}),
+    ...(plan.action === 'wait' ? { motion: 'impatient' as const } : {}),
   }
-  // Always at full size (#641): room is made by the yard, never by shrinking.
-  const k = (n: number) => Math.round(n)
-  const standWidth = STAND_WIDTH[person.look]
+  if (plan.action !== 'buried') return [figure]
 
-  if (plan.action === 'asleep') {
-    // EARS-854: lying on a bench at the place (the 3b mockup: the standing
-    // cut-out turned onto its side over the seat).
-    return [
-      {
-        key: `bench:${person.id}`,
-        objectId: person.id,
-        kind: 'bench',
-        meaning: null,
-        ...at,
-        width: k(WIDTH.bench),
-        look,
-        depth,
-      },
-      {
-        ...base,
-        x: at.x - k(4),
-        y: at.y - k(WIDTH.bench * 0.52),
-        width: k(standWidth - 6),
-        rotation: -84,
-        labelY: at.y + 10,
-        depth: depth + 0.0005,
-      },
-    ]
+  // EARS-855: buried in the pile of the place's material (the art), and the
+  // pile spills wider with every further work over the threshold — pieces
+  // lying at its foot, alternately right and left, never above it.
+  const sprites: SpriteInput[] = [figure]
+  const count = Math.min(SPILL_MAX, SPILL_PER_WORK * Math.max(0, plan.overBy - 1))
+  for (let i = 0; i < count; i += 1) {
+    const side = i % 2 === 0 ? 1 : -1
+    const slot = Math.floor(i / 2)
+    const [piece, width] = papers
+      ? (['document', SPILL_PAPER_WIDTH] as const)
+      : SPILL_PARTS[i % SPILL_PARTS.length]
+    const pieceMeaning: Meaning =
+      piece === 'document' || piece === 'crate'
+        ? { kind: 'item', item: piece }
+        : { kind: 'conveyor-part', part: piece }
+    sprites.push({
+      key: `pile:${person.id}:${i}`,
+      objectId: person.id,
+      kind: 'pile',
+      meaning: pieceMeaning,
+      x: at.x + side * Math.round(figure.width / 2 - 8 + slot * SPILL_STEP),
+      y: at.y - 8 + (slot % 2) * 6,
+      width,
+      rotation: ((i * 47) % 61) - 30,
+      look,
+      // In front of the person, the outer pieces over the inner ones.
+      depth: depth + 0.0001 * (1 + i * 0.01),
+    })
   }
-
-  if (plan.action === 'buried') {
-    // EARS-855: the standing figure sunk into a pile of the place's material in
-    // front of it — three pieces more for each work over the threshold, a layer
-    // higher up to three, then only wider: no piece rises past the shoulders,
-    // so the head and shoulders always stay in view.
-    const sprites: SpriteInput[] = [{ ...base, ...at, width: k(standWidth), depth }]
-    const figureHeight = standWidth * (ART_ASPECT[meaningKey(meaning)] ?? 1)
-    const pileTop = at.y - (1 - ABOVE_PILE) * figureHeight
-    const papers = plan.material !== 'parts'
-    const pile = papers ? PAPER_PILE : PARTS_PILE
-    const layers = Math.min(pile.layers, 2 + plan.overBy)
-    const count = Math.min(layers * pile.cols, 9 + 3 * plan.overBy)
-    const cols = Math.ceil(count / layers)
-    for (let i = 0; i < count; i += 1) {
-      const layer = Math.floor(i / cols)
-      const inLayer = Math.min(cols, count - layer * cols)
-      const col = (i % cols) - (inLayer - 1) / 2
-      const [piece, width] = papers
-        ? (['document', PAPER_WIDTH] as const)
-        : PILE_PARTS[i % PILE_PARTS.length]
-      const pieceMeaning: Meaning =
-        piece === 'document' || piece === 'crate'
-          ? { kind: 'item', item: piece }
-          : { kind: 'conveyor-part', part: piece }
-      const x = at.x + k(col * pile.step + (layer % 2 === 0 ? -6 : 6))
-      const rotation = ((i * 47) % 61) - 30
-      let y = at.y + k(-8 - layer * pile.rise)
-      // A tall piece (a crate) is set lower so it stays under the shoulders.
-      const top = spriteBox({
-        x,
-        y,
-        width: k(width),
-        kind: 'pile',
-        art: meaningKey(pieceMeaning),
-        rotation,
-      }).top
-      if (top < pileTop) y += Math.ceil(pileTop - top)
-      sprites.push({
-        key: `pile:${person.id}:${i}`,
-        objectId: person.id,
-        kind: 'pile',
-        meaning: pieceMeaning,
-        x,
-        y,
-        width: k(width),
-        rotation,
-        look,
-        // Over the person; the bottom layers in front of the upper ones.
-        depth: depth + 0.0001 * (1 + (layers - layer) + i * 0.01),
-      })
-    }
-    // The name tag hangs under the whole pile.
-    const bottom = Math.max(
-      ...sprites.slice(1).map((s) => spriteBox({ ...s, art: meaningKey(s.meaning!) }).bottom),
-    )
-    sprites[0].labelY = Math.max(at.y + 10, Math.ceil(bottom) + 4)
-    return sprites
-  }
-
-  return [
-    {
-      ...base,
-      ...at,
-      width: k(ACTION_WIDTH[plan.action] ?? standWidth),
-      depth,
-      ...(plan.action === 'kneel' ? { motion: 'working' as const } : {}),
-      ...(plan.action === 'wait' ? { motion: 'impatient' as const } : {}),
-    },
-  ]
+  // The name tag hangs under the whole pile.
+  const bottom = Math.max(
+    at.y,
+    ...sprites.slice(1).map((s) => spriteBox({ ...s, art: meaningKey(s.meaning!) }).bottom),
+  )
+  figure.labelY = Math.max(at.y + 10, Math.ceil(bottom) + 4)
+  return sprites
 }
