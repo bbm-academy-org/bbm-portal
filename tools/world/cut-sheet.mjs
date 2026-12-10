@@ -259,11 +259,56 @@ export const KEY_GREY = 16
 export const KEY_BAND = [150, 225]
 /** A background pixel's brightness steps at most this much up (and twice it down) from its neighbour's. */
 export const KEY_STEP = 6
+/**
+ * A pocket of background a sticker's outline walls in (the castle between its
+ * towers, a gatehouse's arch) is as flat as the background and at its level;
+ * a grey the artist painted (steel, stone, hair) is textured or darker. A
+ * region at least `POCKET_AREA` px, its brightness within `POCKET_LEVEL` of
+ * the background's and spread at most `POCKET_FLAT` (standard deviation), is
+ * background. Measured on sheet 2 (2026-12-10): the pockets sit at Δ ≤ 1.2,
+ * σ ≤ 3.7; the nearest painted greys at Δ ≥ 3.9 with σ ≥ 5.9, or Δ ≥ 9.
+ */
+export const POCKET_AREA = 150
+export const POCKET_LEVEL = 4
+export const POCKET_FLAT = 4.2
 
 const lumAt = (rgba, p) => (rgba[p * 4] + rgba[p * 4 + 1] + rgba[p * 4 + 2]) / 3
 const greyAt = (rgba, p) => {
   const i = p * 4
   return Math.max(rgba[i], rgba[i + 1], rgba[i + 2]) - Math.min(rgba[i], rgba[i + 1], rgba[i + 2])
+}
+
+/** Step 0b: mark the enclosed background pockets (`POCKET_*`) as background, in `bg`. */
+function keyPockets(rgba, width, height, bg, admits) {
+  let sum = 0
+  let count = 0
+  for (let p = 0; p < bg.length; p++) {
+    if (!bg[p]) continue
+    sum += lumAt(rgba, p)
+    count++
+  }
+  if (!count) return
+  const level = sum / count
+  const { labels, regions } = labelRegions(
+    rgba,
+    width,
+    height,
+    (p) => !bg[p] && admits(p) && Math.abs(lumAt(rgba, p) - level) <= 3 * POCKET_LEVEL,
+  )
+  const stats = regions.map(() => ({ sum: 0, sq: 0 }))
+  for (let p = 0; p < labels.length; p++) {
+    if (labels[p] === -1) continue
+    const l = lumAt(rgba, p)
+    stats[labels[p]].sum += l
+    stats[labels[p]].sq += l * l
+  }
+  const pocket = regions.map((r, i) => {
+    if (r.area < POCKET_AREA) return false
+    const mean = stats[i].sum / r.area
+    const spread = Math.sqrt(Math.max(0, stats[i].sq / r.area - mean * mean))
+    return Math.abs(mean - level) <= POCKET_LEVEL && spread <= POCKET_FLAT
+  })
+  for (let p = 0; p < labels.length; p++) if (labels[p] !== -1 && pocket[labels[p]]) bg[p] = 1
 }
 
 /**
@@ -273,7 +318,8 @@ const greyAt = (rgba, p) => {
  * background's brightness, each within `KEY_STEP` of the pixel it came from —
  * so the fill follows the background's gentle vignette but stops at the white
  * die-cut outline of every sticker (and never enters a sticker, whose grey
- * stone or steel lies behind that outline). Background → alpha 0; the outline's
+ * stone or steel lies behind that outline); a pocket of background the
+ * outline walls in is found by its flatness (`POCKET_*`). Background → alpha 0; the outline's
  * anti-aliased rim (between the grey and the white) → white with the alpha its
  * brightness says, so the sticker keeps a soft edge like sheet 1's.
  */
@@ -318,6 +364,7 @@ export function keyBackground(rgba, width, height) {
       queue.push(r)
     }
   }
+  keyPockets(rgba, width, height, bg, admits)
   // the rim: a light, grey pixel touching the background is part outline,
   // part background — white at the share of the way from the grey to white
   const alpha = new Uint8Array(n).fill(255)

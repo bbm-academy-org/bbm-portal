@@ -14,7 +14,7 @@ import { materialOf, type Material, type World } from './schema'
 
 /**
  * - `buried` — overloaded: under a pile of the spot's material (EARS-855);
- * - `asleep` — the shown work is stale: on a sofa or bench (EARS-854);
+ * - `asleep` — the shown work is stale: asleep in an armchair (EARS-854);
  * - `kneel` — «в работе»: kneeling and working with a tool (EARS-857);
  * - `carry` — «несу результат»: carrying a document (EARS-857);
  * - `wait` — «жду другую сторону»: at the obstacle, looking at it, impatient (EARS-857);

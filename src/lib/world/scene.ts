@@ -2876,7 +2876,7 @@ export function problemCount(world: World, statuses: CurrentStatuses, now: Date)
 type SpriteInput = Omit<SceneSprite, 'depth' | 'src' | 'placeholder' | 'cell' | 'look' | 'art'> & {
   meaning: Meaning | null
   look?: SceneLook
-  /** Draw order when it is not the screen row (a sleeper on its bench, a pile over its person). */
+  /** Draw order when it is not the screen row (a piece spilled in front of its person). */
   depth?: number
 }
 
@@ -2977,7 +2977,7 @@ export function placeWidth(meaning: Meaning, footprint: number): number {
  * so the second sheet's open gate and guarded fortress stand at the same
  * scale. A barrier keeps its width in both states.
  */
-function obstacleWidth(kind: Obstacle, state: 'open' | 'closed'): number {
+export function obstacleWidth(kind: Obstacle, state: 'open' | 'closed'): number {
   const width = OBSTACLE_WIDTH[kind] ?? 220
   if (kind === 'barrier') return width
   const reference = cutSize({
@@ -2986,7 +2986,11 @@ function obstacleWidth(kind: Obstacle, state: 'open' | 'closed'): number {
     state: kind === 'fence' ? 'closed' : 'open',
   })
   const own = cutSize({ kind: 'obstacle', obstacle: kind, state })
-  return reference && own ? Math.round((own[0] * width) / reference[0]) : width
+  if (!reference || !own) return width
+  // The fence's open gate (2c) is one gate of the locked fence (sheet B): as
+  // tall as it. The guarded fortress (2c) is the open one with its guards: as wide.
+  if (kind === 'fence') return Math.round((own[0] * width * reference[1]) / reference[0] / own[1])
+  return Math.round((own[0] * width) / reference[0])
 }
 
 /**
@@ -3037,7 +3041,7 @@ const grow = (b: SceneBox, by: number): SceneBox => ({
 
 /** A character's shape for packing, relative to its foot. */
 export interface CharacterShape {
-  /** The figure with its pile or bench. */
+  /** The figure with what spills off its pile. */
   figure: SceneBox
   /** Its name tag. */
   tag: SceneBox
@@ -3053,7 +3057,7 @@ const PACK_STEP = 4
  * — the nearest line whose figures all clear `area.top` (the spot's base: no
  * one stands on a building) — nearest the spot's middle, right before left;
  * when the line is full, the next steps forward, further down the yard. No
- * figure, pile, bench or tag meets another's or a `blocked` box (the spot's
+ * figure, spill or tag meets another's or a `blocked` box (the spot's
  * own tag), and none leaves `area`. A shape that fits nowhere gets `null`.
  */
 export function packCharacters(
@@ -3129,7 +3133,7 @@ export interface Yard {
 
 /**
  * The widest a person can ever be drawn (EARS-820/825): the union of every
- * action's figure and tag — the bench, and the pile at the tallest overload
+ * action's figure and tag — the armchair, and the spill at the tallest overload
  * the file allows (all of the person's works active), of either material.
  */
 function widestShape(person: World['people'][number], world: World): CharacterShape {
@@ -3582,7 +3586,7 @@ function drawCrowds(
   }
 }
 
-/** The figure (with its pile or bench) and the tag a character takes, relative to its foot. */
+/** The figure (with its spill) and the tag a character takes, relative to its foot. */
 function characterShape(plan: CharacterPlan, person: World['people'][number]): CharacterShape {
   const sprites = characterSprites(plan, person, { x: 0, y: 0 }, 'full', 1, 0)
   const figure = sprites

@@ -798,9 +798,9 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
 
     /**
      * The line of a fence or a wall across a west–east road, north and south of
-     * its gate (#670): the side-on run art (sheet 2c) stretched over each run —
-     * its narrow end the far one, so the line reads as running away up the
-     * screen — and, for a wall, the round tower capping each run's outer end.
+     * its gate (#670): the side-on run art (sheet 2c, drawn narrowing towards
+     * its top, the far end) stretched to each run's length — and, for a wall,
+     * the round tower capping each run's outer end.
      */
     private wings(s: SceneSprite, depth: number, gateTop: number): Phaser.GameObjects.Image[] {
       const wall = s.art.startsWith('obstacle/wall/')

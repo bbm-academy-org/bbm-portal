@@ -16,8 +16,13 @@ import {
   renderPlaceholder,
   settleRegions,
   SHEETS,
+  SHEET_DIR,
   SIZES_FILE,
   sizesJson,
+  KEY_GREY,
+  POCKET_AREA,
+  POCKET_FLAT,
+  POCKET_LEVEL,
 } from '../../tools/world/cut-sheet.mjs'
 
 const px = (...alphas: number[]) => Buffer.from(alphas.flatMap((a) => [200, 100, 50, a]))
@@ -113,6 +118,98 @@ describe('pnpm world:cut — the sheet cuts (spec 633 slices 4a, 4b)', () => {
     expect(rim[3]).toBeGreaterThan(80)
     expect(rim[3]).toBeLessThan(200)
   })
+
+  // review of #724, blocker: a pocket of background walled in by a sticker's
+  // outline (the castle between its towers, the gatehouse's arch) is background too
+  it('keys out a flat background pocket a sticker encloses, but not a textured grey inside it', () => {
+    // 44×34: grey background; a white 36×28 sticker holding a flat background
+    // pocket of 12×16 (left) and a textured grey of the same mean (right)
+    const w = 44
+    const h = 34
+    const rgba = Buffer.alloc(w * h * 4)
+    const set = (x: number, y: number, v: number) => rgba.set([v, v, v, 255], (y * w + x) * 4)
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) set(x, y, 194)
+    for (let y = 3; y < 31; y++) for (let x = 4; x < 40; x++) set(x, y, 255)
+    for (let y = 8; y < 24; y++) for (let x = 7; x < 19; x++) set(x, y, 194 + ((x + y) % 2))
+    for (let y = 8; y < 24; y++) {
+      for (let x = 23; x < 35; x++) set(x, y, 194 + ((x * 7 + y * 3) % 5) * 4 - 8)
+    }
+    keyBackground(rgba, w, h)
+    const alpha = (x: number, y: number) => rgba[(y * w + x) * 4 + 3]
+    expect(alpha(12, 15)).toBe(0)
+    expect(alpha(28, 15)).toBe(255)
+    expect(alpha(5, 15)).toBe(255)
+  })
+
+  it('the castle and the gatehouse are see-through where the sheet showed background between their walls', async () => {
+    // sheet-2b points inside the pockets, minus each sprite's origin in the sheet
+    for (const [name, x, y] of [
+      ['castle', 1117 - 986, 757 - 624],
+      ['gate-lit', 885 - 727, 543 - 372],
+      ['gate-unlit', 1248 - 1090, 543 - 372],
+    ] as const) {
+      const file = path.join(process.cwd(), 'public', 'p', 'world', `${name}.png`)
+      const { data, info } = await sharp(file)
+        .ensureAlpha()
+        .raw()
+        .toBuffer({ resolveWithObject: true })
+      expect(data[(y * info.width + x) * 4 + 3], name).toBe(0)
+    }
+  })
+
+  it('no committed sheet-2 sprite keeps an opaque pocket of its sheet’s flat grey background', async () => {
+    const sheet2 = SHEETS.filter((s) => s.file !== 'b-sheet.png')
+    const sprites = await cutAll(sheet2)
+    // each sheet's background level: the mean of its border, as the key reads it
+    const level = new Map<string, number>()
+    for (const sheet of sheet2) {
+      const { data, info } = await sharp(path.join(SHEET_DIR, sheet.file))
+        .ensureAlpha()
+        .raw()
+        .toBuffer({ resolveWithObject: true })
+      let sum = 0
+      let n = 0
+      for (let x = 0; x < info.width; x++) {
+        for (const y of [0, info.height - 1]) {
+          const i = (y * info.width + x) * 4
+          sum += (data[i] + data[i + 1] + data[i + 2]) / 3
+          n++
+        }
+      }
+      level.set(sheet.file, sum / n)
+    }
+    for (const sprite of sprites) {
+      const file = path.join(process.cwd(), 'public', 'p', 'world', `${sprite.name}.png`)
+      const { data, info } = await sharp(file)
+        .ensureAlpha()
+        .raw()
+        .toBuffer({ resolveWithObject: true })
+      const bg = level.get(sprite.sheet)!
+      const lum = (p: number) => (data[p * 4] + data[p * 4 + 1] + data[p * 4 + 2]) / 3
+      const near = (p: number) => {
+        const i = p * 4
+        const spread =
+          Math.max(data[i], data[i + 1], data[i + 2]) - Math.min(data[i], data[i + 1], data[i + 2])
+        return (
+          data[i + 3] === 255 && spread <= KEY_GREY && Math.abs(lum(p) - bg) <= 3 * POCKET_LEVEL
+        )
+      }
+      const { labels, regions } = labelRegions(data, info.width, info.height, near)
+      for (const r of regions.filter((g) => g.area >= POCKET_AREA)) {
+        let sum = 0
+        let sq = 0
+        for (let p = 0; p < labels.length; p++) {
+          if (labels[p] !== r.id) continue
+          sum += lum(p)
+          sq += lum(p) ** 2
+        }
+        const mean = sum / r.area
+        const sd = Math.sqrt(sq / r.area - mean ** 2)
+        const pocket = Math.abs(mean - bg) <= POCKET_LEVEL && sd <= POCKET_FLAT
+        expect(pocket, `${sprite.name}: ${r.area} px of background at ${r.x0},${r.y0}`).toBe(false)
+      }
+    }
+  }, 180_000)
 
   it('claims a redraw’s stickers in reading order, rows top to bottom', () => {
     const box = (x0: number, y0: number) => ({ id: 0, area: 900, x0, y0, x1: x0 + 30, y1: y0 + 40 })

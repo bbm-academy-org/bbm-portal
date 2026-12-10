@@ -30,6 +30,7 @@ import {
   CASTLE_ART,
   CASTLE_BOX,
   figureWidth,
+  obstacleWidth,
   spriteBox,
 } from '@/lib/world/scene'
 
@@ -257,6 +258,15 @@ describe('the second sheet stands at sheet B’s scale (#636)', () => {
       revealEverything(layout),
     )
   }
+
+  // review of #724: an obstacle's two states are one object, drawn at one size
+  it('the open fence gate stands as tall as the locked one; the guarded fortress as wide as the open one', () => {
+    const height = (obstacle: 'fence' | 'wall', state: 'open' | 'closed') =>
+      obstacleWidth(obstacle, state) * ART_ASPECT[`obstacle/${obstacle}/${state}`]
+    expect(Math.abs(height('fence', 'open') - height('fence', 'closed'))).toBeLessThan(1.5)
+    const open = obstacleWidth('wall', 'open')
+    expect(Math.abs(obstacleWidth('wall', 'closed') - open) / open).toBeLessThan(0.05)
+  })
 
   it('the castle and the obstacle lines resolve to their art', () => {
     expect(spriteFor({ kind: 'landmark', landmark: 'castle' })).toEqual({
