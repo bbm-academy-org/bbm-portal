@@ -16,7 +16,7 @@ updated: 2026-12-09
   under #700 «finance dashboard v2», a sub-issue of epic #115. The header row
   and the revised runway are #704; the project selector and per-node
   readings #706; the «Команда» / «Подрядчики» grouping #707; the platform
-  investment line and the capitalisation policy form #709. The figures they
+  investment figures and the capitalisation policy form #709. The figures they
   read are spec 338 §E (EARS-346…368).
 - **Go:** Anton, in chat on 2026-11-26, chose «Да, параллельно» — build #586
   on synthetic data before #583 lands; the spec itself was settled in PR #600.
@@ -710,8 +710,9 @@ _New 2026-12-09 (#701, umbrella #700). The figures are spec 338 §E
 node and what its header shows. The header's direction is the owner's own
 at the 2026-12-03 meeting — make it alarming: spend with no income against
 the investment, debts and balances, the net result in red, a runway less
-optimistic. Pending the owner's acceptance on the PR; the lead's readings
-are listed under «Open owner questions» in spec 338 §E._
+optimistic. The owner's answers of 2026-12-09/10 on the PR are folded in;
+Q7 and Q8 stay the lead's readings until the owner decides them on the #704
+header draft (spec 338 → «Open questions — §E»)._
 
 - **EARS-730.** The header shall offer a **project selector** listing the
   root «Фонд BBM» and every node that carries an unretired budget (spec 338
@@ -753,8 +754,9 @@ are listed under «Open owner questions» in spec 338 §E._
   «убыток», in the loss colour while it is negative. Every figure follows
   the currency switch as tier 1 does (EARS-722) and carries the provisional
   and withheld marks of §F. _(owner, meeting 2026-12-03: the five figures
-  and the net result as a loss in red; lead reading, pending owner go — Q8
-  in spec 338 §E: what «debts» is, and «одобрено к оплате» beside it)_
+  and the net result as a loss in red; lead reading, decided by the owner on
+  the #704 header draft — Q8 in spec 338 §E: what «debts» is, and «одобрено
+  к оплате» beside it)_
 
 - **EARS-734.** Runway shall be (remaining − **committed**) ÷ **burn**, in
   months, one decimal, rounded toward zero, labelled «≈ N мес. при текущем
@@ -786,48 +788,56 @@ are listed under «Open owner questions» in spec 338 §E._
   This supersedes EARS-707's numerator, divisor and case list; EARS-707's
   rounding, provisional mark, independence from the period selector and
   net-burn cash view stand. _(owner: a less optimistic runway; lead
-  reading, pending owner go — Q7 in spec 338 §E: this rule)_
+  reading, decided by the owner on the #704 header draft — Q7 in spec 338
+  §E: this rule)_
 
 - **EARS-735.** The breakdown's project grouping shall show one line per
   child of the selected node with its subtree's attributed parts, plus one
   line «\<node\> — общее» for the parts on the node itself (spec 338
   EARS-348), and, under any line that holds them, a sub-line «не
-  распределено» with its sum (spec 338 EARS-360). A part with source «доля
-  платформы» shall be marked as such on its line (spec 338 EARS-364). At the
+  распределено» with its sum (spec 338 EARS-360). The platform node's line
+  shall show, beside its value, the two platform investments it splits into
+  (spec 338 EARS-366), and the partner project's line its platform
+  investment beside its value, never inside it. At the
   root the lines and the exchange-result line shall sum exactly to the
   period's spent (EARS-716); on any other node there is no exchange-result
   line — the part (b) results belong to no node and count only at the root
   (spec 338 EARS-352) — and the lines alone sum exactly to the node's spent.
 - **EARS-736.** The category grouping shall show a payout under «Команда»
-  or «Подрядчики» by its payee's flag at read time, and «Выплата без
+  or «Подрядчики» by its payee counterparty's member link at read time
+  (spec 338 EARS-354/355), and «Выплата без
   получателя» where the payout names no counterparty (spec 338 EARS-355);
   every other expense keeps its posted category.
 - **EARS-737.** A drill-down row (EARS-718) that shows a part rather than a
   whole value shall show the part, the whole value small beside it, and the
   part's source — own split, the payee's or the author's hours with the
-  member and the period, not allocated, or the platform's share (spec 338
-  EARS-362).
+  member and the period, or not allocated (spec 338 EARS-362) — and, for a
+  team payout whose payee logged no hours in its period, the mark «нет
+  часов за период» (spec 338 EARS-358).
 - **EARS-738.** The methodology block (EARS-722 item 5) shall name the
   attribution rules in plain words: a request's own split first, then the
   hours of the payee or the author for the period, else «не распределено»
-  on the booked node; the team flag deciding «Команда» / «Подрядчики» at
-  read time; the platform's charged share and its base; and that changing
+  on the booked node; the payee's member link deciding «Команда» /
+  «Подрядчики» at read time; the platform split — BBM's share of the
+  platform's spend as BBM's own platform investment, the rest as the
+  partner's, none of it charged into any project's cost; and that changing
   any of them re-derives past months.
 - **EARS-739.** The monthly burn of a selected node (EARS-710) shall be its
   subtree's attributed parts bucketed by their operation's `occurred_on`
-  month; a «доля платформы» part carries the `occurred_on` of the platform
-  part it is charged from (spec 338 EARS-364), so it is bucketed — and cut
-  by a budget's `starts_on` — by that date.
+  month; the platform split moves no value between nodes (spec 338
+  EARS-364), so it changes no node's burn.
 - **EARS-740.** At the root the header shall show the **platform
-  investment** — the platform node's retained parts whose operation date is
-  on or after the root budget's `starts_on` (spec 338 EARS-364/366) — as a
-  figure of its own beside
-  spent, labelled with the charged share in force; WHILE no capitalisation
-  policy is recorded it is not shown.
+  investment** — the platform node's attributed parts whose operation date
+  is on or after the root budget's `starts_on` — split into «инвестиция BBM
+  в платформу» and «инвестиция \<партнёр\> в платформу» (spec 338
+  EARS-364/366), as figures of their own beside spent, labelled with BBM's
+  share in force; they are part of spent, never added to it. WHILE no
+  capitalisation policy is recorded they are not shown.
 - **EARS-741.** WHERE the session holds `finance-approve`, the header shall
-  offer «Доля платформы», opening a form in a sheet with the platform node
-  (a pick among the root's children, with codes) and the charged share (a
-  percentage with two decimals, 0–100), prefilled when a policy exists;
+  offer «Доли платформы», opening a form in a sheet with the platform node
+  and the partner project (two different picks among the root's children,
+  with codes) and BBM's share (a percentage with two decimals, 0–100),
+  prefilled when a policy exists;
   saving writes the spec 338 EARS-363 policy through
   `PUT /p/finance/api/capitalisation-policy`, and its success and refusals
   behave exactly as the limit form's (EARS-723, EARS-727). The form shall
@@ -864,12 +874,12 @@ operations on the selected node — spec 338 EARS-351.)_
 
 **§I — the capitalisation policy (spec 338 EARS-363):**
 
-| Op     | Supported | How                                                                                                    |
-| ------ | --------- | ------------------------------------------------------------------------------------------------------ |
-| Create | yes       | `finance-approve`, EARS-741; at most one policy                                                        |
-| Read   | yes       | every member — the methodology block (EARS-738) and the platform investment figure (EARS-740)          |
-| Update | yes       | `finance-approve`, EARS-741 — platform node, charged share; each change audited and re-derives history |
-| Delete | **no**    | a share of zero charges nothing; the policy's past values stay in the audit trail (spec 338 EARS-365)  |
+| Op     | Supported | How                                                                                                                   |
+| ------ | --------- | --------------------------------------------------------------------------------------------------------------------- |
+| Create | yes       | `finance-approve`, EARS-741; at most one policy                                                                       |
+| Read   | yes       | every member — the methodology block (EARS-738) and the platform investment figure (EARS-740)                         |
+| Update | yes       | `finance-approve`, EARS-741 — platform node, partner project, BBM's share; each change audited and re-derives history |
+| Delete | **no**    | the policy is changed, never removed; its past values stay in the audit trail (spec 338 EARS-365)                     |
 
 ## Acceptance scenarios
 
@@ -949,11 +959,14 @@ ledger is written into the repo or the PR.
     children and «— общее», with «не распределено» sub-lines where present;
     the category grouping shows «Команда» and «Подрядчики»; a drill-down row
     of a split request shows its part, the whole and the source (EARS-735…737).
-17. **Platform share.** As the approver set «Доля платформы» to the
-    platform project and 3 %: the root shows the platform investment, the
-    other projects gain «доля платформы» lines, the root's spent does not
-    move; change it to 5 % and the past months re-derive; as a member
-    without the role the control is absent (EARS-740, EARS-741, EARS-738).
+17. **Platform split.** As the approver set «Доли платформы» to the
+    platform project, the partner project and BBM's share 3 %: the root
+    shows «инвестиция BBM в платформу» (3 % of the platform's spend) and the
+    partner's investment (97 %), the platform's line keeps its full spend
+    with both beside it, the partner's spend and budget do not move, and
+    the root's spent does not move; change it to 5 % and the past months
+    re-derive; as a member without the role the control is absent
+    (EARS-735, EARS-740, EARS-741, EARS-738).
 
 ### Verified by CI, not by the owner
 
@@ -961,12 +974,14 @@ On synthetic ledgers built from spec 338's §D fixtures (no real amounts):
 
 - §I: every reading of every node sums exactly across its children, «—
   общее» and «не распределено», in `B` and in each display currency; the
-  root's spent equal with and without the overlay, the policy and the flag
-  (spec 338 EARS-368); the runway's committed and burn terms, the exact
+  root's spent equal with and without the overlay, the policy and the
+  member links (spec 338 EARS-368); the runway's committed and burn terms, the exact
   `Σ ÷ N` against a rounded one, a withheld committed sum, «лимит занят
   одобренными заявками» and the rest of EARS-734's cases; a non-root node's
-  breakdown with no exchange-result line (EARS-735); the platform charge
-  exact in every display currency and dated by its operation (EARS-739/740);
+  breakdown with no exchange-result line (EARS-735); the platform split
+  summing exactly to the platform's spend in every display currency, dated
+  by its operation, and leaving every node's spent and burn unchanged
+  (EARS-739/740);
   the `node` URL fallback (EARS-730);
 
 - months and lines summing exactly to spent in `B` (EARS-702, EARS-710,

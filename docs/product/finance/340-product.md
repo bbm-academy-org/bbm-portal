@@ -291,13 +291,15 @@ the two that decide the rest.
 - **US-33** — As a member, the runway is sober: it takes off what is
   already approved but not yet paid and divides by the faster of the last
   month and the recent average. _(owner asked for «less optimistic»; the
-  rule is the lead's reading, pending the owner's confirmation — Q7 in
-  spec 338 §E)_
-- **US-34** — As a member, I see what goes to the team and what goes to
-  contractors as two separate lines. _(owner, 2026-12-08, #701)_
-- **US-35** — As a member, I see the portal's own investment as its own
-  figure, apart from the share of it charged into the other projects.
-  _(owner, 2026-12-08, #701)_
+  rule is the lead's reading, decided by the owner on the #704 header
+  draft — Q7 in spec 338 §E)_
+- **US-34** — As a member, I see what goes to the team — payees linked to a
+  portal member — and what goes to contractors as two separate lines.
+  _(owner, 2026-12-08 and 2026-12-10, #701)_
+- **US-35** — As a member, I see the platform investment as its own
+  figures: of the shared infrastructure and development spend, BBM's own
+  platform investment (now 3 %) and Doctor School's (the rest), with none
+  of it charged into any project's cost. _(owner, 2026-12-10, #701)_
 - **US-36** — As a member, a cost nothing could place on a project is shown
   as «не распределено» where it sits, never spread silently. _(owner,
   2026-12-08, #701 — «stays on the project's common node, visibly»)_
@@ -318,7 +320,12 @@ it → picking "the fund" or "all of BBM" widens them again. The same screens.
 Owner picks a project and its product (decision 9) → the report shows the
 allocatable cost attributed to the unit, its breakdown by category, the number of
 units the period produced, and the cost per unit → beside it, the break-even
-price and the current price if one is set.
+price and the current price if one is set. _(Amended 2026-12-10, #701: the
+lesson unit-cost and break-even formula — platform amortisation,
+preparation costs, contact cost — is the finance lead's unit-economics
+model and is not part of the dashboard v2 work (#700); that work only
+collects what the model needs, the costs and the hours on every node of the
+project tree, a lesson included — spec 338 §E.)_
 
 **Multi-currency total.**
 A period report opens in RUB and converts its operation amounts at **each

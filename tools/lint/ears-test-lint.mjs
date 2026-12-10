@@ -292,7 +292,7 @@ const DEFERRALS_BY_ISSUE = {
   707: {
     ids: ['EARS-353', 'EARS-354', 'EARS-355', 'EARS-569', 'EARS-572', 'EARS-736'],
     reason:
-      "spec 338 §E, spec 339 §L and spec 584 §I — the payout attribute, the team flag and member link on the counterparty, the payout's work period and the «Команда» / «Подрядчики» cut, added by the #701 amendment (dashboard v2 methodology, umbrella #700), written before any code like spec 338 §D; the issue builds it with tests named after these ids and drops them from this list.",
+      "spec 338 §E, spec 339 §L and spec 584 §I — the payout attribute, the counterparty's member link that decides the team, the payout's work period and the «Команда» / «Подрядчики» cut, added by the #701 amendment (dashboard v2 methodology, umbrella #700), written before any code like spec 338 §D; the issue builds it with tests named after these ids and drops them from this list.",
   },
   708: {
     ids: [
@@ -324,7 +324,7 @@ const DEFERRALS_BY_ISSUE = {
   709: {
     ids: ['EARS-363', 'EARS-364', 'EARS-365', 'EARS-366', 'EARS-740', 'EARS-741'],
     reason:
-      'spec 338 §E and spec 584 §I — the capitalisation policy, the charged share and the platform investment figure, added by the #701 amendment (dashboard v2 methodology, umbrella #700), written before any code like spec 338 §D; the issue builds it with tests named after these ids and drops them from this list.',
+      'spec 338 §E and spec 584 §I — the capitalisation policy, the platform investment split and the platform investment figures, added by the #701 amendment (dashboard v2 methodology, umbrella #700), written before any code like spec 338 §D; the issue builds it with tests named after these ids and drops them from this list.',
   },
 }
 

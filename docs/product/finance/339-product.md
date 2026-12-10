@@ -207,13 +207,13 @@ The manual-entry surface still needs a Stage-A pick vendored into
   always wins over any hours. _(owner, 2026-12-08, #701; spec 339 §L)_
 - **US-27** — As a team member filing a payout, I name the work period it
   pays, so the payee's hours for that period decide which projects carry it.
-  _(owner, 2026-12-08, #701; «that month» read as the work period — lead
-  reading, pending the owner's confirmation — Q2 in spec 338 §E)_
+  _(owner, 2026-12-08, #701; «that month» is the work period — owner,
+  2026-12-09, Q2 in spec 338 §E)_
 - **US-28** — As the approver, I can correct where a posted request's cost
   belongs without reversing the payment, and every report re-reads it; where
   it is booked stays as it was. _(owner, 2026-12-08, #701 — history is
-  re-derived; the approver-only gate is the lead's reading, pending owner go —
-  Q10 in spec 338 §E)_
+  re-derived; the approver-only gate is the lead's, Q10 in spec 338 §E,
+  closed 2026-12-10)_
 
 ## Flows
 

@@ -48,8 +48,8 @@ updated: 2026-12-09
 - **Issues (§L, attribution, payouts and the payee, 2026-12-09):** #701 (the
   spec amendment that adds §L here, §E to spec 338, the hours per node to
   spec 124 and §I to spec 584) under #700 «finance dashboard v2», a
-  sub-issue of epic #115. The counterparty's member link and team flag and
-  the payout's work period are #707; the request's attribution mode and split
+  sub-issue of epic #115. The counterparty's member link and the payout's
+  work period are #707; the request's attribution mode and split
   lines, the form and the after-posting correction are #708. Both are built
   once the owner accepts the amended text.
 
@@ -312,12 +312,12 @@ conversions — or the books cannot be rebuilt.
 **§L additions (2026-12-09, #701)** — expand-only (ADR-004); spec 338 §E
 owns what the overlay makes of them:
 
-| Table / column                                                        | Carries                                                                                                                    | Key points                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `finance_intake_item.attribution_mode`                                | `node` \| `split` \| `hours`, not null, default `node`                                                                     | EARS-570: «целиком на узел» / «по долям» / «по часам»; every existing row reads `node` (spec 338 EARS-367); `expense` items only                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `finance_intake_item.hours_period`                                    | nullable SQL FK → `core.hours_period`                                                                                      | EARS-572: the work period a payout pays; set only on a payout item; read through the hours module's public API, never imported (ADR-002 §3)                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| `finance_intake_split`                                                | `id`, `intake_item` FK, `project` FK (nullable), `product` FK (nullable), `share_bp` (integer basis points), audit columns | EARS-570: lines of a «по долям» item; a line names its node by exactly one column — `project` for the root, a project or a subproject, `product` for a lesson — `CHECK (num_nonnulls(project, product) = 1)`, so a lesson line stores no parent and a moved lesson (spec 338 EARS-349) leaves no stale one; two partial unique indexes, (`intake_item`, `project`) WHERE `project` IS NOT NULL and (`intake_item`, `product`) WHERE `product` IS NOT NULL, so no node repeats on an item; Σ `share_bp` = 10 000 enforced in the module's transaction; registered for audit (spec 201) |
-| `finance_counterparty.member_id` + `finance_counterparty.team_member` | `member_id` nullable SQL FK → `core.member`, **UNIQUE**; `team_member` boolean, default false                              | EARS-569: a member links to at most one counterparty; spec 338 EARS-354/355 read the flag                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Table / column                         | Carries                                                                                                                    | Key points                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `finance_intake_item.attribution_mode` | `node` \| `split` \| `hours`, not null, default `node`                                                                     | EARS-570: «целиком на узел» / «по долям» / «по часам»; every existing row reads `node` (spec 338 EARS-367); `expense` items only                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `finance_intake_item.hours_period`     | nullable SQL FK → `core.hours_period`                                                                                      | EARS-572: the work period a payout pays; set only on a payout item; read through the hours module's public API, never imported (ADR-002 §3)                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `finance_intake_split`                 | `id`, `intake_item` FK, `project` FK (nullable), `product` FK (nullable), `share_bp` (integer basis points), audit columns | EARS-570: lines of a «по долям» item; a line names its node by exactly one column — `project` for the root, a project or a subproject, `product` for a lesson — `CHECK (num_nonnulls(project, product) = 1)`, so a lesson line stores no parent and a moved lesson (spec 338 EARS-349) leaves no stale one; two partial unique indexes, (`intake_item`, `project`) WHERE `project` IS NOT NULL and (`intake_item`, `product`) WHERE `product` IS NOT NULL, so no node repeats on an item; Σ `share_bp` = 10 000 enforced in the module's transaction; registered for audit (spec 201) |
+| `finance_counterparty.member_id`       | `member_id` nullable SQL FK → `core.member`, **UNIQUE**                                                                    | EARS-569: a member links to at most one counterparty; spec 338 EARS-354/355 read the link as «Команда»                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 
 **Status machine** (every transition not listed is refused — EARS-524):
 
@@ -830,8 +830,8 @@ a declared clause.
   and the wording now says so. No posting column is implied._
 
   _(Amended 2026-12-09 by §L (#701), pending the owner's go: a counterparty
-  also carries the «участник команды» flag and an optional link to one
-  platform member (EARS-569), edited by reference administration.)_
+  also carries an optional link to one platform member (EARS-569), edited by
+  reference administration; the link is what makes a payee the team.)_
 
 - **EARS-526.** WHERE no purpose in the reference fits, the form shall let
   the member file a free-text **purpose proposal** alongside a draft request;
@@ -1457,20 +1457,22 @@ not an opening balance (spec 338 EARS-337) and not income.
 _New 2026-12-09 (#701, umbrella #700). The owner's decisions of 2026-12-08
 and the attribution model are spec 338 §E (EARS-346…368) and are not
 restated here; this section owns only what a request and a counterparty
-carry so that §E can read them, and who edits it when. Pending the owner's
-acceptance on its PR; the lead's readings are listed under «Open owner
-questions» in spec 338 §E._
+carry so that §E can read them, and who edits it when. The owner's answers
+of 2026-12-09/10 on its PR are folded in; what stays open is spec 338 →
+«Open questions — §E»._
 
-- **EARS-569.** The counterparty reference (EARS-532) shall carry the
-  «участник команды» flag (spec 338 EARS-354) and an optional link to one
-  platform member (`core.member`), a member being linked to at most one
-  counterparty. Both shall be set in the counterparty's reference cabinet by
-  reference administration (EARS-529) and never inline from a request form;
-  every change is audited (spec 201). The link is how a payout finds its
-  payee's hours (spec 338 EARS-358) and how a liability view resolves a
-  member who is also a payee (#521); the flag is read at read time, so a
-  change re-derives every past payout of that counterparty (spec 338
-  EARS-355).
+- **EARS-569.** The counterparty reference (EARS-532) shall carry an
+  optional link to one platform member (`core.member`), a member being
+  linked to at most one counterparty, and no team flag. The link shall be
+  set in the counterparty's reference cabinet by reference administration
+  (EARS-529), with a confirmation, and never inline from a request form;
+  every change is audited (spec 201). The link is what makes a payee the
+  team — «Команда» rather than «Подрядчики» (spec 338 EARS-354/355) — how a
+  payout finds its payee's hours (spec 338 EARS-358) and how a liability
+  view resolves a member who is also a payee (#521); it is read at read
+  time, so linking or unlinking re-derives every past payout of that
+  counterparty (spec 338 EARS-355). _(owner, 2026-12-10: membership, no
+  flag)_
 - **EARS-570.** The request form, and the direct-entry form for an
   `expense` item, shall ask **«Куда отнести»** in place of the single
   project/product pick of EARS-508, in one of three modes:
@@ -1514,9 +1516,8 @@ questions» in spec 338 §E._
   nodes may (spec 338 EARS-358). At filing, «по долям» books on the lines'
   lowest common ancestor (EARS-570), so the lines start inside it; after
   posting they may move anywhere — this is how a bucket project's history is
-  re-attributed (spec 338 EARS-367). _(owner: history is re-derived; lead
-  reading, pending owner go — Q10 in spec 338 §E: only `finance-approve`
-  changes it after posting)_
+  re-attributed (spec 338 EARS-367). _(owner: history is re-derived; lead,
+  Q10 closed 2026-12-10: only `finance-approve` changes it after posting)_
 - **EARS-572.** WHEN the item's purpose is a payout (spec 338 EARS-353), the
   form shall ask **«За период работ»** — a pick from the `/p/hours`
   periods, read through the hours module's public API (ADR-002 §3),
@@ -1543,7 +1544,7 @@ questions» in spec 338 §E._
 | counterparties                                    | any member inline from the forms; entry role (EARS-532)                                                                                 | every finance reader                                                                                                                                                                                                                                        | rename — reference administration: admin or entry (EARS-529)                                                                                     | none (referenced by postings); merge out of scope in v1                                                                                                                                            |
 | purpose proposals                                 | any platform member from the request form (EARS-526)                                                                                    | reference administration — admin or entry (EARS-529) sees the cabinet QUEUE, and the proposer sees own; the PENDING proposal TEXT of a request on the list — every platform member, at EARS-534's open-book scope (owner decision, Антон, 2026-09-16, #480) | reference administration resolves into a real purpose (EARS-529)                                                                                 | reference administration dismisses (EARS-529); the proposal record stays                                                                                                                           |
 | attribution — mode, split lines, work period (§L) | with the item (EARS-570/572)                                                                                                            | with the item, wherever the item is shown (EARS-573)                                                                                                                                                                                                        | submitter/entry in `draft`/`submitted`; after posting `finance-approve` only, booked node fixed (EARS-571)                                       | lines are replaced, never deleted alone; the item's own rule                                                                                                                                       |
-| counterparty team flag + member link (§L)         | reference administration in the counterparty cabinet (EARS-569)                                                                         | every finance reader                                                                                                                                                                                                                                        | reference administration, audited (EARS-569)                                                                                                     | cleared, never deleted (the counterparty's own rule)                                                                                                                                               |
+| counterparty member link (§L)                     | reference administration in the counterparty cabinet (EARS-569)                                                                         | every finance reader                                                                                                                                                                                                                                        | reference administration, audited (EARS-569)                                                                                                     | cleared, never deleted (the counterparty's own rule)                                                                                                                                               |
 | approvals (approve/refuse/confirm-post)           | `finance-approve` only (EARS-501); the posting act also enters the paying account, `occurred_on` and the account-side amount (EARS-533) | queue — approve role                                                                                                                                                                                                                                        | n/a — a decision is not edited; a wrong posting is corrected by reversal                                                                         | n/a                                                                                                                                                                                                |
 
 Deliberately unsupported: editing or deleting anything already posted (the
@@ -1555,8 +1556,8 @@ income, transfers and conversions **through the request form** — those enter
 via the entry role (manual/backfill) — contributions (§K, EARS-567) the same
 way; `personal_funds` without `already_paid`
 (EARS-508); §L adds: changing a posted item's booked node (reversal only,
-EARS-571); a split whose percentages do not sum to 100.00; setting the team
-flag or the member link from a request form (EARS-569); multi-step conversion chains through intake (one implicit step
+EARS-571); a split whose percentages do not sum to 100.00; setting the
+member link from a request form (EARS-569); multi-step conversion chains through intake (one implicit step
 only — the F1 API takes the rest); any cabinet surface for the calendar
 (#372).
 The §J market valuation (Рынок / Факт / Переплата) is not a resource: it is
@@ -1675,9 +1676,10 @@ register, that dependency is named in the step:
     counterparty linked to a member: the form preselects «по часам» and
     asks «За период работ», defaulting to the latest `/p/hours` period that
     ended on or before today, open or closed (EARS-572). In the
-    counterparty cabinet, set «участник команды» — refused for a member
-    without reference administration, saved with a confirmation for one
-    with it (EARS-569/570/572/573). As the approver, change a posted item's
+    counterparty cabinet, link a contractor counterparty to a platform
+    member — refused for a member without reference administration, saved
+    with a confirmation for one with it — and its past payouts move to
+    «Команда» on the board (EARS-569/570/572/573). As the approver, change a posted item's
     split, one line moved to a project outside its booked node's subtree —
     saved, the audit trail shows the change, the dashboard's
     project lines move and the root's «spent» does not; try to change its

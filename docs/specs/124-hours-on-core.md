@@ -18,7 +18,8 @@ are deleted per spec 311 EARS-452.
 **Amendment, issue #701 (2026-12-09, pending the owner's go).** The owner
 decided on 2026-12-08 that the hours entry records hours **per project**, so
 that finance can attribute a payout or a shared expense by them (spec 338
-§E, EARS-356…358). This is the first domain change to the hours product
+§E, EARS-356…358), and on 2026-12-10 that hours may sit on any node of the
+finance project tree, from the root's common node down to a lesson. This is the first domain change to the hours product
 since the cutover: an assessment may now distribute its hours across nodes
 of the finance project tree — «Hours per project» below, EARS-101…106. No
 spec 081 formula, snapshot or publication rule changes; the money side of
@@ -322,21 +323,26 @@ keep their low ids (`docs/specs/README.md` → EARS)._
 
 - **EARS-101.** WHEN a participant saves an assessment for an open period,
   the form shall let the participant distribute the period's hours across
-  nodes of the finance project tree — projects and subprojects only, never
-  a lesson and never the root (spec 338 EARS-346), retired nodes not
-  offered — each node at most once, each amount ≥ 0 in the same units and
-  steps as `hours`. The distributed sum shall not exceed the assessment's
+  nodes of the finance project tree — any node: the root, offered as
+  «BBM — общее», a project, a subproject or a lesson (spec 338 EARS-346),
+  retired nodes not offered — each node at most once, each amount ≥ 0 in
+  the same units and steps as `hours`. How detailed a distribution is — a
+  project or down to a lesson — is the participant's choice. The distributed sum shall not exceed the assessment's
   `hours`; the system shall refuse a sum above it with a readable message
   (EARS-20's pattern). The rest is **undistributed** and is shown as such.
   Distributing is optional: an assessment with no distribution saves
-  exactly as today. _(owner: hours per project; lead reading, pending owner
-  go — Q9 in spec 338 §E: distributing is optional, and offered on projects
-  and subprojects only)_
+  exactly as today. _(owner, 2026-12-08: hours per project; owner,
+  2026-12-10, Q9 in spec 338 §E: any node, the lesson and the root's common
+  node included, distributing optional and the undistributed rest visible)_
 - **EARS-102.** The hours module shall store the distribution in
   `core.hours_assessment_node` — `period` (FK → `hours_period`), `member`
-  (FK → `member`), `node` (SQL FK → `core.finance_project`, no TypeScript
-  import of finance tables — ADR-004 §6), `hours` (`double precision`, as
-  the assessment's `hours`), unique (`period`, `member`, `node`) — written in
+  (FK → `member`), `node` (SQL FK → `core.finance_project`: the root, a
+  project or a subproject), `lesson` (nullable SQL FK →
+  `core.finance_product`: set for a lesson, whose parent shall be `node` —
+  spec 338 EARS-350's shape), no TypeScript import of finance tables
+  (ADR-004 §6), `hours` (`double precision`, as the assessment's `hours`),
+  one row per (`period`, `member`, `node`, `lesson`), a null `lesson`
+  counting as a value of its own — written in
   the same transaction and under the same advisory lock as the assessment
   upsert (EARS-10), replaced whole on every re-save, and registered with the
   audit-coverage guard (spec 201) in the PR that creates it. It shall change
@@ -346,7 +352,8 @@ keep their low ids (`docs/specs/README.md` → EARS)._
 - **EARS-103.** The dependency shall run one way per direction and never in
   a cycle: the hours module shall not import the finance module — the
   `/p/hours` route reads the node list (id, code, name, parent) from the
-  finance module's public API and passes it to the form, and the hours
+  finance module's public API (its lessons included, each naming its
+  parent) and passes it to the form, and the hours
   module validates a submitted node only by the SQL FK and the list it was
   given; the finance module reads the distribution only through the hours
   module's public API (ADR-002 §3; the dependency-cruiser rules of EARS-8
@@ -410,8 +417,9 @@ keep their low ids (`docs/specs/README.md` → EARS)._
    module lookup resolves it to the same person, and canonical email lookup
    resolves too. (EARS-14, EARS-17, EARS-18; spec 311 EARS-444)
 8. **Hours per project** (#701). In an open period the owner saves an
-   assessment of 120 hours with 80 on one project and 30 on a subproject —
-   the summary shows both lines with their codes and «не распределено 10»;
+   assessment of 120 hours with 60 on one project, 30 on a subproject, 10
+   on a lesson under it and 10 on «BBM — общее» — the summary shows the four
+   lines with their codes and «не распределено 10»;
    distributing 130 is refused with a readable message; the computed rate,
    accrual and the publication preview are the same as without the
    distribution. Close the period — editing the distribution is refused

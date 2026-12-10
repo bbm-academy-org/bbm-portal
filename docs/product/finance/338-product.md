@@ -245,30 +245,35 @@ external vendors and a contingency buffer (prior art §4).
   — not as income and not as an opening balance — so I can see how much has
   been put in and when. _(owner, 2026-11-24, #581; decision 17)_
 - **US-23** — As the owner, my projects form a tree — project, subproject,
-  lesson — and every node carries a code that the portal and the 1C export
-  share, so a cost is read at any level and spend rolls up to BBM as a
-  whole. _(owner, 2026-12-08, #701; the code format comes from the finance
-  lead)_
+  lesson, each lesson under a subproject such as a course — and every node
+  carries a code that the portal and the 1C export share, so a cost is read
+  at any level and spend rolls up to BBM as a whole. Today's second-level
+  products are streams of work and become subprojects, not lessons.
+  _(owner, 2026-12-08, reconfirmed 2026-12-10, #701; the code format comes
+  from the finance lead)_
 - **US-24** — As the owner, I set a budget on any node of the tree, carved
   from the overall investment limit, and I see where the project budgets
   together exceed it rather than being stopped. _(owner, 2026-12-08, #701:
   budgets at any level; carving from the overall limit and showing an excess
   rather than refusing it are the lead's agent-zone reading, spec 338 §E
   choice 2)_
-- **US-25** — As the owner, I mark a payee as a team member once, and every
-  payout to them — past ones included — reads as «Команда», every other
-  payout as «Подрядчики», whatever their payment form. _(owner, 2026-12-08,
-  #701; the flag on the payee rather than on the participant is the lead's
-  reading, pending owner go — Q3 in spec 338 §E)_
+- **US-25** — As the owner, a payee linked to a portal member is the team:
+  every payout to them — past ones included — reads as «Команда», every
+  other payout as «Подрядчики», whatever their payment form, with no flag to
+  keep in sync. _(owner, 2026-12-10, #701 — membership via the payee's
+  member link, Q3 in spec 338 §E)_
 - **US-26** — As the owner, a cost shared between projects is attributed
   across them — by the request's own percentages where it has them,
   otherwise by the hours the payee or the request's author logged per
   project — and what nothing places stays visibly unallocated rather than
   guessed. _(owner, 2026-12-08, #701)_
-- **US-27** — As the owner, the portal is its own investment with its own
-  budget; a share of its spend I set (now 3 %) is charged into the cost of
-  the other projects, the rest stays visible as platform investment, and
-  changing the share recomputes the past. _(owner, 2026-12-08, #701)_
+- **US-27** — As the owner, the platform BBM and Doctor School build on one
+  investment fund is its own node with its own budget; of its shared
+  infrastructure and development spend, a share I set (now 3 %) reads as
+  BBM's own platform investment and the rest (97 %) as Doctor School's
+  platform investment, none of it is charged into Doctor School's cost, and
+  changing the share recomputes the past. _(owner, 2026-12-10, #701,
+  correcting the 2026-12-08 record)_
 
 ## Flows
 
