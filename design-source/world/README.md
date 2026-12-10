@@ -2,7 +2,9 @@
 
 Two decisions live here:
 
-- `b-sheet.png` — the **art** of the scene (style B sprites), vendored by #635.
+- `b-sheet.png` and the second sheet `b-sheet-2a.png`, `b-sheet-2b.png`,
+  `b-sheet-2c.png`, `b-sheet-2d-doctor.png` — the **art** of the scene (style B
+  sprites), vendored by #635 and #636 (see «The art sheets» below).
 - `page.html` — the **page composition and game UI**, the owner's design-gate pick
   (#637, round 3, variant **3b**), with what it needs to open offline:
   `sprites/` (the cut sprites it draws, byte-identical to `public/p/world/`),
@@ -53,10 +55,52 @@ and `page.html` disagree, `page.html` wins. Where either disagrees with
 refused status write (EARS-865), an empty world, keyboard focus order, panel
 open/close motion, and what happens to an open panel on «Перечитать мир».
 
+## The art sheets
+
+The sheets are the source of truth; `public/p/world/*.png` and
+`src/lib/world/art-sizes.json` are derived from them by one command and are
+never edited by hand:
+
+```bash
+node tools/world/cut-sheet.mjs          # = pnpm world:cut (on Node 22)
+```
+
+`tools/world/cut-sheet.mjs` → `SHEETS` lists every sheet and how its stickers
+are claimed (an anchor point per sprite, or reading order). The cut fails
+loudly when a sheet does not match: a sticker no entry claims, two entries on
+one sticker, a sprite name cut twice. `tests/unit/world-cut-sheet.spec.ts`
+re-cuts every sheet in memory and fails when a committed sprite or size differs.
+
+| Sheet                   | What is cut from it                                                                                                                                                                             | Claimed by        |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| `b-sheet.png`           | sheet 1 (#635): look A in four poses, look B and the doctor standing, the conveyor, the barrier, the locked fence, the fortress, document, key, crate                                           | anchors           |
+| `b-sheet-2a.png`        | look A waiting and asleep; look B kneeling, carrying, waiting, asleep. Its four doctor poses are dropped (a dark-haired doctor, unlike sheets 1 and 2c)                                         | anchors           |
+| `b-sheet-2b.png`        | factory, studio, doctors' town, gatehouse, town hall — each lit and unlit; the construction site; the castle                                                                                    | anchors           |
+| `b-sheet-2c.png`        | each look buried under parts and under papers; the fortress with guards; the fence's gate wide open (the ajar gate with a padlock is dropped); the empty chair; fence run, wall run, wall tower | anchors           |
+| `b-sheet-2d-doctor.png` | the doctor kneeling, carrying, waiting, asleep (the owner's redraw of 2a's doctor, 2026-12-10)                                                                                                  | reading order (4) |
+
+The sheet-2 files have no alpha: their flat light-grey background is keyed out
+(a flood fill from the edges that stops at each sticker's white outline), then
+the same rules as sheet 1 apply — alpha 250–254 → 255, alpha below 32 dropped,
+specks under 400 px dropped unless they touch a sticker.
+
+**Swapping art by re-cutting.** Overwrite the sheet with its redraw under the
+same file name and run the cut, then commit the sheet, `public/p/world/` and
+`art-sizes.json`. The doctor's four poses are claimed in reading order, so any
+redraw with the four figures in the order kneel, carry, wait, asleep re-cuts
+with no code change. An anchor-claimed sheet re-cuts unchanged when the redraw
+keeps its layout; if the cut reports an unclaimed sticker, move that entry's
+anchor point onto the new sticker. The scene sizes the art from
+`art-sizes.json`: a character's figures on one sheet share the scale that
+stands its waiting figure as tall as its standing one, a building is fitted
+into its footprint, so a redraw at another pixel size lands at the same size on
+the map.
+
 ## Fonts and licences
 
 - **Nunito** (weights 600–900, variable), `fonts/nunito-latin.woff2` and
   `fonts/nunito-cyrillic.woff2` — the Google Fonts subsets of Nunito v32, © 2014
   The Nunito Project Authors, licensed under the **SIL Open Font License 1.1**
   (`fonts/OFL.txt`). Free to embed and self-host; the build serves its own copy.
-- The sprites are the owner's own AI-generated art (`b-sheet.png` row).
+- The sprites are the owner's own AI-generated art (the `b-sheet.png` and
+  sheet-2 rows of `design-source/README.md`).

@@ -20,8 +20,8 @@ export type Look = (typeof LOOKS)[number]
 /**
  * What a character can be doing (spec 633 §F): standing in the capital, walking,
  * «в работе» = kneeling with a tool, «несу результат» = carrying a document,
- * «жду другую сторону» = waiting at an obstacle, stale = asleep on a sofa or
- * bench, overloaded = buried under parts or papers.
+ * «жду другую сторону» = waiting at an obstacle, stale = asleep in an armchair,
+ * overloaded = buried under parts or papers.
  */
 export const POSES = [
   'stand',
@@ -94,6 +94,22 @@ export type ConveyorPart = (typeof CONVEYOR_PART_IDS)[number]
 export const ITEMS = ['document', 'key', 'crate', 'empty-chair'] as const
 export type Item = (typeof ITEMS)[number]
 
+/**
+ * The line of a fence or a wall across a west–east road, seen side-on (#636):
+ * a run north and south of its gate, and — for a wall — a tower capping each
+ * run's outer end.
+ */
+export const OBSTACLE_LINES = [
+  { obstacle: 'fence', piece: 'run' },
+  { obstacle: 'wall', piece: 'run' },
+  { obstacle: 'wall', piece: 'end' },
+] as const
+export type ObstacleLinePiece = 'run' | 'end'
+
+/** The capital's landmark the roads leave from (spec 633 §C). */
+export const LANDMARKS = ['castle'] as const
+export type Landmark = (typeof LANDMARKS)[number]
+
 /** Ground under the world. */
 export const TILES = ['ground', 'road', 'fence-corner'] as const
 export type Tile = (typeof TILES)[number]
@@ -104,16 +120,32 @@ export type Meaning =
   | { kind: 'conveyor'; state: 'assembled' }
   | { kind: 'conveyor-part'; part: ConveyorPart }
   | { kind: 'obstacle'; obstacle: Obstacle; state: ObstacleState }
+  | { kind: 'obstacle-line'; obstacle: 'fence' | 'wall'; piece: ObstacleLinePiece }
+  | { kind: 'landmark'; landmark: Landmark }
   | { kind: 'item'; item: Item }
   | { kind: 'tile'; tile: Tile }
 
 export type SpriteEntry = { sprite: string; meaning: Meaning }
 
+const character = (look: Look, pose: Pose, sprite: string): SpriteEntry => ({
+  sprite,
+  meaning: { kind: 'character', look, pose },
+})
+const building = (kind: Place, state: PlaceState): SpriteEntry => ({
+  sprite: `${kind}-${state}`,
+  meaning: { kind: 'place', place: kind, state },
+})
+
 /**
- * The cut sprites of sheet B (style B, BBMP-291), each with its one meaning.
- * Read by eye from the cut images, 2026-11-30. The stone fortress carries no
- * guards, so it is the wall obstacle OPEN (EARS-842: «the guards gone»); the
- * closed wall — the same fortress with guards — is not drawn yet.
+ * The cut sprites, each with its one meaning. Sheet B (style B, BBMP-291),
+ * read by eye from the cut images 2026-11-30: the stone fortress carries no
+ * guards, so it is the wall obstacle OPEN (EARS-842: «the guards gone»). The
+ * second sheet (#636, 2026-12-10, `tools/world/cut-sheet.mjs` → `SHEETS`): the
+ * poses sheet B lacks (2a, with the doctor's from 2d), every building lit and
+ * unlit, the construction site and the castle (2b), each look buried under
+ * parts and under papers, the fortress with its guards (the wall CLOSED), the
+ * fence's gate swung open, the empty chair and the side-on fence and wall
+ * lines (2c).
  */
 export const SPRITES: readonly SpriteEntry[] = [
   { sprite: 'look-a-stand', meaning: { kind: 'character', look: 'a', pose: 'stand' } },
@@ -138,6 +170,37 @@ export const SPRITES: readonly SpriteEntry[] = [
   { sprite: 'document', meaning: { kind: 'item', item: 'document' } },
   { sprite: 'key', meaning: { kind: 'item', item: 'key' } },
   { sprite: 'crate', meaning: { kind: 'item', item: 'crate' } },
+  // sheet 2a / 2d
+  character('a', 'wait', 'look-a-wait'),
+  character('a', 'asleep', 'look-a-asleep'),
+  character('b', 'kneel', 'look-b-kneel'),
+  character('b', 'carry', 'look-b-carry'),
+  character('b', 'wait', 'look-b-wait'),
+  character('b', 'asleep', 'look-b-asleep'),
+  character('doctor', 'kneel', 'doctor-kneel'),
+  character('doctor', 'carry', 'doctor-carry'),
+  character('doctor', 'wait', 'doctor-wait'),
+  character('doctor', 'asleep', 'doctor-asleep'),
+  // sheet 2b
+  ...PLACES.flatMap((kind) => [building(kind, 'lit'), building(kind, 'unlit')]),
+  building('building', 'construction'),
+  { sprite: 'castle', meaning: { kind: 'landmark', landmark: 'castle' } },
+  // sheet 2c
+  character('a', 'buried-parts', 'look-a-buried-parts'),
+  character('a', 'buried-papers', 'look-a-buried-papers'),
+  character('b', 'buried-parts', 'look-b-buried-parts'),
+  character('b', 'buried-papers', 'look-b-buried-papers'),
+  character('doctor', 'buried-parts', 'doctor-buried-parts'),
+  character('doctor', 'buried-papers', 'doctor-buried-papers'),
+  {
+    sprite: 'fortress-guarded',
+    meaning: { kind: 'obstacle', obstacle: 'wall', state: 'closed' },
+  },
+  { sprite: 'fence-gate-open', meaning: { kind: 'obstacle', obstacle: 'fence', state: 'open' } },
+  { sprite: 'empty-chair', meaning: { kind: 'item', item: 'empty-chair' } },
+  { sprite: 'fence-run', meaning: { kind: 'obstacle-line', obstacle: 'fence', piece: 'run' } },
+  { sprite: 'wall-run', meaning: { kind: 'obstacle-line', obstacle: 'wall', piece: 'run' } },
+  { sprite: 'wall-tower', meaning: { kind: 'obstacle-line', obstacle: 'wall', piece: 'end' } },
 ]
 
 /** Sprite names of the loose conveyor parts, in placing order. */
@@ -167,6 +230,8 @@ const CATEGORY_OF: Record<Meaning['kind'], PlaceholderCategory> = {
   conveyor: 'building',
   'conveyor-part': 'item',
   obstacle: 'obstacle',
+  'obstacle-line': 'obstacle',
+  landmark: 'building',
   item: 'item',
   tile: 'tile',
 }
@@ -183,6 +248,8 @@ export const ALL_MEANINGS: readonly Meaning[] = [
   ...OBSTACLES.flatMap((obstacle) =>
     OBSTACLE_STATES.map((state) => ({ kind: 'obstacle', obstacle, state }) as const),
   ),
+  ...OBSTACLE_LINES.map((line) => ({ kind: 'obstacle-line', ...line }) as const),
+  ...LANDMARKS.map((landmark) => ({ kind: 'landmark', landmark }) as const),
   ...ITEMS.map((item) => ({ kind: 'item', item }) as const),
   ...TILES.map((tile) => ({ kind: 'tile', tile }) as const),
 ]
@@ -194,6 +261,8 @@ const KEY_FIELDS: Record<Meaning['kind'], readonly string[]> = {
   conveyor: ['state'],
   'conveyor-part': ['part'],
   obstacle: ['obstacle', 'state'],
+  'obstacle-line': ['obstacle', 'piece'],
+  landmark: ['landmark'],
   item: ['item'],
   tile: ['tile'],
 }
@@ -213,10 +282,12 @@ export function meaningKey(meaning: Meaning): string {
 /**
  * The meaning the scene draws for a place of the world file: a building kind in
  * its state, or — for `conveyor` — the assembled conveyor (the scene composes the
- * loose state from `CONVEYOR_PARTS`, EARS-846).
+ * loose state from `CONVEYOR_PARTS`, EARS-846). A place of any kind under
+ * construction is the one construction site (EARS-839).
  */
 export function meaningOfPlace(kind: WorldPlaceKind, state: PlaceState): Meaning {
   if (kind === 'conveyor') return { kind: 'conveyor', state: 'assembled' }
+  if (state === 'construction') return { kind: 'place', place: 'building', state }
   return { kind: 'place', place: kind, state }
 }
 
@@ -247,6 +318,11 @@ export function validateCatalogue(entries: readonly SpriteEntry[]): string[] {
 const DRAWN = new Map(SPRITES.map((s) => [meaningKey(s.meaning), s.sprite]))
 
 export type ResolvedSprite = { src: string; placeholder: boolean }
+
+/** The cut sprite's file name (no extension) drawing a meaning, or undefined where it has no art. */
+export function spriteNameOf(meaning: Meaning): string | undefined {
+  return DRAWN.get(meaningKey(meaning))
+}
 
 /**
  * What the scene draws for a meaning: its sprite, or — WHERE it has no art yet

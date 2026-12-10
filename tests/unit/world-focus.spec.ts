@@ -50,8 +50,8 @@ describe('scene clicks and focus (spec 633 slice 6c)', () => {
     })
   })
 
-  it('a character (standing, under its pile or asleep on the bench) opens the person', () => {
-    for (const kind of ['character', 'pile', 'bench'] as const) {
+  it('a character (in any pose, or a piece spilled off its pile) opens the person', () => {
+    for (const kind of ['character', 'pile'] as const) {
       expect(targetOfSprite(sprite({ kind, objectId: 'maria' }))).toEqual({
         kind: 'person',
         id: 'maria',

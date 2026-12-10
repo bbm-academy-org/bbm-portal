@@ -193,10 +193,9 @@ describe('the scene projection (EARS-831)', () => {
       }
       expect(s.src).toMatch(/^\/p\/world\/[a-z0-9-]+\.png$/)
     }
-    // A `gate` place and the empty chair have no art yet → placeholders (#648 review),
-    // which the scene paints as the meaning's style-B stand-in.
+    // The empty chair is cut art since the second sheet (#636).
     const chair = one(scene(), 'release-launch', 'chair')
-    expect(chair.placeholder).toBe(true)
+    expect(chair.placeholder).toBe(false)
     expect(chair.art).toBe('item/empty-chair')
     const workshop = one(scene(), 'client-workshop')
     expect(workshop.art).toMatch(/^place\/[a-z]+\/unlit$/)
