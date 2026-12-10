@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>#703 · Вариант C — верхняя навигация, «стакан» лимита лёжа</title>
+<link rel="stylesheet" href="ds.css">
+<script src="mock.js"></script>
+</head>
+<body>
+<header class="platbar">
+  <span class="brand">Платформа BBM</span>
+  <a href="#" class="on">Финансы</a><a href="#">Часы</a><a href="#">OKR</a><a href="#">Приложения</a>
+  <span class="who"><span class="search">Найти или перейти <kbd>Ctrl K</kbd></span><span class="avatar">BT</span>BBM Test<a href="#" style="font-weight:500">Выйти</a></span>
+</header>
+<div class="pagehead">
+  <div>
+    <div class="crumb">Финансы</div>
+    <div class="row" style="gap:12px"><h1 id="title"></h1><span class="field" id="projsel"><span class="k">Проект</span>Все проекты</span></div>
+    <div class="sub" id="subtitle"></div>
+  </div>
+  <span class="spacer"></span>
+  <div class="seg"><button aria-pressed="true">₽ RUB</button><button>$ USD</button><button>€ EUR</button></div>
+</div>
+<nav class="tabs" style="margin-top:12px">
+  <a href="?page=overview" id="nav-overview">Обзор</a><a href="?page=budget" id="nav-budget">Бюджет</a><a href="#">Заявки</a><a href="#">Операции</a><a href="#">Курс против рынка</a>
+</nav>
+<div class="content" id="page"></div>
+<div class="mocknote">Макет #703, вариант C · пример, данные условные</div>
+<script>
+  const { PAGE, T, ranked, monthly, water, panel, ahead, howCounted, overviewTiles, accountsTable, opsTable, money, grp, pct, D } = M;
+  document.getElementById("nav-" + PAGE).classList.add("on");
+  const limitBand = () => {
+    const seg = D.projects.map((p) => `<b title="${p.name}" style="width:${(p.v / D.limit) * 100}%;background:var(${p.c})"></b>`).join("");
+    const pace = 58;
+    const legend = D.projects.map((p) => `<span class="cm"><i style="background:var(${p.c})"></i>${p.name} ${money(p.v, "₽", "amt-s")} <span class="muted">из ${money(p.plan, "₽", "amt-s")}</span></span>`).join("");
+    return panel("s12", "Лимит", `${money(D.limit)} · потрачено ${pct(D.spent, D.limit)} · черта — доля прошедшего срока бюджета`,
+      `<div style="position:relative">
+         <div class="band">${seg}<b style="flex:1;background:transparent"></b></div>
+         <i style="position:absolute;left:${pace}%;top:-4px;bottom:-4px;width:2px;background:var(--tick);border-radius:1px"></i>
+       </div>
+       <div class="band-scale">${[0, 1, 2, 3, 4, 5, 6].map((m) => `<span style="left:${(m / 6) * 100}%">${m ? m + " млн" : "0"}</span>`).join("")}</div>
+       <div class="band-legend">${legend}<span class="cm"><i style="background:var(--bg-sunken);box-shadow:inset 0 0 0 1px var(--line-strong)"></i>Остаток ${money(D.limit - D.spent, "₽", "amt-s")} <span class="neg">· хватит на 4,3 мес.</span></span></div>`,
+      `<a class="link" href="#">лимиты проектов →</a>`);
+  };
+  if (PAGE === "budget") {
+    document.getElementById("title").textContent = "Бюджет";
+    document.getElementById("subtitle").textContent = `операционный бюджет · с ${D.start} · на ${D.asOf}`;
+    mount(`
+      <div class="grid">${T.invested("s2")}${T.income("s2")}${T.spent("s2")}${T.debts("s2")}${T.accounts("s2")}${T.runway("s2")}</div>
+      <div class="grid">${limitBand()}</div>
+      <div class="grid">${monthly("s6")}${water("s6")}</div>
+      <div class="grid">${ranked("s4", 1)}${ahead("s4")}${howCounted("s4")}</div>`);
+  } else {
+    document.getElementById("projsel").remove();
+    document.getElementById("title").textContent = "Обзор";
+    document.getElementById("subtitle").textContent = `деньги BBM сейчас · на ${D.asOf}`;
+    mount(`
+      <div class="grid">${overviewTiles()}</div>
+      <div class="grid">${accountsTable("s8")}${ahead("s4")}</div>
+      <div class="grid">${opsTable("s8")}${ranked("s4")}</div>`);
+  }
+</script>
+</body>
+</html>

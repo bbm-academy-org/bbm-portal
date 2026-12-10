@@ -375,7 +375,9 @@ hundred-block, **EARS-301…** (spec 311 holds 401–499).
   currency, plus an overall total in a selected reporting currency. The
   reporting currency shall default to RUB and shall be switchable without
   changing any operation, posting or native-currency account balance (owner
-  decision 13).
+  decision 13). The look, and the overview composed around the card (its
+  «Деньги сейчас» table), are option A of
+  `design-source/finance/visual-language/option-a.html` (#703).
 
   «Money account» is normatively the KIND, not the `is_system` flag: an account
   of kind `bank`, `card`, `crypto` or `cash` that is not system-managed. A row of
