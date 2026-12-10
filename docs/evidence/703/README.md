@@ -26,3 +26,17 @@ States not shown by any option: empty budget, loading, error, permission-denied,
 platform DB, the finance acceptance seed), Playwright headless Chromium, 1440 px wide, full page, signed in as the dev-stand
 test member; dark = the `dark` class on `<html>` (the theme toggle is #378). Overview and budget are option A's two pages;
 «Заявки» and «Курс против рынка» carry the same tokens and shell but no option-A composition of their own.
+
+## Narrow and state frames (fix round 3)
+
+Same stand, seed and member as the build frames; the Next dev indicator is hidden in the frames (it shows on the live dev
+stand only).
+
+- `narrow-{overview,budget}-{light,dark}.png` — 390 × 844, full page. Below 768 px the sidebar gives way to a bar with a
+  menu button and the current section (spec 311 EARS-428 as amended by #703); on the overview the share and project
+  columns step aside below `sm`.
+- `narrow-menu-light.png` — the menu button pressed on the budget page: the same sidebar as a sheet, the current section
+  marked, external tools ↗, the member and «Выйти» at the bottom.
+- `state-{kpi-tile,ranked-bar,currency-segment}-{hover,focus-visible,active}.png` — light theme, 1440 px, the pseudo-class
+  forced through the Chrome DevTools protocol (`CSS.forcePseudoState`): an overview KPI tile link («На счетах сейчас»), a
+  ranked-bar row of «Куда ушли деньги» on the budget page, and the non-current «$ USD» segment of «Валюта итога».

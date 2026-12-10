@@ -182,7 +182,7 @@ export default async function FinancePage({
                   <span role="columnheader" className="text-right">
                     В {rc}
                   </span>
-                  <span role="columnheader" className="text-right">
+                  <span role="columnheader" className="hidden text-right sm:block">
                     Доля
                   </span>
                 </div>
@@ -215,7 +215,10 @@ export default async function FinancePage({
                         <Amount text={money(account.reported, rc)} size="s" />
                       )}
                     </span>
-                    <span role="cell" className="text-right text-ink-2 tabular-nums">
+                    <span
+                      role="cell"
+                      className="hidden text-right text-ink-2 tabular-nums sm:block"
+                    >
                       {account.share === null ? '—' : `${account.share}%`}
                     </span>
                   </div>
@@ -232,7 +235,7 @@ export default async function FinancePage({
                       <span className="text-ink-3">—</span>
                     )}
                   </span>
-                  <span role="cell" className="text-right text-ink-2 tabular-nums">
+                  <span role="cell" className="hidden text-right text-ink-2 tabular-nums sm:block">
                     {complete ? '100%' : '—'}
                   </span>
                 </div>
@@ -294,7 +297,9 @@ export default async function FinancePage({
                 <div role="row" className={cn(OPERATION_ROW, 'pb-1.5 text-12 text-ink-3')}>
                   <span role="columnheader">Дата</span>
                   <span role="columnheader">Операция</span>
-                  <span role="columnheader">Проект</span>
+                  <span role="columnheader" className="hidden sm:block">
+                    Проект
+                  </span>
                   <span role="columnheader" className="text-right">
                     Сумма
                   </span>
@@ -311,7 +316,7 @@ export default async function FinancePage({
                     <span role="cell" className="truncate">
                       {operation.title}
                     </span>
-                    <span role="cell" className="truncate text-ink-2">
+                    <span role="cell" className="hidden truncate text-ink-2 sm:block">
                       {operation.project ?? '—'}
                     </span>
                     <span role="cell" className="text-right">
@@ -351,9 +356,12 @@ export default async function FinancePage({
 }
 
 const TILE = 'col-span-12 sm:col-span-6 xl:col-span-3'
-const ACCOUNT_ROW = 'grid grid-cols-[minmax(0,1fr)_auto_auto_3.5rem] items-center gap-x-6'
+// Below `sm` the share and the project columns step aside (their cells carry
+// `hidden sm:block`), so the account and the operation keep a readable width.
+const ACCOUNT_ROW =
+  'grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 sm:grid-cols-[minmax(0,1fr)_auto_auto_3.5rem] sm:gap-x-6'
 const OPERATION_ROW =
-  'grid grid-cols-[5.5rem_minmax(0,1fr)_minmax(0,10rem)_auto] items-baseline gap-x-4'
+  'grid grid-cols-[4.75rem_minmax(0,1fr)_auto] items-baseline gap-x-3 sm:grid-cols-[5.5rem_minmax(0,1fr)_minmax(0,10rem)_auto] sm:gap-x-4'
 const NO_BUDGET = 'бюджет не задан'
 
 function AllLink({ href, label }: { href: string; label: string }) {
