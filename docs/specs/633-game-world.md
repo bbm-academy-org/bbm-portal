@@ -1,7 +1,7 @@
 ---
 status: In dev
 issue: 633
-updated: 2026-12-09
+updated: 2026-12-10
 ---
 
 # Team game world — a Phaser 4 page over `world.yaml`, statuses in the portal — spec (issue #633)
@@ -156,7 +156,7 @@ EARS-835 takes precedence over every drawing requirement in §D–§F: what lies
 - **EARS-859.** A work never changed in the portal shall be «не начато».
 - **EARS-852.** The scene shall draw each person exactly once — at the place of their shown work, or, while that work is «жду другую сторону», at the obstacle it waits on — choosing one action in this order: overloaded → buried; else shown work stale → asleep; else the shown work's status action.
 - **EARS-857.** WHILE the shown work's status action applies, the scene shall act it out: «в работе» — kneeling and working with a tool; «несу результат» — carrying a document; «жду другую сторону» — standing at the obstacle it waits on, looking at it, impatient.
-- **EARS-854.** WHILE a person's shown work is stale and they are not overloaded, the scene shall draw them asleep on a sofa or bench at that place.
+- **EARS-854.** WHILE a person's shown work is stale and they are not overloaded, the scene shall draw them asleep in an armchair or on a sofa at that place.
   _«That place» is where EARS-852 shows the person:_ a person whose stale shown work is «жду другую сторону» is drawn asleep at the obstacle that work waits on, not at the work's own place. `TODO(Антон): confirm at #643 acceptance`
 - **EARS-855.** WHILE a person is overloaded, the scene shall draw them buried under a pile of the material of their shown work's place (parts or papers), the pile growing with how far over the threshold they are.
 - **EARS-853.** WHILE a person has no active current work, the scene shall stand their character in the capital — on its square in front of the castle (#713), which nothing else takes, so they stand still when the town changes.
@@ -228,7 +228,7 @@ EARS-809, 812, 815, 816 (source fallbacks), 804, 805, 806, 807, 810, 818, 819 (f
 3. Status storage: `core.world_work_status` (world_key, work_id, status, status_changed_at, version) + migration + audit trigger + the member read/write endpoint with the version and current-world checks. Landed in #639: `world_key` is the loader's file label (`WorldLoad.file`, `repo@branch · path`), one row per (world_key, work_id) under a unique index, the author is the database-stamped `updated_by`, migration `0022_world_work_status`; the read and write operations are `workStatuses()` / `changeWorkStatus()` in `src/lib/world/status-service.ts` (the shown world is an input of the checks) and the member write endpoint is the Server Action `changeWorkStatusAction` in `src/modules/world/actions.ts`, which checks against the world the server shows (`getWorld()`), never a list sent by the client.
 4. Art.
    a. Cut sheet B (alpha 250–254 → 255, dust < 32 → 0, connected regions) into `public/p/world/` (served at `/p/world/<name>.png`), the catalogue, style-matched placeholders; the sheet vendored into `design-source/world/`.
-   b. The second sheet — **produced by the owner** from a prompt the agent prepares: the empty chair, the factory, studio and doctors' town buildings, the action poses (asleep on a sofa/bench, buried under parts, buried under papers, impatient waiting, kneel and carry for every catalogue look), the open gate, the wall with and without guards, lit and unlit buildings, a construction site, capital buildings, ground and road tiles, fence corners, back and side views; then cut like 4a. Name plates are drawn by code in the style's lettering, not from art.
+   b. The second sheet — **produced by the owner** from a prompt the agent prepares: the empty chair, the factory, studio and doctors' town buildings, the action poses (asleep on a sofa/bench, buried under parts, buried under papers, impatient waiting, kneel and carry for every catalogue look), the open gate, the wall with and without guards, lit and unlit buildings, a construction site, capital buildings, ground and road tiles, fence corners, back and side views; then cut like 4a. Name plates are drawn by code in the style's lettering, not from art. Landed in #636 (owner-generated 2026-12-10 from the prompts on #636, which dropped the tiles, the corners and the back and side views — code draws the ground, the roads and the forest, and walking is a standing figure moved): sheets 2a–2d vendored into `design-source/world/`, their flat grey background keyed out to alpha, then cut by the 4a rules; 34 sprites, each catalogued with one meaning (EARS-840) — the poses kneel, carry, wait, asleep (in an armchair, the chair part of the figure) and buried under parts and under papers for every look, every building lit and unlit, the construction site (any place kind under construction draws it), the capital's castle (`landmark`), the fortress with guards (the wall closed), the fence's gate wide open, the empty chair, and the side-on fence run, wall run and wall tower that draw an obstacle's line across a west–east road (`obstacle-line`). The doctor's 2a poses (a different-looking doctor) are not cut; the owner's same-day redraw 2d is. No meaning a world asks for resolves to a placeholder any more; only the unused tiles and the doctor walking lack art. Sizing: a look's sheet-2 figures share the scale that stands its waiting figure as tall as its standing one, the buried figures one measured scale, a building keeps its kind's width and may rise up to 20 % over its footprint (`BUILDING_RISE`, as the code drawings it replaces did; only the tall factory narrows), the castle is fitted into its own larger box. A buried person is the buried art; each work over the threshold past the first spills three more pieces of the material at its foot, up to 18 pieces (seven works over), past which the pile no longer grows (EARS-855).
 5. Design gate: 2–3 game-UI compositions in style B, no portal chrome → the owner's pick (3b, 2026-12-01) vendored into `design-source/world/` (#637).
 6. The page and the scene, in four reviewable steps:
    a. the `/p` layout split (gate without chrome, «The surface») and the full-screen page, scene, camera, regions, objects, fog, grey, light;
@@ -272,7 +272,7 @@ Live presence of other people and multiplayer; Plane sync; filling the world fro
 
 ## Open questions
 
-None block the build. The owner's dependency: the second art sheet (slice 4b) gates the acceptance, not the build — development proceeds on placeholders (EARS-832). Open for the owner, decided by default until then:
+None block the build. The second art sheet (slice 4b) landed in #636, so the acceptance runs on real art. Open for the owner, decided by default until then:
 
 - `TODO(Антон): forest only, or add rocks and a river to sheet 2 (#636) as further impassable terrain` — default: dense forest from the existing scenery.
 - Reveal radii — decided 2026-12-09 by the orchestrating lead under the owner's delegation: 3 cells around a started work's place, the 3×3 patch around a goal; revisit from use.

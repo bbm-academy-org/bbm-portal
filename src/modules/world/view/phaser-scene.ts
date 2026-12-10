@@ -9,7 +9,8 @@ import type {
   SceneSprite,
 } from '@/lib/world'
 import { FOG_EDGE } from '@/lib/world/fog'
-import { growForest, plantForest, ROAD_HALF } from '@/lib/world/scene'
+import { spriteFor } from '@/lib/world/catalogue'
+import { CASTLE_ART, growForest, plantForest, ROAD_HALF } from '@/lib/world/scene'
 
 import { centreOn, dragPan, wheelZoom, type CameraView } from './camera'
 import { discPoints } from './chunks'
@@ -47,9 +48,11 @@ import { roundedPath } from './road-path'
  *
  * The look follows the approved design (`design-source/world/page.html`, pick
  * 3b): painted grass, sandy roads, die-cut sticker objects, trees and bushes
- * between places, a soft cloud for fog over all ground not revealed (#671). A meaning with no cut art yet is drawn
- * by its code-drawn style-B stand-in (`./stand-ins`) — EARS-832's placeholder —
- * until sheet 2 (#636) lands.
+ * between places, a soft cloud for fog over all ground not revealed (#671). Every
+ * object, the castle and the side-on line of a fence or wall across a road are
+ * cut art (sheets B and 2, #636); a meaning with no art resolves to its
+ * category's placeholder image (EARS-832). Only the goal's flag and the
+ * scenery (trees, bushes) are drawn by code (`./stand-ins`).
  *
  * No status colour is painted here (EARS-830): this file reads no status and
  * imports no status tone; state is shown by the objects themselves.
@@ -224,11 +227,14 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
     }
 
     preload() {
-      for (const src of new Set(model.sprites.map((s) => s.src).filter(Boolean))) {
+      const images = new Set(model.sprites.map((s) => s.src).filter(Boolean))
+      images.add(CASTLE_ART.src)
+      for (const src of Object.values(LINE_ART)) images.add(src)
+      for (const src of images) {
         if (!this.textures.exists(src)) this.load.image(src, src)
       }
-      const used = new Set<string>(['castle'])
-      for (const s of model.sprites) if (this.drawingFor(s)) used.add(this.drawingKey(s))
+      const used = new Set<string>()
+      for (const s of model.sprites) if (s.kind === 'goal') used.add('goal')
       for (const s of model.scenery) used.add(`${s.kind}/${s.tone}`)
       for (const kind of ['tree', 'bush']) for (const tone of [0, 1, 2]) used.add(`${kind}/${tone}`)
       for (const key of used) this.loadDrawing(`d:${key}`, drawings[key], STAND_IN_SCALE)
@@ -245,14 +251,9 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
       })
     }
 
-    /** The stand-in key for a sprite whose meaning has no art yet (or the goal, which is never art). */
-    private drawingKey(s: SceneSprite): string {
-      return s.kind === 'goal' || s.kind === 'bench' ? s.kind : s.art
-    }
-
+    /** The goal's flag is drawn by code; everything else on the map is an image. */
     private drawingFor(s: SceneSprite): StandIn | undefined {
-      if (s.kind === 'goal' || s.kind === 'bench') return drawings[s.kind]
-      return s.placeholder ? drawings[s.art] : undefined
+      return s.kind === 'goal' ? drawings.goal : undefined
     }
 
     create() {
@@ -284,7 +285,11 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
       }
       for (const region of model.regions) {
         if (region.landmark) {
-          this.placeDrawing('castle', region.landmark.x, region.landmark.y, 330)
+          const castle = this.add
+            .image(region.landmark.x, region.landmark.y, CASTLE_ART.src)
+            .setOrigin(0.5, 1)
+            .setDepth(DEPTH.object + region.landmark.y)
+          castle.setScale(CASTLE_ART.width / Math.max(1, castle.width))
         }
       }
       this.objects = new Map()
@@ -698,14 +703,8 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
         image = arm.image
         if (arm.arm) extra.push(arm.arm)
       } else if (drawing) {
-        // The stand-in is drawn at the width the model gives the object's body.
-        const key = this.drawingKey(s)
-        image = this.placeDrawing(
-          key,
-          s.x,
-          s.y,
-          (s.width * drawing.width) / bodyWidth(key, drawing),
-        )
+        // The goal's flag is drawn at the width the model gives its body.
+        image = this.placeDrawing('goal', s.x, s.y, (s.width * drawing.width) / GOAL_BODY)
       } else if (s.src) {
         // A turned sprite (a sleeper, a pile piece) is placed by its centre.
         image = this.add.image(s.x, s.y, s.src).setOrigin(0.5, s.rotation ? 0.5 : 1)
@@ -730,8 +729,8 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
       for (const shown of image ? [image, ...extra] : extra) {
         if (s.look === 'grey') {
           shown.setTint(GREY).setAlpha(0.85)
-        } else if (s.look === 'unlit' && !drawing) {
-          // A stand-in shows «unlit» by its own dark windows; cut art is dimmed.
+        } else if (s.look === 'unlit' && !s.art.endsWith('/unlit')) {
+          // Unlit art shows it by its own dark windows; any other art is dimmed.
           shown.setTint(UNLIT)
         }
       }
@@ -799,55 +798,32 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
 
     /**
      * The line of a fence or a wall across a west–east road, north and south of
-     * its gate (#670): seen end-on, a run of posts and rails or a strip of
-     * stone with a tower at the end — drawn by code in the art's colours.
+     * its gate (#670): the side-on run art (sheet 2c, drawn narrowing towards
+     * its top, the far end) stretched to each run's length — and, for a wall,
+     * the round tower capping each run's outer end.
      */
     private wings(s: SceneSprite, depth: number, gateTop: number): Phaser.GameObjects.Image[] {
       const wall = s.art.startsWith('obstacle/wall/')
-      const half = wall ? 17 : 11
-      return wingRuns(s, gateTop).map(({ from, to, depth: dz }) =>
-        this.bake(
-          { left: s.x - half - 12, top: from - 14, width: 2 * half + 24, height: to - from + 28 },
-          depth + dz,
-          (g) => {
-            const x = s.x
-            if (wall) {
-              g.fillStyle(0xffffff, 1)
-              g.fillRect(x - half - 4, from - 4, 2 * half + 8, to - from + 8)
-              g.fillStyle(0xa39686, 1)
-              g.lineStyle(3.5, INK, 1)
-              g.fillRect(x - half, from, 2 * half, to - from)
-              g.strokeRect(x - half, from, 2 * half, to - from)
-              g.lineStyle(2.5, 0x8c8072, 1)
-              for (let y = from + 20; y < to - 6; y += 22)
-                g.lineBetween(x - half + 3, y, x + half - 3, y)
-              // A tower at the line's outer end.
-              const end = from < s.y ? from : to - 40
-              g.fillStyle(0xb8aea6, 1)
-              g.lineStyle(3.5, INK, 1)
-              g.fillRect(x - half - 8, end, 2 * half + 16, 40)
-              g.strokeRect(x - half - 8, end, 2 * half + 16, 40)
-              return
-            }
-            g.fillStyle(0xffffff, 1)
-            g.fillRect(x - 9, from - 3, 18, to - from + 6)
-            g.fillStyle(0xb97a44, 1)
-            g.lineStyle(3, INK, 1)
-            for (const dx of [-6, 2]) {
-              g.fillRect(x + dx, from, 5, to - from)
-              g.strokeRect(x + dx, from, 5, to - from)
-            }
-            for (let y = from; y <= to - 10; y += 44) {
-              g.fillStyle(0xffffff, 1)
-              g.fillRoundedRect(x - half - 3, y - 3, 2 * half + 6, 40, 5)
-              g.fillStyle(0x8a5430, 1)
-              g.lineStyle(3, INK, 1)
-              g.fillRoundedRect(x - half + 2, y, 2 * half - 4, 34, 3)
-              g.strokeRoundedRect(x - half + 2, y, 2 * half - 4, 34, 3)
-            }
-          },
-        ),
-      )
+      const run = wall ? LINE_ART.wallRun : LINE_ART.fenceRun
+      const out: Phaser.GameObjects.Image[] = []
+      for (const { from, to, depth: dz } of wingRuns(s, gateTop)) {
+        // A tall gate (the fortress) leaves its north run a stub: the art's own towers stand there.
+        if (to - from < MIN_RUN) continue
+        const image = this.add.image(s.x, to, run).setOrigin(0.5, 1)
+        image.setDisplaySize(wall ? WALL_RUN_WIDTH : FENCE_RUN_WIDTH, to - from)
+        image.setDepth(depth + dz)
+        out.push(image)
+        if (!wall) continue
+        // The tower stands over the run's outer end: the north run's top, the south run's bottom.
+        const north = from < s.y
+        const tower = this.add
+          .image(s.x, north ? from + TOWER_OVERLAP : to + TOWER_OVERLAP, LINE_ART.wallTower)
+          .setOrigin(0.5, 1)
+        tower.setScale(TOWER_WIDTH / Math.max(1, tower.width))
+        tower.setDepth(depth + dz + (north ? 0.01 : 0.02))
+        out.push(tower)
+      }
+      return out
     }
 
     /**
@@ -1284,19 +1260,23 @@ function newGround(diff: SceneDiff): (x: number, y: number) => boolean {
   return (x, y) => boxes.some((b) => x >= b.left && x <= b.right && y >= b.top && y <= b.bottom)
 }
 
-/**
- * How wide the object's body is inside its stand-in drawing (without the
- * drawing's margins, chimney smoke or flag), so the model's width means the
- * same for cut art and for stand-ins.
- */
-function bodyWidth(key: string, drawing: StandIn): number {
-  if (key === 'goal') return 120
-  if (key === 'bench') return 180
-  if (key.startsWith('place/factory/')) return 400
-  if (key.startsWith('place/studio/') || key.startsWith('place/building/')) return 244
-  if (key.startsWith('place/town/')) return 360
-  return drawing.width * 0.88
+/** How wide the goal's body is inside its drawing (without the pennant's reach). */
+const GOAL_BODY = 120
+
+/** The side-on line art of a fence or wall across a west–east road (sheet 2c, #636). */
+const LINE_ART = {
+  fenceRun: spriteFor({ kind: 'obstacle-line', obstacle: 'fence', piece: 'run' }).src,
+  wallRun: spriteFor({ kind: 'obstacle-line', obstacle: 'wall', piece: 'run' }).src,
+  wallTower: spriteFor({ kind: 'obstacle-line', obstacle: 'wall', piece: 'end' }).src,
 }
+/** The runs' and the tower's drawn widths: a fence's posts, a wall's thickness, a tower over it. */
+const FENCE_RUN_WIDTH = 30
+const WALL_RUN_WIDTH = 38
+const TOWER_WIDTH = 62
+/** A run shorter than this is not drawn (nor its tower). */
+const MIN_RUN = 60
+/** How far a tower's foot stands past its run's end, so it covers that end. */
+const TOWER_OVERLAP = 22
 
 /** A road's cell path with its corners bent round (`./road-path`), a brush dab every ~10 px (#670). */
 function samplePath(points: ReadonlyArray<{ x: number; y: number }>): Phaser.Math.Vector2[] {

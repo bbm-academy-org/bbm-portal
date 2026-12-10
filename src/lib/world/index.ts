@@ -110,7 +110,6 @@ export {
   standsOnRevealed,
   ART_ASPECT,
   packCharacters,
-  ABOVE_PILE,
   spriteBox,
   tagBox,
   type CharacterShape,

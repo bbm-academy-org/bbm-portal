@@ -30,7 +30,7 @@ describe('world sprite catalogue (spec 633 slice 4a)', () => {
   it('EARS-840: a sprite listed under two meanings is rejected', () => {
     const broken = [
       ...SPRITES,
-      { sprite: 'key', meaning: { kind: 'item', item: 'empty-chair' } as Meaning },
+      { sprite: 'key', meaning: { kind: 'tile', tile: 'road' } as Meaning },
     ]
     expect(validateCatalogue(broken)).toEqual([
       expect.stringContaining('sprite «key» has 2 meanings'),
@@ -85,19 +85,30 @@ describe('world sprite catalogue (spec 633 slice 4a)', () => {
   })
 
   it('EARS-832: art without a drawing yet gets the placeholder of its own category', () => {
-    expect(spriteFor({ kind: 'character', look: 'b', pose: 'asleep' })).toEqual({
+    // Since the second sheet (#636) only the doctor walking and the tiles lack
+    // art; the other categories are shown with meanings no sheet draws.
+    expect(spriteFor({ kind: 'character', look: 'doctor', pose: 'walk' })).toEqual({
       src: '/p/world/placeholder-character.png',
       placeholder: true,
     })
-    expect(spriteFor({ kind: 'place', place: 'factory', state: 'lit' })).toEqual({
+    const unDrawn = (meaning: object) => spriteFor(meaning as Meaning)
+    expect(unDrawn({ kind: 'place', place: 'factory', state: 'ruined' })).toEqual({
       src: '/p/world/placeholder-building.png',
       placeholder: true,
     })
-    expect(spriteFor({ kind: 'obstacle', obstacle: 'fence', state: 'open' })).toEqual({
+    expect(unDrawn({ kind: 'landmark', landmark: 'tower' })).toEqual({
+      src: '/p/world/placeholder-building.png',
+      placeholder: true,
+    })
+    expect(unDrawn({ kind: 'obstacle', obstacle: 'fence', state: 'broken' })).toEqual({
       src: '/p/world/placeholder-obstacle.png',
       placeholder: true,
     })
-    expect(spriteFor({ kind: 'item', item: 'empty-chair' })).toEqual({
+    expect(unDrawn({ kind: 'obstacle-line', obstacle: 'fence', piece: 'end' })).toEqual({
+      src: '/p/world/placeholder-obstacle.png',
+      placeholder: true,
+    })
+    expect(unDrawn({ kind: 'item', item: 'lamp' })).toEqual({
       src: '/p/world/placeholder-item.png',
       placeholder: true,
     })
@@ -130,9 +141,11 @@ describe('world sprite catalogue (spec 633 slice 4a)', () => {
 
   it('missingArt lists exactly the meanings that fall back to a placeholder', () => {
     const missing = missingArt().map(meaningKey)
-    expect(missing).toContain('character/a/asleep')
-    expect(missing).toContain('item/empty-chair')
+    expect(missing).toContain('character/doctor/walk')
+    expect(missing).toContain('tile/road')
     expect(missing).not.toContain('character/a/stand')
+    expect(missing).not.toContain('character/a/asleep')
+    expect(missing).not.toContain('item/empty-chair')
     expect(missing.length + SPRITES.length).toBe(ALL_MEANINGS.length)
   })
 
@@ -179,14 +192,14 @@ describe('world sprite catalogue (spec 633 slice 4a)', () => {
     }
   })
 
-  it('EARS-832: a conveyor place maps to the conveyor art, a gate place to the building placeholder', () => {
+  it('EARS-832: a conveyor place maps to the conveyor art, a gate place to the gatehouse art', () => {
     expect(spriteFor(meaningOfPlace('conveyor', 'lit'))).toEqual({
       src: '/p/world/conveyor-assembled.png',
       placeholder: false,
     })
     expect(spriteFor(meaningOfPlace('gate', 'lit'))).toEqual({
-      src: '/p/world/placeholder-building.png',
-      placeholder: true,
+      src: '/p/world/gate-lit.png',
+      placeholder: false,
     })
   })
 

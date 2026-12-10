@@ -46,6 +46,8 @@ export const SHEET_B = path.join(ROOT, 'design-source', 'world', 'b-sheet.png')
 // the sprites are public by the spec's passport, the `/p` layout gate does not
 // apply to static files and nothing here needs it.
 export const OUT_DIR = path.join(ROOT, 'public', 'p', 'world')
+/** Every cut sprite's size, read by the scene (`src/lib/world/art-sizes.json`), written by the same cut. */
+export const SIZES_FILE = path.join(ROOT, 'src', 'lib', 'world', 'art-sizes.json')
 
 /** Alpha at or above this (and below 255) is the generator's «opaque» body. */
 export const OPAQUE_FROM = 250
@@ -129,7 +131,277 @@ export const SHEET_B_MANIFEST = [
   { name: 'crate', at: [682, 985] },
 ]
 
+/**
+ * Sheet 2a (#636, owner-generated 2026-12-10), read by eye: the poses sheet 1
+ * lacks. Row 1: look A waiting (arms crossed, foot tapping) and asleep in an
+ * armchair; look B kneeling with a wrench, carrying a document, waiting. Row 2:
+ * look B asleep, then the doctor kneeling, carrying, waiting, asleep. Look B
+ * asleep and the doctor kneeling touch at their white outlines, so they are one
+ * sticker split by ink (step 5).
+ *
+ * The four doctor poses here draw a younger, dark-haired doctor (sheets 1 and
+ * 2c draw him grey-haired with a moustache), so they are not used: the owner
+ * redrew them as sheet 2d (`SHEET_2D_ORDER`).
+ */
+export const SHEET_2A_MANIFEST = [
+  { name: 'look-a-wait', at: [128, 304] },
+  { name: 'look-a-asleep', at: [427, 316] },
+  { name: 'look-b-kneel', at: [737, 320] },
+  { name: 'look-b-carry', at: [1010, 300] },
+  { name: 'look-b-wait', at: [1283, 302] },
+  {
+    name: 'look-b-asleep+doctor-kneel',
+    at: [298, 816],
+    split: [
+      {
+        name: 'look-b-asleep',
+        ink: [
+          [110, 690],
+          [50, 870],
+          [150, 900],
+          [300, 870],
+          [255, 880],
+        ],
+      },
+      {
+        drop: 'the dark-haired doctor kneeling (redrawn on sheet 2d)',
+        ink: [
+          [450, 690],
+          [520, 965],
+          [400, 920],
+          [470, 980],
+          [360, 960],
+        ],
+      },
+    ],
+  },
+  { drop: 'the dark-haired doctor carrying (redrawn on sheet 2d)', at: [712, 801] },
+  { drop: 'the dark-haired doctor waiting (redrawn on sheet 2d)', at: [953, 798] },
+  { drop: 'the dark-haired doctor asleep (redrawn on sheet 2d)', at: [1257, 813] },
+]
+
+/**
+ * Sheet 2b (#636), read by eye: each building lit and unlit side by side —
+ * row 1 the factory workshop, the podcast studio; row 2 the doctors' town, the
+ * gatehouse; row 3 the capital's town hall lit and unlit, the construction
+ * site, and the castle, the capital's landmark.
+ */
+export const SHEET_2B_MANIFEST = [
+  { name: 'factory-lit', at: [176, 173] },
+  { name: 'factory-unlit', at: [527, 173] },
+  { name: 'studio-lit', at: [903, 195] },
+  { name: 'studio-unlit', at: [1241, 195] },
+  { name: 'town-lit', at: [171, 502] },
+  { name: 'town-unlit', at: [539, 502] },
+  { name: 'gate-lit', at: [878, 501] },
+  { name: 'gate-unlit', at: [1241, 501] },
+  { name: 'building-lit', at: [159, 877] },
+  { name: 'building-unlit', at: [488, 877] },
+  { name: 'building-construction', at: [814, 896] },
+  { name: 'castle', at: [1216, 838] },
+]
+
+/**
+ * Sheet 2c (#636), read by eye: rows 1–2 each look buried under conveyor
+ * parts and under papers (A, B, the doctor); row 3 the stone fortress with two
+ * guards at its closed gate, the fence's gate swung wide open, the same gate
+ * ajar with its padlock hanging open (not used: wide open reads as open at the
+ * scene's size, a padlock reads as locked), the empty chair with the dashed
+ * outline of nobody, the side-on fence run, the side-on wall run, and the
+ * round tower that caps a wall's run.
+ */
+export const SHEET_2C_MANIFEST = [
+  { name: 'look-a-buried-parts', at: [197, 152] },
+  { name: 'look-a-buried-papers', at: [583, 152] },
+  { name: 'look-b-buried-parts', at: [962, 149] },
+  { name: 'look-b-buried-papers', at: [1338, 149] },
+  { name: 'doctor-buried-parts', at: [198, 429] },
+  { name: 'doctor-buried-papers', at: [586, 429] },
+  { name: 'fortress-guarded', at: [219, 784] },
+  { name: 'fence-gate-open', at: [523, 819] },
+  { drop: 'the gate ajar with an open padlock', at: [742, 818] },
+  { name: 'empty-chair', at: [946, 804] },
+  { name: 'fence-run', at: [1139, 787] },
+  { name: 'wall-run', at: [1266, 789] },
+  { name: 'wall-tower', at: [1429, 797] },
+]
+
+/**
+ * Sheet 2d (#636, the owner's redraw of 2a's doctor to match sheets 1 and 2c:
+ * grey curly hair, glasses, moustache, stethoscope), one row, in reading
+ * order: kneeling with a wrench on a gear, carrying a document, waiting with
+ * arms crossed, asleep in the armchair. Claimed in reading order, not by
+ * anchors, so a further redraw in the same order re-cuts with no edit here.
+ */
+export const SHEET_2D_ORDER = ['doctor-kneel', 'doctor-carry', 'doctor-wait', 'doctor-asleep']
+
+/**
+ * Every sheet the cut reads, in order. `keyed`: the sheet has no alpha, its
+ * flat grey background is keyed out (step 0). `order`: claim the stickers in
+ * reading order (rows top to bottom, left to right) instead of by anchor — for
+ * a redraw whose layout is not known in advance; the count must match exactly.
+ * Two sheets cutting one name fail the cut.
+ */
+export const SHEETS = [
+  { file: 'b-sheet.png', manifest: SHEET_B_MANIFEST },
+  { file: 'b-sheet-2a.png', keyed: true, manifest: SHEET_2A_MANIFEST },
+  { file: 'b-sheet-2b.png', keyed: true, manifest: SHEET_2B_MANIFEST },
+  { file: 'b-sheet-2c.png', keyed: true, manifest: SHEET_2C_MANIFEST },
+  { file: 'b-sheet-2d-doctor.png', keyed: true, order: SHEET_2D_ORDER },
+]
+export const SHEET_DIR = path.join(ROOT, 'design-source', 'world')
+
 // ── pure steps (exported for tests/unit/world-cut-sheet.spec.ts) ─────────────
+
+/** A background pixel is grey: its channels differ by at most this much. */
+export const KEY_GREY = 16
+/** The flat background's brightness band (the sheets' greys run 186–202, darker at the corners). */
+export const KEY_BAND = [150, 225]
+/** A background pixel's brightness steps at most this much up (and twice it down) from its neighbour's. */
+export const KEY_STEP = 6
+/**
+ * A pocket of background a sticker's outline walls in (the castle between its
+ * towers, a gatehouse's arch) is as flat as the background and at its level;
+ * a grey the artist painted (steel, stone, hair) is textured or darker. A
+ * region at least `POCKET_AREA` px, its brightness within `POCKET_LEVEL` of
+ * the background's and spread at most `POCKET_FLAT` (standard deviation), is
+ * background. Measured on sheet 2 (2026-12-10): the pockets sit at Δ ≤ 1.2,
+ * σ ≤ 3.7; the nearest painted greys at Δ ≥ 3.9 with σ ≥ 5.9, or Δ ≥ 9.
+ */
+export const POCKET_AREA = 150
+export const POCKET_LEVEL = 4
+export const POCKET_FLAT = 4.2
+
+const lumAt = (rgba, p) => (rgba[p * 4] + rgba[p * 4 + 1] + rgba[p * 4 + 2]) / 3
+const greyAt = (rgba, p) => {
+  const i = p * 4
+  return Math.max(rgba[i], rgba[i + 1], rgba[i + 2]) - Math.min(rgba[i], rgba[i + 1], rgba[i + 2])
+}
+
+/** Step 0b: mark the enclosed background pockets (`POCKET_*`) as background, in `bg`. */
+function keyPockets(rgba, width, height, bg, admits) {
+  let sum = 0
+  let count = 0
+  for (let p = 0; p < bg.length; p++) {
+    if (!bg[p]) continue
+    sum += lumAt(rgba, p)
+    count++
+  }
+  if (!count) return
+  const level = sum / count
+  const { labels, regions } = labelRegions(
+    rgba,
+    width,
+    height,
+    (p) => !bg[p] && admits(p) && Math.abs(lumAt(rgba, p) - level) <= 3 * POCKET_LEVEL,
+  )
+  const stats = regions.map(() => ({ sum: 0, sq: 0 }))
+  for (let p = 0; p < labels.length; p++) {
+    if (labels[p] === -1) continue
+    const l = lumAt(rgba, p)
+    stats[labels[p]].sum += l
+    stats[labels[p]].sq += l * l
+  }
+  const pocket = regions.map((r, i) => {
+    if (r.area < POCKET_AREA) return false
+    const mean = stats[i].sum / r.area
+    const spread = Math.sqrt(Math.max(0, stats[i].sq / r.area - mean * mean))
+    return Math.abs(mean - level) <= POCKET_LEVEL && spread <= POCKET_FLAT
+  })
+  for (let p = 0; p < labels.length; p++) if (labels[p] !== -1 && pocket[labels[p]]) bg[p] = 1
+}
+
+/**
+ * Step 0, for a sheet delivered WITHOUT alpha (sheet 2, RGB on a flat light
+ * grey): key the background out to alpha, in place. The background is what a
+ * flood fill from the sheet's edges reaches through grey pixels of the
+ * background's brightness, each within `KEY_STEP` of the pixel it came from —
+ * so the fill follows the background's gentle vignette but stops at the white
+ * die-cut outline of every sticker (and never enters a sticker, whose grey
+ * stone or steel lies behind that outline); a pocket of background the
+ * outline walls in is found by its flatness (`POCKET_*`). Background → alpha 0; the outline's
+ * anti-aliased rim (between the grey and the white) → white with the alpha its
+ * brightness says, so the sticker keeps a soft edge like sheet 1's.
+ */
+export function keyBackground(rgba, width, height) {
+  const n = width * height
+  const bg = new Uint8Array(n)
+  const queue = []
+  const admits = (p) => {
+    const l = lumAt(rgba, p)
+    return greyAt(rgba, p) <= KEY_GREY && l >= KEY_BAND[0] && l <= KEY_BAND[1]
+  }
+  for (let x = 0; x < width; x++) {
+    for (const y of [0, height - 1]) queue.push(y * width + x)
+  }
+  for (let y = 1; y < height - 1; y++) {
+    for (const x of [0, width - 1]) queue.push(y * width + x)
+  }
+  const seeds = queue.splice(0).filter(admits)
+  for (const p of seeds) {
+    bg[p] = 1
+    queue.push(p)
+  }
+  for (let head = 0; head < queue.length; head++) {
+    const q = queue[head]
+    const x = q % width
+    const y = (q - x) / width
+    const l = lumAt(rgba, q)
+    for (const [dx, dy] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ]) {
+      const nx = x + dx
+      const ny = y + dy
+      if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue
+      const r = ny * width + nx
+      if (bg[r] || !admits(r)) continue
+      const d = lumAt(rgba, r) - l
+      if (d > KEY_STEP || d < -2 * KEY_STEP) continue
+      bg[r] = 1
+      queue.push(r)
+    }
+  }
+  keyPockets(rgba, width, height, bg, admits)
+  // the rim: a light, grey pixel touching the background is part outline,
+  // part background — white at the share of the way from the grey to white
+  const alpha = new Uint8Array(n).fill(255)
+  for (let p = 0; p < n; p++) {
+    if (bg[p]) {
+      alpha[p] = 0
+      continue
+    }
+    const x = p % width
+    const y = (p - x) / width
+    let sum = 0
+    let count = 0
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const nx = x + dx
+        const ny = y + dy
+        if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue
+        const r = ny * width + nx
+        if (bg[r]) {
+          sum += lumAt(rgba, r)
+          count++
+        }
+      }
+    }
+    if (!count || greyAt(rgba, p) > 2 * KEY_GREY) continue
+    const back = sum / count
+    const l = lumAt(rgba, p)
+    if (l <= back) {
+      alpha[p] = 0
+      continue
+    }
+    alpha[p] = Math.min(255, Math.round((255 * (l - back)) / (255 - back)))
+    if (alpha[p] < 255) rgba.fill(255, p * 4, p * 4 + 3)
+  }
+  for (let p = 0; p < n; p++) rgba[p * 4 + 3] = alpha[p]
+  return rgba
+}
 
 /** Steps 1–2, in place on an RGBA buffer: 250–254 → 255, < 32 → 0 (RGB too). */
 export function normaliseAlpha(rgba) {
@@ -350,28 +622,37 @@ function extract(rgba, width, height, select) {
  * The whole cut, in memory: `[{ name, width, height, rgba, origin }]` in
  * manifest order. Throws when the sheet does not match the manifest.
  *
+ * A manifest entry `{ drop: '<what>', at }` claims a sticker the scene does
+ * not use, so the sheet still cuts strictly (every sticker claimed once) and
+ * nothing unnamed is written.
+ *
  * @param {string | Buffer} sheetPath the sheet file, or its encoded bytes
- * @param {Array<{ name: string, at: number[], split?: Array<{ name: string, ink: number[][] }> }>} manifest
+ * @param {Array<{ name?: string, drop?: string, at: number[], split?: Array<{ name: string, ink: number[][] }> }>} manifest
+ * @param {{ keyed?: boolean, order?: string[] }} [options] see `SHEETS`
  */
-export async function cutSheet(sheetPath = SHEET_B, manifest = SHEET_B_MANIFEST) {
+export async function cutSheet(sheetPath = SHEET_B, manifest = SHEET_B_MANIFEST, options = {}) {
   const { data, info } = await sharp(sheetPath)
     .ensureAlpha()
     .raw()
     .toBuffer({ resolveWithObject: true })
   const { width, height } = info
-  const rgba = normaliseAlpha(Buffer.from(data))
+  const raw = Buffer.from(data)
+  if (options.keyed) keyBackground(raw, width, height)
+  const rgba = normaliseAlpha(raw)
   const { labels, regions } = labelRegions(rgba, width, height)
   const { stickers } = settleRegions(labels, regions)
+  if (options.order) manifest = readingOrder(stickers, options.order)
 
   const claimedBy = new Map()
   const regionOf = new Map()
   for (const entry of manifest) {
+    const label = entry.name ?? `(dropped: ${entry.drop})`
     const id = regionAt(labels, width, height, entry.at)
-    if (id === -1) throw new Error(`${entry.name}: no sticker near ${entry.at.join(',')}`)
+    if (id === -1) throw new Error(`${label}: no sticker near ${entry.at.join(',')}`)
     if (claimedBy.has(id)) {
-      throw new Error(`${entry.name} and ${claimedBy.get(id)} claim the same sticker`)
+      throw new Error(`${label} and ${claimedBy.get(id)} claim the same sticker`)
     }
-    claimedBy.set(id, entry.name)
+    claimedBy.set(id, label)
     regionOf.set(entry, id)
   }
   const unclaimed = stickers.filter((s) => !claimedBy.has(s.id))
@@ -382,6 +663,7 @@ export async function cutSheet(sheetPath = SHEET_B, manifest = SHEET_B_MANIFEST)
 
   const sprites = []
   for (const entry of manifest) {
+    if (entry.drop) continue
     if (!entry.split) {
       const sprite = extract(rgba, width, height, (p) => labels[p] === regionOf.get(entry))
       sprites.push({ name: entry.name, ...sprite })
@@ -389,11 +671,77 @@ export async function cutSheet(sheetPath = SHEET_B, manifest = SHEET_B_MANIFEST)
     }
     const owner = splitSticker(rgba, width, height, labels, regionOf.get(entry), entry.split)
     entry.split.forEach((part, index) => {
+      if (part.drop) return
       const sprite = extract(rgba, width, height, (p) => owner[p] === index)
       sprites.push({ name: part.name, ...sprite })
     })
   }
   return sprites
+}
+
+/**
+ * A manifest for stickers claimed in reading order: rows top to bottom (a
+ * sticker starts a new row when its top lies below the current row's lowest
+ * middle), left to right within a row. The count must match `names` exactly.
+ */
+export function readingOrder(stickers, names) {
+  if (stickers.length !== names.length) {
+    throw new Error(`expected ${names.length} stickers in reading order, found ${stickers.length}`)
+  }
+  const rows = []
+  for (const s of [...stickers].sort((a, b) => a.y0 - b.y0)) {
+    const row = rows[rows.length - 1]
+    if (row && s.y0 < Math.max(...row.map((r) => (r.y0 + r.y1) / 2))) row.push(s)
+    else rows.push([s])
+  }
+  const ordered = rows.flatMap((row) => row.sort((a, b) => a.x0 - b.x0))
+  return ordered.map((s, i) => ({
+    name: names[i],
+    at: [Math.round((s.x0 + s.x1) / 2), Math.round((s.y0 + s.y1) / 2)],
+  }))
+}
+
+/**
+ * Every sheet of `SHEETS` cut, in memory, in sheet then manifest order.
+ * Throws when a sheet does not match its manifest or two sheets cut one name.
+ */
+export async function cutAll(sheets = SHEETS, dir = SHEET_DIR) {
+  const byName = new Map()
+  for (const sheet of sheets) {
+    const file = path.join(dir, sheet.file)
+    let sprites
+    try {
+      sprites = await cutSheet(file, sheet.manifest, sheet)
+    } catch (error) {
+      throw new Error(`${sheet.file}: ${error.message}`)
+    }
+    for (const sprite of sprites) {
+      if (byName.has(sprite.name)) {
+        throw new Error(
+          `${sheet.file}: «${sprite.name}» is cut from ${byName.get(sprite.name).sheet} too`,
+        )
+      }
+      byName.set(sprite.name, { ...sprite, sheet: sheet.file })
+    }
+  }
+  return [...byName.values()]
+}
+
+/** Each sprite's cut size, `{ name: [width, height] }` — what the scene sizes its art by. */
+export function artSizes(sprites) {
+  return Object.fromEntries(
+    [...sprites]
+      .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+      .map((s) => [s.name, [s.width, s.height]]),
+  )
+}
+
+/** `art-sizes.json` as Prettier writes it: one `"name": [w, h]` per line. */
+export function sizesJson(sizes) {
+  const rows = Object.entries(sizes).map(
+    ([name, size]) => `  ${JSON.stringify(name)}: [${size.join(', ')}]`,
+  )
+  return `{\n${rows.join(',\n')}\n}\n`
 }
 
 // ── placeholders (EARS-832) ──────────────────────────────────────────────────
@@ -494,17 +842,18 @@ async function contactSheet(sprites) {
 async function main(argv) {
   const contactAt = argv.indexOf('--contact')
   const contactPath = contactAt === -1 ? null : path.resolve(ROOT, argv[contactAt + 1])
-  const sprites = await cutSheet()
+  const sprites = await cutAll()
   const placeholders = await Promise.all(Object.keys(PLACEHOLDERS).map(renderPlaceholder))
   await mkdir(OUT_DIR, { recursive: true })
   for (const s of [...sprites, ...placeholders]) {
     await writeFile(path.join(OUT_DIR, `${s.name}.png`), await png(s))
   }
+  await writeFile(SIZES_FILE, sizesJson(artSizes(sprites)))
   console.log(
-    `[world:cut] ${sprites.length} sprites + ${placeholders.length} placeholders → ${path.relative(ROOT, OUT_DIR)}`,
+    `[world:cut] ${sprites.length} sprites + ${placeholders.length} placeholders → ${path.relative(ROOT, OUT_DIR)}; sizes → ${path.relative(ROOT, SIZES_FILE)}`,
   )
   for (const s of sprites)
-    console.log(`  ${s.name}  ${s.width}×${s.height}  @${s.origin.join(',')}`)
+    console.log(`  ${s.sheet}  ${s.name}  ${s.width}×${s.height}  @${s.origin.join(',')}`)
   if (contactPath) {
     await mkdir(path.dirname(contactPath), { recursive: true })
     await writeFile(contactPath, await contactSheet([...sprites, ...placeholders]))
