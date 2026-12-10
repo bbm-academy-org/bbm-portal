@@ -19,13 +19,17 @@ export function formatMoney(
   precision: number,
   options: { cents?: boolean } = {},
 ): string {
-  const negative = amount < 0n
-  const digits = (negative ? -amount : amount).toString().padStart(precision + 1, '0')
-  const integer = precision === 0 ? digits : digits.slice(0, -precision)
+  const magnitude = amount < 0n ? -amount : amount
+  const digits = magnitude.toString().padStart(precision + 1, '0')
   const fraction = precision === 0 ? '' : digits.slice(-precision)
   const showFraction = options.cents === true && precision > 0 && /[1-9]/.test(fraction)
+  const unit = 10n ** BigInt(precision)
+  // Without kopecks the figure is ROUNDED half away from zero, never truncated
+  // (#730 review: −0,50 ₽ was «−0 ₽»); a figure that rounds to nothing has no minus.
+  const whole = showFraction ? magnitude / unit : (magnitude + unit / 2n) / unit
+  const negative = amount < 0n && (showFraction || whole > 0n)
   const sign = SIGN[currency] ?? currency
-  return `${negative ? '−' : ''}${groupDigits(integer)}${showFraction ? `,${fraction}` : ''} ${sign}`
+  return `${negative ? '−' : ''}${groupDigits(whole.toString())}${showFraction ? `,${fraction}` : ''} ${sign}`
 }
 
 export type FigureText = { text: string; withheld: boolean }

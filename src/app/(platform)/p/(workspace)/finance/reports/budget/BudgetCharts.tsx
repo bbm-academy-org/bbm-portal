@@ -32,7 +32,7 @@ export type AverageLevels = {
  * card (~310 px) renders the desktop geometry at ~0.6× and its 11 px labels at
  * ~7 px; the page renders the narrow geometry below `md` to keep them legible.
  */
-export const CHART_WIDTH = { wide: 510, narrow: 360 } as const
+export const CHART_WIDTH = { wide: 760, narrow: 360 } as const
 const H = 270
 const PAD_L = 64
 const PAD_R = 96
@@ -42,9 +42,9 @@ const TAG_GAP = 32
 const NET_TAG_DROP = 16
 /** The averages caption's first baseline under the lowest tag anchor (the mockup's +44 from the net line). */
 const CAPTION_DROP = 28
-const tickClass = 'fill-muted-foreground text-[11px] tabular-nums'
-const labelClass = 'fill-muted-foreground text-[11px]'
-const strongClass = 'fill-foreground text-[12px] font-semibold'
+const tickClass = 'fill-muted-foreground text-11 tabular-nums'
+const labelClass = 'fill-muted-foreground text-11'
+const strongClass = 'fill-foreground text-12 font-semibold'
 
 function column(x: number, v: number, y: (v: number) => number, bw: number, r: number): string {
   const top = y(Math.max(v, 0))

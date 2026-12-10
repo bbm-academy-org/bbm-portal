@@ -1,12 +1,12 @@
 import { headers } from 'next/headers'
 import React from 'react'
 
-import { auth, signOut } from '@/auth'
+import { auth } from '@/auth'
 import { hasClaim } from '@/lib/platform/authGate'
 import { currentEntry, switcherEntries, WORKSPACE_REGISTRY } from '@/lib/workspace'
-import { Button } from '@/ui/button'
 
 import { AppSwitcher } from './AppSwitcher'
+import { SignOutForm } from './SignOutForm'
 import { TopBar } from './TopBar'
 
 // The UI kit's theme entry (#360). Imported HERE rather than in the (platform)
@@ -25,7 +25,9 @@ import '@/ui/theme.css'
  * (home, okr, hours, admin, finance, path, processes, vote) carries the bar BY
  * EXISTING at an unchanged URL, and the two surfaces that already existed gain
  * it and nothing else (EARS-429 — neither page body is touched or restyled, and
- * this file names neither of them).
+ * this file names neither of them). A module whose registry entry says it draws
+ * its own chrome (`ownShell`, #703 — finance's option-A sidebar) gets the theme
+ * and no bar.
  *
  * The membership gate is NOT here: it is the parent `p/layout.tsx`, which runs
  * first for every `/p/*` page, this group's included. The full-screen game
@@ -41,6 +43,9 @@ export default async function WorkspaceChromeLayout({ children }: { children: Re
   // the switcher's list and the name of the app the member is in. This layout
   // names no app itself.
   const current = currentEntry(WORKSPACE_REGISTRY, currentPath)
+  // A module that draws its own chrome (#703, option A: the finance sidebar with
+  // the member block and sign-out) gets no second navigation stacked above it.
+  if (current?.ownShell === true) return <>{children}</>
   const links = switcherEntries(WORKSPACE_REGISTRY, (claim) => hasClaim(session, claim)).map(
     (entry) => ({
       key: entry.slug,
@@ -63,21 +68,7 @@ export default async function WorkspaceChromeLayout({ children }: { children: Re
         appName={current ? current.name : 'Главная'}
         memberName={user.name ?? user.email ?? 'Участник'}
         switcher={<AppSwitcher links={links} />}
-        actions={
-          <form
-            action={async () => {
-              'use server'
-              // Back to `/p`, which is gated — so the visible end of a sign-out
-              // is the sign-in screen, not a 404 on a path this host does not
-              // serve (ADR-003 §3(a) admits `/p`, `/p/*` and `/api/auth/*`).
-              await signOut({ redirectTo: '/p' })
-            }}
-          >
-            <Button type="submit" variant="ghost" size="sm">
-              Выйти
-            </Button>
-          </form>
-        }
+        actions={<SignOutForm />}
       />
       {children}
     </>

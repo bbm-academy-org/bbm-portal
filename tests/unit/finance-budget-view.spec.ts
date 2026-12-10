@@ -14,7 +14,13 @@ import {
 
 describe('budget dashboard display helpers', () => {
   it('writes minor units as grouped money, kopecks only on request', () => {
-    expect(formatMoney(123456789n, 'RUB', 2)).toBe('1 234 567 ₽')
+    // #730 review: a dashboard figure without kopecks is ROUNDED (half away from
+    // zero), never truncated, and a figure that rounds to nothing carries no minus.
+    expect(formatMoney(123456789n, 'RUB', 2)).toBe('1 234 568 ₽')
+    expect(formatMoney(123456749n, 'RUB', 2)).toBe('1 234 567 ₽')
+    expect(formatMoney(-50n, 'RUB', 2)).toBe('−1 ₽')
+    expect(formatMoney(-49n, 'RUB', 2)).toBe('0 ₽')
+    expect(formatMoney(99950n, 'RUB', 2)).toBe('1 000 ₽')
     expect(formatMoney(-123456789n, 'RUB', 2, { cents: true })).toBe('−1 234 567,89 ₽')
     expect(formatMoney(500n, 'THB', 2, { cents: true })).toBe('5 THB')
   })

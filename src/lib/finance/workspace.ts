@@ -11,4 +11,5 @@ export const financeWorkspaceEntry: InternalWorkspaceEntry = {
   href: '/p/finance',
   icon: 'finance',
   admin: financeAdminSection,
+  ownShell: true,
 }

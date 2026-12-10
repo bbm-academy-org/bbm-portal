@@ -18,7 +18,7 @@ export type Segment = {
 
 /**
  * The page's one-click segmented switch — the `.seg` / `.periods` control of
- * `design-source/finance/BudgetDashboard.html`. Each segment is a link to the
+ * `design-source/finance/visual-language/ds.css` (#703). Each segment is a link to the
  * page's own URL (the URL stays the state source) with `scroll={false}`: a
  * switch re-renders the page in place instead of throwing it back to the top.
  */
@@ -35,7 +35,7 @@ export function SegmentedNav({
   return (
     <nav
       aria-label={label}
-      className="inline-flex flex-wrap gap-0.5 rounded-lg bg-muted p-[3px]"
+      className="inline-flex flex-wrap gap-px overflow-hidden rounded-md border border-line bg-line"
       data-testid={testId}
     >
       {segments.map((segment) =>
@@ -47,7 +47,7 @@ export function SegmentedNav({
               aria-disabled="true"
               aria-describedby={`${idBase}-${segment.key}-reason`}
               title={segment.disabledReason}
-              className="cursor-not-allowed rounded-md px-2.5 py-1 text-xs text-muted-foreground opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="cursor-not-allowed bg-panel px-2.5 py-1 text-13 whitespace-nowrap text-ink-3 opacity-50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
             >
               {segment.label}
             </span>
@@ -62,8 +62,10 @@ export function SegmentedNav({
             scroll={false}
             aria-current={segment.current ? 'page' : undefined}
             className={cn(
-              'rounded-md px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-              segment.current && 'bg-background font-medium text-foreground shadow-xs',
+              'px-2.5 py-1 text-13 whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset',
+              segment.current
+                ? 'bg-primary text-primary-foreground'
+                : 'bg-panel text-ink-2 hover:bg-raised hover:text-ink-1 active:bg-hover',
             )}
           >
             {segment.label}

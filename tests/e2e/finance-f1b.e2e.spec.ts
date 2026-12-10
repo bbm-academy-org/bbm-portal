@@ -49,9 +49,10 @@ async function saveCreated(page: Page, apiPath: string) {
 }
 
 async function expectThemedFinanceCanvas(page: Page) {
-  const canvas = page.locator('main[data-bbm-ui]')
+  // #703: the finance subtree is in the /p visual language (option A shell)
+  const canvas = page.locator('[data-bbm-ui][data-bbm-language]')
   const heading = canvas.getByRole('heading', { name: 'Финансы', level: 1 })
-  const card = canvas.locator('[data-slot="card"]').first()
+  const card = canvas.getByRole('region', { name: 'Деньги сейчас' })
   await expect(canvas).toBeVisible()
   await expect(card).toBeVisible()
 
@@ -68,7 +69,7 @@ async function expectThemedFinanceCanvas(page: Page) {
   )
 
   expect(headingStyle.fontFamily).not.toMatch(/times new roman|^serif$/i)
-  expect(headingStyle.fontSize).toBe('24px')
+  expect(headingStyle.fontSize).toBe('20px')
   expect(headingStyle.contentGutter).toBeGreaterThanOrEqual(16)
   expect(cardRadius).toBeGreaterThan(0)
 }
@@ -141,10 +142,10 @@ test.describe('finance F1b browser acceptance (#357, spec 338 EARS-324..326)', (
 
     await signIn(page, FINANCE, adminCredentials)
     for (const balance of [
-      { account: 'Основной банк', amount: '910 000,00', currency: 'RUB' },
-      { account: 'Наличные RUB', amount: '500 000,00', currency: 'RUB' },
-      { account: 'Корпоративная карта', amount: '5 500,00', currency: 'USD' },
-      { account: 'Карта THB', amount: '140 000,00', currency: 'THB' },
+      { account: 'Основной банк', amount: '910 000', currency: '₽' },
+      { account: 'Наличные RUB', amount: '500 000', currency: '₽' },
+      { account: 'Корпоративная карта', amount: '5 500', currency: '$' },
+      { account: 'Карта THB', amount: '140 000', currency: 'THB' },
     ]) {
       const row = page.getByRole('group', { name: balance.account })
       await expect(row).toContainText(balance.amount)
@@ -152,20 +153,20 @@ test.describe('finance F1b browser acceptance (#357, spec 338 EARS-324..326)', (
     }
 
     const total = page.getByRole('group', { name: 'Итого' })
-    await expect(total).toContainText('2 010 000,00')
-    await expect(total).toContainText('RUB')
+    await expect(total).toContainText('2 010 000')
+    await expect(total).toContainText('₽')
     await expect(total).toContainText('По фактическим курсам операций')
 
     await page.getByRole('combobox', { name: 'Валюта итога' }).click()
     await page.getByRole('option', { name: /USD/ }).click()
     await expect(page).toHaveURL(/\/p\/finance\?currency=USD$/)
-    await expect(page.getByRole('group', { name: 'Итого' })).toContainText('31 825,00')
-    await expect(page.getByRole('group', { name: 'Итого' })).toContainText('USD')
+    await expect(page.getByRole('group', { name: 'Итого' })).toContainText('31 825')
+    await expect(page.getByRole('group', { name: 'Итого' })).toContainText('$')
 
     await page.getByRole('combobox', { name: 'Валюта итога' }).click()
     await page.getByRole('option', { name: /THB/ }).click()
     await expect(page).toHaveURL(/\/p\/finance\?currency=THB$/)
-    await expect(page.getByRole('group', { name: 'Итого' })).toContainText('1 113 875,00')
+    await expect(page.getByRole('group', { name: 'Итого' })).toContainText('1 113 875')
     await expect(page.getByRole('group', { name: 'Итого' })).toContainText('THB')
 
     for (const account of ['Основной банк', 'Наличные RUB', 'Корпоративная карта', 'Карта THB']) {
