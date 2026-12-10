@@ -2899,20 +2899,20 @@ const ART_POSE: Record<Exclude<CharacterAction, 'buried'>, Pose> = {
  * itself shows the first), with its width; parts in this order.
  */
 const SPILL_PARTS: ReadonlyArray<readonly [ConveyorPart | 'crate', number]> = [
-  ['gear', 30],
-  ['panel-2', 58],
-  ['crate', 52],
-  ['roller-2', 34],
-  ['screws', 34],
-  ['panel-gear', 58],
-  ['roller-1', 42],
-  ['crossbar-2', 58],
+  ['gear', 24],
+  ['panel-2', 46],
+  ['crate', 40],
+  ['roller-2', 28],
+  ['screws', 28],
+  ['panel-gear', 46],
+  ['roller-1', 34],
+  ['crossbar-2', 46],
 ]
-const SPILL_PAPER_WIDTH = 34
+const SPILL_PAPER_WIDTH = 26
 /** Pieces per work over the threshold, the most that spill, and their spacing outwards. */
 const SPILL_PER_WORK = 3
 const SPILL_MAX = 18
-const SPILL_STEP = 24
+const SPILL_STEP = 18
 
 /** A cut sprite's size in its sheet's pixels (`art-sizes.json`, written by `pnpm world:cut`). */
 function cutSize(meaning: Meaning): readonly [number, number] | undefined {
@@ -2955,14 +2955,20 @@ export function figureWidth(look: Look, pose: Pose): number {
 }
 
 /**
- * A building's display width: its art fitted into the place's footprint (the
- * kind's width × `BUILDING_ASPECT`), so the art never outgrows the ground the
- * layout made for it.
+ * How much taller than its footprint (`BUILDING_ASPECT`) a building's art may
+ * stand: the code-drawn buildings it replaces rose this far with their roofs
+ * and chimneys, so the art keeps their size on the map.
  */
-function placeWidth(meaning: Meaning, footprint: number): number {
+export const BUILDING_RISE = 1.2
+
+/**
+ * A building's display width: the kind's width, narrowed only where its art
+ * would rise more than `BUILDING_RISE` over the footprint (the tall factory).
+ */
+export function placeWidth(meaning: Meaning, footprint: number): number {
   const aspect = ART_ASPECT[meaningKey(meaning)]
   if (!aspect) return footprint
-  return Math.round(Math.min(footprint, (footprint * BUILDING_ASPECT) / aspect))
+  return Math.round(Math.min(footprint, (footprint * BUILDING_ASPECT * BUILDING_RISE) / aspect))
 }
 
 /**

@@ -24,7 +24,14 @@ import {
   type Meaning,
   type Pose,
 } from '@/lib/world/catalogue'
-import { ART_ASPECT, CASTLE_ART, CASTLE_BOX, figureWidth, spriteBox } from '@/lib/world/scene'
+import {
+  ART_ASPECT,
+  BUILDING_RISE,
+  CASTLE_ART,
+  CASTLE_BOX,
+  figureWidth,
+  spriteBox,
+} from '@/lib/world/scene'
 
 import { revealEverything } from './fixtures/world-reveal'
 
@@ -220,7 +227,7 @@ describe('the second sheet stands at sheet B’s scale (#636)', () => {
     }
   })
 
-  it('buildings stand inside their footprint; the castle is bigger than every building', () => {
+  it('buildings keep the size of the drawings they replace; the castle is bigger than every building', () => {
     const m = sceneOf(WORLDS['bbm-production'])
     const places = m.sprites.filter((s) => s.kind === 'place')
     expect(places.length).toBeGreaterThan(3)
@@ -229,9 +236,14 @@ describe('the second sheet stands at sheet B’s scale (#636)', () => {
     expect(CASTLE_ART.width).toBeLessThanOrEqual(CASTLE_BOX.right - CASTLE_BOX.left)
     for (const p of places) {
       const box = spriteBox(p)
-      expect(box.bottom - box.top, p.key).toBeLessThanOrEqual(261)
+      // at most BUILDING_RISE over the footprint (the widest kind, a factory: 300 × 260/300)
+      expect(box.bottom - box.top, p.key).toBeLessThanOrEqual(260 * BUILDING_RISE + 0.5)
+      expect(box.right - box.left, p.key).toBeGreaterThan(180)
       expect(box.right - box.left, p.key).toBeLessThan(CASTLE_ART.width)
-      expect(box.bottom - box.top, p.key).toBeLessThan(castleHeight)
+      // the capital's own buildings stand lower than its castle
+      if (p.art.startsWith('place/building/')) {
+        expect(box.bottom - box.top, p.key).toBeLessThan(castleHeight)
+      }
     }
   })
 

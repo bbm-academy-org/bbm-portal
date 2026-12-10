@@ -807,6 +807,8 @@ export function createWorldScene(options: WorldSceneOptions): Phaser.Scene & Wor
       const run = wall ? LINE_ART.wallRun : LINE_ART.fenceRun
       const out: Phaser.GameObjects.Image[] = []
       for (const { from, to, depth: dz } of wingRuns(s, gateTop)) {
+        // A tall gate (the fortress) leaves its north run a stub: the art's own towers stand there.
+        if (to - from < MIN_RUN) continue
         const image = this.add.image(s.x, to, run).setOrigin(0.5, 1)
         image.setDisplaySize(wall ? WALL_RUN_WIDTH : FENCE_RUN_WIDTH, to - from)
         image.setDepth(depth + dz)
@@ -1271,6 +1273,8 @@ const LINE_ART = {
 const FENCE_RUN_WIDTH = 30
 const WALL_RUN_WIDTH = 38
 const TOWER_WIDTH = 62
+/** A run shorter than this is not drawn (nor its tower). */
+const MIN_RUN = 60
 /** How far a tower's foot stands past its run's end, so it covers that end. */
 const TOWER_OVERLAP = 22
 
