@@ -108,6 +108,48 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
+
+  /* The `/p` visual language (#703) — its roles as utilities (`bg-panel`,
+     `text-ink-2`, `bg-p-1`, `text-13`, …). The VALUES live in the
+     `[data-bbm-language]` blocks below; outside such a subtree these utilities
+     resolve to nothing, which is the point while the other `/p` sections are
+     still on the stock theme. */
+  --color-page: var(--bg-page);
+  --color-panel: var(--bg-panel);
+  --color-raised: var(--bg-raised);
+  --color-hover: var(--bg-hover);
+  --color-sunken: var(--bg-sunken);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ink-1: var(--ink-1);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-brand: var(--brand);
+  --color-brand-soft: var(--brand-soft);
+  --color-pos: var(--pos);
+  --color-neg: var(--neg);
+  --color-warn: var(--warn);
+  --color-warn-bg: var(--warn-bg);
+  --color-bad-bg: var(--bad-bg);
+  --color-good-bg: var(--good-bg);
+  --color-series-1: var(--series-1);
+  --color-series-2: var(--series-2);
+  --color-series-3: var(--series-3);
+  --color-series-ref: var(--series-ref);
+  --color-p-1: var(--p-1);
+  --color-p-2: var(--p-2);
+  --color-p-3: var(--p-3);
+  --color-p-4: var(--p-4);
+  --color-p-5: var(--p-5);
+  --color-p-none: var(--p-none);
+  /* The fixed type scale — the ONLY sizes the language uses (11/12/13/14/16/20/26). */
+  --text-11: 11px;
+  --text-12: 12px;
+  --text-13: 13px;
+  --text-14: 14px;
+  --text-16: 16px;
+  --text-20: 20px;
+  --text-26: 26px;
 }
 
 :root {
@@ -197,6 +239,144 @@
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
+}
+
+/* ============================================================================
+   The `/p` visual language (#703) — the owner's pick of 2026-12-09, vendored at
+   `design-source/finance/visual-language/` (its `ds.css` holds these values
+   first; dark = the owner's own system verbatim, light = the same roles by the
+   same rules). A surface opts in with `data-bbm-language` on the same element
+   that carries `data-bbm-ui`; the stock neutral theme above stays the look of
+   every `/p` section that has not been moved yet (follow-ups of #703).
+
+   Rules of the language: elevation is a surface step (page → panel → raised →
+   hover), never a decorative border; three ink levels; one accent (`--brand`,
+   named so because shadcn's `--accent` is its HOVER fill); pos / neg / warn
+   always ship with a word; radius 8.
+
+   The second half maps the stock shadcn roles onto the language, so the kit
+   components inside the subtree (button, tabs, select trigger, sheet …) and the
+   charts that read `--chart-*` take the language without a call-site change.
+   ============================================================================ */
+[data-bbm-language] {
+  color-scheme: light;
+  --bg-page: #eef0f3;
+  --bg-panel: #ffffff;
+  --bg-raised: #f5f6f8;
+  --bg-hover: #eceef2;
+  --bg-sunken: #e8ebef;
+  --line: #e0e4e9;
+  --line-strong: #cbd1d9;
+  --axis: #b8c0ca;
+  --ink-1: #14181e;
+  --ink-2: #4b5462;
+  --ink-3: #626b79;
+  --ink-on-accent: #ffffff;
+  --brand: #2a66c8;
+  --brand-soft: rgba(42, 102, 200, 0.11);
+  --focus: #2a66c8;
+  --pos: #177a40;
+  --neg: #c93636;
+  --warn: #8a5900;
+  --warn-bg: #fbf0d9;
+  --bad-bg: rgba(201, 54, 54, 0.09);
+  --good-bg: rgba(27, 138, 74, 0.1);
+  --series-1: #2f6fd6;
+  --series-2: #d0621f;
+  --series-3: #1f9d70;
+  --series-ref: #8a93a1;
+  --p-1: #1883d6;
+  --p-2: #1f9487;
+  --p-3: #e04a00;
+  --p-4: #977d14;
+  --p-5: #8a57ec;
+  --p-none: #8d95a2;
+  --tick: #14181e;
+
+  /* The stock shadcn roles, mapped onto the language. They reference the
+     language roles, so the dark block below re-points them with no repeat. */
+  --background: var(--bg-page);
+  --foreground: var(--ink-1);
+  --card: var(--bg-panel);
+  --card-foreground: var(--ink-1);
+  --popover: var(--bg-panel);
+  --popover-foreground: var(--ink-1);
+  --primary: var(--brand);
+  --primary-foreground: var(--ink-on-accent);
+  --secondary: var(--bg-raised);
+  --secondary-foreground: var(--ink-1);
+  --muted: var(--bg-raised);
+  --muted-foreground: var(--ink-3);
+  --accent: var(--bg-hover);
+  --accent-foreground: var(--ink-1);
+  --destructive: var(--neg);
+  --border: var(--line);
+  --input: var(--line-strong);
+  --ring: var(--focus);
+  /* Charts: series 1 = the money that left (gross), 2 = contributions, 3 = net
+     after income; the reference/average lines are the neutral reference ink.
+     7–10 are the identity slots of a breakdown, 11 the exchange-result hatch. */
+  --chart-1: var(--series-1);
+  --chart-2: var(--series-3);
+  --chart-3: var(--series-2);
+  --chart-4: var(--series-ref);
+  --chart-5: var(--series-3);
+  --chart-6: var(--bg-sunken);
+  --chart-7: var(--p-1);
+  --chart-8: var(--p-2);
+  --chart-9: var(--p-3);
+  --chart-10: var(--p-none);
+  --chart-11: var(--ink-3);
+  --mark-provisional: var(--warn-bg);
+  --mark-provisional-foreground: var(--warn);
+  --radius: 0.5rem;
+  --sidebar: var(--bg-panel);
+  --sidebar-foreground: var(--ink-2);
+  --sidebar-primary: var(--brand);
+  --sidebar-primary-foreground: var(--ink-on-accent);
+  --sidebar-accent: var(--brand-soft);
+  --sidebar-accent-foreground: var(--ink-1);
+  --sidebar-border: var(--line);
+  --sidebar-ring: var(--focus);
+}
+
+.dark [data-bbm-language],
+[data-bbm-language].dark {
+  color-scheme: dark;
+  --bg-page: #0e1115;
+  --bg-panel: #161a20;
+  --bg-raised: #1c2128;
+  --bg-hover: #222831;
+  --bg-sunken: #11141a;
+  --line: #262c35;
+  --line-strong: #343b46;
+  --axis: #3b434e;
+  --ink-1: #e7e9ed;
+  --ink-2: #a7afbb;
+  --ink-3: #7d8694;
+  /* Measured, not verbatim (PR #730 review): white on the owner's #4d8fe8 is
+     3.28:1, the page's near-black ink on it 5.78:1 — the fill stays. */
+  --ink-on-accent: #0e1115;
+  --brand: #4d8fe8;
+  --brand-soft: rgba(77, 143, 232, 0.16);
+  --focus: #7fb0f2;
+  --pos: #5fd18a;
+  --neg: #f27b7b;
+  --warn: #f4c060;
+  --warn-bg: #2e2513;
+  --bad-bg: rgba(242, 123, 123, 0.13);
+  --good-bg: rgba(95, 209, 138, 0.12);
+  --series-1: #4d8fe8;
+  --series-2: #e07a3f;
+  --series-3: #3cb98a;
+  --series-ref: #7d8694;
+  --p-1: #1d97f3;
+  --p-2: #2ba597;
+  --p-3: #f55100;
+  --p-4: #a88e29;
+  --p-5: #a06ffd;
+  --p-none: #5d6573;
+  --tick: #e7e9ed;
 }
 
 /* ============================================================================
@@ -316,5 +496,16 @@
 
   [data-bbm-ui] {
     @apply bg-background font-sans text-foreground;
+  }
+  /* The `/p` visual language (#703): IBM Plex Sans with tabular figures on the
+     whole subtree, the scale's 14 px body. The three families are the scripts of
+     one face — see `src/ui/fonts/plex.ts` for why they are separate. */
+  [data-bbm-ui][data-bbm-language] {
+    font-family:
+      var(--font-plex-latin), var(--font-plex-cyrillic), var(--font-plex-latin-ext), system-ui,
+      sans-serif;
+    font-size: 14px;
+    line-height: 1.45;
+    font-feature-settings: 'tnum' 1;
   }
 }

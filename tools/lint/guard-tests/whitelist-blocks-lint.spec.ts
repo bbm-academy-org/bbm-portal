@@ -311,6 +311,113 @@ describe('whitelist-blocks-lint: the Form and Feedback rows', () => {
 })
 
 /**
+ * #703 settles the two units of the `/p` visual language that a dashboard is
+ * built from. A hand-built copy is read by its IMPORT (a kit primitive) plus a
+ * second CONDITION that says the class is really there, so a plain card or a
+ * plain button never fires.
+ */
+describe('whitelist-blocks-lint: the KPI tile and Ranked bar list rows (#703)', () => {
+  const PAGE = 'src/app/(platform)/p/(workspace)/finance/page.tsx'
+
+  it('flags a KPI tile hand-built on the kit Card with a big tabular figure', () => {
+    const r = checkWhitelistBlocks({
+      pr: {
+        number: 1,
+        body: '',
+        files: [
+          file(PAGE, [
+            "import { Card, CardContent } from '@/ui/card'",
+            '<Card>',
+            '  <CardContent className="text-26 font-semibold tabular-nums">{total}</CardContent>',
+            '</Card>',
+          ]),
+        ],
+      },
+    })
+    expect(r.findings.map((f) => f.class)).toEqual(['KPI tile'])
+    expect(r.findings[0].message).toContain('@/ui/kpi-tile')
+  })
+
+  it('passes the same figure once it composes the settled KpiTile', () => {
+    const r = checkWhitelistBlocks({
+      pr: {
+        number: 1,
+        body: '',
+        files: [
+          file(PAGE, [
+            "import { Card } from '@/ui/card'",
+            "import { KpiTile } from '@/ui/kpi-tile'",
+            '<KpiTile label="На счетах" value={total} className="text-26 tabular-nums" />',
+          ]),
+        ],
+      },
+    })
+    expect(r.verdict).toBe('pass')
+  })
+
+  it('does not flag a plain card that shows no big figure', () => {
+    const r = checkWhitelistBlocks({
+      pr: {
+        number: 1,
+        body: '',
+        files: [file(PAGE, ["import { Card } from '@/ui/card'", '<Card>{children}</Card>'])],
+      },
+    })
+    expect(r.verdict).toBe('pass')
+  })
+
+  it('flags ranked bars hand-built from kit buttons with percentage widths', () => {
+    const r = checkWhitelistBlocks({
+      pr: {
+        number: 1,
+        body: '',
+        files: [
+          file(PAGE, [
+            "import { Button } from '@/ui/button'",
+            '{rows.map((r) => (',
+            '  <Button key={r.name} onClick={() => open(r)}>',
+            '    <span style={{ width: `${(r.v / max) * 100}%` }} />',
+            '  </Button>',
+            '))}',
+          ]),
+        ],
+      },
+    })
+    expect(r.findings.map((f) => f.class)).toEqual(['Ranked bar list'])
+    expect(r.findings[0].message).toContain('@/ui/ranked-bars')
+  })
+
+  it('passes the same list once it composes the settled RankedBars', () => {
+    const r = checkWhitelistBlocks({
+      pr: {
+        number: 1,
+        body: '',
+        files: [
+          file(PAGE, [
+            "import { Button } from '@/ui/button'",
+            "import { RankedBars } from '@/ui/ranked-bars'",
+            '<RankedBars rows={rows} total={total} onSelect={open} />',
+            '<div style={{ width: `${share}%` }} />',
+          ]),
+        ],
+      },
+    })
+    expect(r.verdict).toBe('pass')
+  })
+
+  it('does not flag a kit button with no percentage-width bar beside it', () => {
+    const r = checkWhitelistBlocks({
+      pr: {
+        number: 1,
+        body: '',
+        files: [file(PAGE, ["import { Button } from '@/ui/button'", '<Button>Сохранить</Button>'])],
+      },
+    })
+    expect(r.verdict).toBe('pass')
+  })
+})
+
+/**
  * Round-1 review of PR #489, both blockers: two departure signals had a live
  * false-BLOCK class, and on a BLOCK dial §4 demotes the guard on the FIRST
  * confirmed false block. The shapes below are taken from this repo's current
@@ -458,7 +565,9 @@ describe('whitelist-blocks-lint: the guard table cannot drift from the registry'
   })
 
   it('knows exactly the classes the shipped registry settles', () => {
-    expect(WHITELIST_ROWS.map((r) => r.class).sort()).toEqual(['Feedback', 'Form', 'List'].sort())
+    expect(WHITELIST_ROWS.map((r) => r.class).sort()).toEqual(
+      ['Feedback', 'Form', 'List', 'KPI tile', 'Ranked bar list'].sort(),
+    )
   })
 
   it('reports a registry row the guard does not cover — but only on a PR touching the registry', () => {
