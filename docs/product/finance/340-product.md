@@ -124,7 +124,7 @@ line is not the ledger's own exchange-result entries, which are kept per
 currency pair and miss holdings already spent. The budget reading is the one
 that adds up to the money contributed. Approved but unpaid requests are not spending (cash basis, decision 14
 stays deferred); income does not extend the limit. _(Amended 2026-12-09,
-#701, pending acceptance: the budget is also read per project — a budget on
+#701, owner go 2026-12-10: the budget is also read per project — a budget on
 any node of the project tree, carved from the overall limit, picked in the
 dashboard's header — and approved but unpaid requests, still not spending,
 are shown beside the debts and taken off the remaining limit for the
@@ -297,8 +297,8 @@ the two that decide the rest.
   portal member — and what goes to contractors as two separate lines.
   _(owner, 2026-12-08 and 2026-12-10, #701)_
 - **US-35** — As a member, I see the platform investment as its own
-  figures: of the shared infrastructure and development spend, BBM's own
-  platform investment (now 3 %) and Doctor School's (the rest), with none
+  figures: of the shared infrastructure and development spend, the
+  investment in BBM's platform (now 3 %) and in Doctor School's (the rest), with none
   of it charged into any project's cost. _(owner, 2026-12-10, #701)_
 - **US-36** — As a member, a cost nothing could place on a project is shown
   as «не распределено» where it sits, never spread silently. _(owner,

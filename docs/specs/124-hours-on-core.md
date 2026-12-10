@@ -15,7 +15,7 @@ semantics below do not change. Their administrative surface moves to
 and EARS-32 are superseded as stated inline; the old `/p/hours/admin` routes
 are deleted per spec 311 EARS-452.
 
-**Amendment, issue #701 (2026-12-09, pending the owner's go).** The owner
+**Amendment, issue #701 (2026-12-09; owner go 2026-12-10, PR #712).** The owner
 decided on 2026-12-08 that the hours entry records hours **per project**, so
 that finance can attribute a payout or a shared expense by them (spec 338
 §E, EARS-356…358), and on 2026-12-10 that hours may sit on any node of the
@@ -336,13 +336,17 @@ keep their low ids (`docs/specs/README.md` → EARS)._
   node included, distributing optional and the undistributed rest visible)_
 - **EARS-102.** The hours module shall store the distribution in
   `core.hours_assessment_node` — `period` (FK → `hours_period`), `member`
-  (FK → `member`), `node` (SQL FK → `core.finance_project`: the root, a
-  project or a subproject), `lesson` (nullable SQL FK →
-  `core.finance_product`: set for a lesson, whose parent shall be `node` —
-  spec 338 EARS-350's shape), no TypeScript import of finance tables
-  (ADR-004 §6), `hours` (`double precision`, as the assessment's `hours`),
-  one row per (`period`, `member`, `node`, `lesson`), a null `lesson`
-  counting as a value of its own — written in
+  (FK → `member`), and the node by exactly one of two columns — `node`
+  (nullable SQL FK → `core.finance_project`: the root, a project or a
+  subproject) or `lesson` (nullable SQL FK → `core.finance_product`), with
+  `CHECK (num_nonnulls(node, lesson) = 1)`, the shape of spec 339's split
+  lines — so a lesson row stores no parent, and a lesson moved later (spec
+  338 EARS-349) is read under its current parent with no stale one left in
+  a closed period; no TypeScript import of finance tables (ADR-004 §6);
+  `hours` (`double precision`, as the assessment's `hours`); two partial
+  unique indexes, (`period`, `member`, `node`) WHERE `node` IS NOT NULL and
+  (`period`, `member`, `lesson`) WHERE `lesson` IS NOT NULL, so no node
+  repeats in one assessment — written in
   the same transaction and under the same advisory lock as the assessment
   upsert (EARS-10), replaced whole on every re-save, and registered with the
   audit-coverage guard (spec 201) in the PR that creates it. It shall change

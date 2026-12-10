@@ -301,14 +301,14 @@ hundred-block, **EARS-301…** (spec 311 holds 401–499).
   WHEN the binding is `forbidden`, the system shall refuse a product on it;
   WHERE the binding is `optional`, the product may be absent (decision 22;
   Accounting policy, ruling 2).
-  _(Amended 2026-12-09 by §E (#701), pending the owner's go: WHERE an item
+  _(Amended 2026-12-09 by §E (#701): WHERE an item
   under a `required` purpose carries its own split across two or more
   lessons (spec 339 EARS-570), the binding is met by those lines, and the
   posting names their lowest common ancestor with no product.)_
 - **EARS-321.** Every posting on an income or expense system account shall name
   a project (the fund row counts as one), so P&L is computable per project and
   for the whole of BBM as their sum (decision 2).
-  _(Amended 2026-12-09 by §E (#701), pending the owner's go: «a project» now
+  _(Amended 2026-12-09 by §E (#701): «a project» now
   reads «a node of the project tree» — the root, a project or a subproject in
   the `project` column, and for a lesson also the `product` column, whose
   parent shall be the posting's project node (EARS-346/350). Whose cost a
@@ -529,7 +529,7 @@ hundred-block, **EARS-301…** (spec 311 holds 401–499).
   Spec 339 keeps that rule: historical categories are approved before posting
   and stored on the reconstructed operations; later reference edits do not
   reclassify them at read time.
-  _(Amended 2026-12-09 by §E (#701), pending the owner's go: one read-time
+  _(Amended 2026-12-09 by §E (#701): one read-time
   cut is sanctioned — a payout reads as «Команда» or «Подрядчики» from its
   payee counterparty's member link as it stands when the figure is read, so
   linking or unlinking re-derives past payouts (EARS-355). The posted category itself is still
@@ -548,7 +548,7 @@ hundred-block, **EARS-301…** (spec 311 holds 401–499).
   through `/p/hours`, usage) shall remain collected and queryable so an
   allocation view can be computed later in F3 without restating anything
   (Accounting policy, ruling 1).
-  _(Amended 2026-12-09 by §E (#701), pending the owner's go: the clause
+  _(Amended 2026-12-09 by §E (#701): the clause
   stands — nothing writes an allocation into the ledger. What changes is that
   the computed view arrives now, ahead of F3, as the attribution overlay of
   EARS-356…368, and that it does use percentage bases — a request's own split
@@ -694,7 +694,7 @@ research answers.
   second unretired budget on the same project; the project column exists so a
   per-project budget is a later relaxation of that refusal rather than a
   migration.
-  _(Amended 2026-12-09 by §E (#701), pending the owner's go: the relaxation
+  _(Amended 2026-12-09 by §E (#701): the relaxation
   arrives — a budget may sit on any node of the project tree, still at most
   one unretired budget per node (EARS-351); the fund's budget is the root
   budget, the overall investment limit.)_
@@ -927,18 +927,20 @@ research answers.
   result» line for the EARS-340 item 5 results, which belong to no project. The
   lines shall sum exactly to «spent», because every value is rounded once where
   it arises (EARS-340 items 4 and 6).
-  _(Amended 2026-12-09 by §E (#701), pending the owner's go: a line per
+  _(Amended 2026-12-09 by §E (#701): a line per
   project now reads each value as attributed (EARS-356) — a value may count in
   parts under several nodes, and the parts sum exactly to it (EARS-361), so
   the lines still sum exactly to «spent». A node's line rolls up its
   descendants (EARS-348).)_
 
-### E. Project tree, attribution and portal capitalisation (2026-12-09, #701)
+### E. Project tree, attribution and the platform investment split (2026-12-09, #701)
 
 _New 2026-12-09 (#701, umbrella #700, epic #115). The clause text is the
 lead's encoding of the owner's decisions of 2026-12-08 (recorded on #701; the
 discussion they settle is the BBM status meeting of 2026-12-03) and of the
-owner's answers of 2026-12-09/10 on its PR (#712). Labels as in §D:
+owner's answers of 2026-12-09/10 on its PR (#712); the owner gave the go on
+the amended text on 2026-12-10, so every clause below is in force for its
+build issue. Labels as in §D:
 **owner** — said by the owner; **lead** — decided by the lead inside the
 owner's decisions; **agent zone** — an engineering choice, recorded and not
 asked._
@@ -983,9 +985,9 @@ asked._
   portal and the Doctor School platform are built on one investment fund (the
   investor's funding, not income) and cannot be separated honestly. Of the
   shared infrastructure and development spend, a configurable share (now
-  3 %) is BBM's own platform investment — BBM's platform is what everything
-  else runs on — and the rest (now 97 %) is the Doctor School platform
-  investment. None of the portal's spend is charged into Doctor School's
+  3 %) counts as the investment in BBM's platform — «the fund lends it to
+  BBM»; BBM's platform is what everything else runs on — and the rest (now
+  97 %) as the investment in the Doctor School platform. None of the portal's spend is charged into Doctor School's
   cost or any other project's. Changing the share recomputes history. The
   earlier record — «3 % of the portal's spend is charged into the other
   projects' cost, the rest stays on the portal» — was wrong and is replaced.
@@ -1055,14 +1057,19 @@ asked.
    contractors who are not platform members; they are «Подрядчики». No flag
    exists. Membership is read as it stands now, undated (open questions
    below).
-8. **The platform split is a reading, not a charge** (owner, 2026-12-10).
-   The capitalisation policy names the platform node, the partner project
-   whose platform is built on the same fund (now Doctor School) and BBM's
-   share (now 3 %). Every value attributed to the platform node's subtree
-   stays there and is read as two investments — BBM's share as BBM's own
-   platform investment, the rest as the partner's platform investment;
-   nothing moves to another node, so no project's cost, budget or runway
-   carries any of it (EARS-364).
+8. **The platform split is a reading, not a charge** (lead, encoding the
+   owner's rule of 2026-12-10: one fund builds two platforms whose shared
+   spend cannot be separated, so 3 % of it counts as the investment in
+   BBM's platform and 97 % as the investment in Doctor School's). The
+   capitalisation policy names the platform node, the **partner project**
+   — the project whose platform the same spend builds (now Doctor School),
+   configurable rather than hard-coded — and BBM's share (now 3 %). «Shared
+   spend» is read as the values attributed to the platform node's subtree;
+   shared spend booked elsewhere — today partly on «Фонд BBM» — enters the
+   split by an own split re-attributing it to the platform node (spec 339
+   EARS-571), data work of #709. Every value on the platform subtree stays
+   there and is read as the two investments; nothing moves to another node,
+   so no project's cost, budget or runway carries any of it (EARS-364).
 9. **The split is taken part by part** (agent zone). Each attributed part on
    the platform's subtree is split on its own, dated on its own operation and
    converted with it, so both investments are exact in every display
@@ -1093,11 +1100,11 @@ identification first, a resource driver second (labour distributed by logged
 time is the time-driven ABC and project-accounting norm), and what has no
 driver kept visible rather than spread — CIMA's line between allocation and
 arbitrary apportionment, which ruling 1 already cites. The platform split
-is deliberately not an internal service charge (chargeback): the owner
-reads the shared platform spend as investment by two co-investors in agreed
-shares, each share shown as that party's investment and neither as the
-other's operating cost — the joint-arrangement reasoning of IFRS 11, cited
-for reasoning only. The «one flat level» constraint (decision 16) and the
+is deliberately not an internal service charge (chargeback): it is the
+owner's own rule — one fund's investment in shared infrastructure and
+development, read by the platform it builds, and charged into no project's
+operating cost — and this spec cites no standard for it. The «one flat
+level» constraint (decision 16) and the
 «no percentage split» test (rulings 1–2) are this spec's own earlier
 choices, not inherited constraints; the owner reversed them. No owner
 question below asks what this research answers.
@@ -1167,8 +1174,32 @@ question below asks what this research answers.
   first and, IF any exists, THEN refuse to run and name each such product;
   its build issue (#705) checks production read-only before the migration
   is written, and such a product is moved under a project by a reference
-  edit before the migration runs. Lessons are created after the migration,
-  as new product rows under subprojects.
+  edit before the migration runs. Three further cases the migration
+  settles:
+  1. **Codes.** Every node it leaves — the root, each project, each
+     subproject it creates — shall receive a code in the same migration, so
+     EARS-347's non-empty rule holds from the first read: a provisional code
+     derived from the row's id (`P-<id>` for a project row, the root
+     included; `L-<id>` for a product row), replaced in one change when the
+     finance lead's format is recorded (EARS-347). A converted product is
+     retired and is no node, so it needs none.
+  2. **Unposted items.** An intake item not yet posted (`draft`,
+     `submitted`, `approved`) that names a product shall be re-pointed by
+     the migration to that product's subproject with no product, audited
+     (spec 201). (No split line exists yet: spec 339 EARS-570 arrives with
+     this amendment.) The item's money and its attribution do not change — it
+     already read on that subproject — so an `approved` item stays
+     `approved`.
+  3. **`required` purposes.** Until lessons exist, no item can satisfy a
+     purpose whose `product_binding` is `required` (EARS-320), and an
+     unposted item under one would lose its product in case 2. #705 checks
+     production read-only for such purposes in use; IF any exists, THEN
+     its binding is set to `optional` by a reference edit before the
+     migration (EARS-331; history stands, EARS-332) and back to `required`
+     once its lessons are created.
+
+  Lessons are created after the migration, as new product rows under
+  subprojects.
 
 #### Budgets on any node
 
@@ -1321,9 +1352,9 @@ question below asks what this research answers.
 
 - **EARS-363.** The finance module shall keep one **capitalisation policy**:
   the **platform node** — a project, a child of the root, that carries the
-  infrastructure and development spend shared by BBM and its partner; the
-  **partner project** — another child of the root, whose platform is built
-  on the same fund (now Doctor School); and **BBM's share**, a percentage
+  infrastructure and development spend which builds, out of one fund, both
+  BBM's platform and the partner project's; the **partner project** —
+  another child of the root (now Doctor School); and **BBM's share**, a percentage
   with two decimals from 0 to 100. It is recorded on `/p/finance` beside the
   budget reading (spec 584 EARS-741) by a session holding `finance-approve`
   and refused to any other however it is reached, exactly as a budget is
@@ -1333,12 +1364,15 @@ question below asks what this research answers.
   migration, seed or production fixture; a test fixture uses synthetic
   values, and the docs may quote the owner's stated share as the example it
   is. WHILE no policy is recorded, no node is the platform and nothing is
-  split. _(owner, 2026-12-10)_
+  split. _(lead, encoding the owner's rule of 2026-12-10 — choice 8: the
+  configurable partner project and the platform subtree as «the shared
+  spend» are the lead's)_
 - **EARS-364.** The split shall be taken **part by part**. For every part
-  `p` that EARS-357 attributes to the platform node's subtree, **BBM's
-  platform investment** shall be `b = round_half_away_from_zero(p × s)`, `s`
-  BBM's share as an exact rational (basis points ÷ 10 000), and the
-  **partner's platform investment** `p − b`. Both are readings of `p` where
+  `p` that EARS-357 attributes to the platform node's subtree, the
+  **investment in BBM's platform** shall be
+  `b = round_half_away_from_zero(p × s)`, `s` BBM's share as an exact
+  rational (basis points ÷ 10 000), and the **investment in the partner's
+  platform** `p − b`. Both are readings of `p` where
   `p` is: neither moves to another node, and neither enters the spend, the
   budget or the runway of the partner project or of any other node — the
   owner's rule is that none of the platform's spend is charged into Doctor
@@ -1349,11 +1383,14 @@ question below asks what this research answers.
   exactly when `p` is (EARS-361); IF `p` is withheld (spec 584 EARS-720),
   THEN both are withheld with it, and they appear when the value does
   (EARS-356). Spend outside the platform node's subtree — the root's own
-  common spend included — is not split. _(owner, 2026-12-10: of the shared
-  infrastructure and development spend, the share is BBM's own platform
-  investment and the rest the partner's, with no charge into the partner's
-  cost; agent zone, choice 9: the part-by-part computation, its dating and
-  its provisional/withheld rules)_
+  common spend included — is not split; shared infrastructure or
+  development spend booked outside it enters the split only when an own
+  split re-attributes it to the platform node (spec 339 EARS-571; choice
+  8). _(owner, 2026-12-10: of the shared infrastructure and development
+  spend, 3 % counts as the investment in BBM's platform and the rest as the
+  investment in Doctor School's, with no charge into Doctor School's cost;
+  agent zone, choice 9: the part-by-part computation, its dating and its
+  provisional/withheld rules)_
 - **EARS-365.** The share in force shall apply to every month: WHEN BBM's
   share, the platform node or the partner project changes, every reading,
   past months included, shall re-derive with the new values (owner:
@@ -1362,9 +1399,9 @@ question below asks what this research answers.
 - **EARS-366.** The platform node's own reading — its budget included —
   shall be read on its full attributed spend, all of which stays on it, and
   shall show beside it the two investments of EARS-364, labelled
-  «инвестиция BBM в платформу» and «инвестиция \<партнёр\> в платформу»
-  with the share in force. The partner project's reading shall show its
-  platform investment as a labelled figure beside its own spend, never
+  «вложение в платформу BBM» and «вложение в платформу \<партнёр\>» with
+  the share in force. The partner project's reading shall show the
+  investment in its platform as a labelled figure beside its own spend, never
   inside its spend, its budget or its runway. The root shall show both
   investments as figures of their own (spec 584 EARS-740). Every one of
   these figures is windowed by the operation dates its parts carry
@@ -1419,7 +1456,7 @@ best practice, researched by this spec and signed off at the go. All three
 rulings below were **accepted by the owner on 2026-08-26 (#338)** — ruling 1
 with five amendments, folded into its text.
 
-_(Amended 2026-12-09 by §E (#701), pending the owner's go: the owner's
+_(Amended 2026-12-09 by §E (#701): the owner's
 decisions of 2026-12-08 introduce percentage bases — a request's own split
 and logged hours — for the read-time attribution overlay of EARS-356…362,
 and the platform investment split of EARS-363…366 is a percentage of the
@@ -1687,9 +1724,9 @@ Owner walkthrough, on a live stand, after the go and the build:
     node marked «не распределено» (EARS-357…362). Record the capitalisation
     policy with the second project as the platform node, the first as the
     partner and BBM's share 3 %: the platform's reading and budget keep its
-    full spend with «инвестиция BBM в платформу» (3 %) and the partner's
-    investment (97 %) beside it; the first project's spend and budget do not
-    move and show the partner's platform investment beside them; the root
+    full spend with «вложение в платформу BBM» (3 %) and «вложение в
+    платформу \<партнёр\>» (97 %) beside it; the first project's spend and budget do not
+    move and show the investment in its platform beside them; the root
     shows both investments and its «spent» is unchanged; change the share to
     5 % — every past month re-derives (EARS-363…366, EARS-368).
 
@@ -1800,8 +1837,8 @@ attribution order and its sources, hours on a lesson and on the root's
 common node, and an hours share on a lesson counted on its subproject for a
 `forbidden` purpose (EARS-357…362); largest-remainder splits computed in
 integers, including a tie between two parts on one node and hours that are
-not binary fractions (EARS-361); the platform split per part — BBM's and
-the partner's investments summing exactly to the part in `B` and in a
+not binary fractions (EARS-361); the platform split per part — the
+investments in BBM's and in the partner's platform summing exactly to the part in `B` and in a
 second display currency, a mid-month `starts_on` cutting them by the
 operation's date, a withheld platform part withholding both, and the
 partner project's spent, budget and burn unchanged by the policy
@@ -1955,7 +1992,7 @@ every fixture whose figures are numeric also asserts EARS-344's identity.
 - Reclassification of a posted operation (moving a dimension without reversing
   it): in F1 and F2 the only correction is reversal (EARS-313/314/332). There is
   no read-time category substitution or posting-mutation reclassification.
-  _(Amended 2026-12-09 by §E (#701), pending the owner's go: posting-mutation
+  _(Amended 2026-12-09 by §E (#701): posting-mutation
   reclassification stays out. Two read-time readings are now in scope and
   touch no posting: the «Команда» / «Подрядчики» class of a payout, read from
   the payee counterparty's member link (EARS-355), and a value's attribution, which an
@@ -2045,7 +2082,7 @@ Until they are recorded on #701, EARS-347 accepts any non-empty unique code;
 
 - **Gross or net profit for the 3 % to the BBM fund.** WHEN Doctor School
   has revenue, 3 % of its profit goes to the BBM fund (owner, 2026-12-10);
-  the owner said gross profit and the finance lead (Eduard) said net, so
+  the owner said gross profit and the finance lead said net, so
   the base is settled before it is built. _Trigger:_ Doctor School's first
   revenue. Nothing in §E reads or builds it.
 - **Dated membership.** «Команда» reads the counterparty's member link as

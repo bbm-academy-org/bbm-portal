@@ -50,8 +50,8 @@ updated: 2026-12-09
   spec 124 and §I to spec 584) under #700 «finance dashboard v2», a
   sub-issue of epic #115. The counterparty's member link and the payout's
   work period are #707; the request's attribution mode and split
-  lines, the form and the after-posting correction are #708. Both are built
-  once the owner accepts the amended text.
+  lines, the form and the after-posting correction are #708. The owner gave
+  the go on the amended text on 2026-12-10 (PR #712).
 
 ## Why
 
@@ -533,7 +533,7 @@ a declared clause.
   the item's documents are carried onto the operation, `posted_by`/
   `posted_at` are recorded, and the item shall accept no further edit —
   except attaching a document (EARS-545).
-  _(Amended 2026-12-09 by §L (#701), pending the owner's go: a second
+  _(Amended 2026-12-09 by §L (#701): a second
   exception — a holder of `finance-approve` may change a posted `expense`
   item's attribution, its mode, lines and work period, never its booked
   node, money or any other field; the change touches no posting
@@ -608,7 +608,7 @@ a declared clause.
   `personal_funds` unset or that names an `account`, however the API is reached
   (EARS-501's pattern); hiding the control in the form is not the gate.
 
-  _(Amended 2026-12-09 by §L (#701), pending the owner's go: the single
+  _(Amended 2026-12-09 by §L (#701): the single
   project (and product) this clause captures becomes the request's
   attribution — «Куда отнести» — with three modes, one node at 100 %, a
   split in percentages, or the filer's or payee's hours (EARS-570); a payout
@@ -829,7 +829,7 @@ a declared clause.
   carries the FK»; the shipped schema has always stored it on the intake item,
   and the wording now says so. No posting column is implied._
 
-  _(Amended 2026-12-09 by §L (#701), pending the owner's go: a counterparty
+  _(Amended 2026-12-09 by §L (#701): a counterparty
   also carries an optional link to one platform member (EARS-569), edited by
   reference administration; the link is what makes a payee the team.)_
 
@@ -915,7 +915,7 @@ The retired requirement numbers 517–521 are not reused.
   two per row); money/dimension edits only in `draft`/`submitted`; an edit of
   those fields in `approved` returning the item to `submitted`; `refused`,
   `cancelled` and `posted` terminal; no deletion past `draft`.
-  _(Amended 2026-12-09 by §L (#701), pending the owner's go: a `posted`
+  _(Amended 2026-12-09 by §L (#701): a `posted`
   item stays terminal for every field but its attribution — mode, lines and
   work period — which `finance-approve` alone may change after posting,
   audited and touching no posting (EARS-571).)_
@@ -1458,8 +1458,9 @@ _New 2026-12-09 (#701, umbrella #700). The owner's decisions of 2026-12-08
 and the attribution model are spec 338 §E (EARS-346…368) and are not
 restated here; this section owns only what a request and a counterparty
 carry so that §E can read them, and who edits it when. The owner's answers
-of 2026-12-09/10 on its PR are folded in; what stays open is spec 338 →
-«Open questions — §E»._
+of 2026-12-09/10 on its PR are folded in, and the owner gave the go on the
+amended text on 2026-12-10; what stays open is spec 338 → «Open questions
+— §E»._
 
 - **EARS-569.** The counterparty reference (EARS-532) shall carry an
   optional link to one platform member (`core.member`), a member being

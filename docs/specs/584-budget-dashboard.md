@@ -171,7 +171,7 @@ provisional rendering (EARS-719/720); how any of it looks is #585's whitelist
 row and the owner's Stage-A pick — this spec fixes forms and data only, and
 names no colour, font or library.
 
-_(Amended 2026-12-09 by §I (#701), pending the owner's go: above tier 1
+_(Amended 2026-12-09 by §I (#701): above tier 1
 the header gains the project selector (EARS-730) and a first row of five
 figures — investment, income, spent, debts, account balances — with the net
 result as a loss (EARS-733); tier 1 then reads the selected node. The order
@@ -234,7 +234,7 @@ decimal, rounded half away from zero.
   figure, read no posting and import no table file (ADR-004 §6), and no
   bucket or group shall re-value an item: a value enters a month, a line or a
   drill-down row exactly as the replay produced it.
-  _(Amended 2026-12-09 by §I (#701), pending the owner's go: a value may now
+  _(Amended 2026-12-09 by §I (#701): a value may now
   enter a reading as several **parts** — its spec 338 EARS-356 attribution —
   each part entering exactly one line, month or row; the parts sum exactly
   to the value in every display currency (spec 338 EARS-361), so no group
@@ -287,7 +287,7 @@ decimal, rounded half away from zero.
   number in every display currency; in another currency the averages beside
   it are the converted ones (EARS-722 items 3 and 4).
 
-  _(Amended 2026-12-09 by §I (#701), pending the owner's go: the runway's
+  _(Amended 2026-12-09 by §I (#701): the runway's
   numerator, divisor and case list are EARS-734's — remaining less the
   approved commitments, divided by the higher of the last complete month and
   the exact trailing average, with a case for a limit promised but not yet
@@ -395,7 +395,7 @@ months available)`, months with no spend counted as zero, each rounded once
   no project, category or counterparty, and each grouping's lines shall sum
   exactly to the period's spent. A retired category, project or counterparty
   keeps its line under its current name.
-  _(Amended 2026-12-09 by §I (#701), pending the owner's go: the project
+  _(Amended 2026-12-09 by §I (#701): the project
   grouping reads the attributed parts of the selected node's subtree, one
   line per child plus «— общее» (EARS-735), and the category grouping shows
   payouts under «Команда» / «Подрядчики» (EARS-736); a part is grouped by
@@ -710,8 +710,8 @@ _New 2026-12-09 (#701, umbrella #700). The figures are spec 338 §E
 node and what its header shows. The header's direction is the owner's own
 at the 2026-12-03 meeting — make it alarming: spend with no income against
 the investment, debts and balances, the net result in red, a runway less
-optimistic. The owner's answers of 2026-12-09/10 on the PR are folded in;
-Q7 and Q8 stay the lead's readings until the owner decides them on the #704
+optimistic. The owner's answers of 2026-12-09/10 on the PR are folded in,
+and the owner gave the go on the amended text on 2026-12-10; Q7 and Q8 stay the lead's readings until the owner decides them on the #704
 header draft (spec 338 → «Open questions — §E»)._
 
 - **EARS-730.** The header shall offer a **project selector** listing the
@@ -796,9 +796,9 @@ header draft (spec 338 → «Open questions — §E»)._
   line «\<node\> — общее» for the parts on the node itself (spec 338
   EARS-348), and, under any line that holds them, a sub-line «не
   распределено» with its sum (spec 338 EARS-360). The platform node's line
-  shall show, beside its value, the two platform investments it splits into
-  (spec 338 EARS-366), and the partner project's line its platform
-  investment beside its value, never inside it. At the
+  shall show, beside its value, the two investments it splits into (spec
+  338 EARS-366), and the partner project's line the investment in its
+  platform beside its value, never inside it. At the
   root the lines and the exchange-result line shall sum exactly to the
   period's spent (EARS-716); on any other node there is no exchange-result
   line — the part (b) results belong to no node and count only at the root
@@ -818,9 +818,10 @@ header draft (spec 338 → «Open questions — §E»)._
   attribution rules in plain words: a request's own split first, then the
   hours of the payee or the author for the period, else «не распределено»
   on the booked node; the payee's member link deciding «Команда» /
-  «Подрядчики» at read time; the platform split — BBM's share of the
-  platform's spend as BBM's own platform investment, the rest as the
-  partner's, none of it charged into any project's cost; and that changing
+  «Подрядчики» at read time; the platform split — of the shared platform
+  spend, BBM's share counted as the investment in BBM's platform and the
+  rest as the investment in the partner's, none of it charged into any
+  project's cost; and that changing
   any of them re-derives past months.
 - **EARS-739.** The monthly burn of a selected node (EARS-710) shall be its
   subtree's attributed parts bucketed by their operation's `occurred_on`
@@ -828,8 +829,8 @@ header draft (spec 338 → «Open questions — §E»)._
   EARS-364), so it changes no node's burn.
 - **EARS-740.** At the root the header shall show the **platform
   investment** — the platform node's attributed parts whose operation date
-  is on or after the root budget's `starts_on` — split into «инвестиция BBM
-  в платформу» and «инвестиция \<партнёр\> в платформу» (spec 338
+  is on or after the root budget's `starts_on` — split into «вложение в
+  платформу BBM» and «вложение в платформу \<партнёр\>» (spec 338
   EARS-364/366), as figures of their own beside spent, labelled with BBM's
   share in force; they are part of spent, never added to it. WHILE no
   capitalisation policy is recorded they are not shown.
@@ -961,8 +962,8 @@ ledger is written into the repo or the PR.
     of a split request shows its part, the whole and the source (EARS-735…737).
 17. **Platform split.** As the approver set «Доли платформы» to the
     platform project, the partner project and BBM's share 3 %: the root
-    shows «инвестиция BBM в платформу» (3 % of the platform's spend) and the
-    partner's investment (97 %), the platform's line keeps its full spend
+    shows «вложение в платформу BBM» (3 % of the platform's spend) and
+    «вложение в платформу \<партнёр\>» (97 %), the platform's line keeps its full spend
     with both beside it, the partner's spend and budget do not move, and
     the root's spent does not move; change it to 5 % and the past months
     re-derive; as a member without the role the control is absent

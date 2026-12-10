@@ -45,7 +45,7 @@ finmodel's "pool = project" frame (decision 2). **Projects are one flat level �
 owner ruling, decision 16 (owner 2026-08-25, wireframe review):** there are no
 sub-projects in v1; the sellable product sits directly under the project, and the
 project → product pair is the whole hierarchy the ledger carries.
-_(Superseded 2026-12-08 by the owner, #701, pending acceptance of the
+_(Superseded 2026-12-08 by the owner, #701, owner go 2026-12-10 on the
 amended spec: projects form a tree — project → subproject → lesson — with a
 code on every node, budgets at any level and spend rolling up; spec 338 §E,
 US-23…US-27 below.)_
@@ -267,12 +267,13 @@ external vendors and a contingency buffer (prior art §4).
   otherwise by the hours the payee or the request's author logged per
   project — and what nothing places stays visibly unallocated rather than
   guessed. _(owner, 2026-12-08, #701)_
-- **US-27** — As the owner, the platform BBM and Doctor School build on one
-  investment fund is its own node with its own budget; of its shared
-  infrastructure and development spend, a share I set (now 3 %) reads as
-  BBM's own platform investment and the rest (97 %) as Doctor School's
-  platform investment, none of it is charged into Doctor School's cost, and
-  changing the share recomputes the past. _(owner, 2026-12-10, #701,
+- **US-27** — As the owner, I see the shared platform as its own node with
+  its own budget. One investment fund builds both BBM's platform and Doctor
+  School's, so of the shared infrastructure and development spend a share I
+  set (now 3 %) counts as the investment in BBM's platform and the rest
+  (97 %) as the investment in Doctor School's platform; none of it is
+  charged into Doctor School's cost, and changing the share recomputes the
+  past. _(owner, 2026-12-10, #701,
   correcting the 2026-12-08 record)_
 
 ## Flows
