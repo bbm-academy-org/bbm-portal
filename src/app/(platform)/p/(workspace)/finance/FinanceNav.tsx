@@ -2,9 +2,13 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import { MenuIcon, XIcon } from 'lucide-react'
 import type React from 'react'
+import { useState } from 'react'
 
 import { initials } from '../TopBar'
+import { Button } from '@/ui/button'
+import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from '@/ui/sheet'
 import { cn } from '@/ui/utils'
 
 /**
@@ -12,8 +16,10 @@ import { cn } from '@/ui/utils'
  * other `/p` sections the member can open. The current section is marked by the
  * accent tint and `aria-current`; the longest matching prefix wins, so
  * `/p/finance/reports/budget` marks «Бюджет», not «Обзор». The workspace top
- * bar does not render on finance pages, so the sidebar ends with the member block
- * and «Выйти», and lists the external tools (a new tab, marked ↗).
+ * bar does not render on finance pages (spec 311 EARS-425, `ownShell`), so the
+ * sidebar ends with the member block and «Выйти», and lists the external tools (a
+ * new tab, marked ↗). Below `md` (768 px) the sidebar steps aside for a bar with a
+ * menu button that opens the same sidebar as a sheet (EARS-428); a link closes it.
  */
 export const FINANCE_SECTIONS = [
   { href: '/p/finance', name: 'Обзор' },
@@ -32,70 +38,152 @@ function currentHref(pathname: string): string | null {
 export function FinanceNav({
   platform,
   member,
+  languageClassName,
 }: {
   platform: { href: string; name: string; external: boolean }[]
   member: { name: string; signOut: React.ReactNode }
+  /** The Plex font variables: the sheet is portalled out of the shell's subtree. */
+  languageClassName?: string
 }) {
   const pathname = usePathname() ?? ''
   const current = currentHref(pathname)
+  const [open, setOpen] = useState(false)
+  const section = FINANCE_SECTIONS.find((entry) => entry.href === current)?.name
   return (
-    <aside className="border-b border-line bg-panel md:border-r md:border-b-0">
-      <div className="flex flex-col md:sticky md:top-0 md:h-screen">
-        <nav
-          aria-label="Разделы"
-          className="flex flex-wrap items-center gap-0.5 px-3 py-2 md:flex-col md:flex-nowrap md:items-stretch md:overflow-y-auto md:py-4"
-        >
-          <Group title="Финансы" />
-          {FINANCE_SECTIONS.map((section) => (
-            <Item key={section.href} href={section.href} current={section.href === current}>
-              {section.name}
-            </Item>
-          ))}
-          <Group title="Платформа" />
-          {platform.map((entry) => (
-            <Item key={entry.href} href={entry.href} current={false} external={entry.external}>
-              {entry.name}
-            </Item>
-          ))}
-        </nav>
-        <div
-          role="group"
-          aria-label="Участник"
-          className="flex items-center gap-2 border-t border-line px-3 py-2 md:mt-auto md:py-3"
-        >
-          <span
-            aria-hidden
-            className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-raised text-12 font-medium text-ink-2"
+    <>
+      <div
+        data-finance-narrow-bar
+        className="sticky top-0 z-10 flex h-12 items-center gap-2 border-b border-line bg-panel px-2 md:hidden"
+      >
+        <Sheet open={open} onOpenChange={setOpen}>
+          <SheetTrigger asChild>
+            <Button variant="ghost" size="icon-sm" aria-label="Меню" className="text-ink-2">
+              <MenuIcon />
+            </Button>
+          </SheetTrigger>
+          <SheetContent
+            side="left"
+            data-bbm-language
+            aria-describedby={undefined}
+            showCloseButton={false}
+            className={cn(
+              languageClassName,
+              'gap-0 bg-panel p-0 text-ink-1 data-[side=left]:w-[264px]',
+            )}
           >
-            {initials(member.name)}
-          </span>
-          <span className="min-w-0 flex-1 truncate text-13 text-ink-2">{member.name}</span>
-          {member.signOut}
-        </div>
+            <div className="flex items-center justify-between border-b border-line py-2 pr-2 pl-5">
+              <SheetTitle className="text-14 font-medium text-ink-1">Меню</SheetTitle>
+              <SheetClose asChild>
+                <Button variant="ghost" size="icon-sm" aria-label="Закрыть" className="text-ink-2">
+                  <XIcon />
+                </Button>
+              </SheetClose>
+            </div>
+            <SidebarBody
+              current={current}
+              platform={platform}
+              member={member}
+              onNavigate={() => setOpen(false)}
+            />
+          </SheetContent>
+        </Sheet>
+        <span className="text-14 text-ink-3">Финансы</span>
+        {section && (
+          <>
+            <span aria-hidden className="text-14 text-ink-3">
+              ·
+            </span>
+            <span className="truncate text-14 font-medium text-ink-1">{section}</span>
+          </>
+        )}
       </div>
-    </aside>
+      <aside className="hidden border-r border-line bg-panel md:block">
+        <div className="sticky top-0 flex h-screen flex-col">
+          <SidebarBody current={current} platform={platform} member={member} />
+        </div>
+      </aside>
+    </>
+  )
+}
+
+function SidebarBody({
+  current,
+  platform,
+  member,
+  onNavigate,
+}: {
+  current: string | null
+  platform: { href: string; name: string; external: boolean }[]
+  member: { name: string; signOut: React.ReactNode }
+  onNavigate?: () => void
+}) {
+  return (
+    <>
+      <nav aria-label="Разделы" className="flex flex-col gap-0.5 overflow-y-auto px-3 py-4">
+        <Group title="Финансы" />
+        {FINANCE_SECTIONS.map((entry) => (
+          <Item
+            key={entry.href}
+            href={entry.href}
+            current={entry.href === current}
+            onNavigate={onNavigate}
+          >
+            {entry.name}
+          </Item>
+        ))}
+        <Group title="Платформа" />
+        {platform.map((entry) => (
+          <Item
+            key={entry.href}
+            href={entry.href}
+            current={false}
+            external={entry.external}
+            onNavigate={onNavigate}
+          >
+            {entry.name}
+          </Item>
+        ))}
+      </nav>
+      <div
+        role="group"
+        aria-label="Участник"
+        className="mt-auto flex items-center gap-2 border-t border-line px-3 py-3"
+      >
+        <span
+          aria-hidden
+          className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-raised text-12 font-medium text-ink-2"
+        >
+          {initials(member.name)}
+        </span>
+        <span className="min-w-0 flex-1 truncate text-13 text-ink-2">{member.name}</span>
+        {member.signOut}
+      </div>
+    </>
   )
 }
 
 function Group({ title }: { title: string }) {
-  return <div className="hidden px-2 pt-3 pb-1 text-12 text-ink-3 first:pt-0 md:block">{title}</div>
+  return <div className="px-2 pt-3 pb-1 text-12 text-ink-3 first:pt-0">{title}</div>
 }
 
 function Item({
   href,
   current,
   external = false,
+  onNavigate,
   children,
 }: {
   href: string
   current: boolean
   external?: boolean
+  onNavigate?: () => void
   children: React.ReactNode
 }) {
   return (
     <Link
       href={href}
       aria-current={current ? 'page' : undefined}
+      onClick={onNavigate}
       {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
       className={cn(
         'flex items-center rounded-md px-2 py-1.5 text-14 transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
@@ -106,9 +194,12 @@ function Item({
     >
       {children}
       {external && (
-        <span aria-hidden className="ml-auto pl-2 text-12 text-ink-3">
-          ↗
-        </span>
+        <>
+          <span className="sr-only"> (откроется в новой вкладке)</span>
+          <span aria-hidden className="ml-auto pl-2 text-12 text-ink-3">
+            ↗
+          </span>
+        </>
       )}
     </Link>
   )

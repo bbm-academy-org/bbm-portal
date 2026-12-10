@@ -40,12 +40,13 @@ export default async function FinanceLayout({ children }: { children: ReactNode 
       data-bbm-language
       className={cn(
         PLEX_FONT_VARS,
-        'grid min-h-screen bg-page text-ink-1 md:grid-cols-[216px_minmax(0,1fr)]',
+        'grid min-h-screen grid-rows-[auto_1fr] bg-page text-ink-1 md:grid-cols-[216px_minmax(0,1fr)] md:grid-rows-none',
       )}
     >
       <FinanceNav
         platform={[{ href: '/p', name: 'Главная', external: false }, ...platform]}
         member={{ name: user.name ?? user.email ?? 'Участник', signOut: <SignOutForm /> }}
+        languageClassName={PLEX_FONT_VARS}
       />
       <main className="min-w-0">{children}</main>
     </div>
