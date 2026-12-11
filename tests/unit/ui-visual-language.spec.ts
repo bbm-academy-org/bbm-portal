@@ -1,0 +1,304 @@
+// Specifies the `/p` visual language of #703 (owner's pick 2026-12-09, vendored at
+// design-source/finance/visual-language/): the scoped tokens of src/ui/theme.css,
+// the kit units it adds (src/ui/amount.tsx, kpi-tile.tsx, ranked-bars.tsx,
+// sparkline.tsx, panel.tsx) and the finance shell that opts the finance subtree in
+// (src/app/(platform)/p/(workspace)/finance/layout.tsx + FinanceNav.tsx).
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+
+import { cleanup, fireEvent, render } from '@testing-library/react'
+import { createElement as h } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import { Amount } from '@/ui/amount'
+import { KpiTile } from '@/ui/kpi-tile'
+import { Panel } from '@/ui/panel'
+import { RankedBars } from '@/ui/ranked-bars'
+import { Sparkline } from '@/ui/sparkline'
+
+vi.mock('@/ui/fonts/plex', () => ({ PLEX_FONT_VARS: 'plex-latin plex-cyrillic plex-ext' }))
+vi.mock('@/auth', () => ({
+  auth: async () => ({ user: { email: 'member@bbm.test', roles: ['platform-user'] } }),
+}))
+vi.mock('next/navigation', () => ({ usePathname: () => '/p/finance/reports/budget' }))
+
+afterEach(cleanup)
+
+const readRepo = (path: string) => readFileSync(resolve(__dirname, '../..', path), 'utf8')
+
+describe('the language tokens (src/ui/theme.css)', () => {
+  const code = readRepo('src/ui/theme.css').replace(/\/\*[\s\S]*?\*\//g, '')
+  const block = (selector: RegExp) => {
+    const at = code.search(selector)
+    expect(at, `${selector} block`).toBeGreaterThan(-1)
+    return code.slice(at, code.indexOf('}', at))
+  }
+  const roles = (body: string) => [...body.matchAll(/(--[a-z0-9-]+):/g)].map((m) => m[1]).sort()
+
+  it('declares every dark role in light too, both scoped to an opted-in subtree', () => {
+    const light = block(/^\[data-bbm-language\] \{/m)
+    const dark = block(/^\.dark \[data-bbm-language\],\s*\[data-bbm-language\]\.dark \{/m)
+    expect(roles(light)).toEqual(expect.arrayContaining(roles(dark)))
+    expect(roles(dark)).toHaveLength(32)
+    for (const role of ['--bg-page', '--bg-panel', '--bg-raised', '--bg-hover', '--ink-1']) {
+      expect(roles(light)).toContain(role)
+    }
+    // the owner's own system, verbatim (dark)
+    expect(dark).toContain('--bg-page: #0e1115')
+    expect(dark).toContain('--brand: #4d8fe8')
+  })
+
+  // WCAG 2.x AA for normal text (4.5:1), measured from the tokens themselves: the
+  // filled accent (the current currency / period segment, a default button) and
+  // the warning chip. PR #730 review: white on the dark #4d8fe8 was 3.28:1.
+  it('keeps the text set on a filled accent and on the warn tint at AA in both themes', () => {
+    const value = (body: string, role: string) => {
+      const found = new RegExp(`${role}:\\s*(#[0-9a-f]{6})`).exec(body)
+      expect(found, role).not.toBeNull()
+      return found![1]!
+    }
+    const luminance = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map((i) => {
+        const v = parseInt(hex.slice(i, i + 2), 16) / 255
+        return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
+      })
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
+    }
+    const contrast = (a: string, b: string) => {
+      const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+      return (hi! + 0.05) / (lo! + 0.05)
+    }
+    const light = block(/^\[data-bbm-language\] \{/m)
+    const dark = block(/^\.dark \[data-bbm-language\],\s*\[data-bbm-language\]\.dark \{/m)
+    for (const [name, body] of [
+      ['light', light],
+      ['dark', dark],
+    ] as const) {
+      const onAccent = contrast(value(body, '--ink-on-accent'), value(body, '--brand'))
+      expect(onAccent, `${name} ink-on-accent on brand`).toBeGreaterThanOrEqual(4.5)
+      const warn = contrast(value(body, '--warn'), value(body, '--warn-bg'))
+      expect(warn, `${name} warn on warn-bg`).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+
+  it('fixes the type scale to 11/12/13/14/16/20/26 and the radius to 8', () => {
+    const sizes = [...code.matchAll(/--text-(\d+):\s*(\d+)px/g)].map((m) => [m[1], m[2]])
+    expect(sizes).toEqual(['11', '12', '13', '14', '16', '20', '26'].map((n) => [n, n]))
+    expect(code).toMatch(/\[data-bbm-language\] \{[^}]*--radius: 0\.5rem/)
+  })
+
+  it('sets Plex with tabular figures on the opted-in subtree, through the base layer scope', () => {
+    expect(code).toMatch(
+      /\[data-bbm-ui\]\[data-bbm-language\] \{[^}]*var\(--font-plex-latin\), var\(--font-plex-cyrillic\)[^}]*'tnum' 1/,
+    )
+  })
+})
+
+describe('Amount — one money format, the currency symbol muted', () => {
+  it('splits the trailing symbol off the figure and keeps the real minus', () => {
+    const html = renderToStaticMarkup(h(Amount, { text: '−1 234 567 ₽', size: 'xl' }))
+    expect(html).toContain('−1 234 567')
+    expect(html).toMatch(/<span class="[^"]*text-ink-2[^"]*">₽<\/span>/)
+    expect(html).toContain('text-26')
+  })
+
+  it('renders a withheld figure as quiet text, not as a number', () => {
+    const html = renderToStaticMarkup(
+      h(Amount, { text: 'не посчитано: USD', size: 'xl', withheld: true }),
+    )
+    expect(html).toContain('не посчитано: USD')
+    expect(html).toContain('text-ink-3')
+    expect(html).not.toContain('text-26')
+  })
+
+  // Spec 584 EARS-720: a withheld figure shows no number. The multi-date sentence
+  // ends in «ещё 3 даты» — a digit then a word, the very shape of «1 234 ₽» — so
+  // the state comes from figureText's `withheld` flag, never from the text.
+  it('sets the multi-date withheld sentence as wrapping quiet text, never at a hero size', () => {
+    const text = 'нет курса ЦБ на 5 марта 2026 и ещё 3 даты'
+    const html = renderToStaticMarkup(h(Amount, { text, size: 'xl', withheld: true }))
+    expect(html).toContain(text)
+    expect(html).toContain('text-ink-3')
+    expect(html).not.toContain('text-26')
+    expect(html).not.toContain('whitespace-nowrap')
+    expect(html).not.toContain('tabular-nums')
+  })
+
+  it('is handed figureText’s withheld flag by the budget report, never a bare formatted text', () => {
+    const page = readRepo('src/app/(platform)/p/(workspace)/finance/reports/budget/page.tsx')
+    expect(page).not.toMatch(/<Amount text=\{money\(/)
+    expect(page).toMatch(/<Amount \{\.\.\.fig\(glass\.remaining, true\)\}/)
+  })
+
+  it('takes a known figure at its size even when it carries no trailing symbol', () => {
+    const html = renderToStaticMarkup(h(Amount, { text: '12', size: 'xl' }))
+    expect(html).toContain('text-26')
+    expect(html).toContain('>12<')
+  })
+})
+
+describe('KpiTile — label → value → one-fact notes → sparkline', () => {
+  it('is ONE link when it has a destination, with the notes in order', () => {
+    const { container } = render(
+      h(KpiTile, {
+        label: 'Потрачено',
+        value: h(Amount, { text: '3 412 600 ₽', size: 'xl' }),
+        notes: ['57% лимита', 'доход 0'],
+        spark: h(Sparkline, { values: [1, 3, 2], variant: 'bars' }),
+        href: '#budget-monthly',
+      }),
+    )
+    const links = container.querySelectorAll('a')
+    expect(links).toHaveLength(1)
+    expect(links[0]!.getAttribute('href')).toBe('#budget-monthly')
+    expect(links[0]!.textContent).toMatch(/Потрачено.*3 412 600.*57% лимита.*доход 0/)
+    expect(links[0]!.querySelector('svg')).not.toBeNull()
+  })
+
+  it('is a plain panel without a destination', () => {
+    const { container } = render(h(KpiTile, { label: 'Доход', value: '0 ₽' }))
+    expect(container.querySelector('a')).toBeNull()
+    expect(container.textContent).toContain('Доход')
+  })
+
+  it('puts the layout class on the grid item itself, link or not', () => {
+    for (const href of [undefined, '#x']) {
+      const { container } = render(
+        h(KpiTile, { label: 'Взносы', value: '1 ₽', href, className: 'col-span-2' }),
+      )
+      const item = container.firstElementChild as HTMLElement
+      expect(item.className).toContain('col-span-2')
+      expect(item.querySelectorAll('.col-span-2')).toHaveLength(0)
+      cleanup()
+    }
+  })
+})
+
+describe('RankedBars — name · amount · share, thin track, identity colour', () => {
+  const rows = [
+    {
+      key: 'a',
+      name: 'Команда',
+      value: '1 534 000 ₽',
+      share: '45',
+      magnitude: 1534000,
+      color: 'var(--p-1)',
+    },
+    {
+      key: 'b',
+      name: 'Реклама',
+      value: '584 100 ₽',
+      share: '17',
+      magnitude: 584100,
+      color: 'var(--p-3)',
+    },
+    {
+      key: 'fx',
+      name: 'курсовой результат',
+      value: '10 000 ₽',
+      share: '0,3',
+      magnitude: 10000,
+      minor: true,
+    },
+  ]
+
+  it('draws each track relative to the largest line and names the share', () => {
+    const { container } = render(h(RankedBars, { rows, label: 'Куда ушли деньги' }))
+    const tracks = [...container.querySelectorAll<HTMLElement>('[data-bar-fill]')]
+    expect(tracks.map((t) => t.style.width)).toEqual([
+      '100%',
+      `${(584100 / 1534000) * 100}%`,
+      `${(10000 / 1534000) * 100}%`,
+    ])
+    expect(tracks[0]!.style.background).toBe('var(--p-1)')
+    expect(container.textContent).toContain('45%')
+    expect(container.querySelector('button')).toBeNull()
+  })
+
+  it('makes every row a button when a row opens something', () => {
+    const onSelect = vi.fn()
+    const { container } = render(h(RankedBars, { rows, label: 'Куда ушли деньги', onSelect }))
+    const buttons = container.querySelectorAll('button')
+    expect(buttons).toHaveLength(3)
+    fireEvent.click(buttons[1]!)
+    expect(onSelect).toHaveBeenCalledWith('b')
+  })
+})
+
+describe('Panel', () => {
+  it('heads with a title, a quiet sub line and actions', () => {
+    const html = renderToStaticMarkup(
+      h(Panel, {
+        title: 'Ватерлиния',
+        sub: 'накопленный результат',
+        actions: 'act',
+        children: 'body',
+      }),
+    )
+    expect(html).toMatch(/<h2[^>]*>Ватерлиния<\/h2>/)
+    expect(html).toContain('накопленный результат')
+    expect(html).toContain('act')
+    expect(html).toContain('bg-panel')
+  })
+})
+
+describe('the finance shell — option A, sidebar navigation', () => {
+  it('opts the subtree into the kit AND the language, with Plex, and lists the sections', async () => {
+    const layout = await import('@/app/(platform)/p/(workspace)/finance/layout')
+    const host = document.createElement('div')
+    host.innerHTML = renderToStaticMarkup(
+      await layout.default({ children: h('div', { id: 'finance-child' }) }),
+    )
+    const root = host.querySelector('[data-bbm-ui][data-bbm-language]')
+    expect(root).not.toBeNull()
+    expect(root!.className).toContain('plex-latin')
+    expect(root!.querySelector('main #finance-child')).not.toBeNull()
+
+    const nav = root!.querySelector('nav[aria-label="Разделы"]')
+    expect(nav).not.toBeNull()
+    const hrefs = [...nav!.querySelectorAll('a')].map((a) => a.getAttribute('href'))
+    expect(hrefs).toEqual(
+      expect.arrayContaining([
+        '/p/finance',
+        '/p/finance/reports/budget',
+        '/p/finance/requests',
+        '/p/finance/reports/market-rate',
+        '/p',
+      ]),
+    )
+    expect(nav!.textContent).toContain('Финансы')
+    expect(nav!.textContent).toContain('Платформа')
+    const current = nav!.querySelector('[aria-current="page"]')
+    expect(current?.getAttribute('href')).toBe('/p/finance/reports/budget')
+  }, 60_000)
+
+  it('keeps the padded content column for the sections not yet composed in the language', async () => {
+    const requests = await import('@/app/(platform)/p/(workspace)/finance/requests/layout')
+    const marketRate =
+      await import('@/app/(platform)/p/(workspace)/finance/reports/market-rate/layout')
+    for (const layout of [requests, marketRate]) {
+      const host = document.createElement('div')
+      host.innerHTML = renderToStaticMarkup(
+        layout.default({ children: h('div', { id: 'section-child' }) }),
+      )
+      const column = host.querySelector('#section-child')!.parentElement!
+      expect(column.className).toMatch(/\bmx-auto\b/)
+      expect(column.className).toMatch(/\bpx-4\b/)
+      expect(column.className).toMatch(/\bpy-10\b/)
+    }
+  }, 60_000)
+
+  it('pads the section-wide loading and error states off the sidebar', async () => {
+    const loading = await import('@/app/(platform)/p/(workspace)/finance/loading')
+    const error = await import('@/app/(platform)/p/(workspace)/finance/error')
+    for (const html of [
+      renderToStaticMarkup(h(loading.default)),
+      renderToStaticMarkup(h(error.default, { error: new Error('x'), reset: () => {} })),
+    ]) {
+      const host = document.createElement('div')
+      host.innerHTML = html
+      expect((host.firstElementChild as HTMLElement).className).toMatch(/\bpx-5\b/)
+    }
+  })
+})

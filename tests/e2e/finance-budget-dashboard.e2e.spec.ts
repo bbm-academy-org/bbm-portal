@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 
 import { signInThroughZitadel } from './support/zitadel-sign-in'
 
@@ -21,6 +21,20 @@ const ROUTE = '/p/finance/reports/budget'
 async function shoot(page: Page, name: string) {
   if (!shots) return
   await page.screenshot({ path: `${shots}/${name}.png`, fullPage: true })
+}
+
+/**
+ * The target is on screen AND nothing covers its centre — the precondition for a click that
+ * scrolls nothing. `toBeInViewport` alone misses a target under the sticky top bar.
+ */
+async function expectClickableInPlace(target: Locator) {
+  await expect(target).toBeInViewport({ ratio: 1 })
+  const hit = await target.evaluate((element) => {
+    const box = element.getBoundingClientRect()
+    const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
+    return top !== null && element.contains(top)
+  })
+  expect(hit, 'the switch is covered (the sticky top bar?) — the click would scroll').toBe(true)
 }
 
 test.describe('budget dashboard (spec 584)', () => {
@@ -76,11 +90,13 @@ test.describe('budget dashboard (spec 584)', () => {
       usd,
       'USD is not a link on this stand — it has no Bank of Russia USD rate; sync the rates first',
     ).toBeVisible()
-    // Scrolled off the top yet with the switch still on screen, so the click itself scrolls
-    // nothing (Playwright scrolls an off-screen target into view before clicking it).
-    await page.evaluate(() => window.scrollTo(0, 40))
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(40)
-    await expect(usd).toBeInViewport({ ratio: 1 })
+    // Scrolled off the top yet with the switch still clickable where it stands, so the click
+    // itself scrolls nothing: Playwright scrolls a target into view when it is off screen OR
+    // covered, and the #703 page head puts this switch right under the sticky top bar, which
+    // covers it from a 20 px offset on.
+    await page.evaluate(() => window.scrollTo(0, 12))
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(12)
+    await expectClickableInPlace(usd)
     await usd.click()
     await expect(page).toHaveURL(/currency=USD/)
     await expect(page.getByTestId('budget-rate-line')).toContainText('Суммы пересчитаны в USD')
@@ -95,7 +111,7 @@ test.describe('budget dashboard (spec 584)', () => {
       'aria-current',
       'page',
     )
-    expect(await page.evaluate(() => window.scrollY), 'a currency switch keeps the scroll').toBe(40)
+    expect(await page.evaluate(() => window.scrollY), 'a currency switch keeps the scroll').toBe(12)
     await expect(page.getByTestId('budget-spent')).toContainText('$')
     await expect(
       page.getByTestId('budget-method').getByTestId('budget-waterline-note'),
@@ -104,9 +120,13 @@ test.describe('budget dashboard (spec 584)', () => {
 
     // the period switch keeps the chosen currency and does not throw the page to the top
     const periods = page.getByTestId('budget-periods')
-    await periods.scrollIntoViewIfNeeded()
+    // The #703 layout puts the switch on the first screen; scroll a little so a jump to the top
+    // would still show (the switch stays in view at this offset).
+    await page.evaluate(() => window.scrollTo(0, 60))
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(60)
+    await expectClickableInPlace(periods.getByRole('link', { name: 'Этот год' }))
     const before = await page.evaluate(() => window.scrollY)
-    expect(before, 'the period switch sits below the first screen').toBeGreaterThan(0)
+    expect(before, 'the page is scrolled before the period switch').toBeGreaterThan(0)
     await periods.getByRole('link', { name: 'Этот год' }).click()
     await expect(page).toHaveURL(/period=year/)
     await expect(page).toHaveURL(/currency=USD/)

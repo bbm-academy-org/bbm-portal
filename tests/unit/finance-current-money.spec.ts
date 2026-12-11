@@ -316,6 +316,25 @@ describe('EARS-325: current-money recorded-cost replay', () => {
     ])
   })
 
+  // #703 option A: the overview's accounts table reads each account in the
+  // reporting currency, at the same recorded cost the total uses — so the rows
+  // and the total come from one replay, never from today's market rate.
+  it('EARS-325: values each account at the recorded cost of its currency, adding up to the total', () => {
+    const rub = value('RUB', [BANK_RUB, CASH_RUB, CARD_USD, CARD_THB], representativeOperations())
+    const byId = new Map(rub.valued.map((entry) => [entry.accountId, entry.amount]))
+    expect(byId.get(BANK_RUB.accountId)).toBe(91_000_000n)
+    expect(byId.get(CASH_RUB.accountId)).toBe(50_000_000n)
+    expect(byId.get(CARD_USD.accountId)).toBeGreaterThan(0n)
+    expect(byId.get(CARD_THB.accountId)).toBeGreaterThan(0n)
+    expect([...byId.values()].reduce((sum, amount) => sum! + amount!, 0n)).toBe(rub.total)
+  })
+
+  it('EARS-325: leaves an account unvalued when its currency has no recorded path', () => {
+    const lonely = [{ ...CARD_USD, balance: 10_000n }]
+    const result = value('RUB', [CARD_USD], [], lonely)
+    expect(result.valued).toEqual([{ accountId: CARD_USD.accountId, amount: null }])
+  })
+
   it('EARS-325: switches the representative holdings to an exact numeric USD total', () => {
     expect(
       value('USD', [BANK_RUB, CASH_RUB, CARD_USD, CARD_THB], representativeOperations()),

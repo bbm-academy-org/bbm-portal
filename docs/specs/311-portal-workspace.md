@@ -581,6 +581,14 @@ test (`pnpm lint:ears-test`), and a retirement note is not a requirement.
   URL-less route group `p/(workspace)/layout.tsx`; `p/layout.tsx` keeps only the
   membership gate (EARS-416), so `/p/world`, beside the group, is gated but
   carries the game's own UI instead of the bar.)_
+  A page under a registry entry that declares `ownShell` (an optional flag on an
+  `internal` entry) is also exempt from the bar, and draws its own chrome
+  instead: that chrome shall carry a link to the workspace home, the switcher's
+  openable entries from the same registry list (so EARS-427 holds for it too),
+  the signed-in member's identity and sign-out. _(Since #703 the finance entry
+  declares `ownShell`: its option-A sidebar is that chrome,
+  `p/(workspace)/finance/FinanceNav.tsx`. An entry without the flag keeps the
+  bar; the other sections move on their own follow-ups.)_
 - **EARS-427.** The app switcher and the launcher shall never disagree about
   which apps are **open to the session**. _(Both read EARS-402's single list; that
   is the mechanism, and the test asserts the two renderings against one registry
@@ -590,7 +598,12 @@ test (`pnpm lint:ears-test`), and a retirement note is not a requirement.
   disagreement about the inventory.)_
 - **EARS-428.** WHILE the viewport is narrow, the home and the top bar shall stay
   usable, with the app switcher reachable from a collapsed menu. Basic
-  responsiveness only; no separate mobile design.
+  responsiveness only; no separate mobile design. For an `ownShell` section
+  (EARS-425) the collapsed menu is its own chrome's: below 768 px (`md`) its
+  sidebar shall give way to a bar holding a menu button and the current
+  section's name, and the button shall open the same sidebar — sections, home
+  link, switcher entries, member and sign-out — as a sheet that a link closes.
+  A wrapped strip of links is not a collapsed menu.
 - **EARS-429.** The existing `/p/okr` and `/p/hours` page bodies shall gain the
   shared top bar and **nothing else** — no restyling onto `src/ui` in this epic;
   the reskin happens on each surface's first substantive touch, per the
@@ -996,7 +1009,9 @@ scenarios (task-cycle stage 3) and the stage-5 acceptance script.
 15. **Narrow viewport.** The member opens `/p` on a phone width: the grid
     reflows, every tile stays readable — the greyed placeholders included, still
     below the live apps — and the app switcher is reachable from a collapsed
-    menu. (EARS-428, EARS-477)
+    menu. On a finance page the menu button opens the finance sidebar as a
+    sheet, with the same sections, switcher entries and sign-out. (EARS-425,
+    EARS-428, EARS-477)
 16. **A full portfolio still reads.** On a stand seeded with a full-portfolio
     registry fixture — the ten apps of consolidation §4 as live `internal`
     entries, so no placeholder is left, plus the external entries and the

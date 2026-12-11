@@ -103,6 +103,13 @@ export type CurrentMoneyValuation = {
   status: 'complete' | 'incomplete'
   total: bigint | null
   missingCurrencies: string[]
+  /**
+   * Each account in the reporting currency at the same recorded cost the total
+   * uses (#703, the overview's accounts table); null when its currency has no
+   * recorded path. Rounded per account, so two accounts of one foreign currency
+   * may differ from the total by a minimal unit — the total is the exact one.
+   */
+  valued: { accountId: number; amount: bigint | null }[]
 }
 
 type Ratio = { numerator: bigint; denominator: bigint }
@@ -429,9 +436,22 @@ export function evaluateCurrentMoney(input: {
     total += roundHalfAwayFromZero(balance * ratio.numerator, ratio.denominator)
   }
 
+  const valued = input.accounts.map((account) => {
+    if (account.balance === 0n) return { accountId: account.accountId, amount: 0n }
+    const ratio = findRatio(graph, account.currency, reportingCurrency)
+    return {
+      accountId: account.accountId,
+      amount:
+        ratio === null
+          ? null
+          : roundHalfAwayFromZero(account.balance * ratio.numerator, ratio.denominator),
+    }
+  })
+
   const complete = missingCurrencies.length === 0
   return {
     accounts: input.accounts,
+    valued,
     reportingCurrency,
     availableReportingCurrencies: available,
     status: complete ? 'complete' : 'incomplete',

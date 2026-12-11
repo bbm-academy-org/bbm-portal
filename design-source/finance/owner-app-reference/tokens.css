@@ -1,0 +1,79 @@
+/* GH-1381 — design tokens of the D design system. Dark only (owner decision, #1327).
+   Every color, size, gap, radius, layer and shadow in the product comes from here; components never use raw values.
+   Palettes are validated with the dataviz validator on --bg-panel (#161a20): see /kit «Цвета категорий». */
+:root {
+  color-scheme: dark;
+
+  /* surfaces: elevation is a lighter surface, never a decorative border */
+  --bg-page: #0e1115;
+  --bg-panel: #161a20;
+  --bg-raised: #1c2128;
+  --bg-hover: #222831;
+  --bg-sunken: #11141a;
+  --line: #262c35;
+  --line-strong: #343b46;
+  --axis: #3b434e;
+
+  /* ink */
+  --ink-1: #e7e9ed;
+  --ink-2: #a7afbb;
+  --ink-3: #7d8694;
+  --ink-on-accent: #ffffff;
+
+  /* interaction */
+  --accent: #4d8fe8;
+  --accent-soft: rgba(77, 143, 232, 0.16);
+  --focus: #7fb0f2;
+
+  /* money & status: text-safe on the panel; status always ships with a word, never color alone */
+  --pos: #5fd18a;
+  --neg: #f27b7b;
+  --warn: #f4c060;
+  --warn-bg: #2e2513;
+  --bad-bg: rgba(242, 123, 123, 0.13);
+  --good-bg: rgba(95, 209, 138, 0.12);
+
+  /* whose money it is (purpose chip) — the only place this meaning is drawn */
+  --pp-personal-ink: #c3c9d3;  --pp-personal-bg: #262c35;
+  --pp-business-ink: #f0b860;  --pp-business-bg: rgba(240, 184, 96, 0.14);
+  --pp-project-ink: #b4a8ff;   --pp-project-bg: rgba(180, 168, 255, 0.15);
+
+  /* category identity (GH-1381, GH-1440): every top-level expense group and every income group has its own hue.
+     Validator --pairs all, dark:
+     tree v2 (GH-1828, 2026-11-10): the 18 expense hues in use worst ΔE 10.1, the 3 income hues in use worst ΔE 30.5,
+     income vs expense worst ΔE 7.8 (pairs named in catColors.ts); a hue with no group is a reserve.
+     Fixed to a group, never to its rank; subcategories inherit the group's hue; a non-group category is --cat-none + its name. */
+  --cat-1: #a88e29;  --cat-2: #2baf02;  --cat-3: #9a552c;  --cat-4: #4450ef;  --cat-5: #1d97f3;
+  --cat-6: #a06ffd;  --cat-7: #ce0c5d;  --cat-8: #c3779a;  --cat-9: #87509e;  --cat-10: #3b7517;
+  --cat-11: #026d9a;  --cat-12: #de34c8;  --cat-13: #2ba597;  --cat-14: #f55100;  --cat-15: #8820fc;
+  --cat-16: #cc3000;  --cat-17: #5c9444;  --cat-18: #ac20b8;  --cat-19: #c400fc;  --cat-20: #ac5474;
+  --cat-21: #fc3c88;  --cat-22: #9088d0;  --cat-23: #c0704c;  --cat-24: #5c70c8;
+  --inc-1: #40a0c4;  --inc-2: #0074fc;  --inc-3: #8044d0;  --inc-4: #c070cc;  --inc-5: #c0048c;
+  --inc-6: #fc0430;  --inc-7: #a47000;  --inc-8: #00b06c;  --inc-9: #007c60;
+  --cat-none: #5d6573;
+
+  /* series (charts that are not categories) */
+  --series-1: #4d8fe8;  /* main measure */
+  --series-2: #e07a3f;  /* contrast measure: my rate vs market, overpay */
+  --series-3: #3cb98a;  /* income */
+  --series-ref: #7d8694; /* reference / market, drawn dashed */
+
+  /* sequential heat: «Пламя» (inferno-like), chosen by the owner 2026-10-21; ordinal checks PASS on the panel */
+  --heat-0: #1d222a;
+  --heat-1: #8a226a; --heat-2: #ae305c; --heat-3: #d0444a; --heat-4: #e9612d; --heat-5: #f8850f; --heat-6: #fbb61a; --heat-7: #f6e66b;
+
+  /* type */
+  --font: "IBM Plex Sans", system-ui, sans-serif; /* self-hosted: @fontsource/ibm-plex-sans (main.tsx) */
+  --fs-xs: 11px; --fs-s: 12px; --fs-m: 13px; --fs-base: 14px; --fs-l: 16px; --fs-xl: 20px; --fs-2xl: 26px;
+  --fw-regular: 400; --fw-medium: 500; --fw-bold: 600;
+  --lh: 1.45;
+
+  /* space (4px grid), radii, layers, shadows */
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px; --sp-8: 32px;
+  --r-s: 4px; --r-m: 6px; --r-l: 8px; --r-pill: 999px;
+  --sticky-top: 70px; /* below the page header */
+  --z-sticky: 5; --z-drawer: 20; --z-palette: 30; --z-tip: 40;
+  --sh-pop: 0 6px 20px rgba(0, 0, 0, 0.45);
+  --sh-drawer: -12px 0 32px rgba(0, 0, 0, 0.5);
+  --dur: 0.18s;
+}

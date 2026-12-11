@@ -3,7 +3,7 @@ import { Skeleton } from '@/ui/skeleton'
 
 export default function FinanceLoading() {
   return (
-    <section aria-label="Загружаем финансы" className="space-y-6">
+    <section aria-label="Загружаем финансы" className="space-y-6 px-5 pt-4 pb-8">
       <div className="space-y-2">
         <Skeleton className="h-8 w-36" />
         <Skeleton className="h-4 w-80 max-w-full" />

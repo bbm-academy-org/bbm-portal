@@ -137,6 +137,13 @@ export interface InternalWorkspaceEntry extends Partial<Record<'url', never>> {
   requiredClaim?: string
   status?: WorkspaceStatusProvider
   admin?: WorkspaceAdminSection
+  /**
+   * The module draws its own chrome — a sidebar with the sections, the member
+   * block and sign-out (#703, option A of the `/p` visual language) — so the
+   * workspace top bar steps aside on its paths instead of stacking a second
+   * navigation above it.
+   */
+  ownShell?: true
 }
 
 /**
