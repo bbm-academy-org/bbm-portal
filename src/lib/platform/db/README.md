@@ -135,7 +135,7 @@ WORLD_ACCEPTANCE_SEED=1 WORLD_ACCEPTANCE_ACTOR_EMAIL=<member@example.com> \
   pnpm platform:world:acceptance-seed              # the world acceptance seed
 ```
 
-The team world's initial statuses were seeded ONCE on prod (#732, spec 633 «The
+The team world's initial statuses are seeded ONCE on prod (#732, applied in #734, spec 633 «The
 initial statuses of the team world») from a committed plan of statuses, evidence
 dates, reasons and sources. Unlike the stand seed it is meant for production: it
 is a dry run unless `--apply`, refuses ids that are not works of the loaded file,
