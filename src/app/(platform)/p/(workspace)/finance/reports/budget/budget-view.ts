@@ -8,8 +8,23 @@ import type { BudgetFigure } from '@/lib/finance'
 
 const SIGN: Record<string, string> = { RUB: '₽', USD: '$', EUR: '€' }
 
+/**
+ * The one space a money figure is written with: no-break, so a figure never
+ * breaks between its digit groups or away from its currency sign wherever it is
+ * set in running text («выплачено 4 002 250 ₽» once wrapped as «… 250 / ₽»).
+ */
+export const MONEY_SPACE = '\u00a0'
+
+/** «3 мес.» — a count of months that never leaves its unit on the next line. */
+export function monthsText(n: number | string): string {
+  return `${n}${MONEY_SPACE}мес.`
+}
+
+/** « в мес.» after a monthly figure, glued to it and to itself. */
+export const PER_MONTH = `${MONEY_SPACE}в${MONEY_SPACE}мес.`
+
 function groupDigits(value: string): string {
-  return value.replace(/\B(?=(\d{3})+(?!\d))/g, ' ')
+  return value.replace(/\B(?=(\d{3})+(?!\d))/g, MONEY_SPACE)
 }
 
 /** «1 234 567 ₽», with kopecks only when `cents` is asked and they are not zero. */
@@ -29,7 +44,7 @@ export function formatMoney(
   const whole = showFraction ? magnitude / unit : (magnitude + unit / 2n) / unit
   const negative = amount < 0n && (showFraction || whole > 0n)
   const sign = SIGN[currency] ?? currency
-  return `${negative ? '−' : ''}${groupDigits(whole.toString())}${showFraction ? `,${fraction}` : ''} ${sign}`
+  return `${negative ? '−' : ''}${groupDigits(whole.toString())}${showFraction ? `,${fraction}` : ''}${MONEY_SPACE}${sign}`
 }
 
 export type FigureText = { text: string; withheld: boolean }

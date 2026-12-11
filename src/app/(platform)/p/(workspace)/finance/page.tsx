@@ -23,10 +23,11 @@ import { Panel } from '@/ui/panel'
 import { Sparkline } from '@/ui/sparkline'
 import { cn } from '@/ui/utils'
 
+import { AHEAD_BODY, AHEAD_LIST, AHEAD_PANEL } from './overview-layout'
 import { accountRows, monthSpend, paymentsAhead, recentOperations } from './overview-view'
 import { PageBody, PageHead } from './PageHead'
 import { BudgetBreakdown } from './reports/budget/BudgetBreakdown'
-import { figureText, formatMoney } from './reports/budget/budget-view'
+import { figureText, formatMoney, monthsText } from './reports/budget/budget-view'
 import { groupingView } from './reports/budget/grouping-view'
 import { ReportingCurrencySelect } from './reporting-currency-select'
 import { formatDate } from './requests/constants'
@@ -173,7 +174,7 @@ export default async function FinancePage({
                 Денежных счетов пока нет. Их можно добавить в финансовых справочниках.
               </p>
             ) : (
-              <div role="table" aria-label="Счета" className="text-13">
+              <div role="table" aria-label="Счета" className={ACCOUNT_TABLE}>
                 <div role="row" className={cn(ACCOUNT_ROW, 'pb-1.5 text-12 text-ink-3')}>
                   <span role="columnheader">Счёт</span>
                   <span role="columnheader" className="text-right">
@@ -243,7 +244,8 @@ export default async function FinancePage({
             )}
           </Panel>
           <Panel
-            className="col-span-12 xl:col-span-4"
+            className={AHEAD_PANEL}
+            bodyClassName={AHEAD_BODY}
             title="Платежи впереди"
             titleId="finance-ahead"
             sub="сначала одобренные, затем на согласовании"
@@ -253,11 +255,11 @@ export default async function FinancePage({
             {ahead.rows.length === 0 ? (
               <p className="text-13 text-ink-3">Заявок к оплате и на согласовании нет.</p>
             ) : (
-              <ul className="flex flex-col">
+              <ul className={AHEAD_LIST}>
                 {ahead.rows.slice(0, AHEAD_ROWS).map((row) => (
                   <li
                     key={row.id}
-                    className="flex items-baseline gap-3 border-b border-line py-2 text-13 last:border-b-0"
+                    className="flex w-full items-baseline gap-3 border-b border-line py-2 text-13 last:border-b-0"
                   >
                     <span className="min-w-0 flex-1">
                       <Link
@@ -293,7 +295,7 @@ export default async function FinancePage({
             {operations.length === 0 ? (
               <p className="text-13 text-ink-3">Операций по денежным счетам пока нет.</p>
             ) : (
-              <div role="table" aria-label="Последние операции" className="text-13">
+              <div role="table" aria-label="Последние операции" className={OPERATION_TABLE}>
                 <div role="row" className={cn(OPERATION_ROW, 'pb-1.5 text-12 text-ink-3')}>
                   <span role="columnheader">Дата</span>
                   <span role="columnheader">Операция</span>
@@ -358,10 +360,16 @@ export default async function FinancePage({
 const TILE = 'col-span-12 sm:col-span-6 xl:col-span-3'
 // Below `sm` the share and the project columns step aside (their cells carry
 // `hidden sm:block`), so the account and the operation keep a readable width.
-const ACCOUNT_ROW =
-  'grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 sm:grid-cols-[minmax(0,1fr)_auto_auto_3.5rem] sm:gap-x-6'
-const OPERATION_ROW =
-  'grid grid-cols-[4.75rem_minmax(0,1fr)_auto] items-baseline gap-x-3 sm:grid-cols-[5.5rem_minmax(0,1fr)_minmax(0,10rem)_auto] sm:gap-x-4'
+// The table owns the column template and every row lays its cells on it
+// (`subgrid`), so an `auto` column is as wide as its widest cell in ANY row: a
+// grid per row sized each row's amounts on their own, and a column's edge
+// moved from row to row (#703, fix round 6).
+const ACCOUNT_TABLE =
+  'grid grid-cols-[minmax(0,1fr)_auto_auto] gap-x-3 text-13 sm:grid-cols-[minmax(0,1fr)_auto_auto_3.5rem] sm:gap-x-6'
+const ACCOUNT_ROW = 'col-span-full grid grid-cols-subgrid items-center'
+const OPERATION_TABLE =
+  'grid grid-cols-[4.75rem_minmax(0,1fr)_auto] gap-x-3 text-13 sm:grid-cols-[5.5rem_minmax(0,1fr)_minmax(0,10rem)_auto] sm:gap-x-4'
+const OPERATION_ROW = 'col-span-full grid grid-cols-subgrid items-baseline'
 const NO_BUDGET = 'бюджет не задан'
 
 function AllLink({ href, label }: { href: string; label: string }) {
@@ -399,7 +407,8 @@ function LimitTile({ dashboard }: { dashboard: BudgetDashboardView | null }) {
   const { glass, runway } = dashboard
   const notes: string[] = []
   if (glass.remainingShare !== null) notes.push(`${glass.remainingShare}% из ${money(glass.limit)}`)
-  if (runway.case === 'value') notes.push(`запас хода ${runway.months} мес.`)
+  if (runway.case === 'value' && runway.months !== null)
+    notes.push(`запас хода ${monthsText(runway.months)}`)
   return (
     <KpiTile
       className={TILE}

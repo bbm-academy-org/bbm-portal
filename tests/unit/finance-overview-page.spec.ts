@@ -70,7 +70,7 @@ vi.mock('@/lib/finance', async (importOriginal) => {
 
 /** A figure as the kit's `Amount` sets it: the number, then its symbol in its own quieter span. */
 const amount = (figure: string, symbol: string) =>
-  new RegExp(`${figure}<span[^>]*>${symbol.replace('$', '\\$')}</span>`)
+  new RegExp(`${figure.replace(/ /g, '\u00a0')}<span[^>]*>${symbol.replace('$', '\\$')}</span>`)
 
 // Every test starts from the same two-account ledger and an empty budget/queue/register.
 beforeEach(() => {
@@ -296,7 +296,11 @@ const request = (overrides: Record<string, unknown>) => ({
 const tile = (html: string, testId: string) => {
   const host = document.createElement('div')
   host.innerHTML = html
-  return host.querySelector(`[data-testid="${testId}"]`)?.textContent ?? null
+  // Money is written with no-break spaces (pinned in finance-page-frame.spec.ts);
+  // the tile's words are read as plain text here.
+  return (
+    host.querySelector(`[data-testid="${testId}"]`)?.textContent?.replace(/\u00a0/g, ' ') ?? null
+  )
 }
 
 describe('/p/finance overview in option A (#703: four KPI tiles, four panels)', () => {
@@ -377,6 +381,35 @@ describe('/p/finance overview in option A (#703: four KPI tiles, four panels)', 
     expect(accounts).toContain('600 000₽')
     expect(accounts).toContain('30%')
     expect(accounts).toContain('70%')
+  })
+
+  it('lays every row of both tables on the table’s own columns (subgrid), so a column edge never moves between rows', async () => {
+    listRegisterMock.mockResolvedValue([
+      {
+        operationId: 12,
+        occurredOn: '2026-12-08',
+        purposeName: 'Хостинг',
+        postings: [
+          { accountId: 1, currency: 'RUB', amount: -1_500_000n, projectId: null },
+          { accountId: 99, currency: 'RUB', amount: 1_500_000n, projectId: 4 },
+        ],
+      },
+    ])
+    const host = document.createElement('div')
+    host.innerHTML = await render()
+    const tables = [...host.querySelectorAll('[role="table"]')]
+    expect(tables.map((t) => t.getAttribute('aria-label'))).toEqual(['Счета', 'Последние операции'])
+    for (const table of tables) {
+      expect(table.className).toMatch(/(^|\s)grid(\s|$)/)
+      expect(table.className).toContain('grid-cols-[')
+      const rows = [...table.querySelectorAll('[role="row"]')]
+      expect(rows.length).toBeGreaterThan(1)
+      for (const row of rows) {
+        expect(row.className).toContain('grid-cols-subgrid')
+        expect(row.className).toContain('col-span-full')
+        expect(row.className).not.toContain('grid-cols-[')
+      }
+    }
   })
 
   it('«Платежи впереди» lists approved requests first and marks those awaiting a decision', async () => {

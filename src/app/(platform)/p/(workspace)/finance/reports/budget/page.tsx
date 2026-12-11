@@ -27,7 +27,7 @@ import { BudgetBreakdown } from './BudgetBreakdown'
 import { MonthlyBurnChart, WaterlineChart } from './BudgetCharts'
 import { BudgetGlass } from './BudgetGlass'
 import { BudgetLimitActions } from './BudgetLimitActions'
-import { CHART_GEOMETRIES, DYNAMICS_GRID, DYNAMICS_SLOTS } from './dynamics-layout'
+import { DYNAMICS_GRID, DYNAMICS_SLOTS } from './dynamics-layout'
 import { groupingView } from './grouping-view'
 import { SegmentedNav } from './SegmentedNav'
 import {
@@ -37,6 +37,8 @@ import {
   type FigureText,
   longDate,
   monthShort,
+  monthsText,
+  PER_MONTH,
   segmentLabel,
 } from './budget-view'
 
@@ -397,9 +399,10 @@ function Method({ view }: { view: View }) {
         {dashboard.runway.n > 0 && (
           <MethodLine testId="budget-method-runway">
             Запас хода = остаток лимита ÷ средний валовый расход{' '}
-            {view.money(dashboard.runway.avgGross)} за {dashboard.runway.n} мес. (
+            {view.money(dashboard.runway.avgGross)} за {monthsText(dashboard.runway.n)} (
             {monthRange(dashboard.runway.averagedMonths)}); чистый расход —{' '}
-            {view.money(dashboard.runway.avgNet)} в мес. Доход в запас хода не входит.
+            {view.money(dashboard.runway.avgNet)}
+            {PER_MONTH} Доход в запас хода не входит.
           </MethodLine>
         )}
         <MethodLine>Деньги на счетах — по себестоимости.</MethodLine>
@@ -598,12 +601,12 @@ function MoneyTiles({ view, since, precision }: { view: View; since: string; pre
           ) : (
             <span className="text-14 text-ink-2">
               {runway.case === 'noSpend'
-                ? `за последние ${runway.n} мес. расходов по бюджету не было`
+                ? `за последние ${monthsText(runway.n)} расходов по бюджету не было`
                 : RUNWAY_TEXT[runway.case]}
             </span>
           )
         }
-        notes={runway.n > 0 ? [`при расходе ${money(runway.avgGross)} в мес.`] : []}
+        notes={runway.n > 0 ? [`при расходе ${money(runway.avgGross)}${PER_MONTH}`] : []}
         href="#budget-method"
       />
     </div>
@@ -726,30 +729,26 @@ function Dynamics({
           className={DYNAMICS_SLOTS.monthly}
           title="Расход по месяцам"
           titleId="budget-monthly-title"
+          bodyClassName="flex flex-col"
           sub={`валовый и чистый · линии — среднее за ${runway.n || 3} полных месяца`}
         >
           <Legend
             items={[
               { swatch: 'bg-chart-1', label: 'валовый расход' },
               { swatch: 'bg-chart-2', label: 'чистый расход (после дохода)' },
-              { line: 'border-chart-4', label: `среднее валового за ${runway.n} мес.` },
+              { line: 'border-chart-4', label: `среднее валового за ${monthsText(runway.n)}` },
               { line: 'border-chart-5 border-dashed', label: 'среднее чистого' },
               { hatch: true, label: `неполный месяц, по ${longDate(dashboard.today)}` },
             ]}
           />
-          <div data-testid="budget-monthly">
-            {CHART_GEOMETRIES.map(({ width, className }) => (
-              <div key={width} className={className}>
-                <MonthlyBurnChart columns={columns} averages={averages} width={width} />
-              </div>
-            ))}
-          </div>
+          <MonthlyBurnChart columns={columns} averages={averages} />
         </Panel>
         <Glass view={view} since={since} />
         <Panel
           className={DYNAMICS_SLOTS.waterline}
           title="Ватерлиния"
           titleId="budget-waterline-title"
+          bodyClassName="flex flex-col"
           sub="накопленный результат против взносов и уровня −лимит"
         >
           <Legend
@@ -759,13 +758,7 @@ function Dynamics({
               { line: 'border-destructive border-dashed', label: '−лимит, справочный уровень' },
             ]}
           />
-          <div data-testid="budget-waterline">
-            {CHART_GEOMETRIES.map(({ width, className }) => (
-              <div key={width} className={className}>
-                <WaterlineChart {...water} width={width} />
-              </div>
-            ))}
-          </div>
+          <WaterlineChart {...water} />
         </Panel>
         {children}
       </div>
