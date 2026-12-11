@@ -269,11 +269,14 @@ describe('charts drawn at the size of their card (fix round 6)', () => {
     expect(thinned.querySelector('g[data-month="2026-02"] text')).toBeNull()
   })
 
-  it('keeps a bar a third of the band at most, 12–28 px where the band allows', () => {
+  it('keeps a bar a third of the band at most, a fifth of it from 12 to 48 px', () => {
     expect(barWidth(13)).toBeCloseTo(13 / 3)
     expect(barWidth(50)).toBe(12)
     expect(barWidth(110)).toBe(22)
-    expect(barWidth(400)).toBe(28)
+    // full-width page (#703 round 7): eight months across a 2560 px screen's
+    // chart (~206 px bands) keep the pair at ~40 % of its band, not 28 px slivers
+    expect(barWidth(206)).toBeCloseTo(41.2)
+    expect(barWidth(400)).toBe(48)
   })
 
   it('renders on the server into a box of at least the minimum height, hidden until measured', () => {

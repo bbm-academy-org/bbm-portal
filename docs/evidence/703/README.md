@@ -41,12 +41,14 @@ stand only).
   forced through the Chrome DevTools protocol (`CSS.forcePseudoState`): an overview KPI tile link («На счетах сейчас»), a
   ranked-bar row of «Куда ушли деньги» on the budget page, and the non-current «$ USD» segment of «Валюта итога».
 
-## Width sweep (fix round 6)
+## Width sweep (fix round 7)
 
 `sweep-{overview,budget}-{390,768,1024,1280,1440,1920,2560}-light.png` and `sweep-{overview,budget}-{1440,2560}-dark.png` —
 same stand, seed and member, full page, 900 px tall viewport at each width (2560 px = the owner's 1920 px screen at 75 %
-zoom); 0 px horizontal overflow at every width. The head and the body share one content column capped at 1536 px and
-centred beside the sidebar (1920, 2560); the two charts are drawn at their card's own size, so every chart label is 11 px
+zoom); 0 px horizontal overflow at every width. The page is full width and fluid beside the sidebar at every width — no
+content max-width (owner decision 2026-12-11, after round 6's centred 1536 px column left empty bands at 2560); the
+glass and «Куда ушли деньги» keep their capped 26rem track, and a monthly bar grows with its band up to 48 px so eight
+months across a 2560 px chart stay a readable pair, not slivers far apart (1920, 2560); the two charts are drawn at their card's own size, so every chart label is 11 px
 at every width and each chart fills its card's height beside the glass and «Куда ушли деньги» (1280–2560); the month axis
 thins its labels where a month's band is narrower than a label (390). On the overview, «Платежи впереди» takes the height
 of «Деньги сейчас» and shows only whole payments (1280–2560), and both tables keep one column edge for every row.

@@ -5,8 +5,8 @@
  * object, and a ranked list reads worse the further its amount sits from its
  * name — so the extra width of a wide screen goes to the two charts, never to
  * them. Option A's 8 + 4 grew the glass card to ~770 px at a 2560 px viewport.
- * Inside the page's content cap (`CONTENT_COLUMN`, 1536 px) the track sits at
- * its 26rem from ~1390 px of grid, and the chart track tops out near 1100 px.
+ * The page is full width (no content cap), so from ~1390 px of grid the track
+ * holds its 26rem and every further pixel goes to the chart track.
  */
 export const SIDE_TRACK = 'clamp(22rem,30%,26rem)'
 

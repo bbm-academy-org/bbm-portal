@@ -1,11 +1,14 @@
 /**
- * The frame of a composed finance page (#703, fix round 6): one capped content
- * column for the head and the body, the overview's payments panel taking the
- * accounts panel's height, and money that never wraps away from its unit.
+ * The frame of a composed finance page (#703): a full-width fluid page head and
+ * body beside the sidebar, the overview's payments panel taking the accounts
+ * panel's height, and money that never wraps away from its unit.
  *
- * At a 2560 px viewport (the owner's 1920 px screen at 75 % zoom) the uncapped
- * page stretched the overview's tables to ~1500 px and its KPI tiles to 560 px;
- * a KPI note wrapped as «выплачено 4 002 250 / ₽».
+ * Fix round 6 capped the content at 1536 px, centred; on the owner's 2560 px
+ * screen that left wide empty bands on both sides and crammed the content into
+ * the middle. Owner decision 2026-12-11: finance pages have no content
+ * max-width — a wide screen is filled, and anything that gets too sparse is
+ * capped inside its own panel, never at the page.
+ * A KPI note once wrapped as «выплачено 4 002 250 / ₽».
  */
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -16,7 +19,7 @@ import {
   AHEAD_LIST,
   AHEAD_PANEL,
 } from '@/app/(platform)/p/(workspace)/finance/overview-layout'
-import { CONTENT_COLUMN, PageBody, PageHead } from '@/app/(platform)/p/(workspace)/finance/PageHead'
+import { PageBody, PageHead } from '@/app/(platform)/p/(workspace)/finance/PageHead'
 import {
   formatMoney,
   MONEY_SPACE,
@@ -26,31 +29,39 @@ import {
 
 const classes = (s: string) => s.split(/\s+/)
 
-describe('the content column', () => {
-  it('caps the content at 1536 px inside the 20 px page padding, centred', () => {
-    expect(classes(CONTENT_COLUMN)).toEqual(
-      expect.arrayContaining(['mx-auto', 'w-full', 'max-w-[calc(96rem+2.5rem)]', 'px-5']),
-    )
-  })
-
-  it('is the column of both the page head and the page body', () => {
-    const doc = new DOMParser().parseFromString(
+describe('the page frame', () => {
+  const render = () =>
+    new DOMParser().parseFromString(
       renderToStaticMarkup(
         createElement(
           'div',
           null,
-          createElement(PageHead, { title: 'Финансы', titleId: 't' }),
+          createElement(PageHead, { title: 'Финансы', titleId: 't', actions: 'a' }),
           createElement(PageBody, null, 'body'),
         ),
       ),
       'text/html',
     )
+  const capOrCentre = /(^|\s)(max-w-\S+|mx-auto|container)(\s|$)/
+
+  it('fills the width beside the sidebar: no max-width, no centring in head or body', () => {
+    const doc = render()
     const header = doc.querySelector('header')!
-    // the strip and its rule span the width; its content keeps the column
-    expect(header.className).toContain('border-b')
-    expect(header.className).not.toContain('max-w-')
-    expect(header.firstElementChild!.className).toContain(CONTENT_COLUMN)
-    expect(header.nextElementSibling!.className).toContain(CONTENT_COLUMN)
+    const body = header.nextElementSibling!
+    for (const el of [header, ...header.querySelectorAll('*'), body]) {
+      expect(el.className).not.toMatch(capOrCentre)
+    }
+  })
+
+  it('keeps the 20 px page padding on the head and the body', () => {
+    const doc = render()
+    const header = doc.querySelector('header')!
+    expect(classes(header.className)).toEqual(
+      expect.arrayContaining(['border-b', 'px-5', 'flex', 'flex-wrap']),
+    )
+    expect(classes(header.nextElementSibling!.className)).toEqual(
+      expect.arrayContaining(['px-5', 'flex', 'flex-col']),
+    )
   })
 })
 

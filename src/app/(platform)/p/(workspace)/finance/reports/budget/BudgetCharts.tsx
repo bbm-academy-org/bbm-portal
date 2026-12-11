@@ -73,11 +73,13 @@ function labelled(index: number, count: number, step: number): boolean {
 
 /**
  * One bar of the gross/net pair: the mockup's 12 px floor, a fifth of the month
- * band above that (up to 28 px) so the pair keeps its weight on a wide card
- * instead of thin bars far apart, and never more than a third of the band.
+ * band above that, never more than a third of the band. The page is full width
+ * (#703, owner 2026-12-11), so a 2560 px screen gives eight months ~206 px
+ * bands: the pair keeps ~40 % of its band instead of slivers far apart, and
+ * stops growing at 48 px a bar so a sparse range never turns into slabs.
  */
 export function barWidth(band: number): number {
-  return Math.min(band / 3, Math.max(12, band * 0.2), 28)
+  return Math.min(band / 3, Math.max(12, band * 0.2), 48)
 }
 
 function column(x: number, v: number, y: (v: number) => number, bw: number, r: number): string {
