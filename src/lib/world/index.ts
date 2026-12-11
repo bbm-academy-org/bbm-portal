@@ -152,13 +152,21 @@ export {
   type WorkStatusView,
   type WorldStatusResult,
 } from './status-service'
-// The acceptance-stand seed's doors (#644, tools/platform/world-acceptance-seed.ts)
-// — tooling only; the portal reads and writes statuses through the service above.
+// The seeds' doors — tooling only; the portal reads and writes statuses through
+// the service above: the acceptance-stand seed (#644,
+// tools/platform/world-acceptance-seed.ts) and the one-time initial status seed
+// of a team world (#732, tools/platform/world-status-seed.ts).
 export {
   overwriteWorkStatuses,
   readSavedStatuses,
+  seedWorkStatuses,
+  type ProposedWorkStatus,
   type SavedWorkStatus,
+  type SeedAuthor,
+  type SeedDecision,
   type SeededWorkStatus,
+  type SeedRowResult,
+  type SeedRunResult,
 } from './status-store'
 export {
   worldPanels,

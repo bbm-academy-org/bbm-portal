@@ -32,3 +32,22 @@ describe('world overwrite door', () => {
     expect(users).toContain('tools/platform/world-acceptance-seed.ts')
   }, 30_000) // a cold walk of ~800 files on a busy Windows box can pass the 5 s default
 })
+
+// `seedWorkStatuses` (same file) writes statuses with their own change times as
+// a service member, outside the member write path; its one sanctioned caller is
+// the one-time initial status seed of a team world (#732).
+const SEED_ALLOWED = new Set([
+  'src/lib/world/status-store.ts', // the definition
+  'src/lib/world/index.ts', // the barrel re-export
+  'tools/platform/world-status-seed.ts', // the one caller
+])
+
+describe('world initial status seed door', () => {
+  it('is referenced in src/ and tools/ only by the store, the barrel and the initial seed', () => {
+    const users = SCANNED_ROOTS.flatMap(sourceFiles).filter((file) =>
+      readFileSync(join(process.cwd(), file), 'utf8').includes('seedWorkStatuses'),
+    )
+    expect(users.filter((file) => !SEED_ALLOWED.has(file))).toEqual([])
+    expect(users).toContain('tools/platform/world-status-seed.ts')
+  }, 30_000)
+})
