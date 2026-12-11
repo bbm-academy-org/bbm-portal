@@ -28,11 +28,12 @@ export type AverageLevels = {
 } | null
 
 /**
- * The geometry's width in viewBox units. The SVG scales to its card, so a phone
- * card (~310 px) renders the desktop geometry at ~0.6× and its 11 px labels at
- * ~7 px; the page renders the narrow geometry below `md` to keep them legible.
+ * The geometry's width in viewBox units. The SVG scales to its card, so one
+ * geometry across every card width would draw its 11 px labels at ~7 px in a
+ * phone card and its 270-unit height at ~380 px in a 1920 px row; the page
+ * picks the geometry per screen tier (`CHART_GEOMETRIES`).
  */
-export const CHART_WIDTH = { wide: 760, narrow: 360 } as const
+export const CHART_WIDTH = { narrow: 360, medium: 520, wide: 760, xwide: 1000 } as const
 const H = 270
 const PAD_L = 64
 const PAD_R = 96
@@ -65,6 +66,9 @@ export function MonthlyBurnChart({
   width?: number
 }) {
   const W = width
+  // The page renders one copy per geometry and hides the others; a pattern
+  // inside a `display: none` copy does not paint, so each copy owns its own id.
+  const hatchId = `budget-hatch-${W}`
   const padT = 14
   const padB = 34
   const iw = W - PAD_L - PAD_R
@@ -106,7 +110,7 @@ export function MonthlyBurnChart({
     >
       <defs>
         <pattern
-          id="budget-hatch"
+          id={hatchId}
           width="6"
           height="6"
           patternTransform="rotate(45)"
@@ -136,7 +140,7 @@ export function MonthlyBurnChart({
             {c.gross !== null && (
               <path
                 d={column(cx - bw - 1, c.gross, y, bw, r)}
-                fill={c.partial ? 'url(#budget-hatch)' : 'var(--chart-1)'}
+                fill={c.partial ? `url(#${hatchId})` : 'var(--chart-1)'}
               />
             )}
             {c.net !== null && (

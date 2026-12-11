@@ -24,8 +24,10 @@ import { cn } from '@/ui/utils'
 import { PageBody, PageHead } from '../../PageHead'
 
 import { BudgetBreakdown } from './BudgetBreakdown'
-import { CHART_WIDTH, MonthlyBurnChart, WaterlineChart } from './BudgetCharts'
+import { MonthlyBurnChart, WaterlineChart } from './BudgetCharts'
+import { BudgetGlass } from './BudgetGlass'
 import { BudgetLimitActions } from './BudgetLimitActions'
+import { CHART_GEOMETRIES, DYNAMICS_SLOTS } from './dynamics-layout'
 import { groupingView } from './grouping-view'
 import { SegmentedNav } from './SegmentedNav'
 import {
@@ -229,7 +231,7 @@ export default async function BudgetDashboardPage({
         </div>
         <Dynamics view={view} precision={precision} since={since}>
           <Panel
-            className="col-span-12 xl:col-span-4"
+            className={DYNAMICS_SLOTS.breakdown}
             title="Куда ушли деньги"
             titleId="budget-breakdown"
             sub="доля потраченного за период · строка открывает операции"
@@ -423,7 +425,8 @@ const Prov = () => <KpiChip tone="warn">предварительно</KpiChip>
 /**
  * The vertical glass (#703 amendment of the owner's pick: the budget «стакан»
  * brought back into option A, restyled in the language) — the remaining limit
- * as the level of a vessel, the plan / fact / remaining read out beside it.
+ * as the level of a vessel, the plan / fact / remaining read out beside it at
+ * the vessel's own levels. Sizing and composition: `BudgetGlass`.
  */
 function Glass({ view, since }: { view: View; since: string }) {
   const { dashboard, money, fig } = view
@@ -432,78 +435,65 @@ function Glass({ view, since }: { view: View; since: string }) {
   const over = glass.state === 'overflow'
   return (
     <Panel
-      className="col-span-12 xl:col-span-4"
+      className={DYNAMICS_SLOTS.glass}
+      bodyClassName="flex flex-col"
       title="Остаток лимита"
       titleId="budget-glass-title"
       sub={`весь бюджет · ${since}`}
       actions={glass.spentProvisional ? <Prov /> : undefined}
     >
-      <div aria-label="Стакан бюджета" data-testid="budget-glass">
-        <div data-testid="budget-remaining">
-          <Amount {...fig(glass.remaining, true)} size="xl" tone={over ? 'neg' : undefined} />
-        </div>
-        <div className="text-12 text-ink-3">
-          {glass.state === 'overflow' || glass.state === 'exhausted'
-            ? 'лимит исчерпан'
-            : glass.remainingShare === null
-              ? '—'
-              : `в стакане ${glass.remainingShare}%`}
-        </div>
-        <div className="mt-3 grid grid-cols-[88px_minmax(0,1fr)] items-stretch gap-4">
-          <div
-            role="meter"
-            aria-label="Остаток лимита"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={remainPct === null ? undefined : Number(remainPct.toFixed(1))}
-            aria-valuetext={`план ${money(glass.limit)}, факт ${money(glass.spent)}`}
-            className={cn(
-              'relative h-[220px] overflow-hidden rounded-b-[14px] border-2 border-t-0 bg-sunken',
-              over ? 'border-neg' : 'border-line-strong',
-            )}
-          >
-            <div className="absolute -inset-x-0.5 top-0 border-t-2 border-dashed border-line-strong" />
-            {remainPct !== null && (
-              <div
-                className="absolute inset-x-0 bottom-0 bg-series-1"
-                style={{ height: `${remainPct}%` }}
-              />
-            )}
-            {over && (
-              <div className="absolute inset-x-0 top-0 bg-bad-bg px-1 py-0.5 text-center text-11 text-neg">
-                перерасход
-              </div>
-            )}
-          </div>
-          <dl className="flex h-[220px] flex-col justify-between text-12 text-ink-3">
-            <div>
-              <dt>План · лимит</dt>
-              <dd>
-                <Amount {...fig(glass.limit, true)} size="m" className="text-ink-1" />
-              </dd>
+      <BudgetGlass
+        remainPct={remainPct}
+        over={over}
+        meterValueText={`план ${money(glass.limit)}, факт ${money(glass.spent)}`}
+        headline={
+          <>
+            <div data-testid="budget-remaining">
+              <Amount {...fig(glass.remaining, true)} size="xl" tone={over ? 'neg' : undefined} />
             </div>
-            <div>
-              <dt>Факт · потрачено</dt>
-              <dd data-testid="budget-spent">
-                <Amount {...fig(glass.spent)} size="m" className="text-ink-1" />
-              </dd>
-              <dd>{glass.shareUsed === null ? '' : `использовано ${glass.shareUsed}%`}</dd>
+            <div className="text-12 text-ink-3">
+              {glass.state === 'overflow' || glass.state === 'exhausted'
+                ? 'лимит исчерпан'
+                : glass.remainingShare === null
+                  ? '—'
+                  : `в стакане ${glass.remainingShare}%`}
             </div>
-            <div>
-              <dt>Осталось</dt>
-              <dd>
-                <Amount {...fig(glass.remaining, true)} size="m" className="text-ink-1" />
-              </dd>
-            </div>
-          </dl>
-        </div>
-        {glass.provisional !== null && (
-          <p className="mt-3 text-12 text-ink-3">
-            из них предварительно {money(glass.provisional.amount)} · открытых долгов в валюте:{' '}
-            {glass.provisional.count}
-          </p>
-        )}
-      </div>
+          </>
+        }
+        plan={
+          <>
+            <dt>План · лимит</dt>
+            <dd>
+              <Amount {...fig(glass.limit, true)} size="m" className="text-ink-1" />
+            </dd>
+          </>
+        }
+        fact={
+          <>
+            <dt>Факт · потрачено</dt>
+            <dd data-testid="budget-spent">
+              <Amount {...fig(glass.spent)} size="m" className="text-ink-1" />
+            </dd>
+            <dd>{glass.shareUsed === null ? '' : `использовано ${glass.shareUsed}%`}</dd>
+          </>
+        }
+        rest={
+          <>
+            <dt>Осталось</dt>
+            <dd>
+              <Amount {...fig(glass.remaining, true)} size="m" className="text-ink-1" />
+            </dd>
+          </>
+        }
+        footnote={
+          glass.provisional !== null && (
+            <p className="mt-3 text-12 text-ink-3">
+              из них предварительно {money(glass.provisional.amount)} · открытых долгов в валюте:{' '}
+              {glass.provisional.count}
+            </p>
+          )
+        }
+      />
     </Panel>
   )
 }
@@ -657,8 +647,9 @@ function Equation({ view }: { view: View }) {
 }
 
 /**
- * The two 8 + 4 rows under the period switch: the monthly burn beside the glass,
- * the waterline beside «Куда ушли деньги» (`children`).
+ * The «Динамика» grid under the period switch — at `xl` option A's two 8 + 4
+ * rows (the monthly burn beside the glass, the waterline beside «Куда ушли
+ * деньги», `children`); the narrower compositions: `DYNAMICS_SLOTS`.
  */
 function Dynamics({
   view,
@@ -731,7 +722,7 @@ function Dynamics({
     <>
       <div className="grid grid-cols-12 items-stretch gap-3">
         <Panel
-          className="col-span-12 xl:col-span-8"
+          className={DYNAMICS_SLOTS.monthly}
           title="Расход по месяцам"
           titleId="budget-monthly-title"
           sub={`валовый и чистый · линии — среднее за ${runway.n || 3} полных месяца`}
@@ -746,19 +737,16 @@ function Dynamics({
             ]}
           />
           <div data-testid="budget-monthly">
-            <div className="hidden md:block">
-              <MonthlyBurnChart columns={columns} averages={averages} />
-            </div>
-            <div className="md:hidden">
-              <MonthlyBurnChart columns={columns} averages={averages} width={CHART_WIDTH.narrow} />
-            </div>
+            {CHART_GEOMETRIES.map(({ width, className }) => (
+              <div key={width} className={className}>
+                <MonthlyBurnChart columns={columns} averages={averages} width={width} />
+              </div>
+            ))}
           </div>
         </Panel>
         <Glass view={view} since={since} />
-      </div>
-      <div className="grid grid-cols-12 items-stretch gap-3">
         <Panel
-          className="col-span-12 xl:col-span-8"
+          className={DYNAMICS_SLOTS.waterline}
           title="Ватерлиния"
           titleId="budget-waterline-title"
           sub="накопленный результат против взносов и уровня −лимит"
@@ -771,12 +759,11 @@ function Dynamics({
             ]}
           />
           <div data-testid="budget-waterline">
-            <div className="hidden md:block">
-              <WaterlineChart {...water} />
-            </div>
-            <div className="md:hidden">
-              <WaterlineChart {...water} width={CHART_WIDTH.narrow} />
-            </div>
+            {CHART_GEOMETRIES.map(({ width, className }) => (
+              <div key={width} className={className}>
+                <WaterlineChart {...water} width={width} />
+              </div>
+            ))}
           </div>
         </Panel>
         {children}
