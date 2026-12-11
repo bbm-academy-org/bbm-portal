@@ -135,7 +135,20 @@ WORLD_ACCEPTANCE_SEED=1 WORLD_ACCEPTANCE_ACTOR_EMAIL=<member@example.com> \
   pnpm platform:world:acceptance-seed              # the world acceptance seed
 ```
 
-All four carry the repo's `pre*` Node-22 guard (`node scripts/require-node.mjs`),
+The team world's initial statuses were seeded ONCE on prod (#732, spec 633 «The
+initial statuses of the team world») from a committed plan of statuses, evidence
+dates, reasons and sources. Unlike the stand seed it is meant for production: it
+is a dry run unless `--apply`, refuses ids that are not works of the loaded file,
+writes as the inactive service member «BBMka (по встречам)» and never overwrites a
+status somebody else set; a rerun writes nothing. On the prod box it runs in the
+`migrate` tooling container (`deploy/README.md` conventions):
+
+```bash
+pnpm platform:world:status-seed docs/world-seeds/2026-12-11-bbm.json          # dry run
+pnpm platform:world:status-seed docs/world-seeds/2026-12-11-bbm.json --apply  # writes
+```
+
+All five carry the repo's `pre*` Node-22 guard (`node scripts/require-node.mjs`),
 like the Payload `migrate*` scripts next to them in `package.json`, and run through
 `tsx` rather than as plain `.mjs`, because they go through the module APIs
 (`@/lib/member`, `@/lib/hours`, `@/lib/finance`, `@/lib/world`) instead of SQL of their own — see
