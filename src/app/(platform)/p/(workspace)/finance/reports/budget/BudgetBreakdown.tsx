@@ -153,7 +153,7 @@ function Breakdown({ groupings, periodCaption }: BreakdownProps) {
             {grouping.addsUp ? (
               <>
                 Строки, включая курсовой результат, складываются в потрачено за период:{' '}
-                <b className="font-medium text-ink-1">{grouping.total}</b>.
+                <b className="font-medium whitespace-nowrap text-ink-1">{grouping.total}</b>.
               </>
             ) : (
               'Часть строк не посчитана, поэтому итог разреза не показан.'

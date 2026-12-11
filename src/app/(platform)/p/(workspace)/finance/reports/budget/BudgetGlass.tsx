@@ -17,18 +17,95 @@ export function glassZones(remainPct: number | null): { plan: number; fact: numb
   return { plan: half, fact: half, rest }
 }
 
+function Vessel({
+  remainPct,
+  over,
+  meterValueText,
+  className,
+}: {
+  remainPct: number | null
+  over: boolean
+  meterValueText: string
+  className?: string
+}) {
+  const zones = glassZones(remainPct)
+  return (
+    <div
+      role="meter"
+      aria-label="Остаток лимита"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={remainPct === null ? undefined : Number(remainPct.toFixed(1))}
+      aria-valuetext={meterValueText}
+      className={cn(
+        'relative overflow-hidden rounded-b-[14px] border-2 border-t-0 bg-sunken',
+        over ? 'border-neg' : 'border-line-strong',
+        className,
+      )}
+    >
+      <div className="absolute -inset-x-0.5 top-0 border-t-2 border-dashed border-line-strong" />
+      {remainPct !== null && (
+        <div
+          data-testid="budget-glass-fill"
+          className="absolute inset-x-0 bottom-0 bg-series-1"
+          style={{ height: `${zones.rest}%` }}
+        />
+      )}
+      {over && (
+        <div className="absolute inset-x-0 top-0 bg-bad-bg px-1 py-0.5 text-center text-11 text-neg">
+          перерасход
+        </div>
+      )}
+    </div>
+  )
+}
+
+/**
+ * A legend group whose first line is centred on the level it names (the inner
+ * box is lifted half a line), with a leader tick from that line to the vessel.
+ * The tick is positioned in the lifted box, so it lands on the level itself.
+ */
+function Level({
+  grow,
+  tick,
+  children,
+}: {
+  grow: number
+  tick: string
+  children: React.ReactNode
+}) {
+  return (
+    <div className="relative basis-0" style={{ flexGrow: grow }}>
+      <div className="-translate-y-[0.5lh]">
+        <i
+          aria-hidden
+          data-testid="budget-glass-tick"
+          className={cn('absolute top-[0.5lh] -left-5 w-4 border-t', tick)}
+        />
+        {children}
+      </div>
+    </div>
+  )
+}
+
 /**
  * The vertical glass (#703 amendment of the owner's pick:
  * `design-source/finance/visual-language/ds.css` `.glass` / `.vessel` /
- * `.glass-legend`). The source draws it at one width; on the page the card is
- * as tall as its grid row and, below `lg`, as wide as the page, so:
+ * `.glass-legend`), composed as one unit at every card width (fix round 5):
  *
- * - the vessel stretches to the row's height — the source's 220 px is its
- *   floor — and the legend beside it stretches with it;
- * - once the card's body is at least 28rem wide — a full row below `lg`, the
- *   4-column card from a ~1720 px viewport — the headline moves into a column of its own
- *   left of the vessel instead of leaving the right half of the card empty.
- *   Keyed to the card (a container query), not to the viewport.
+ * - the headline figure opens the card at its top-left and the instrument —
+ *   the vessel and its legend — sits under it. A card at least 28rem wide (only
+ *   ever the full row below `lg`; from `lg` the card is ≤ 26rem) puts the
+ *   instrument beside the headline instead, both starting at the top line, so
+ *   the row reads figure · vessel · levels from left to right;
+ * - the vessel keeps a beaker's proportion: about a third of the card's width,
+ *   88–128 px, as tall as the row leaves it (220 px floor). The card itself
+ *   never grows wide — the «Динамика» grid caps its track (`DYNAMICS_GRID`);
+ * - each legend group's first line is centred on the level it names and a
+ *   leader tick runs from it to the vessel: plan at the rim, «Осталось» at the
+ *   fill line, fact at the middle of the spent part (`glassZones`).
+ *
+ * Keyed to the card (a container query), not to the viewport.
  */
 export function BudgetGlass({
   headline,
@@ -59,48 +136,28 @@ export function BudgetGlass({
     >
       <div
         className={cn(
-          'grid flex-1 grid-cols-[88px_minmax(0,1fr)] grid-rows-[auto_minmax(220px,1fr)] gap-x-4 gap-y-3',
-          '@md:grid-cols-[minmax(0,1fr)_88px_minmax(0,1fr)] @md:grid-rows-[minmax(220px,1fr)] @md:gap-x-6',
+          'grid flex-1 grid-rows-[auto_minmax(220px,1fr)] gap-y-5',
+          '@md:grid-cols-[auto_minmax(0,1fr)] @md:grid-rows-[minmax(220px,1fr)] @md:gap-x-10',
         )}
       >
-        <div className="col-span-2 @md:col-span-1 @md:self-center">{headline}</div>
+        <div data-testid="budget-glass-headline">{headline}</div>
         <div
-          role="meter"
-          aria-label="Остаток лимита"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={remainPct === null ? undefined : Number(remainPct.toFixed(1))}
-          aria-valuetext={meterValueText}
-          className={cn(
-            'relative overflow-hidden rounded-b-[14px] border-2 border-t-0 bg-sunken',
-            over ? 'border-neg' : 'border-line-strong',
-          )}
+          data-testid="budget-glass-instrument"
+          className="grid grid-cols-[clamp(88px,32cqw,128px)_minmax(0,1fr)] gap-x-5"
         >
-          <div className="absolute -inset-x-0.5 top-0 border-t-2 border-dashed border-line-strong" />
-          {remainPct !== null && (
-            <div
-              data-testid="budget-glass-fill"
-              className="absolute inset-x-0 bottom-0 bg-series-1"
-              style={{ height: `${zones.rest}%` }}
-            />
-          )}
-          {over && (
-            <div className="absolute inset-x-0 top-0 bg-bad-bg px-1 py-0.5 text-center text-11 text-neg">
-              перерасход
-            </div>
-          )}
+          <Vessel remainPct={remainPct} over={over} meterValueText={meterValueText} />
+          <dl data-testid="budget-glass-legend" className="flex flex-col text-12 text-ink-3">
+            <Level grow={zones.plan} tick="border-dashed border-line-strong">
+              {plan}
+            </Level>
+            <Level grow={zones.fact} tick="border-line-strong">
+              {fact}
+            </Level>
+            <Level grow={zones.rest} tick="border-series-1">
+              {rest}
+            </Level>
+          </dl>
         </div>
-        <dl data-testid="budget-glass-legend" className="flex flex-col text-12 text-ink-3">
-          <div className="basis-0" style={{ flexGrow: zones.plan }}>
-            {plan}
-          </div>
-          <div className="basis-0" style={{ flexGrow: zones.fact }}>
-            {fact}
-          </div>
-          <div className="basis-0" style={{ flexGrow: zones.rest }}>
-            {rest}
-          </div>
-        </dl>
       </div>
       {footnote}
     </div>

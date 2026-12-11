@@ -33,7 +33,13 @@ export type AverageLevels = {
  * phone card and its 270-unit height at ~380 px in a 1920 px row; the page
  * picks the geometry per screen tier (`CHART_GEOMETRIES`).
  */
-export const CHART_WIDTH = { narrow: 360, medium: 520, wide: 760, xwide: 1000 } as const
+export const CHART_WIDTH = {
+  narrow: 360,
+  medium: 520,
+  wide: 760,
+  xwide: 1000,
+  xxwide: 1400,
+} as const
 const H = 270
 const PAD_L = 64
 const PAD_R = 96

@@ -27,7 +27,7 @@ import { BudgetBreakdown } from './BudgetBreakdown'
 import { MonthlyBurnChart, WaterlineChart } from './BudgetCharts'
 import { BudgetGlass } from './BudgetGlass'
 import { BudgetLimitActions } from './BudgetLimitActions'
-import { CHART_GEOMETRIES, DYNAMICS_SLOTS } from './dynamics-layout'
+import { CHART_GEOMETRIES, DYNAMICS_GRID, DYNAMICS_SLOTS } from './dynamics-layout'
 import { groupingView } from './grouping-view'
 import { SegmentedNav } from './SegmentedNav'
 import {
@@ -647,9 +647,10 @@ function Equation({ view }: { view: View }) {
 }
 
 /**
- * The «Динамика» grid under the period switch — at `xl` option A's two 8 + 4
- * rows (the monthly burn beside the glass, the waterline beside «Куда ушли
- * деньги», `children`); the narrower compositions: `DYNAMICS_SLOTS`.
+ * The «Динамика» grid under the period switch — at `xl` option A's two rows
+ * (the monthly burn beside the glass, the waterline beside «Куда ушли деньги»,
+ * `children`), the charts taking every width past the capped side track; the
+ * grid and the narrower compositions: `DYNAMICS_GRID` / `DYNAMICS_SLOTS`.
  */
 function Dynamics({
   view,
@@ -720,7 +721,7 @@ function Dynamics({
   }
   return (
     <>
-      <div className="grid grid-cols-12 items-stretch gap-3">
+      <div className={DYNAMICS_GRID}>
         <Panel
           className={DYNAMICS_SLOTS.monthly}
           title="Расход по месяцам"
