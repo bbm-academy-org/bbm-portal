@@ -16,10 +16,13 @@ import { ARTICLE_LINE_LABELS, type PanelLineView, type RegisterView } from './op
  */
 export function ArticlePanel({
   panel,
+  valued,
   value,
   onChange,
 }: {
   panel: RegisterView['panel']
+  /** False when no rouble value could be computed: said once, not on every line. */
+  valued: boolean
   value: string | null
   onChange: (value: string | null) => void
 }) {
@@ -33,6 +36,7 @@ export function ArticlePanel({
       : (panel.articles.find((line) => line.value === value)?.name ??
         ARTICLE_LINE_LABELS[value as keyof typeof ARTICLE_LINE_LABELS] ??
         value)
+  const bare = (line: PanelLineView) => (valued ? line : { ...line, reason: null, marks: [] })
   const pick = (next: string | null) => {
     setUnfolded(false)
     onChange(next)
@@ -75,13 +79,13 @@ export function ArticlePanel({
           </Line>
           <div className="flex justify-between px-2 pt-2.5 pb-1 text-12 text-ink-3">
             <span>Расходы</span>
-            <span>₽</span>
+            <span>{valued ? '₽' : 'суммы не посчитаны'}</span>
           </div>
           {articles.map((line) => (
             <Line
               key={line.value}
               current={line.value === value}
-              sum={line}
+              sum={bare(line)}
               onClick={() => pick(line.value)}
             >
               {line.name}
@@ -93,11 +97,11 @@ export function ArticlePanel({
             </p>
           )}
           <div className="my-2 border-t border-line" />
-          <Line current={value === 'none'} sum={panel.none} onClick={() => pick('none')}>
+          <Line current={value === 'none'} sum={bare(panel.none)} onClick={() => pick('none')}>
             {ARTICLE_LINE_LABELS.none}
           </Line>
           <div className="px-2 py-[5px] text-13 text-ink-2">
-            <SumLine line={panel.fees}>{panel.fees.name}</SumLine>
+            <SumLine line={bare(panel.fees)}>{panel.fees.name}</SumLine>
           </div>
           <Line current={value === 'income'} onClick={() => pick('income')}>
             {ARTICLE_LINE_LABELS.income}

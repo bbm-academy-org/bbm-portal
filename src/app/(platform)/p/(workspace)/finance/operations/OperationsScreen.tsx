@@ -180,6 +180,7 @@ export function OperationsScreen({
     >
       <ArticlePanel
         panel={register.panel}
+        valued={register.valuesAvailable}
         value={valueOf('article')}
         onChange={(value) =>
           filter({
@@ -250,7 +251,7 @@ export function OperationsScreen({
           {product !== null && (
             <Button
               variant="outline"
-              className="h-[30px] rounded-md border-brand bg-brand-soft px-2.5 text-13 font-normal"
+              className="h-[30px] rounded-md border-brand bg-brand-soft px-2.5 text-13 font-normal dark:border-brand dark:bg-brand-soft"
               aria-label="Убрать фильтр по продукту"
               onClick={() => filter({ product: null })}
             >

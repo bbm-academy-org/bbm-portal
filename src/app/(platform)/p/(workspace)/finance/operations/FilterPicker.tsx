@@ -21,7 +21,8 @@ export type FilterOption = { value: string; label: string }
 export function filterClass(active: boolean): string {
   return cn(
     'h-[30px] max-w-full min-w-0 rounded-md bg-transparent px-2.5 text-13 font-normal text-ink-1',
-    active && 'border-brand bg-brand-soft hover:bg-brand-soft',
+    active &&
+      'border-brand bg-brand-soft hover:bg-brand-soft dark:border-brand dark:bg-brand-soft dark:hover:bg-brand-soft',
   )
 }
 

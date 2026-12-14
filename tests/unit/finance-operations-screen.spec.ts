@@ -1,0 +1,373 @@
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { createElement } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import OperationsError from '@/app/(platform)/p/(workspace)/finance/operations/error'
+import OperationsLoading from '@/app/(platform)/p/(workspace)/finance/operations/loading'
+import type {
+  CardView,
+  RegisterView,
+  RowView,
+  SumView,
+} from '@/app/(platform)/p/(workspace)/finance/operations/operations-view'
+import { OperationsScreen } from '@/app/(platform)/p/(workspace)/finance/operations/OperationsScreen'
+import { parseRegisterAddress } from '@/lib/finance/register/address'
+
+/**
+ * The page of the operations register — spec 736 §A (issue #737): what a reader does
+ * with it, and what it says when there is nothing to list. Names and sums are invented.
+ */
+const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }))
+vi.mock('next/navigation', () => ({
+  useRouter: () => router,
+  usePathname: () => '/p/finance/operations',
+}))
+
+const sum = (key: string, text: string | null, patch: Partial<SumView> = {}): SumView => ({
+  key,
+  label: key,
+  text,
+  reason: null,
+  positive: false,
+  marks: [],
+  own: null,
+  ...patch,
+})
+const row = (id: number, patch: Partial<RowView> = {}): RowView => ({
+  id,
+  date: '12 дек',
+  kind: 'Расход',
+  who: `Контрагент ${id}`,
+  unnamed: false,
+  marks: [],
+  purpose: 'Хостинг',
+  article: 'Сервисы',
+  project: 'Портал',
+  from: 'Основной счёт',
+  to: null,
+  amount: '−100 ₽',
+  amountTo: null,
+  document: null,
+  value: { text: null, reason: null, marks: [], fee: null },
+  source: 'вручную',
+  documented: false,
+  positive: false,
+  struck: false,
+  ahead: false,
+  ...patch,
+})
+const line = (value: string, name: string) => ({ value, name, sum: '0', reason: null, marks: [] })
+const VIEW: RegisterView = {
+  today: '2026-12-14',
+  todayText: '14 декабря 2026',
+  state: 'rows',
+  notFound: [],
+  figure: null,
+  valuesAvailable: true,
+  count: '2 операции',
+  ahead: null,
+  sums: [sum('расход', '−200 ₽')],
+  account: null,
+  groups: [
+    {
+      key: '2026-12',
+      title: 'Декабрь 2026',
+      count: '1 операция',
+      ahead: null,
+      sums: [sum('расход', '−100 ₽')],
+      rows: [row(7)],
+    },
+    {
+      key: '2026-11',
+      title: 'Ноябрь 2026',
+      count: '1 операция',
+      ahead: null,
+      sums: [sum('расход', '−100 ₽')],
+      rows: [row(5)],
+    },
+  ],
+  panel: {
+    articles: [line('2', 'Сервисы')],
+    none: line('none', 'Без статьи'),
+    fees: line('', 'Комиссии к операциям'),
+  },
+  page: 1,
+  pages: 1,
+  operations: 2,
+}
+const CARD: CardView = {
+  ...row(7),
+  lead: 'Расход, 12 декабря 2026',
+  facts: [{ label: 'Номер', value: '№ 7' }],
+  steps: [],
+  counterparty: { id: 4, name: 'Контрагент 7' },
+  request: null,
+  note: null,
+  noteHidden: false,
+  documents: { count: 0, files: [] },
+  history: [],
+}
+
+const show = (query: string, view: Partial<RegisterView> = {}, card: CardView | null = null) =>
+  render(
+    createElement(OperationsScreen, {
+      address: parseRegisterAddress(new URLSearchParams(query)),
+      register: { ...VIEW, ...view },
+      card,
+      options: {
+        projects: [],
+        products: [],
+        accounts: [{ value: '3', label: 'Основной счёт' }],
+        counterparties: [],
+        currencies: [],
+      },
+    }),
+  )
+const went = (how: 'push' | 'replace') => {
+  const [href] = router[how].mock.lastCall as [string]
+  return Object.fromEntries(new URL(href, 'http://portal').searchParams)
+}
+const choose = (name: string) =>
+  fireEvent.mouseDown(screen.getByRole('tab', { name }), { button: 0 })
+const windowIs = (wide: boolean) =>
+  vi.spyOn(window, 'matchMedia').mockImplementation(
+    (query) =>
+      ({
+        matches: wide,
+        media: query,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      }) as unknown as MediaQueryList,
+  )
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  windowIs(true)
+})
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
+
+describe('the states of the register (spec 736 EARS-914)', () => {
+  it('EARS-914: an empty ledger says so and offers no filter to clear', () => {
+    show('', { state: 'empty-ledger', groups: [] })
+    expect(screen.getByText('Операций пока нет')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Сбросить фильтры' })).toBeNull()
+  })
+
+  it('EARS-914: nothing found offers to clear the filters, and clearing keeps the grouping', () => {
+    show('q=zzz&kind=income&group=article', { state: 'no-matches', groups: [] })
+    expect(screen.getByText('Ничего не нашлось')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Сбросить фильтры' }))
+    expect(went('replace')).toEqual({ group: 'article' })
+  })
+
+  it('EARS-908: a filter that names nothing is named, and only it is dropped', () => {
+    show('account=999&kind=expense', {
+      state: 'not-found',
+      notFound: [{ param: 'account', label: 'Счёт', value: '999' }],
+      groups: [],
+    })
+    expect(screen.getByText('Фильтр «Счёт»: такого значения нет')).toBeTruthy()
+    expect(screen.queryByRole('table')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Убрать «Счёт»' }))
+    expect(went('replace')).toEqual({ kind: 'expense' })
+  })
+
+  it('EARS-914: loading and a failed read have their own screens, the read can be repeated', () => {
+    render(createElement(OperationsLoading))
+    expect(screen.getByLabelText('Загружаем операции').getAttribute('aria-busy')).toBe('true')
+    const reset = vi.fn()
+    render(createElement(OperationsError, { error: new Error('x'), reset }))
+    expect(
+      within(screen.getByRole('alert')).getByText('Не удалось прочитать операции'),
+    ).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Попробовать снова' }))
+    expect(reset).toHaveBeenCalledOnce()
+  })
+})
+
+describe('the grouping control (spec 736 EARS-915)', () => {
+  it('EARS-915: opens by month and stands in every state of the list', () => {
+    for (const state of ['rows', 'empty-ledger', 'no-matches', 'not-found'] as const) {
+      show('', { state })
+      const tabs = within(screen.getByRole('tablist', { name: 'Группировка' })).getAllByRole('tab')
+      expect(tabs.map((tab) => tab.textContent)).toEqual(['нет', 'по месяцам', 'по статьям'])
+      expect(tabs[1]!.getAttribute('aria-selected')).toBe('true')
+      cleanup()
+    }
+  })
+
+  it('EARS-915: switching keeps filters, sorting, the card and figure mode, and goes to page one', () => {
+    show('figure=spent&cur=RUB&from=2026-12-01&sort=date-asc&page=3&op=7', {}, CARD)
+    choose('по статьям')
+    expect(router.push).not.toHaveBeenCalled()
+    expect(went('replace')).toEqual({
+      figure: 'spent',
+      cur: 'RUB',
+      from: '2026-12-01',
+      sort: 'date-asc',
+      op: '7',
+      group: 'article',
+    })
+  })
+
+  it('EARS-916/917: each group stands under its own header with its count and subtotal', () => {
+    show('')
+    const group = within(screen.getByRole('region', { name: 'Ноябрь 2026' }))
+    expect(group.getByText('1 операция')).toBeTruthy()
+    expect(group.getByText('расход').textContent).toBe('расход −100₽')
+    expect(group.getByText('Контрагент 5')).toBeTruthy()
+  })
+})
+
+describe('the card beside the list (spec 736 EARS-919)', () => {
+  it('EARS-919: on a wide window the card is a column and the list stays in reach', () => {
+    show('op=7', {}, CARD)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    const card = within(screen.getByRole('complementary', { name: 'Карточка операции' }))
+    expect(card.getByRole('heading', { name: 'Контрагент 7' })).toBeTruthy()
+    expect(screen.getByRole('region', { name: 'Декабрь 2026' })).toBeTruthy()
+    fireEvent.click(card.getByRole('button', { name: 'Следующая операция' }))
+    expect(went('replace')).toEqual({ op: '5' })
+  })
+
+  it('EARS-919: on a narrow window it opens over the list', () => {
+    windowIs(false)
+    show('op=7', {}, CARD)
+    expect(screen.queryByRole('complementary')).toBeNull()
+    expect(screen.getByRole('dialog', { name: 'Контрагент 7' })).toBeTruthy()
+  })
+
+  it('EARS-919: with no card open there is no empty column', () => {
+    show('')
+    expect(screen.queryByRole('complementary')).toBeNull()
+  })
+
+  it('EARS-908: opening the first card is a step of the history; the card reads only', () => {
+    show('kind=expense')
+    fireEvent.click(screen.getByRole('button', { name: 'Операция № 5: Контрагент 5' }))
+    expect(went('push')).toEqual({ kind: 'expense', op: '5' })
+    expect(router.push).toHaveBeenCalledOnce()
+    expect(router.replace).not.toHaveBeenCalled()
+    cleanup()
+    show('op=7', {}, CARD)
+    expect(
+      screen.queryByRole('button', { name: /Исправить|Сторнировать|Новая операция/ }),
+    ).toBeNull()
+  })
+
+  it('EARS-908: an operation that is not there is named', () => {
+    show('op=404')
+    expect(screen.getByText('Операция № 404 не найдена.')).toBeTruthy()
+  })
+
+  it('EARS-958: a reversed payment says so, links to the request and to its other half', () => {
+    show(
+      'op=7',
+      {},
+      {
+        ...CARD,
+        request: { id: 90, paymentReversed: true },
+        history: [
+          { id: 7, date: '2 декабря 2026', text: 'Операция № 7', current: true },
+          { id: 8, date: '2 декабря 2026', text: 'Сторно № 8, отменяет № 7', current: false },
+        ],
+      },
+    )
+    const card = within(screen.getByRole('complementary'))
+    expect(
+      card.getByText('Оплата сторнирована. Что делать с заявкой, решается отдельно.'),
+    ).toBeTruthy()
+    expect(card.getByRole('link', { name: 'Открыть заявку' }).getAttribute('href')).toBe(
+      '/p/finance/requests?request=90',
+    )
+    fireEvent.click(card.getByRole('button', { name: 'Сторно № 8, отменяет № 7' }))
+    expect(went('replace')).toEqual({ op: '8' })
+  })
+
+  it('EARS-911: a reader who may not open them learns that a note and a document exist', () => {
+    show('op=7', {}, { ...CARD, noteHidden: true, documents: { count: 1, files: null } })
+    const card = within(screen.getByRole('complementary'))
+    expect(card.getByText(/^1 документ\./)).toBeTruthy()
+    expect(card.getByText('Комментарий видят автор и финансовые роли.')).toBeTruthy()
+    expect(card.queryByRole('link', { name: /Скачать/ })).toBeNull()
+  })
+})
+
+describe('the sums and the figure over the list', () => {
+  it('EARS-907/920: a withheld sum gives its reason beside the own-currency sums that stay', () => {
+    show('', {
+      ahead: '1 впереди, ещё не посчитана',
+      sums: [
+        sum('расход', '−200 ₽'),
+        sum('доход', null, { reason: 'неизвестно, сколько рублей стоили EUR', own: '+500 €' }),
+      ],
+    })
+    const totals = within(screen.getByRole('group', { name: 'Итоги' }))
+    expect(totals.getByText('доход').textContent).toBe(
+      'доход — неизвестно, сколько рублей стоили EUR+500 €',
+    )
+    expect(totals.getByText('1 впереди, ещё не посчитана')).toBeTruthy()
+    expect(totals.getByText(/переводы, обмены и возвраты в итог не входят/)).toBeTruthy()
+  })
+
+  it('EARS-910: an open figure is named, says what it leaves out, and a filter leaves it', () => {
+    show('figure=spent&cur=RUB&from=2026-12-01', {
+      figure: { status: 'open', name: 'Потрачено', currency: 'RUB', text: '200 ₽', reason: null },
+    })
+    const note = within(screen.getByRole('status'))
+    expect(note.getByText('Цифра бюджета: Потрачено')).toBeTruthy()
+    expect(note.getByText(/Сторнированные пары и операции с будущей датой/)).toBeTruthy()
+    fireEvent.click(note.getByRole('button'))
+    expect(went('replace')).toEqual({ from: '2026-12-01' })
+  })
+
+  it('EARS-913: a figure that could not be opened is an alert about a wider list', () => {
+    show('figure=spent&cur=RUB', {
+      valuesAvailable: false,
+      figure: { status: 'unavailable', name: 'Потрачено' },
+    })
+    const alert = screen.getByRole('alert')
+    expect(alert.textContent).toContain('Цифру «Потрачено» открыть не удалось')
+    expect(alert.textContent).toContain('более широкий список')
+  })
+
+  it('EARS-913: without rouble values sorting by amount is off and says why', () => {
+    show('', { valuesAvailable: false })
+    const sorts = screen.getAllByRole('button', { name: /^Сумма/ }) as HTMLButtonElement[]
+    expect(sorts[0]!.disabled).toBe(true)
+    expect(sorts[0]!.title).toMatch(/сортировать по сумме нельзя/)
+    expect(screen.getByRole('alert').textContent).toContain('Рублёвые значения не посчитаны')
+  })
+})
+
+describe('the controls write the address (spec 736 EARS-908)', () => {
+  it('EARS-905: an article of the panel filters the list and leaves the other lines standing', () => {
+    show('page=2')
+    const panel = within(screen.getByRole('region', { name: 'Статьи' }))
+    fireEvent.click(panel.getByRole('button', { name: /^Сервисы/ }))
+    expect(went('replace')).toEqual({ article: '2' })
+    expect(panel.getByRole('button', { name: 'Переводы и взносы' })).toBeTruthy()
+  })
+
+  it('EARS-908: the search writes once the typing pauses, with the filters of that moment', () => {
+    vi.useFakeTimers()
+    show('kind=expense')
+    const box = screen.getByRole('searchbox')
+    fireEvent.change(box, { target: { value: 'обл' } })
+    fireEvent.change(box, { target: { value: 'облако ' } })
+    expect(router.replace).not.toHaveBeenCalled()
+    act(() => void vi.advanceTimersByTime(400))
+    expect(router.replace).toHaveBeenCalledOnce()
+    expect(went('replace')).toEqual({ kind: 'expense', q: 'облако' })
+  })
+
+  it('EARS-908: sorting by the column already chosen turns its direction', () => {
+    show('')
+    fireEvent.click(screen.getAllByRole('button', { name: 'Дата: по убыванию' })[0]!)
+    expect(went('replace')).toEqual({ sort: 'date-asc' })
+  })
+})
