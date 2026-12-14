@@ -77,3 +77,13 @@ prefixes are the acceptance seed's own titles. 0 px horizontal overflow and no t
   open: `details` (a request awaiting a decision), `form` («Новая заявка», empty), `form-errors` (a refused submit: a sum
   with three decimals, an account in another currency without its sum; nothing was filed), `bulk` (the plan of «Отметить
   все … как оплаченные» with the rows left out; a preview, nothing was posted).
+
+## Review fixes (fix round 10)
+
+Same stand and seed, plus two test requests «Приёмка 730 …» (one paid, 1 234,50 ₽; one refused). Re-shot where the fix
+shows: `sweep-overview-{390,1280,1440,1920,2560}-light.png`, `sweep-overview-{1440,2560}-dark.png`, every
+`sweep-requests-queue-*`, both `sweep-requests-liabilities-*`, and the `details`, `form` and `form-errors` sheets. The
+other frames predate the two requests, so their totals differ by that sum.
+
+- `overlay-operations-mixed-390-light.png` — a «Куда ушли деньги» row in `$`: on a phone each operation's own amount is
+  the second line under its value.
