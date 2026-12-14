@@ -418,6 +418,7 @@ export type {
 export { getOperationsRegister } from './register/register'
 export type {
   OperationsRegister,
+  RegisterFigureMode,
   RegisterGroupHeader,
   RegisterPanel,
   RegisterRow,

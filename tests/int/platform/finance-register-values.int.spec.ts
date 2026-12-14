@@ -574,8 +574,24 @@ describe('a kept rouble value', () => {
       before.rows.map((row) => row.operationId),
     )
     expect(register.rows.every((row) => row.value.status !== 'known')).toBe(true)
+    // A figure that cannot be opened says so: these rows are the filters', not the figure's.
+    for (const [cur, currency] of [
+      ['USD', 'USD'],
+      [null, null],
+    ] as const) {
+      const unopened = await read(at({ article: 'none' }, { figure: 'expenses', cur }))
+      expect(unopened.figure).toEqual({ status: 'unavailable', figure: 'expenses', currency })
+      expect(shown(unopened.totals.figure)).toEqual({ withheld: 'unavailable' })
+      expect(unopened.rows.length).toBeGreaterThan(0)
+      for (const row of unopened.rows) {
+        expect(row.value).toMatchObject({ status: 'withheld', reason: 'unavailable' })
+      }
+    }
+    expect(register.figure).toBeNull()
     // The failure is not kept.
     spy.fail = false
+    const opened = await read(at({ article: 'none' }, { figure: 'expenses', cur: 'USD' }))
+    expect(opened.figure).toEqual({ status: 'open', figure: 'expenses', currency: 'USD' })
     expect((await read()).valuesAvailable).toBe(true)
   })
 })

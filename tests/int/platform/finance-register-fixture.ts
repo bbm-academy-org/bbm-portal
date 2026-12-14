@@ -257,7 +257,7 @@ export type Told = {
 
 /**
  * One operation of every kind, with fees, a partly repaid foreign debt, a repaid
- * rouble debt, reversals (one of them dated ahead, one itself reversed), an
+ * rouble debt, dollars paying rouble bills and debts, reversals (one of them dated ahead, one itself reversed), an
  * operation before the budget's start and two dated ahead.
  */
 export async function seedRichLedger() {
@@ -295,7 +295,7 @@ export async function seedRichLedger() {
   const contribute = async (on: string, amount: bigint) =>
     tell(
       await direct(refs, { kind: 'contribution', amount, occurredOn: on, memberId: refs.memberId }),
-      { on, kind: 'contribution', project: [refs.fund] },
+      { on, kind: 'contribution', project: [refs.fund], words: 'Фонд BBM' },
     )
   const early = await contribute('2026-01-10', 1_000_000n)
   const earlySpend = tell(
@@ -336,6 +336,7 @@ export async function seedRichLedger() {
       project: [refs.fund],
       accounts: [refs.rub, refs.usd],
       currencies: ['RUB', 'USD'],
+      words: 'Фонд BBM',
     },
   )
   const subscription = await paidRequest(
@@ -405,6 +406,7 @@ export async function seedRichLedger() {
       kind: 'transfer',
       project: [refs.fund],
       accounts: [refs.rub, refs.reserve],
+      words: 'Фонд BBM',
     },
   )
   // A member pays 30 USD himself; 20 of them are repaid from the dollar account.
@@ -549,12 +551,81 @@ export async function seedRichLedger() {
     {
       on: '2026-06-01',
       kind: 'conversion',
-      // The exchange result is recorded on the fund (EARS-328).
-      project: [refs.fund],
+      // An exchange without a fee spends on no project; its result is nobody's (EARS-345).
+      project: [],
       accounts: [refs.usd, refs.rub],
       currencies: ['RUB', 'USD'],
     },
   )
+  // Rouble bills of 1 000 paid with 10 USD that cost 900: the expense is the bill's
+  // project's, the gain of 100 no project's.
+  const fxSpend = async (on: string, projectId: number, project: string, counts: boolean) => {
+    const { operation } = await paidRequest(
+      refs,
+      { amount: 100_000n, projectId },
+      { occurredOn: on, accountId: refs.usd, paidAmount: 1_000n, paidCurrency: 'USD' },
+    )
+    const facts = {
+      on,
+      kind: 'expense' as const,
+      article: refs.services,
+      project: [projectId],
+      counterparty: refs.vendor,
+      accounts: [refs.usd],
+      currencies: ['USD'],
+      words: `Хостинг Сервисы ${project} Вендор`,
+      counts,
+    }
+    tell(operation, { ...facts, source: 'request' })
+    return { operation, facts }
+  }
+  const fxPaid = (await fxSpend('2026-06-02', refs.school, 'Школа', true)).operation
+  const fxCancelled = await fxSpend('2026-06-03', refs.media, 'Медиа', false)
+  tell((await reverseOperation(APPROVER, fxCancelled.operation)).id, {
+    ...fxCancelled.facts,
+    source: 'reversal',
+  })
+  // Rouble debts of 500 repaid in dollars: 6 USD that cost 540, and 1 USD of fee on top once.
+  const fxRepaid = async (projectId: number, project: string, amount: bigint, fee?: bigint) => {
+    const own = await paidRequest(
+      refs,
+      {
+        amount: 50_000n,
+        occurredOn: '2026-06-04',
+        alreadyPaid: true,
+        personalFunds: true,
+        projectId,
+        counterpartyId: refs.agency,
+      },
+      { occurredOn: '2026-06-04' },
+    )
+    tell(own.operation, {
+      on: '2026-06-04',
+      kind: 'expense',
+      source: 'request',
+      article: refs.services,
+      project: [projectId],
+      counterparty: refs.agency,
+      accounts: [],
+      words: `Хостинг Сервисы ${project} Агентство`,
+    })
+    await reimburse(own.item, {
+      occurredOn: '2026-06-05',
+      accountId: refs.usd,
+      amount,
+      ...(fee === undefined ? {} : { agentFeeAmount: fee }),
+    })
+    return tell(await lastId(), {
+      on: '2026-06-05',
+      kind: 'reimbursement',
+      project: fee === undefined ? [] : [refs.fund],
+      accounts: [refs.usd],
+      currencies: ['USD'],
+      words: fee === undefined ? '' : 'Фонд BBM',
+    })
+  }
+  const fxRepaidBare = await fxRepaid(refs.media, 'Медиа', 600n)
+  const fxRepaidWithFee = await fxRepaid(refs.school, 'Школа', 700n, 100n)
   return {
     refs,
     told,
@@ -578,6 +649,9 @@ export async function seedRichLedger() {
       billed,
       income,
       sold,
+      fxPaid,
+      fxRepaidBare,
+      fxRepaidWithFee,
     },
   }
 }

@@ -7,6 +7,7 @@ import { sql } from 'drizzle-orm'
 import type { PlatformTx } from '@/lib/platform/db/transaction'
 
 import type { RegisterKind, RegisterSource } from './address'
+import { PROJECT_OF_POSTING } from './facts'
 
 export type OwnAmount = { currency: string; amount: bigint }
 export type NamedRef = { id: number; name: string }
@@ -90,12 +91,12 @@ export async function rowFacts(
   const postings = await tx.execute(sql`
     select p.operation_id, p.account_id, a.name as account, a.kind, a.is_system, p.currency,
            p.amount::text as amount, p.category_id, c.name as category,
-           p.project_id, pr.name as project, p.product_id, pd.name as product,
+           pr.id as project_id, pr.name as project, p.product_id, pd.name as product,
            p.member_id, mb.name as member
       from core.finance_posting p
       join core.finance_account a on a.id = p.account_id
       left join core.finance_category c on c.id = p.category_id
-      left join core.finance_project pr on pr.id = p.project_id
+      left join core.finance_project pr on pr.id = ${PROJECT_OF_POSTING}
       left join core.finance_product pd on pd.id = p.product_id
       left join core.member mb on mb.id = p.member_id
      where p.operation_id in (${ids})

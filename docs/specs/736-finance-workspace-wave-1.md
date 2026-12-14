@@ -280,7 +280,13 @@ Ids take the free block 901–999.
   say so and name the member rather than show an empty account.
 - **EARS-905.** The register shall filter by period, kind, article or article
   group, project, counterparty, account, currency, source, and free text.
-  Filters combine with «and». The article panel shall offer the groups with
+  Filters combine with «and». An operation's project is the one its expense, fee,
+  income or contribution is recorded on, so that for one project the expenses equal
+  the dashboard's line. The recorded exchange result gives an operation no project,
+  though the ledger keeps it on the fund (spec 338 EARS-345): a foreign-currency
+  payment of one project is not also the fund's, and an exchange, a transfer or a
+  reimbursement without a fee has no project. The row, the filter, the text search
+  and every sum read it the same way. The article panel shall offer the groups with
   their articles and, after them, three lines for the operations that carry no
   article: **«Без статьи»** — expenses without one; **«Доходы»** — every income,
   until articles for income exist (EARS-926); **«Переводы и взносы»** —
@@ -312,8 +318,12 @@ Ids take the free block 901–999.
   reversal are listed, marked, and enter no total, as on the dashboard (spec 338
   EARS-340). WHILE the reversal is dated ahead, the original is still in force and
   counts until that day. WHERE a reversal is dated before its original, it stands
-  alone until the original's day: it lowers the own-currency totals, and the rouble
-  sums are withheld, because the dashboard withholds its own. Sums are made from exact values, never from rounded ones on screen.
+  alone until the original's day. IF the original is an expense, an income, a
+  contribution or an operation with a fee, THEN that reversal lowers the
+  own-currency totals by it, and the rouble sums are withheld, because the dashboard
+  withholds its own. The early reversal of a transfer or a reimbursement
+  without a fee does neither, and an operation in which two currencies meet has no
+  early reversal: the ledger refuses it (spec 338 EARS-314/328). Sums are made from exact values, never from rounded ones on screen.
   WHERE an account filter is set, the register shall also show money in, money
   out and the net movement of that account in its own currency; with no other
   filter set, the net movement equals the account's balance, which includes
@@ -418,7 +428,9 @@ Ids take the free block 901–999.
   never served after one of them has. IF that run fails, THEN the rows, the
   filters and the own-currency totals shall still be shown, the rouble values
   shall be withheld with the reason, and sorting by amount shall be unavailable
-  and say so.
+  and say so. IF it fails for an address in figure mode, THEN the register shall say
+  that the figure could not be opened and that the rows shown are those of the
+  filters, not of the figure.
 - **EARS-914.** The register shall have its own empty ledger, nothing-found,
   loading and error states; «nothing found» shall offer to clear the filters.
 
@@ -1030,9 +1042,13 @@ these either:
   day, as on the dashboard (EARS-907, 912), and is left out of figure mode (EARS-910);
 - an operation whose reversal is dated ahead counts until that day, as on the
   dashboard (EARS-907);
-- a reversal dated before its original stands alone until the original's day: it
-  lowers the own-currency totals, and the rouble sums are withheld, as on the
-  dashboard (EARS-907);
+- a reversal dated before its original stands alone until the original's day: where
+  the original counts in a total, it lowers the own-currency totals and the rouble
+  sums are withheld, as on the dashboard (EARS-907);
+- the recorded exchange result gives an operation no project, as on the dashboard
+  (EARS-905);
+- an address in figure mode whose values could not be computed says that the figure
+  could not be opened (EARS-913);
 - an expense's fee stands under the article of its purpose, as posting records it
   and the dashboard counts it; only fees without an article stand under «Комиссии к
   операциям» (EARS-917, 918);

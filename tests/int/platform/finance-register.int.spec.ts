@@ -24,6 +24,7 @@ import {
   type OperationsRegister,
   type RegisterRow,
 } from '@/lib/finance/register/register'
+import type { OwnAmount } from '@/lib/finance/register/rows'
 import type { RegisterSum } from '@/lib/finance/register/values'
 import { closePlatformDb, getPlatformDb } from '@/lib/platform/db/client'
 
@@ -34,6 +35,7 @@ import {
   ledgerIds,
   NEXT_WEEK,
   pinMoscowDay,
+  repayPart,
   resetRegisterLedger,
   seedRegisterRefs,
   seedRichLedger,
@@ -77,6 +79,16 @@ const sumRows = (rows: RegisterRow[]) =>
     if (row.value.status !== 'known') throw new Error(`#${row.operationId} has no value`)
     return total + row.value.amount
   }, 0n)
+
+const addOwn = (lists: OwnAmount[][]): OwnAmount[] => {
+  const sums = new Map<string, bigint>()
+  for (const { currency, amount } of lists.flat()) {
+    sums.set(currency, (sums.get(currency) ?? 0n) + amount)
+  }
+  return [...sums]
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([currency, amount]) => ({ currency, amount }))
+}
 
 afterEach(() => vi.useRealTimers())
 afterAll(async () => {
@@ -199,7 +211,7 @@ describe('the register over a ledger with every kind of operation', () => {
         const name = `${cur} ${figure} ${JSON.stringify(filters)}`
         for (const group of REGISTER_GROUPS) {
           const register = await read(at(filters, { figure, cur, group }))
-          expect(register.figure, name).toEqual({ figure, currency: cur })
+          expect(register.figure, name).toEqual({ status: 'open', figure, currency: cur })
           expect(shown(register.totals.figure), name).toEqual(dashed(expected))
           expect({ amount: sumRows(register.rows) }, name).toEqual(dashed(expected))
           expect(
@@ -293,16 +305,28 @@ describe('the register over a ledger with every kind of operation', () => {
     pinMoscowDay(TODAY)
     const { totals } = await read(at())
     expect(totals.own).toEqual({
-      // 70 + 310 + 205 + 50 + 222 + 40 + 950 RUB, and the fees of the exchange and the transfer.
+      // 70 + 310 + 205 + 50 + 222 + 40 + 950 + 500 + 500 RUB, and the fees of the exchange and
+      // the transfer; 40 USD, 10 for a rouble bill, and the fee of 1 for a repayment.
       expenses: [
         {
           currency: 'RUB',
-          amount: 7_000n + 31_000n + 20_500n + 5_000n + 22_200n + 4_000n + 95_000n + 6_500n,
+          amount:
+            7_000n + 31_000n + 20_500n + 5_000n + 22_200n + 4_000n + 95_000n + 100_000n + 6_500n,
         },
-        { currency: 'USD', amount: 4_000n },
+        { currency: 'USD', amount: 4_000n + 1_000n + 100n },
       ],
-      articleExpenses: expect.any(Array),
-      fees: [{ currency: 'RUB', amount: 500n + 6_500n }],
+      // The same without the fees that have no article; the banner's fee is in its article.
+      articleExpenses: [
+        {
+          currency: 'RUB',
+          amount: 7_000n + 31_000n + 20_000n + 5_000n + 22_200n + 4_000n + 95_000n + 100_000n,
+        },
+        { currency: 'USD', amount: 5_000n },
+      ],
+      fees: [
+        { currency: 'RUB', amount: 500n + 6_500n },
+        { currency: 'USD', amount: 100n },
+      ],
       income: [{ currency: 'RUB', amount: 123_400n }],
       contributions: [{ currency: 'RUB', amount: 6_000_000n }],
     })
@@ -361,6 +385,7 @@ describe('the register over a ledger with every kind of operation', () => {
         article: article as RegisterFilters['article'],
       })),
       { project: refs.media },
+      { project: refs.fund },
       { project: 'none' },
       { counterparty: refs.vendor },
       { counterparty: 'none' },
@@ -372,6 +397,7 @@ describe('the register over a ledger with every kind of operation', () => {
       { q: 'хОстинг' },
       { q: 'Реклама' },
       { q: 'агентство' },
+      { q: 'фонд' },
       { q: '100%_нет' },
     ]
     const pairs = one.flatMap((a, i) => one.slice(i + 1).map((b) => ({ ...a, ...b })))
@@ -432,6 +458,17 @@ describe('the register over a ledger with every kind of operation', () => {
             `${group} ${part}`,
           ).toBe(amount(totals[part]))
         }
+        for (const part of [
+          'expenses',
+          'articleExpenses',
+          'fees',
+          'income',
+          'contributions',
+        ] as const) {
+          expect(addOwn(groups.map((header) => header.own[part])), `${group} own ${part}`).toEqual(
+            totals.own[part],
+          )
+        }
       }
       const { panel, totals } = whole
       expect(
@@ -449,10 +486,79 @@ describe('the register over a ledger with every kind of operation', () => {
     expect({ amount: amount(panel.none.expenses) + amount(panel.fees) }).toEqual(
       dashed(lines.get('c0')!),
     )
-    // 200 RUB without an article; fees of 50 (exchange), 15 (transfer) and 5 (that expense).
+    // 200 RUB without an article; fees of 50 (exchange), 15 (transfer), 5 (that expense) and
+    // 1 USD that cost 90 RUB (a repayment).
     // The banner's fee of 10 RUB is in its article, as posted.
     expect(shown(panel.none.expenses)).toEqual({ amount: 20_000n })
-    expect(shown(panel.fees)).toEqual({ amount: 7_000n })
+    expect(shown(panel.fees)).toEqual({ amount: 16_000n })
+  })
+
+  it('EARS-905: every project, and none, is what the dashboard counts for it, and no operation is in two', async () => {
+    pinMoscowDay(TODAY)
+    const amount = (sum: RegisterSum) => {
+      if (sum.status !== 'known') throw new Error('withheld')
+      return sum.amount
+    }
+    const view = await dashboard()
+    const { items } = (await getBudgetDisplayReading(MEMBER, 'RUB'))!.reading
+    const worth = (projectId: number | null, mine: (categoryId: number | null) => boolean) =>
+      items.reduce(
+        (sum, item) =>
+          item.kind === 'expense' &&
+          item.value.status === 'known' &&
+          item.projectId === projectId &&
+          mine(item.categoryId)
+            ? sum + item.value.amount
+            : sum,
+        0n,
+      )
+    const projects = await getPlatformDb().execute(sql`select id from core.finance_project`)
+    const every = [...(projects.rows as { id: number }[]).map((row) => Number(row.id)), 'none']
+    expect(every).toHaveLength(4)
+    for (const period of [{ from: view.startsOn, to: TODAY }, {}]) {
+      const whole = await read(at(period))
+      const parts: OperationsRegister[] = []
+      for (const project of every as (number | 'none')[]) {
+        const register = await read(at({ ...period, project }))
+        parts.push(register)
+        for (const row of register.rows) {
+          expect(row.project?.id ?? 'none', `#${row.operationId}`).toBe(project)
+        }
+        if (period.from === undefined) continue
+        const id = project === 'none' ? null : project
+        const line = view.breakdown.project.lines.find(({ key }) => key === `p${id ?? 0}`)
+        const name = `project ${project}`
+        expect(shown(register.totals.expenses), name).toEqual(
+          line === undefined ? { amount: 0n } : dashed(line.value),
+        )
+        // The very operations of the line, not only their sum.
+        const counted = register.rows.filter(
+          (row) => !row.reversed && !row.ahead && (row.kind === 'expense' || row.fee !== null),
+        )
+        expect(counted.map((row) => row.operationId).sort(), name).toEqual(
+          (line?.rows ?? []).map((row) => row.operationId).sort(),
+        )
+        for (const article of register.panel.articles) {
+          expect(amount(article.expenses), `${name} article ${article.id}`).toBe(
+            worth(id, (categoryId) => categoryId === article.id),
+          )
+        }
+        expect(amount(register.panel.none.expenses) + amount(register.panel.fees), name).toBe(
+          worth(id, (categoryId) => categoryId === null),
+        )
+      }
+      const listed = parts.flatMap(ids)
+      expect([...listed].sort((a, b) => a - b)).toEqual([...ids(whole)].sort((a, b) => a - b))
+      for (const part of ['expenses', 'income', 'contributions', 'exchangeResult'] as const) {
+        expect(
+          parts.reduce((sum, { totals }) => sum + amount(totals[part]), 0n),
+          part,
+        ).toBe(amount(whole.totals[part]))
+      }
+      expect(addOwn(parts.map(({ totals }) => totals.own.expenses))).toEqual(
+        whole.totals.own.expenses,
+      )
+    }
   })
 
   it('EARS-918: choosing an article does not blank the others', async () => {
@@ -535,6 +641,15 @@ describe('the register over a ledger with every kind of operation', () => {
     expect((await read(at({ account: id }))).notFound).toEqual([
       { param: 'account', value: String(id) },
     ])
+  })
+
+  it('EARS-908: a character no text can hold is refused by name, not by the database', async () => {
+    pinMoscowDay(TODAY)
+    for (const param of ['q', 'currency']) {
+      const register = await read(parseRegisterAddress({ [param]: 'U\u0000SD' }))
+      expect(register.notFound).toEqual([{ param, value: 'U\u0000SD' }])
+      expect(register.rows).toEqual([])
+    }
   })
 
   it('EARS-906: the note is searched only for those who may read it', async () => {
@@ -636,6 +751,82 @@ describe('paging', () => {
 })
 
 describe('reversal chains', () => {
+  it('EARS-909: a reversal in force beside its original stands on the dashboard’s counterparty line', async () => {
+    pinMoscowDay(TODAY)
+    await resetRegisterLedger()
+    const refs = await seedRegisterRefs()
+    const paid = await direct(refs, {
+      kind: 'expense',
+      amount: 10_000n,
+      purposeId: refs.hosting,
+      projectId: refs.school,
+      counterpartyId: refs.vendor,
+      occurredOn: '2026-12-01',
+    })
+    // Reversed as of next week, and that reversal reversed as of last week: until next week
+    // the dashboard counts the spend twice, the second time without an intake item.
+    const ahead = await reverseOperation(APPROVER, paid, { occurredOn: NEXT_WEEK })
+    const again = await reverseOperation(APPROVER, ahead.id, { occurredOn: '2026-12-05' })
+    const { lines } = (await dashboard()).breakdown.counterparty
+    expect(lines.map((line) => line.key).sort()).toEqual(['k0', `k${refs.vendor}`])
+    for (const [counterparty, key, id] of [
+      [refs.vendor, `k${refs.vendor}`, paid],
+      ['none', 'k0', again.id],
+    ] as const) {
+      const opened = await read(at({ counterparty }, { figure: 'expenses', cur: 'RUB' }))
+      expect(shown(opened.totals.figure), key).toEqual(
+        dashed(lines.find((line) => line.key === key)!.value),
+      )
+      expect(ids(opened), key).toEqual([id])
+    }
+  })
+
+  it('EARS-907: the early reversal of a transfer or a repayment without a fee changes no total', async () => {
+    pinMoscowDay(TODAY)
+    await resetRegisterLedger()
+    const refs = await seedRegisterRefs()
+    await direct(refs, {
+      kind: 'expense',
+      amount: 10_000n,
+      purposeId: refs.hosting,
+      projectId: refs.school,
+    })
+    const before = (await read(at())).totals
+    const moved = async (feeAmount?: bigint) =>
+      direct(refs, {
+        kind: 'transfer',
+        amount: 5_000n,
+        counterAccountId: refs.reserve,
+        occurredOn: NEXT_WEEK,
+        ...(feeAmount === undefined ? {} : { feeAmount, feeCurrency: 'RUB' }),
+      })
+    for (const id of [await moved(), await repayPart(refs, NEXT_WEEK, refs.rub, 'RUB', 1_000n)]) {
+      await reverseOperation(APPROVER, id, { occurredOn: TODAY })
+      const { totals } = await read(at())
+      expect(totals.own).toEqual(before.own)
+      expect(shown(totals.expenses)).toEqual({ amount: 10_000n })
+      expect(dashed((await dashboard()).glass.spent)).toEqual({ amount: 10_000n })
+    }
+    // Where two currencies meet there is no such reversal: the ledger refuses it.
+    const exchanged = await direct(refs, {
+      kind: 'conversion',
+      amount: 900_000n,
+      paidAmount: 10_000n,
+      paidCurrency: 'USD',
+      counterAccountId: refs.usd,
+      occurredOn: NEXT_WEEK,
+    })
+    await expect(reverseOperation(APPROVER, exchanged, { occurredOn: TODAY })).rejects.toThrow(
+      'не может предшествовать',
+    )
+    // With a fee it gives the fee back, and the dashboard withholds its own sums.
+    await reverseOperation(APPROVER, await moved(300n), { occurredOn: TODAY })
+    const { totals } = await read(at())
+    expect(totals.own.expenses).toEqual([{ currency: 'RUB', amount: 9_700n }])
+    expect(shown(totals.expenses)).toEqual(dashed((await dashboard()).glass.spent))
+    expect(totals.expenses.status).toBe('withheld')
+  })
+
   it('EARS-907: any chain, dated in any order, counts as the dashboard’s replay counts it', async () => {
     pinMoscowDay(TODAY)
     await resetRegisterLedger()

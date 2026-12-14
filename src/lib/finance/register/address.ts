@@ -142,6 +142,9 @@ function dateOf(value: string): string | null {
     : null
 }
 
+/** PostgreSQL text cannot hold U+0000, so such a value cannot be looked for at all. */
+const textOf = (value: string): string | null => (value.includes('\u0000') ? null : value)
+
 const oneOf =
   <T extends string>(allowed: readonly T[]) =>
   (value: string): T | null =>
@@ -192,9 +195,9 @@ export function parseRegisterAddress(source: AddressSource): RegisterAddress {
     product: filter('product', idOf),
     counterparty: filter('counterparty', idOr(['none'] as const)),
     account: filter('account', idOf),
-    currency: filter('currency', (value) => value),
+    currency: filter('currency', textOf),
     source: filter('source', oneOf(REGISTER_SOURCES)),
-    q: read('q'),
+    q: filter('q', textOf),
   }
 
   let figure = filter('figure', oneOf(REGISTER_FIGURES))

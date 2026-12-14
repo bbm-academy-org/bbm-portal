@@ -17,6 +17,17 @@
 import { sql, type SQL } from 'drizzle-orm'
 
 /**
+ * The project a posting gives its operation (spec 736 EARS-905), for the filters,
+ * the sums and the row alike: what was spent, earned or contributed says whose the
+ * operation is. The recorded exchange result sits on the fund only because posting
+ * needs a project there (`realizedFxPostings`), and the dashboard counts it for no
+ * project (spec 338 EARS-345), so it gives none. `p` is the posting, `a` its account.
+ */
+export const PROJECT_OF_POSTING = sql.raw(
+  `case when a.kind in ('expense', 'income', 'equity') then p.project_id end`,
+)
+
+/**
  * The CTEs `standing`, `legs`, `amounts` and `ops`; the statement must open with
  * `with recursive`. `root` narrows them to the chain of one first operation.
  */
@@ -39,7 +50,8 @@ export function operationFacts(today: string, root?: number): SQL {
         from chain
     ),
     legs as materialized (
-      select p.id, p.operation_id, p.account_id, p.currency, p.project_id, p.category_id,
+      select p.id, p.operation_id, p.account_id, p.currency, p.category_id,
+             ${PROJECT_OF_POSTING} as project_id,
              p.product_id, a.kind as account_kind, not a.is_system as money, p.amount as raw,
              case when s.depth % 2 = 0 then p.amount else -p.amount end as n
         from core.finance_posting p
@@ -94,7 +106,10 @@ export function operationFacts(today: string, root?: number): SQL {
       select o.id, o.occurred_on, o.source, o.reverses, s.root_id, s.active, s.ahead, k.kind,
              case when s.depth % 2 = 0 then 1 else -1 end as sign,
              coalesce(o.purpose_id, first.purpose_id) as purpose_id,
-             i.counterparty_id, i.note, i.created_by as item_author, w.currencies,
+             i.counterparty_id,
+             -- The dashboard's line: only an operation's own intake item names one (spec 584 EARS-716).
+             case when o.id = s.root_id then i.counterparty_id end as line_counterparty_id,
+             i.note, i.created_by as item_author, w.currencies,
              case when k.kind = 'expense' then k.first_expense end as main_posting,
              case when k.kind = 'expense' then main.category_id end as article_id,
              case

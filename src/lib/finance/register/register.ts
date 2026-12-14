@@ -68,6 +68,15 @@ export type RegisterTotals = {
   figure: RegisterSum | null
 }
 
+/**
+ * Figure mode (EARS-909). `unavailable`: the address names a figure, but the replay
+ * failed, so it could not be opened. The rows are then those of the filters, a wider
+ * list than the figure's, and the screen has to say so (EARS-913).
+ */
+export type RegisterFigureMode =
+  | { status: 'open'; figure: RegisterFigure; currency: string }
+  | { status: 'unavailable'; figure: RegisterFigure; currency: string | null }
+
 /** `key`: `YYYY-MM`, or an article id as text, `none`, `income`, `internal`. */
 export type RegisterGroupHeader = { key: string; name: string | null } & RegisterTotals
 
@@ -99,8 +108,8 @@ export type OperationsRegister = {
   ledgerEmpty: boolean
   /** Filters that name nothing; the list is empty then (EARS-908). */
   notFound: RegisterInvalidParam[]
-  /** Figure mode as it is in force; null outside it. */
-  figure: { figure: RegisterFigure; currency: string } | null
+  /** Null outside figure mode. */
+  figure: RegisterFigureMode | null
   /** False when the replay failed: no rouble value, no figure, no sorting by amount. */
   valuesAvailable: boolean
   page: number
@@ -298,7 +307,7 @@ function figureConditions(
   if (filters.to !== null) out.push(sql`o.occurred_on <= ${filters.to}::date`)
   cut(filters.article, sql`l.category_id`)
   cut(filters.project, sql`l.project_id`)
-  cut(filters.counterparty, sql`o.counterparty_id`)
+  cut(filters.counterparty, sql`o.line_counterparty_id`)
   return out
 }
 
@@ -321,14 +330,18 @@ async function readRegister(
   const reader = { seesNotes, memberId: seesNotes ? null : await readerMemberId(tx, actor) }
 
   const notFound = [...address.invalid, ...(await missingRecords(tx, filters))]
-  let figure: OperationsRegister['figure'] = null
+  let figure: Extract<RegisterFigureMode, { status: 'open' }> | null = null
   if (address.figure !== null && valuation !== null) {
     const currency = address.cur ?? valuation.defaultCurrency
     if (valuation.startsOn === null) notFound.push({ param: 'figure', value: address.figure })
     else if (!valuation.candidates.some((one) => one.code === currency && !one.disabled)) {
       notFound.push({ param: 'cur', value: currency })
-    } else figure = { figure: address.figure, currency }
+    } else figure = { status: 'open', figure: address.figure, currency }
   }
+  const mode: RegisterFigureMode | null =
+    address.figure !== null && valuation === null
+      ? { status: 'unavailable', figure: address.figure, currency: address.cur }
+      : figure
   const nothing = notFound.length > 0 ? [sql`false`] : []
 
   const figureWhere =
@@ -521,7 +534,7 @@ async function readRegister(
         income: combine({ income: 1n }),
         contributions: combine({ contributions: 1n }),
       },
-      figure: figure === null ? null : sum('figure'),
+      figure: mode === null ? null : sum('figure'),
     }
   }
 
@@ -541,7 +554,7 @@ async function readRegister(
       reversed: !standing.active && !standing.ahead,
       ahead: standing.ahead,
       value:
-        figure === null
+        mode === null
           ? cellOf(fact.kind, body.roubles === true, standing, sums, valuation)
           : sumOf(sums.figure, valuation, true),
       feeValue: feeValueOf(fact, standing, sums, valuation),
@@ -576,7 +589,7 @@ async function readRegister(
     today,
     ledgerEmpty: of('ledger')[0]?.any !== true,
     notFound,
-    figure,
+    figure: mode,
     valuesAvailable: valuation !== null,
     page: Math.min(address.page, pages),
     pages,

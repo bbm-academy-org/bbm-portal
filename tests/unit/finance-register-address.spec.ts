@@ -50,6 +50,16 @@ describe('the register address (spec 736 EARS-908)', () => {
     )
   })
 
+  it('EARS-908: text the database cannot hold is named and kept, like any unread value', () => {
+    for (const param of ['q', 'currency']) {
+      const address = parse(`${param}=a%00b`)
+      expect(address.invalid).toEqual([{ param, value: 'a\u0000b' }])
+      expect(address.filters).toEqual(EMPTY_REGISTER_FILTERS)
+      expect(round(`${param}=a%00b`)).toBe(`${param}=a%00b`)
+    }
+    expect(parse('q=%D0%B1%F0%9F%99%82&currency=USD').invalid).toEqual([])
+  })
+
   it('EARS-908: view parameters outside the contract fall back to the default', () => {
     expect(parse('group=week&sort=name&page=0&size=7')).toEqual(DEFAULT_REGISTER_ADDRESS)
     expect(parse('group=none').group).toBe('none')
