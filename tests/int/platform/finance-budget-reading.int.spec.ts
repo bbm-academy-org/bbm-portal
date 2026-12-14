@@ -433,3 +433,22 @@ describe('the dashboard in a reporting currency the ledger does not register (sp
     expect(loaded?.display.precisions.get('EUR')).toBe(2)
   })
 })
+
+describe('«одобрено к оплате» (spec 584 §I, #704)', () => {
+  it('EARS-733: counts approved and not yet posted expense items only', async () => {
+    const refs = await seedRefs()
+    await contribute(refs, 100_000n)
+    const committed = async () => (await getBudgetDisplayReading(MEMBER, 'RUB'))?.committed
+    expect(await committed()).toEqual(known(0n))
+
+    await submitted(request(refs, { amount: 1_000n }))
+    expect(await committed()).toEqual(known(0n))
+
+    const unpaid = await submitted(request(refs, { amount: 10_000n }))
+    await approveExpenseRequest(APPROVER, unpaid.id)
+    expect(await committed()).toEqual(known(10_000n))
+
+    await paid(request(refs, { amount: 30_000n }), '2026-02-02', refs.bankId)
+    expect(await committed()).toEqual(known(10_000n))
+  })
+})

@@ -143,6 +143,7 @@ function dashboard(
   })
   return buildBudgetDashboard({
     reading,
+    committed: { status: 'known', amount: 0n },
     today: options.today ?? TODAY,
     period: parseBudgetPeriod(options.period),
     operations: options.meta ?? new Map(),
@@ -203,9 +204,9 @@ describe('budget dashboard (spec 584)', () => {
     expect(view.months[5]!.partial).toBe('current')
     expect(view.runway.averagedMonths).toEqual(['2026-03', '2026-04', '2026-05'])
     expect(view.runway.avgGross).toEqual({ status: 'known', amount: 40_000_00n })
-    // EARS-707: remaining × N ÷ Σ gross, one decimal toward zero.
-    // remaining = 1 000 000 − 157 000 = 843 000; × 3 ÷ 120 000 = 21.075 → 21.0
-    expect(view.runway).toMatchObject({ case: 'value', months: '21,0', n: 3 })
+    // EARS-734: the last month (50 000) is the higher burn, not the average (40 000).
+    // remaining = 1 000 000 − 157 000 = 843 000; ÷ 50 000 = 16.86 → 16.8
+    expect(view.runway).toMatchObject({ case: 'value', months: '16,8', n: 3, divisor: 'last' })
     expect(view.glass.shareUsed).toBe('15,7')
     expect(view.glass.state).toBe('normal')
     expectSums(view)
@@ -231,7 +232,7 @@ describe('budget dashboard (spec 584)', () => {
     expectSums(view)
   })
 
-  it('EARS-707: decides the runway cases in their stated order', () => {
+  it('EARS-734: decides the runway cases in their stated order', () => {
     const overrun = dashboard([spend('2026-02-05', 2_000_00n, FUND, TEAM)], { limit: 1_000_00n })
     expect(overrun.runway.case).toBe('exhausted')
     expect(overrun.glass.state).toBe('overflow')

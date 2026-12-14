@@ -74,6 +74,8 @@ export type BudgetDashboardInput = {
   reading: BudgetReading
   today: string
   period: BudgetPeriodKey
+  /** EARS-733 item 4 — approved and not yet posted expense items, in `B`. */
+  committed: BudgetFigure
   operations: ReadonlyMap<number, BudgetOperationMeta>
   names: {
     projects: ReadonlyMap<number, string>
@@ -118,7 +120,7 @@ export type BudgetWaterlinePoint = {
   provisional: boolean
 }
 
-export type RunwayCase = 'withheld' | 'exhausted' | 'needMonth' | 'noSpend' | 'value'
+export type RunwayCase = 'withheld' | 'exhausted' | 'committed' | 'needMonth' | 'noSpend' | 'value'
 
 export type BudgetDrillRow = {
   operationId: number
@@ -184,8 +186,18 @@ export type BudgetDashboard = {
     avgGross: BudgetFigure | null
     avgNet: BudgetFigure | null
     averagedMonths: string[]
+    /** EARS-734 — `L`, the last complete month's gross burn; null while none exists. */
+    last: { month: string; gross: BudgetFigure } | null
+    /** Which of the two burns the number divides by; null where there is no number. */
+    divisor: 'last' | 'average' | null
+    /** EARS-733 item 4 — «одобрено к оплате». */
+    committed: BudgetFigure
+    /** Remaining − committed: what no request has claimed yet; may be negative. */
+    free: BudgetFigure
     provisional: boolean
   }
+  /** EARS-733 — income − spent: a loss while negative. */
+  netResult: BudgetFigure
   money: {
     contributed: BudgetFigure
     income: BudgetFigure
@@ -388,18 +400,34 @@ function buildInOneCurrency(input: BudgetDashboardInput): Omit<BudgetDashboard, 
   const avgNet = n === 0 ? null : mean(sumNet)
   const averagedProvisional = averaged.some((month) => month.provisional)
 
-  // EARS-707 — the first case that holds.
+  // EARS-734 — the first case that holds.
   const remaining = reading.remaining
+  const { committed } = input
+  const free = add(remaining, negate(committed))
+  const lastMonth = averaged.at(-1) ?? null
+  let divisor: BudgetDashboard['runway']['divisor'] = null
   let runwayCase: RunwayCase
   let runwayMonths: string | null = null
-  if (remaining.status === 'withheld') runwayCase = 'withheld'
+  if (remaining.status === 'withheld' || free.status === 'withheld') runwayCase = 'withheld'
   else if (remaining.amount <= 0n) runwayCase = 'exhausted'
-  else if (averaged.some((month) => month.gross.status === 'withheld')) runwayCase = 'withheld'
-  else if (n === 0) runwayCase = 'needMonth'
-  else if (sumGross.status !== 'known' || sumGross.amount <= 0n) runwayCase = 'noSpend'
+  else if (free.amount <= 0n) runwayCase = 'committed'
+  else if (lastMonth === null) runwayCase = 'needMonth'
+  else if (sumGross.status === 'withheld' || lastMonth.gross.status === 'withheld')
+    runwayCase = 'withheld'
   else {
-    runwayCase = 'value'
-    runwayMonths = tenths((remaining.amount * BigInt(n) * 10n) / sumGross.amount)
+    // `L` against the exact `Σ ÷ N`, compared and divided without rounding either.
+    const last = lastMonth.gross.amount
+    const lastIsHigher = last * BigInt(n) >= sumGross.amount
+    if ((lastIsHigher ? last : sumGross.amount) <= 0n) runwayCase = 'noSpend'
+    else {
+      runwayCase = 'value'
+      divisor = lastIsHigher ? 'last' : 'average'
+      runwayMonths = tenths(
+        lastIsHigher
+          ? (free.amount * 10n) / last
+          : (free.amount * BigInt(n) * 10n) / sumGross.amount,
+      )
+    }
   }
 
   const spentProvisional = reading.provisional !== null
@@ -591,8 +619,13 @@ function buildInOneCurrency(input: BudgetDashboardInput): Omit<BudgetDashboard, 
       avgGross,
       avgNet,
       averagedMonths: averaged.map((month) => month.month),
+      last: lastMonth === null ? null : { month: lastMonth.month, gross: lastMonth.gross },
+      divisor,
+      committed,
+      free,
       provisional: spentProvisional || averagedProvisional,
     },
+    netResult: add(income, negate(spent)),
     money: {
       contributed,
       income,
@@ -730,6 +763,7 @@ export function buildBudgetDashboard(input: BudgetDashboardInput): BudgetDashboa
   )
   const converted = buildInOneCurrency({
     ...input,
+    committed: stock(input.committed),
     reading: {
       ...reading,
       items,
@@ -798,6 +832,9 @@ export function buildBudgetDashboard(input: BudgetDashboardInput): BudgetDashboa
       ...base.runway,
       avgGross: converted.runway.avgGross,
       avgNet: converted.runway.avgNet,
+      last: converted.runway.last,
+      committed: converted.runway.committed,
+      free: stock(base.runway.free),
     },
     money: { ...money, reconciles: base.money.reconciles, paidOut },
     waterlineNote: 'rate',
