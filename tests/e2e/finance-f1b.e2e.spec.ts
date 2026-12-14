@@ -48,6 +48,12 @@ async function saveCreated(page: Page, apiPath: string) {
   await expect(page.getByRole('status')).toContainText('Запись сохранена')
 }
 
+/** «Деньги сейчас» on the overview: one table row per money account, then «Итого» (#703). */
+const accountTable = (page: Page) => page.getByRole('table', { name: 'Счета' })
+const accountRow = (page: Page, name: string) =>
+  accountTable(page).getByRole('row', { name, exact: true })
+const totalRow = (page: Page) => accountTable(page).getByRole('row', { name: /^Итого/ })
+
 async function expectThemedFinanceCanvas(page: Page) {
   // #703: the finance subtree is in the /p visual language (option A shell)
   const canvas = page.locator('[data-bbm-ui][data-bbm-language]')
@@ -147,30 +153,32 @@ test.describe('finance F1b browser acceptance (#357, spec 338 EARS-324..326)', (
       { account: 'Корпоративная карта', amount: '5 500', currency: '$' },
       { account: 'Карта THB', amount: '140 000', currency: 'THB' },
     ]) {
-      const row = page.getByRole('group', { name: balance.account })
+      const row = accountRow(page, balance.account)
       await expect(row).toContainText(balance.amount)
       await expect(row).toContainText(balance.currency)
     }
 
-    const total = page.getByRole('group', { name: 'Итого' })
+    const total = totalRow(page)
     await expect(total).toContainText('2 010 000')
     await expect(total).toContainText('₽')
-    await expect(total).toContainText('По фактическим курсам операций')
+    await expect(page.getByRole('region', { name: 'Деньги сейчас' })).toContainText(
+      'По фактическим курсам операций',
+    )
 
     await page.getByRole('combobox', { name: 'Валюта итога' }).click()
     await page.getByRole('option', { name: /USD/ }).click()
     await expect(page).toHaveURL(/\/p\/finance\?currency=USD$/)
-    await expect(page.getByRole('group', { name: 'Итого' })).toContainText('31 825')
-    await expect(page.getByRole('group', { name: 'Итого' })).toContainText('$')
+    await expect(totalRow(page)).toContainText('31 825')
+    await expect(totalRow(page)).toContainText('$')
 
     await page.getByRole('combobox', { name: 'Валюта итога' }).click()
     await page.getByRole('option', { name: /THB/ }).click()
     await expect(page).toHaveURL(/\/p\/finance\?currency=THB$/)
-    await expect(page.getByRole('group', { name: 'Итого' })).toContainText('1 113 875')
-    await expect(page.getByRole('group', { name: 'Итого' })).toContainText('THB')
+    await expect(totalRow(page)).toContainText('1 113 875')
+    await expect(totalRow(page)).toContainText('THB')
 
     for (const account of ['Основной банк', 'Наличные RUB', 'Корпоративная карта', 'Карта THB']) {
-      await expect(page.getByRole('group', { name: account })).toBeVisible()
+      await expect(accountRow(page, account)).toBeVisible()
     }
 
     for (const [path, rows] of [
@@ -245,10 +253,11 @@ test.describe('finance F1b browser acceptance (#357, spec 338 EARS-324..326)', (
 
     await page.goto(FINANCE)
     await expectThemedFinanceCanvas(page)
-    const balanceTile = page.getByRole('group', { name: accountName })
-    await expect(balanceTile).toContainText(accountName)
-    await expect(balanceTile).toContainText('0,00')
-    await expect(balanceTile).toContainText(currencyCode)
+    // The new account holds exactly nothing, in its own currency and in the total's.
+    const balanceCells = accountRow(page, accountName).getByRole('cell')
+    await expect(balanceCells.nth(0)).toHaveText(accountName)
+    await expect(balanceCells.nth(1)).toHaveText(new RegExp(`^0\\s*${currencyCode}$`))
+    await expect(balanceCells.nth(2)).toHaveText(/^0\s*₽$/)
 
     await page.goto(CURRENCIES)
     const deleteResponse = page.waitForResponse(
