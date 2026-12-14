@@ -41,7 +41,13 @@ import { SegmentedTabs } from '../SegmentedTabs'
 import { ArticlePanel } from './ArticlePanel'
 import { FilterPicker, type FilterOption } from './FilterPicker'
 import { CardSteps, OperationCardBody } from './OperationCardBody'
-import { KIND_FILTERS, SOURCE_LABELS, type CardView, type RegisterView } from './operations-view'
+import {
+  ARTICLE_LINE_LABELS,
+  KIND_FILTERS,
+  SOURCE_LABELS,
+  type CardView,
+  type RegisterView,
+} from './operations-view'
 import { OperationsTable, Sums } from './OperationsTable'
 import { PeriodPicker } from './PeriodPicker'
 
@@ -149,6 +155,17 @@ export function OperationsScreen({
     [address, go, register.valuesAvailable],
   )
   const figure = register.figure
+  const labelOf = (list: readonly FilterOption[], value: string | null) =>
+    list.find((option) => option.value === value)?.label
+  // A line of a breakdown is one article, project or counterparty: the figure is named with it.
+  const article = valueOf('article')
+  const figureLine =
+    address.figure !== 'expenses'
+      ? undefined
+      : (register.panel.articles.find((line) => line.value === article)?.name ??
+        (article === 'none' ? ARTICLE_LINE_LABELS.none : undefined) ??
+        labelOf(options.counterparties, valueOf('counterparty')) ??
+        labelOf(options.projects, valueOf('project')))
   const product = valueOf('product')
   const filtered =
     address.figure !== null ||
@@ -181,7 +198,7 @@ export function OperationsScreen({
       <ArticlePanel
         panel={register.panel}
         valued={register.valuesAvailable}
-        value={valueOf('article')}
+        value={article}
         onChange={(value) =>
           filter({
             article:
@@ -257,7 +274,7 @@ export function OperationsScreen({
             >
               <span className="text-ink-3">Продукт</span>
               <span className="max-w-44 min-w-0 truncate">
-                {options.products.find(({ value }) => value === product)?.label ?? product}
+                {labelOf(options.products, product) ?? product}
               </span>
               <XIcon aria-hidden />
             </Button>
@@ -310,7 +327,9 @@ export function OperationsScreen({
         </div>
 
         {figure?.status === 'open' && (
-          <Notice title={`Цифра бюджета: ${figure.name}`}>
+          <Notice
+            title={`Цифра бюджета: ${figure.name}${figureLine === undefined ? '' : ` «${figureLine}»`}`}
+          >
             <p>
               {figure.text ?? `— ${figure.reason}`}. Сторнированные пары и операции с будущей датой
               сюда не входят.

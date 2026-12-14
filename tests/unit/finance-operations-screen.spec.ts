@@ -333,6 +333,19 @@ describe('the sums and the figure over the list', () => {
     expect(went('replace')).toEqual({ from: '2026-12-01' })
   })
 
+  it('EARS-910: the figure of a breakdown line is named with its line', () => {
+    show('figure=expenses&article=2', {
+      figure: {
+        status: 'open',
+        name: 'Расходы по строке',
+        currency: 'RUB',
+        text: '1 ₽',
+        reason: null,
+      },
+    })
+    expect(screen.getByText('Цифра бюджета: Расходы по строке «Сервисы»')).toBeTruthy()
+  })
+
   it('EARS-913: a figure that could not be opened is an alert about a wider list', () => {
     show('figure=spent&cur=RUB', {
       valuesAvailable: false,
