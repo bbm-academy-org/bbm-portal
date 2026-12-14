@@ -6,17 +6,27 @@ import {
   differenceText,
   figureText,
   formatMoney,
+  groupLimitText,
   limitText,
   parseLimitAmount,
   segmentLabel,
   stackLabels,
 } from '@/app/(platform)/p/(workspace)/finance/reports/budget/budget-view'
 
+/** A money string as `formatMoney` writes it: every space no-break (#703, fix round 6). */
+const nb = (text: string) => text.replace(/ /g, '\u00a0')
+
 describe('budget dashboard display helpers', () => {
   it('writes minor units as grouped money, kopecks only on request', () => {
-    expect(formatMoney(123456789n, 'RUB', 2)).toBe('1 234 567 ₽')
-    expect(formatMoney(-123456789n, 'RUB', 2, { cents: true })).toBe('−1 234 567,89 ₽')
-    expect(formatMoney(500n, 'THB', 2, { cents: true })).toBe('5 THB')
+    // #730 review: a dashboard figure without kopecks is ROUNDED (half away from
+    // zero), never truncated, and a figure that rounds to nothing carries no minus.
+    expect(formatMoney(123456789n, 'RUB', 2)).toBe(nb('1 234 568 ₽'))
+    expect(formatMoney(123456749n, 'RUB', 2)).toBe(nb('1 234 567 ₽'))
+    expect(formatMoney(-50n, 'RUB', 2)).toBe(nb('−1 ₽'))
+    expect(formatMoney(-49n, 'RUB', 2)).toBe(nb('0 ₽'))
+    expect(formatMoney(99950n, 'RUB', 2)).toBe(nb('1 000 ₽'))
+    expect(formatMoney(-123456789n, 'RUB', 2, { cents: true })).toBe(nb('−1 234 567,89 ₽'))
+    expect(formatMoney(500n, 'THB', 2, { cents: true })).toBe(nb('5 THB'))
   })
 
   it('names the currencies of a withheld figure instead of a number (EARS-720)', () => {
@@ -44,8 +54,8 @@ describe('budget dashboard display helpers', () => {
   })
 
   it('writes a relation difference with its sign (EARS-722 item 4)', () => {
-    expect(differenceText(1_000_00n, 'USD', 2)).toBe('+1 000 $')
-    expect(differenceText(-5_50n, 'USD', 2)).toBe('−5,50 $')
+    expect(differenceText(1_000_00n, 'USD', 2)).toBe(nb('+1 000 $'))
+    expect(differenceText(-5_50n, 'USD', 2)).toBe(nb('−5,50 $'))
   })
 
   it('reads the typed limit into minor units, refusing finer-than-precision input', () => {
@@ -56,6 +66,13 @@ describe('budget dashboard display helpers', () => {
     expect(parseLimitAmount('abc', 2)).toBeNull()
     expect(limitText(100050n, 2)).toBe('1000,50')
     expect(limitText(100000000n, 2)).toBe('1000000')
+  })
+
+  it('groups the digits of a typed limit, reads it back unchanged, and leaves other text alone', () => {
+    expect(groupLimitText('5000000')).toBe('5\u00a0000\u00a0000')
+    expect(groupLimitText('1 0000,50')).toBe('10\u00a0000,50')
+    expect(parseLimitAmount(groupLimitText('5000000'), 2)).toBe(500000000n)
+    for (const text of ['', 'abc', '-5000']) expect(groupLimitText(text)).toBe(text)
   })
 
   it('keeps the period and the reporting currency in the URL, each omitted at the value read when absent (EARS-721)', () => {

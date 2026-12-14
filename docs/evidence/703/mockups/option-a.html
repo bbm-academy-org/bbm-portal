@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>#703 · Вариант A — боковая навигация, шесть равных плиток</title>
+<link rel="stylesheet" href="ds.css">
+<script src="mock.js"></script>
+</head>
+<body>
+<div class="app-side">
+  <nav class="side">
+    <div class="brand">Платформа BBM</div>
+    <div class="grp">Финансы</div>
+    <a href="?page=overview" id="nav-overview">Обзор<span class="k">1</span></a>
+    <a href="?page=budget" id="nav-budget">Бюджет<span class="k">2</span></a>
+    <a href="#">Заявки<span class="k">3</span></a>
+    <a href="#">Операции<span class="k">4</span></a>
+    <a href="#">Курс против рынка<span class="k">5</span></a>
+    <div class="grp">Платформа</div>
+    <a href="#">Часы</a>
+    <a href="#">OKR</a>
+    <a href="#">Приложения</a>
+    <div class="who"><span class="avatar">BT</span>BBM Test<span class="spacer"></span><a href="#" style="padding:0">Выйти</a></div>
+  </nav>
+  <main>
+    <div class="topbar">
+      <div>
+        <h1 id="title"></h1>
+        <div class="muted" style="font-size:12px" id="subtitle"></div>
+      </div>
+      <span class="spacer"></span>
+      <span class="search">Найти или перейти <kbd>Ctrl K</kbd></span>
+      <span class="field"><span class="k">Проект</span>Все проекты</span>
+      <div class="seg"><button aria-pressed="true">₽ RUB</button><button>$ USD</button><button>€ EUR</button></div>
+    </div>
+    <div class="content" id="page"></div>
+    <div class="mocknote">Макет #703, вариант A · пример, данные условные</div>
+  </main>
+</div>
+<script>
+  const { PAGE, T, ranked, monthly, water, projectBudgets, ahead, howCounted, overviewTiles, accountsTable, opsTable, D } = M;
+  document.getElementById("nav-" + PAGE).classList.add("on");
+  if (PAGE === "budget") {
+    document.getElementById("title").textContent = "Бюджет";
+    document.getElementById("subtitle").textContent = `операционный бюджет · с ${D.start} · на ${D.asOf}`;
+    mount(`
+      <div class="grid">${T.invested("s2")}${T.income("s2")}${T.spent("s2")}${T.debts("s2")}${T.accounts("s2")}${T.runway("s2")}</div>
+      <div class="grid">${monthly("s8")}${ranked("s4")}</div>
+      <div class="grid">${water("s8")}${projectBudgets("s4")}</div>
+      <div class="grid">${ahead("s7")}${howCounted("s5")}</div>`);
+  } else {
+    document.getElementById("title").textContent = "Обзор финансов";
+    document.getElementById("subtitle").textContent = `деньги BBM сейчас · на ${D.asOf}`;
+    mount(`
+      <div class="grid">${overviewTiles()}</div>
+      <div class="grid">${accountsTable("s8")}${ahead("s4")}</div>
+      <div class="grid">${opsTable("s8")}${ranked("s4")}</div>`);
+  }
+</script>
+</body>
+</html>

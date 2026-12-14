@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>#703 · Вариант B — верхняя навигация, запас хода крупно</title>
+<link rel="stylesheet" href="ds.css">
+<script src="mock.js"></script>
+</head>
+<body>
+<header class="platbar">
+  <span class="brand">Платформа BBM</span>
+  <a href="#" class="on">Финансы</a><a href="#">Часы</a><a href="#">OKR</a><a href="#">Приложения</a>
+  <span class="who"><span class="search">Найти или перейти <kbd>Ctrl K</kbd></span><span class="avatar">BT</span>BBM Test<a href="#" style="font-weight:500">Выйти</a></span>
+</header>
+<div class="pagehead">
+  <div>
+    <div class="crumb">Финансы</div>
+    <h1 id="title"></h1>
+    <div class="sub" id="subtitle"></div>
+  </div>
+  <span class="spacer"></span>
+  <div class="seg"><button aria-pressed="true">₽ RUB</button><button>$ USD</button><button>€ EUR</button></div>
+</div>
+<nav class="tabs" style="margin-top:12px">
+  <a href="?page=overview" id="nav-overview">Обзор</a><a href="?page=budget" id="nav-budget">Бюджет</a><a href="#">Заявки</a><a href="#">Операции</a><a href="#">Курс против рынка</a>
+</nav>
+<div class="content" id="page"></div>
+<div class="mocknote">Макет #703, вариант B · пример, данные условные</div>
+<script>
+  const { PAGE, T, tile, ranked, monthly, water, projectBudgets, ahead, howCounted, overviewTiles, accountsTable, opsTable, money, pct, spark, D } = M;
+  document.getElementById("nav-" + PAGE).classList.add("on");
+  const projectChips = `<div class="row" style="margin-bottom:12px"><span class="muted" style="font-size:12px">Проект</span>
+    <div class="seg"><button aria-pressed="true">Все проекты</button>${D.projects.map((p) => `<button>${p.name}</button>`).join("")}</div></div>`;
+  const runwayHero = `<a class="panel click s4" href="#"><div class="stat" style="gap:4px">
+      <div class="lbl">Запас хода <span class="chip sm bad">меньше полугода</span><span class="go">→</span></div>
+      <div><span class="amt amt-xl">4,3<span class="cur">мес.</span></span> <span class="ink-2" style="font-size:13px">— деньги кончатся ≈ в середине апреля 2027</span></div>
+      <div class="runway-months">${["", "", "", "", "part", "out", "out"].map((c) => `<div class="${c}"></div>`).join("")}</div>
+      <div class="runway-labels">${["дек", "янв", "фев", "мар", "апр", "май", "июн"].map((m) => `<span>${m}</span>`).join("")}</div>
+      <dl class="kv" style="margin-top:12px">
+        <dt>Остаток лимита</dt><dd>${money(D.limit - D.spent)}</dd>
+        <dt>Валовый расход, среднее сен–ноя</dt><dd>${money(D.avg3)}/мес</dd>
+        <dt>Доход за всё время</dt><dd><span class="tone-warn">нет</span> · ${money(0)}</dd>
+        <dt>Чистый расход</dt><dd><span class="neg">${money(-D.avg3, "₽", "neg")}/мес</span></dd>
+      </dl>
+      <p class="hint">Доход не продлевает запас хода: он не пополняет лимит.</p>
+    </div></a>`;
+  const remaining = (span) => tile({ span, lbl: "Остаток лимита", value: money(D.limit - D.spent, "₽", "amt-xl"), notes: [`${pct(D.limit - D.spent, D.limit)} из ${money(D.limit)}`], spark: spark(D.cum.map((c) => D.limit + c), { ref: 0 }) });
+  if (PAGE === "budget") {
+    document.getElementById("title").textContent = "Бюджет";
+    document.getElementById("subtitle").textContent = `операционный бюджет · с ${D.start} · на ${D.asOf}`;
+    mount(`${projectChips}
+      <div class="grid">${runwayHero}
+        <div class="s8" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">${T.invested("")}${T.income("")}${T.spent("")}${T.debts("")}${T.accounts("")}${remaining("")}</div></div>
+      <div class="grid">${monthly("s6")}${water("s6")}</div>
+      <div class="grid">${ranked("s6", 1)}${projectBudgets("s6")}</div>
+      <div class="grid">${ahead("s7")}${howCounted("s5")}</div>`);
+  } else {
+    document.getElementById("title").textContent = "Обзор";
+    document.getElementById("subtitle").textContent = `деньги BBM сейчас · на ${D.asOf}`;
+    mount(`
+      <div class="grid">${overviewTiles()}</div>
+      <div class="grid">${accountsTable("s8")}${ahead("s4")}</div>
+      <div class="grid">${opsTable("s8")}${ranked("s4")}</div>`);
+  }
+</script>
+</body>
+</html>

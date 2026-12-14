@@ -1,4 +1,3 @@
-import { ArrowLeftIcon } from 'lucide-react'
 import Link from 'next/link'
 import { forbidden, redirect } from 'next/navigation'
 
@@ -13,33 +12,41 @@ import {
   parseBudgetPeriod,
   type BudgetDashboardView as BudgetDashboard,
   type BudgetFigure,
-  type BudgetGrouping,
   type FinanceActor,
 } from '@/lib/finance'
 import { PLATFORM_USER_ROLE, resolveClaimGate } from '@/lib/platform/authGate'
-import { Button } from '@/ui/button'
+import { Amount } from '@/ui/amount'
+import { KpiChip, KpiTile } from '@/ui/kpi-tile'
+import { Panel } from '@/ui/panel'
+import { Sparkline } from '@/ui/sparkline'
 import { cn } from '@/ui/utils'
 
-import { formatDate } from '../../requests/constants'
+import { PageBody, PageHead } from '../../PageHead'
 
-import { BudgetBreakdown, type BreakdownGroupingView } from './BudgetBreakdown'
-import { CHART_WIDTH, MonthlyBurnChart, WaterlineChart } from './BudgetCharts'
+import { BudgetBreakdown } from './BudgetBreakdown'
+import { MonthlyBurnChart, WaterlineChart } from './BudgetCharts'
+import { BudgetGlass } from './BudgetGlass'
 import { BudgetLimitActions } from './BudgetLimitActions'
+import { DYNAMICS_GRID, DYNAMICS_SLOTS } from './dynamics-layout'
+import { groupingView } from './grouping-view'
 import { SegmentedNav } from './SegmentedNav'
 import {
   budgetHref,
   differenceText,
   figureText,
-  figureValue,
+  type FigureText,
   longDate,
   monthShort,
+  monthsText,
+  PER_MONTH,
   segmentLabel,
 } from './budget-view'
 
 /**
- * `/p/finance/reports/budget` «Бюджет BBM» — spec 584 (issue #586), built to
- * the owner's Stage-A pick `design-source/finance/BudgetDashboard.html`
- * (variant B + treemap). Every number is the finance module's
+ * `/p/finance/reports/budget` «Бюджет BBM» — spec 584 (issue #586), in the `/p`
+ * visual language of #703: option A of `design-source/finance/visual-language/`
+ * (KPI tile row, 8 + 4 panel pairs on the 12-column grid, the vertical glass,
+ * the ranked bar list in place of the treemap). Every number is the finance module's
  * (`getBudgetDashboard`, one §D replay per read, EARS-702); this route only
  * formats and places it. Reading is open to every member (EARS-701); the
  * (platform) layout is the sign-in gate and the limit writes are refused by
@@ -94,10 +101,12 @@ export default async function BudgetDashboardPage({
   if (budget === null) {
     const firstOn = (await getFirstOperationOn(actor)) ?? moscowDate()
     return (
-      <section aria-labelledby="budget-heading" className="space-y-6">
-        <Header
+      <section aria-labelledby="budget-heading">
+        <PageHead
           title="Бюджет BBM"
-          meta={`рассчитано ${computedAt}`}
+          titleId="budget-heading"
+          back={BACK}
+          sub={`рассчитано ${computedAt}`}
           actions={
             canApprove ? (
               <BudgetLimitActions
@@ -108,14 +117,15 @@ export default async function BudgetDashboardPage({
             ) : null
           }
         />
-        <Card>
-          <h2 className="text-[15px] font-semibold">Бюджет не задан</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {canApprove
-              ? 'Задайте лимит — дашборд покажет, сколько потрачено, сколько осталось и на сколько месяцев хватит.'
-              : 'Лимит задаёт участник с ролью finance-approve. Пока бюджета нет, цифр на этой странице нет.'}
-          </p>
-        </Card>
+        <PageBody>
+          <Panel title="Бюджет не задан" titleId="budget-none" className="max-w-[720px]">
+            <p className="text-13 text-ink-2">
+              {canApprove
+                ? 'Задайте лимит — дашборд покажет, сколько потрачено, сколько осталось и на сколько месяцев хватит.'
+                : 'Лимит задаёт участник с ролью finance-approve. Пока бюджета нет, цифр на этой странице нет.'}
+            </p>
+          </Panel>
+        </PageBody>
       </section>
     )
   }
@@ -127,22 +137,25 @@ export default async function BudgetDashboardPage({
   const B = dashboard.currency
   const D = dashboard.display.currency
   const precision = dashboard.precisions.get(D) ?? 2
-  const money = (figure: BudgetFigure | null, cents = false) =>
-    figureText(figure, D, precision, { cents }).text
+  const fig = (figure: BudgetFigure | null, cents = false) =>
+    figureText(figure, D, precision, { cents })
+  const money = (figure: BudgetFigure | null, cents = false) => fig(figure, cents).text
   const diff = (amount: bigint | null) =>
     amount === null ? null : differenceText(amount, D, precision)
   const since = `с ${longDate(dashboard.startsOn)}`
   const { display } = dashboard
-  const view: View = { dashboard, money, diff, B, D }
+  const view: View = { dashboard, money, fig, diff, B, D }
   const nameOf = (code: string) => currencies.find((c) => c.code === code)?.name ?? code
 
   return (
-    <section aria-labelledby="budget-heading" className="space-y-0 text-sm">
-      <Header
+    <section aria-labelledby="budget-heading">
+      <PageHead
         title="Бюджет BBM"
-        meta={`${budget.name} · валюта бюджета ${B} · ${since} · рассчитано ${computedAt}`}
+        titleId="budget-heading"
+        back={BACK}
+        sub={`${budget.name} · валюта бюджета ${B} · ${since} · рассчитано ${computedAt}`}
         actions={
-          <div className="flex flex-wrap items-center gap-2">
+          <>
             {dashboard.candidates.length > 1 && (
               <SegmentedNav
                 label="Валюта итога"
@@ -171,110 +184,89 @@ export default async function BudgetDashboardPage({
                 defaultStartsOn={budget.startsOn}
               />
             ) : null}
-          </div>
+          </>
         }
       />
-      {display.staleSince !== null && (
-        <p
-          className="mt-2.5 rounded-md bg-mark-provisional px-3 py-1.5 text-xs text-mark-provisional-foreground"
-          data-testid="budget-stale-rates"
-        >
-          Курсы ЦБ устарели: последние — на {longDate(display.staleSince)}.
-        </p>
-      )}
-      {display.converted && (
-        <p className="mt-2.5 text-xs text-muted-foreground" data-testid="budget-rate-line">
-          Суммы пересчитаны в {D} ·{' '}
-          <a
-            href="#budget-method"
-            className="underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      <PageBody>
+        {display.staleSince !== null && (
+          <p
+            className="rounded-md bg-warn-bg px-3 py-1.5 text-12 text-warn"
+            data-testid="budget-stale-rates"
           >
-            как пересчитано
-          </a>
-        </p>
-      )}
-      {dashboard.empty && (
-        <p className="mt-4 rounded-md border border-dashed px-3.5 py-2.5 text-sm text-muted-foreground">
-          С {longDate(dashboard.startsOn)} операций нет.
-        </p>
-      )}
+            Курсы ЦБ устарели: последние — на {longDate(display.staleSince)}.
+          </p>
+        )}
+        {display.converted && (
+          <p className="text-12 text-ink-3" data-testid="budget-rate-line">
+            Суммы пересчитаны в {D} ·{' '}
+            <a
+              href="#budget-method"
+              className="text-brand underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            >
+              как пересчитано
+            </a>
+          </p>
+        )}
+        {dashboard.empty && (
+          <p className="rounded-md border border-dashed border-line-strong px-3.5 py-2.5 text-13 text-ink-3">
+            С {longDate(dashboard.startsOn)} операций нет.
+          </p>
+        )}
 
-      <div className="mt-6 grid gap-4 md:grid-cols-[330px_1fr]">
-        <Glass view={view} since={since} />
-        <div className="flex min-w-0 flex-col gap-4">
-          <Runway dashboard={dashboard} money={money} />
-          <MoneyTier view={view} since={since} />
+        <MoneyTiles view={view} since={since} precision={precision} />
+
+        <div className="flex flex-wrap items-center gap-3 pt-2">
+          <h2 className="text-16 font-semibold">Динамика</h2>
+          <span className="text-12 text-ink-3">{periodCaption(dashboard)}</span>
+          <span className="ml-auto">
+            <SegmentedNav
+              label="Период"
+              testId="budget-periods"
+              segments={BUDGET_PERIODS.map((option) => ({
+                key: option.value,
+                label: option.label,
+                href: budgetHref(option.value, D),
+                current: option.value === period,
+              }))}
+            />
+          </span>
         </div>
-      </div>
-
-      <div className="mt-6 flex flex-col items-start justify-between gap-4 md:flex-row md:items-center">
-        <h2 className="text-base font-semibold">Динамика</h2>
-        <SegmentedNav
-          label="Период"
-          testId="budget-periods"
-          segments={BUDGET_PERIODS.map((option) => ({
-            key: option.value,
-            label: option.label,
-            href: budgetHref(option.value, D),
-            current: option.value === period,
-          }))}
-        />
-      </div>
-      <Dynamics dashboard={dashboard} money={money} precision={precision} />
-      <Card className="mt-4">
-        <h2 className="text-[15px] font-semibold">Куда ушли деньги</h2>
-        <p className="mb-2.5 text-xs text-muted-foreground">
-          {periodCaption(dashboard)} · площадь — доля потраченного · плитка или строка открывает
-          операции
-        </p>
-        <BudgetBreakdown
-          periodCaption={periodCaption(dashboard)}
-          groupings={{
-            project: groupingView(dashboard.breakdown.project, money),
-            category: groupingView(dashboard.breakdown.category, money),
-            counterparty: groupingView(dashboard.breakdown.counterparty, money),
-          }}
-        />
-      </Card>
-      <Method view={view} />
+        <Dynamics view={view} precision={precision} since={since}>
+          <Panel
+            className={DYNAMICS_SLOTS.breakdown}
+            title="Куда ушли деньги"
+            titleId="budget-breakdown"
+            sub="доля потраченного за период · строка открывает операции"
+          >
+            <BudgetBreakdown
+              periodCaption={periodCaption(dashboard)}
+              groupings={{
+                project: groupingView(
+                  dashboard.breakdown.project,
+                  money,
+                  precision,
+                  dashboard.precisions,
+                ),
+                category: groupingView(
+                  dashboard.breakdown.category,
+                  money,
+                  precision,
+                  dashboard.precisions,
+                ),
+                counterparty: groupingView(
+                  dashboard.breakdown.counterparty,
+                  money,
+                  precision,
+                  dashboard.precisions,
+                ),
+              }}
+            />
+          </Panel>
+        </Dynamics>
+        <Method view={view} />
+      </PageBody>
     </section>
   )
-
-  function groupingView(grouping: BudgetGrouping, format: typeof money): BreakdownGroupingView {
-    return {
-      total: format(grouping.total),
-      addsUp: grouping.addsUp,
-      lines: grouping.lines.map((line) => ({
-        key: line.key,
-        name: line.name,
-        value: format(line.value),
-        amount: figureValue(line.value, precision),
-        share: line.share,
-        provisional: line.provisional,
-        exchange: line.exchange,
-        slot: line.slot,
-        rows: line.rows.map((row) => ({
-          key: String(row.operationId),
-          date: formatDate(row.occurredOn),
-          purpose: row.purpose ?? `Операция №${row.operationId}`,
-          project: row.project ?? '—',
-          counterparty: row.counterparty ?? '—',
-          own: row.ownAmounts
-            .map((own) => {
-              const p = dashboard.precisions.get(own.currency) ?? 2
-              return figureText({ status: 'known', amount: own.amount }, own.currency, p, {
-                cents: true,
-              }).text
-            })
-            .join(' + '),
-          value: format(row.value, true),
-          provisional: row.provisional,
-          href:
-            row.requestItemId === null ? null : `/p/finance/requests?request=${row.requestItemId}`,
-        })),
-      })),
-    }
-  }
 }
 
 /** EARS-729 item 2 — the month columns that sum an item at a dated rate. */
@@ -304,10 +296,13 @@ function periodCaption(dashboard: BudgetDashboard): string {
 }
 
 type Money = (figure: BudgetFigure | null, cents?: boolean) => string
+/** A figure for `Amount`: its text AND whether it is withheld (EARS-720). */
+type Fig = (figure: BudgetFigure | null, cents?: boolean) => FigureText
 
 type View = {
   dashboard: BudgetDashboard
   money: Money
+  fig: Fig
   diff: (amount: bigint | null) => string | null
   B: string
   D: string
@@ -316,7 +311,7 @@ type View = {
 /** One line of the «Как посчитано» block. */
 function MethodLine({ children, testId }: { children: React.ReactNode; testId?: string }) {
   return (
-    <p className="mt-1.5 text-xs text-muted-foreground" data-testid={testId}>
+    <p className="mt-1.5 text-12 text-ink-3 first:mt-0" data-testid={testId}>
       {children}
     </p>
   )
@@ -338,11 +333,9 @@ function Method({ view }: { view: View }) {
     return d === null ? null : <MethodLine testId={testId}>{text(d)}</MethodLine>
   }
   return (
-    <Card className="mt-4">
-      <h2 id="budget-method" className="scroll-mt-4 text-[15px] font-semibold">
-        Как посчитано
-      </h2>
-      <div data-testid="budget-method">
+    <Panel title="Как посчитано" titleId="budget-method">
+      <Equation view={view} />
+      <div data-testid="budget-method" className="mt-3">
         {display.converted ? (
           <>
             <MethodLine>
@@ -394,7 +387,7 @@ function Method({ view }: { view: View }) {
             <MethodLine>
               <Link
                 href="/p/finance/reports/market-rate"
-                className="underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="text-brand underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
               >
                 Курс против рынка
               </Link>
@@ -402,6 +395,15 @@ function Method({ view }: { view: View }) {
           </>
         ) : (
           <MethodLine>Все суммы в {B}, точно, без пересчёта.</MethodLine>
+        )}
+        {dashboard.runway.n > 0 && (
+          <MethodLine testId="budget-method-runway">
+            Запас хода = остаток лимита ÷ средний валовый расход{' '}
+            {view.money(dashboard.runway.avgGross)} за {monthsText(dashboard.runway.n)} (
+            {monthRange(dashboard.runway.averagedMonths)}); чистый расход —{' '}
+            {view.money(dashboard.runway.avgNet)}
+            {PER_MONTH} Доход в запас хода не входит.
+          </MethodLine>
         )}
         <MethodLine>Деньги на счетах — по себестоимости.</MethodLine>
         <MethodLine>
@@ -415,139 +417,87 @@ function Method({ view }: { view: View }) {
           </MethodLine>
         )}
       </div>
-    </Card>
+    </Panel>
   )
 }
 
-function Card({ children, className }: { children: React.ReactNode; className?: string }) {
-  return (
-    <section
-      className={cn('rounded-[0.875rem] border bg-card px-[22px] py-5 shadow-xs', className)}
-    >
-      {children}
-    </section>
-  )
-}
+const BACK = { href: '/p/finance', label: 'Финансы', testId: 'budget-back' }
 
-function Header({
-  title,
-  meta,
-  actions,
-}: {
-  title: string
-  meta: string
-  actions: React.ReactNode
-}) {
-  return (
-    <header className="flex flex-col items-start justify-between gap-6 md:flex-row">
-      <div>
-        {/* #702: the muted «Финансы / Отчёты» crumb did not read as a way back
-            (owner, 2026-12-03 demo); the refine-ui views' back affordance does. */}
-        <Button asChild variant="ghost" size="sm" className="-ml-2.5 text-muted-foreground">
-          <Link href="/p/finance" data-testid="budget-back">
-            <ArrowLeftIcon aria-hidden />
-            Финансы
-          </Link>
-        </Button>
-        <h1 id="budget-heading" className="mt-1 mb-1 text-2xl font-semibold tracking-tight">
-          {title}
-        </h1>
-        <div className="text-[13px] text-muted-foreground">{meta}</div>
-      </div>
-      {actions}
-    </header>
-  )
-}
+const Prov = () => <KpiChip tone="warn">предварительно</KpiChip>
 
-const Prov = () => (
-  <span className="ml-1.5 inline-block max-w-full rounded-lg bg-mark-provisional px-1.5 align-[1px] text-[11px] leading-4 font-medium text-mark-provisional-foreground md:rounded-full md:whitespace-nowrap">
-    предварительно
-  </span>
-)
-
+/**
+ * The vertical glass (#703 amendment of the owner's pick: the budget «стакан»
+ * brought back into option A, restyled in the language) — the remaining limit
+ * as the level of a vessel, the plan / fact / remaining read out beside it at
+ * the vessel's own levels. Sizing and composition: `BudgetGlass`.
+ */
 function Glass({ view, since }: { view: View; since: string }) {
-  const { dashboard, money } = view
+  const { dashboard, money, fig } = view
   const { glass } = dashboard
   const remainPct = glass.fill === null ? null : Math.max(0, 1 - glass.fill) * 100
+  const over = glass.state === 'overflow'
   return (
-    <Card>
-      <div aria-label="Стакан бюджета" data-testid="budget-glass">
-        <div className="text-[13px] text-muted-foreground">
-          Остаток лимита {glass.spentProvisional && <Prov />}
-        </div>
-        <div
-          className={cn(
-            'mt-0.5 text-[40px] leading-[1.05] font-semibold tracking-[-0.025em] tabular-nums',
-            glass.state === 'overflow' && 'text-destructive',
-          )}
-          data-testid="budget-remaining"
-        >
-          {money(glass.remaining, true)}
-        </div>
-        <div className="mt-0.5 text-[13px] text-muted-foreground">
-          {glass.state === 'overflow' || glass.state === 'exhausted'
-            ? 'лимит исчерпан'
-            : glass.remainingShare === null
-              ? '—'
-              : `в стакане ${glass.remainingShare}%`}{' '}
-          · <span className="text-xs">{since}</span>
-        </div>
-        <div className="mt-1.5 grid grid-cols-[90px_minmax(0,1fr)] items-stretch gap-[18px] md:grid-cols-[120px_1fr]">
-          <div
-            role="meter"
-            aria-label="Остаток лимита"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={remainPct === null ? undefined : Number(remainPct.toFixed(1))}
-            aria-valuetext={`план ${money(glass.limit)}, факт ${money(glass.spent)}`}
-            className={cn(
-              'relative h-[300px] overflow-hidden rounded-b-[18px] border-2 border-t-0 border-chart-1 bg-muted',
-              glass.state === 'overflow' && 'border-destructive',
-            )}
-          >
-            <div className="absolute -inset-x-0.5 top-0 border-t-2 border-dashed border-chart-1" />
-            {remainPct !== null && (
-              <div
-                className="absolute inset-x-0 bottom-0 bg-chart-1 before:absolute before:inset-x-0 before:top-0 before:h-0.5 before:bg-chart-4 before:opacity-50"
-                style={{ height: `${remainPct}%` }}
-              />
-            )}
-            {glass.state === 'overflow' && (
-              <div className="absolute inset-x-0 top-0 bg-destructive/15 px-1 py-0.5 text-center text-[11px] text-destructive">
-                перерасход
-              </div>
-            )}
-          </div>
-          <div className="flex h-[300px] flex-col justify-between text-xs text-muted-foreground tabular-nums">
-            <div>
-              План · лимит
-              <b className="block text-sm font-semibold text-foreground">
-                {money(glass.limit, true)}
-              </b>
+    <Panel
+      className={DYNAMICS_SLOTS.glass}
+      bodyClassName="flex flex-col"
+      title="Остаток лимита"
+      titleId="budget-glass-title"
+      sub={`весь бюджет · ${since}`}
+      actions={glass.spentProvisional ? <Prov /> : undefined}
+    >
+      <BudgetGlass
+        remainPct={remainPct}
+        over={over}
+        meterValueText={`план ${money(glass.limit)}, факт ${money(glass.spent)}`}
+        headline={
+          <>
+            <div data-testid="budget-remaining">
+              <Amount {...fig(glass.remaining, true)} size="xl" tone={over ? 'neg' : undefined} />
             </div>
-            <div>
-              Факт · потрачено
-              <b className="block text-sm font-semibold text-foreground" data-testid="budget-spent">
-                {money(glass.spent)}
-              </b>
-              {glass.shareUsed === null ? '' : `использовано ${glass.shareUsed}%`}
+            <div className="text-12 text-ink-3">
+              {glass.state === 'overflow' || glass.state === 'exhausted'
+                ? 'лимит исчерпан'
+                : glass.remainingShare === null
+                  ? '—'
+                  : `в стакане ${glass.remainingShare}%`}
             </div>
-            <div>
-              Осталось
-              <b className="block text-sm font-semibold text-foreground">
-                {money(glass.remaining, true)}
-              </b>
-            </div>
-          </div>
-        </div>
-        {glass.provisional !== null && (
-          <div className="mt-2.5 text-xs text-muted-foreground">
-            из них предварительно {money(glass.provisional.amount)} · открытых долгов в валюте:{' '}
-            {glass.provisional.count}
-          </div>
-        )}
-      </div>
-    </Card>
+          </>
+        }
+        plan={
+          <>
+            <dt>План · лимит</dt>
+            <dd>
+              <Amount {...fig(glass.limit, true)} size="m" className="text-ink-1" />
+            </dd>
+          </>
+        }
+        fact={
+          <>
+            <dt>Факт · потрачено</dt>
+            <dd data-testid="budget-spent">
+              <Amount {...fig(glass.spent)} size="m" className="text-ink-1" />
+            </dd>
+            <dd>{glass.shareUsed === null ? '' : `использовано ${glass.shareUsed}%`}</dd>
+          </>
+        }
+        rest={
+          <>
+            <dt>Осталось</dt>
+            <dd>
+              <Amount {...fig(glass.remaining, true)} size="m" className="text-ink-1" />
+            </dd>
+          </>
+        }
+        footnote={
+          glass.provisional !== null && (
+            <p className="mt-3 text-12 text-ink-3">
+              из них предварительно {money(glass.provisional.amount)} · открытых долгов в валюте:{' '}
+              {glass.provisional.count}
+            </p>
+          )
+        }
+      />
+    </Panel>
   )
 }
 
@@ -564,159 +514,159 @@ function monthRange(months: string[]): string {
   return first === last ? first : `${first}–${last}`
 }
 
-function Runway({ dashboard, money }: { dashboard: BudgetDashboard; money: Money }) {
-  const { runway } = dashboard
-  const range = monthRange(runway.averagedMonths)
-  const gross = runway.avgGross === null ? null : figureValueSafe(runway.avgGross)
-  const net = runway.avgNet === null ? null : figureValueSafe(runway.avgNet)
-  return (
-    <Card className="grid items-start gap-6 md:grid-cols-2">
-      <div data-testid="budget-runway">
-        <div className="text-[13px] text-muted-foreground">
-          Запас хода {runway.provisional && <Prov />}
-        </div>
-        <div className="mt-0.5 mb-1 text-[40px] font-semibold tracking-[-0.02em] tabular-nums">
-          {runway.case === 'value' ? (
-            <>
-              {runway.months} <span className="text-[30px]">мес.</span>
-            </>
-          ) : (
-            <span className="text-xl">
-              {runway.case === 'noSpend'
-                ? `за последние ${runway.n} мес. расходов по бюджету не было`
-                : RUNWAY_TEXT[runway.case]}
-            </span>
-          )}
-        </div>
-        {runway.n > 0 && (
-          <>
-            <div className="mt-0.5 text-xs">
-              остаток ÷ средний валовый расход {money(runway.avgGross)} за {runway.n} мес. ({range})
-            </div>
-            <div className="mt-0.5 text-xs text-muted-foreground">
-              чистый расход после дохода — {money(runway.avgNet)} в мес.; в запас хода не входит:
-              доход не пополняет лимит
-            </div>
-          </>
-        )}
-      </div>
-      {gross !== null && net !== null && runway.n > 0 && (
-        <div className="text-xs text-muted-foreground">
-          <div className="mb-1.5 text-[13px]">Расход в месяц, среднее за {range}</div>
-          валовый · {money(runway.avgGross)}
-          <div className="mt-1 mb-2 h-2 w-full rounded-r bg-chart-1" />
-          чистый (после дохода) · {money(runway.avgNet)}
-          <div
-            className="mt-1 mb-2 h-2 rounded-r bg-chart-2"
-            style={{ width: `${gross <= 0 ? 0 : Math.max(0, Math.min(1, net / gross)) * 100}%` }}
-          />
-        </div>
-      )}
-    </Card>
-  )
-}
-
 /** Geometry only: a figure's magnitude for a bar's width. */
 function figureValueSafe(figure: BudgetFigure): number | null {
   return figure.status === 'known' ? Number(figure.amount) : null
 }
 
-function MoneyTier({ view, since }: { view: View; since: string }) {
-  const { dashboard, money } = view
+/**
+ * The KPI tile row (#703): what was put in, what came in, what left, what is
+ * owed, what is on the accounts, and how long the rest lasts — each tile a
+ * label, the figure, one-fact notes and, where the module has a series for it,
+ * a sparkline. The tiles' tone (alarms, header figures) is #704's.
+ */
+function MoneyTiles({ view, since, precision }: { view: View; since: string; precision: number }) {
+  const { dashboard, money, fig } = view
   const m = dashboard.money
-  const tiles: { k: string; v: string; marks: React.ReactNode }[] = [
-    { k: 'Взносы', v: money(m.contributed), marks: null },
-    { k: 'Доход', v: money(m.income), marks: null },
-    {
-      k: 'Потрачено',
-      v: money(m.spent),
-      marks: dashboard.glass.spentProvisional && <Prov />,
-    },
-    {
-      k: 'Долги участникам',
-      v: money(m.owed, true),
-      marks: m.owedProvisional && <Prov />,
-    },
-    {
-      k: 'Деньги на счетах',
-      v: money(m.cashAtCost, true),
-      marks: null,
-    },
-  ]
-  if (m.paidOut !== null) {
-    tiles.push({
-      k: 'Выплачено',
-      v: money(m.paidOut, true),
-      marks: null,
-    })
-  }
+  const { runway } = dashboard
+  const unit = 10 ** precision
+  const series = (figures: BudgetFigure[]) =>
+    figures.every((f) => f.status === 'known')
+      ? figures.map((f) => (f.status === 'known' ? Number(f.amount) / unit : 0))
+      : null
+  const months = dashboard.months.filter((month) => month.inPeriod)
+  const gross = series(months.map((month) => month.gross))
+  const contributed = series(dashboard.waterline.map((point) => point.contributed))
+  const tile = 'col-span-6 md:col-span-4 xl:col-span-2'
   return (
-    <Card>
-      <h2 className="mb-0.5 text-[15px] font-semibold">
-        Взносы и расходы <span className="text-xs font-normal text-muted-foreground">{since}</span>
-      </h2>
-      <p className="mb-2.5 text-xs text-muted-foreground">
-        Что внесено, что потрачено и где деньги сейчас
-      </p>
-      <div
-        className="grid grid-cols-2 overflow-hidden rounded-[0.625rem] border md:grid-cols-3"
-        data-testid="budget-money"
-      >
-        {tiles.map((tile) => (
-          <div
-            key={tile.k}
-            className="border-r border-b px-3.5 py-3 [&:nth-child(3n)]:md:border-r-0"
-          >
-            <div className="text-[13px] text-muted-foreground">{tile.k}</div>
-            <div className="text-xl font-semibold tracking-[-0.01em] tabular-nums">{tile.v}</div>
-            <div className="[&>span]:mt-1 [&>span]:ml-0">{tile.marks}</div>
-          </div>
-        ))}
-      </div>
-      <div
-        className="mt-3 text-[13px] text-muted-foreground tabular-nums"
-        data-testid="budget-equation"
-      >
-        {m.equation !== null ? (
-          <div className="flex flex-wrap items-baseline gap-2.5">
-            <span>
-              Взносы + доход ={' '}
-              <b className="font-semibold text-foreground">
-                {money({ status: 'known', amount: m.equation.left }, true)}
-              </b>
+    <div className="grid grid-cols-12 items-stretch gap-3" data-testid="budget-money">
+      <KpiTile
+        className={tile}
+        label="Взносы"
+        value={<Amount {...fig(m.contributed)} size="xl" />}
+        notes={[since]}
+        href="#budget-waterline-title"
+        spark={
+          contributed !== null && contributed.length > 1 ? (
+            <Sparkline values={contributed} variant="step" tone="series-2" />
+          ) : undefined
+        }
+      />
+      <KpiTile
+        className={tile}
+        label="Доход"
+        value={<Amount {...fig(m.income)} size="xl" />}
+        notes={['доход не пополняет лимит']}
+      />
+      <KpiTile
+        className={tile}
+        label="Потрачено"
+        chip={dashboard.glass.spentProvisional ? <Prov /> : undefined}
+        value={<Amount {...fig(m.spent)} size="xl" />}
+        notes={[
+          dashboard.glass.shareUsed === null ? since : `${dashboard.glass.shareUsed}% лимита`,
+        ]}
+        href="#budget-monthly-title"
+        spark={
+          gross !== null && gross.length > 1 ? (
+            <Sparkline
+              values={gross}
+              variant="bars"
+              dim={months.map((month) => month.partial !== null)}
+            />
+          ) : undefined
+        }
+      />
+      <KpiTile
+        className={tile}
+        label="Долги участникам"
+        chip={m.owedProvisional ? <Prov /> : undefined}
+        value={<Amount {...fig(m.owed, true)} size="xl" />}
+        notes={m.paidOut === null ? [] : [`выплачено ${money(m.paidOut, true)}`]}
+      />
+      <KpiTile
+        className={tile}
+        label="Деньги на счетах"
+        value={<Amount {...fig(m.cashAtCost, true)} size="xl" />}
+        notes={['по себестоимости']}
+      />
+      <KpiTile
+        className={tile}
+        label="Запас хода"
+        chip={runway.provisional ? <Prov /> : undefined}
+        data-testid="budget-runway"
+        value={
+          runway.case === 'value' ? (
+            <Amount text={`${runway.months} мес.`} size="xl" />
+          ) : (
+            <span className="text-14 text-ink-2">
+              {runway.case === 'noSpend'
+                ? `за последние ${monthsText(runway.n)} расходов по бюджету не было`
+                : RUNWAY_TEXT[runway.case]}
             </span>
-            <span className="font-bold text-foreground">
-              {m.equation.left === m.equation.right ? '=' : '≠'}
-            </span>
-            <span>
-              потрачено + на счетах − долги ={' '}
-              <b className="font-semibold text-foreground">
-                {money({ status: 'known', amount: m.equation.right }, true)}
-              </b>
-            </span>
-          </div>
-        ) : m.reconciles ? (
-          <p>Сверка не показана: часть цифр не посчитана.</p>
-        ) : (
-          <p>
-            Операции до {longDate(dashboard.startsOn)} — вне стакана, поэтому цифры между собой не
-            сходятся, и сверка не показана.
-          </p>
-        )}
-      </div>
-    </Card>
+          )
+        }
+        notes={runway.n > 0 ? [`при расходе ${money(runway.avgGross)}${PER_MONTH}`] : []}
+        href="#budget-method"
+      />
+    </div>
   )
 }
 
+/** Contributed + income = spent + cash − owed — the reconciliation, at the top of «Как посчитано». */
+function Equation({ view }: { view: View }) {
+  const { dashboard, money } = view
+  const m = dashboard.money
+  return (
+    <div className="text-13 text-ink-2 tabular-nums" data-testid="budget-equation">
+      {m.equation !== null ? (
+        <div className="flex flex-wrap items-baseline gap-2.5">
+          <span>
+            Взносы + доход ={' '}
+            <b className="font-semibold text-ink-1">
+              {money({ status: 'known', amount: m.equation.left }, true)}
+            </b>
+          </span>
+          <span className="font-semibold text-ink-1">
+            {m.equation.left === m.equation.right ? '=' : '≠'}
+          </span>
+          <span>
+            потрачено + на счетах − долги ={' '}
+            <b className="font-semibold text-ink-1">
+              {money({ status: 'known', amount: m.equation.right }, true)}
+            </b>
+          </span>
+        </div>
+      ) : m.reconciles ? (
+        <p>Сверка не показана: часть цифр не посчитана.</p>
+      ) : (
+        <p>
+          Операции до {longDate(dashboard.startsOn)} — вне стакана, поэтому цифры между собой не
+          сходятся, и сверка не показана.
+        </p>
+      )}
+    </div>
+  )
+}
+
+/**
+ * The «Динамика» grid under the period switch — at `xl` option A's two rows
+ * (the monthly burn beside the glass, the waterline beside «Куда ушли деньги»,
+ * `children`), the charts taking every width past the capped side track; the
+ * grid and the narrower compositions: `DYNAMICS_GRID` / `DYNAMICS_SLOTS`.
+ */
 function Dynamics({
-  dashboard,
-  money,
+  view,
   precision,
+  since,
+  children,
 }: {
-  dashboard: BudgetDashboard
-  money: Money
+  view: View
   precision: number
+  since: string
+  children: React.ReactNode
 }) {
+  const { dashboard, money } = view
   const unit = 10 ** precision
   const inPeriod = dashboard.months
     .map((month, index) => ({ month, index }))
@@ -773,52 +723,46 @@ function Dynamics({
     },
   }
   return (
-    <div className="mt-4 grid gap-4 md:grid-cols-2">
-      <Card>
-        <h3 className="mb-0.5 text-[15px] font-semibold">Расход по месяцам</h3>
-        <p className="mb-2.5 text-xs text-muted-foreground">
-          Валовый и чистый; линии — среднее за {runway.n || 3} полных месяца
-        </p>
-        <Legend
-          items={[
-            { swatch: 'bg-chart-1', label: 'Валовый расход' },
-            { swatch: 'bg-chart-2', label: 'Чистый расход (после дохода)' },
-            { line: 'border-chart-4', label: `Среднее валового за ${runway.n} мес.` },
-            { line: 'border-chart-5 border-dashed', label: 'Среднее чистого' },
-            { hatch: true, label: `неполный месяц, по ${longDate(dashboard.today)}` },
-          ]}
-        />
-        <div data-testid="budget-monthly">
-          <div className="hidden md:block">
-            <MonthlyBurnChart columns={columns} averages={averages} />
-          </div>
-          <div className="md:hidden">
-            <MonthlyBurnChart columns={columns} averages={averages} width={CHART_WIDTH.narrow} />
-          </div>
-        </div>
-      </Card>
-      <Card>
-        <h3 className="mb-0.5 text-[15px] font-semibold">Ватерлиния</h3>
-        <p className="mb-2.5 text-xs text-muted-foreground">
-          Накопленный результат против взносов и уровня −лимит
-        </p>
-        <Legend
-          items={[
-            { line: 'border-chart-1', label: 'Накопленный результат (доход − расход)' },
-            { line: 'border-chart-3', label: 'Накопленные взносы' },
-            { line: 'border-destructive border-dashed', label: '−лимит, справочный уровень' },
-          ]}
-        />
-        <div data-testid="budget-waterline">
-          <div className="hidden md:block">
-            <WaterlineChart {...water} />
-          </div>
-          <div className="md:hidden">
-            <WaterlineChart {...water} width={CHART_WIDTH.narrow} />
-          </div>
-        </div>
-      </Card>
-    </div>
+    <>
+      <div className={DYNAMICS_GRID}>
+        <Panel
+          className={DYNAMICS_SLOTS.monthly}
+          title="Расход по месяцам"
+          titleId="budget-monthly-title"
+          bodyClassName="flex flex-col"
+          sub={`валовый и чистый · линии — среднее за ${runway.n || 3} полных месяца`}
+        >
+          <Legend
+            items={[
+              { swatch: 'bg-chart-1', label: 'валовый расход' },
+              { swatch: 'bg-chart-2', label: 'чистый расход (после дохода)' },
+              { line: 'border-chart-4', label: `среднее валового за ${monthsText(runway.n)}` },
+              { line: 'border-chart-5 border-dashed', label: 'среднее чистого' },
+              { hatch: true, label: `неполный месяц, по ${longDate(dashboard.today)}` },
+            ]}
+          />
+          <MonthlyBurnChart columns={columns} averages={averages} />
+        </Panel>
+        <Glass view={view} since={since} />
+        <Panel
+          className={DYNAMICS_SLOTS.waterline}
+          title="Ватерлиния"
+          titleId="budget-waterline-title"
+          bodyClassName="flex flex-col"
+          sub="накопленный результат против взносов и уровня −лимит"
+        >
+          <Legend
+            items={[
+              { line: 'border-chart-1', label: 'накопленный результат (доход − расход)' },
+              { line: 'border-chart-3', label: 'накопленные взносы' },
+              { line: 'border-destructive border-dashed', label: '−лимит, справочный уровень' },
+            ]}
+          />
+          <WaterlineChart {...water} />
+        </Panel>
+        {children}
+      </div>
+    </>
   )
 }
 
@@ -828,7 +772,7 @@ function Legend({
   items: { label: string; swatch?: string; line?: string; hatch?: boolean }[]
 }) {
   return (
-    <div className="mt-1 mb-1.5 flex flex-wrap gap-x-[18px] gap-y-1.5 text-xs text-muted-foreground">
+    <div className="mb-2 flex flex-wrap gap-x-4 gap-y-1.5 text-12 text-ink-2">
       {items.map((item) => (
         <span key={item.label} className="inline-flex items-center gap-1.5">
           {item.swatch && <i className={cn('inline-block size-2.5 rounded-[3px]', item.swatch)} />}

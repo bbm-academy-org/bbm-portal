@@ -316,6 +316,60 @@ describe('EARS-325: current-money recorded-cost replay', () => {
     ])
   })
 
+  // #703 option A: the overview's accounts table reads each account in the
+  // reporting currency, at the same recorded cost the total uses — so the rows
+  // and the total come from one replay, never from today's market rate.
+  it('EARS-369: values each account at the recorded cost of its currency, beside the total', () => {
+    const rub = value('RUB', [BANK_RUB, CASH_RUB, CARD_USD, CARD_THB], representativeOperations())
+    const byId = new Map(rub.valued.map((entry) => [entry.accountId, entry.amount]))
+    expect(byId.get(BANK_RUB.accountId)).toBe(91_000_000n)
+    expect(byId.get(CASH_RUB.accountId)).toBe(50_000_000n)
+    expect(byId.get(CARD_USD.accountId)).toBeGreaterThan(0n)
+    expect(byId.get(CARD_THB.accountId)).toBeGreaterThan(0n)
+    expect([...byId.values()].reduce((sum, amount) => sum! + amount!, 0n)).toBe(rub.total)
+  })
+
+  it('EARS-369: leaves an account unvalued when its currency has no recorded path, and values the rest', () => {
+    const result = value(
+      'RUB',
+      [BANK_RUB, CARD_USD, CARD_THB],
+      [],
+      [
+        { ...BANK_RUB, balance: 7_000n },
+        { ...CARD_USD, balance: 10_000n },
+        { ...CARD_THB, balance: 0n },
+      ],
+    )
+    expect(result.total).toBeNull()
+    expect(result.valued).toEqual([
+      { accountId: BANK_RUB.accountId, amount: 7_000n },
+      { accountId: CARD_USD.accountId, amount: null },
+      { accountId: CARD_THB.accountId, amount: 0n },
+    ])
+  })
+
+  it('EARS-369: rounds each account on its own half away from zero, while the total rounds the currency aggregate', () => {
+    const second: AccountDef = { ...CARD_USD, accountId: 30, name: 'Вторая карта USD' }
+    const rate = [
+      conversion(1, '2026-05-01', {
+        source: CARD_USD,
+        destination: BANK_RUB,
+        fromAmount: 2n,
+        toAmount: 1n,
+      }),
+    ]
+    const valuedAt = (balance: bigint) =>
+      value(
+        'RUB',
+        [CARD_USD, second],
+        rate,
+        [CARD_USD, second].map((account) => ({ ...account, balance })),
+      )
+    // 1 × 1/2 rounds to 1 on each row; the aggregate 2 × 1/2 is exactly 1.
+    expect(valuedAt(1n)).toMatchObject({ valued: [{ amount: 1n }, { amount: 1n }], total: 1n })
+    expect(valuedAt(-1n)).toMatchObject({ valued: [{ amount: -1n }, { amount: -1n }], total: -1n })
+  })
+
   it('EARS-325: switches the representative holdings to an exact numeric USD total', () => {
     expect(
       value('USD', [BANK_RUB, CASH_RUB, CARD_USD, CARD_THB], representativeOperations()),

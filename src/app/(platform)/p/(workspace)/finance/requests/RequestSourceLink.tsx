@@ -41,7 +41,7 @@ export function RequestSourceLink({
   const label = request.sourceLabel ?? request.sourceRef
   if (request.sourceUrl === null) {
     if (compact || request.sourceRef === null) return null
-    return <span className="text-muted-foreground">{request.sourceRef}</span>
+    return <span className="text-ink-3 break-all">{request.sourceRef}</span>
   }
   const name = `Открыть источник заявки №${request.id}${label === null ? '' : ` (${label})`}`
   // The kit's link primitive, not a raw `<a>` (#525 review N5): the focus ring
@@ -57,7 +57,7 @@ export function RequestSourceLink({
         aria-label={compact ? name : undefined}
       >
         {compact ? null : <span>{label}</span>}
-        <ExternalLinkIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+        <ExternalLinkIcon className="size-3.5 shrink-0 text-ink-3" aria-hidden />
       </a>
     </Button>
   )

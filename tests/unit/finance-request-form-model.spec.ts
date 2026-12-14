@@ -156,6 +156,13 @@ describe('request form contract (spec 339 EARS-508/513/526/532/533)', () => {
     expect(requestFormDefaults(references).occurredOn).toBe('')
   })
 
+  it('opens a blank form in roubles, wherever the list puts them', () => {
+    const [rub, ...others] = references.currencies
+    const currencies = [...others, rub!]
+    expect(requestFormDefaults({ ...references, currencies }).currency).toBe('RUB')
+    expect(requestFormDefaults({ ...references, currencies: others }).currency).toBe('THB')
+  })
+
   it('EARS-533: sends neither fact even when the fields still hold what a ticked-then-unticked box left', () => {
     const stale = value({ accountId: '1', occurredOn: '2026-08-22', paidAmount: '2 100,00' })
     expect(schema.safeParse(stale).success).toBe(true)

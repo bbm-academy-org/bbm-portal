@@ -34,6 +34,7 @@ import {
   sheetActs,
   sheetAmount,
   sheetFee,
+  sheetHeading,
   sheetMeta,
   sheetTimeline,
   toBulkBody,
@@ -201,7 +202,33 @@ describe('the details sheet — acts of the stage (EARS-542)', () => {
   })
 
   it('EARS-542: the first line names the request and its stage', () => {
-    expect(sheetMeta(item({ status: 'approved' }))).toBe('Заявка №12 · К оплате')
+    expect(sheetMeta(item({ status: 'approved' }))).toEqual({
+      number: 'Заявка №12',
+      stage: 'К оплате',
+    })
+  })
+})
+
+describe('the details sheet — its heading and the comment under it (EARS-542)', () => {
+  it('takes the first line of the note and leaves the rest to the comment', () => {
+    expect(sheetHeading(item({ note: 'Аренда студии\nноябрь' }))).toEqual({
+      title: 'Аренда студии',
+      note: 'ноябрь',
+    })
+    expect(sheetHeading(item({ note: 'Аренда студии' })).note).toBe('')
+  })
+
+  it('shortens a long first line at a word and keeps the whole note in the comment', () => {
+    const note = `${'монтаж стенда '.repeat(140).trim()}\nвторая строка`
+    const heading = sheetHeading(item({ note }))
+    expect(heading.title.length).toBeLessThanOrEqual(121)
+    expect(heading.title).toMatch(/(монтаж|стенда)…$/)
+    expect(heading.note).toBe(note)
+  })
+
+  it('shortens a long line that has no word to stop at', () => {
+    const note = 'a'.repeat(2000)
+    expect(sheetHeading(item({ note }))).toEqual({ title: `${'a'.repeat(120)}…`, note })
   })
 })
 
@@ -335,12 +362,12 @@ describe('the details sheet — header and timeline (EARS-542/546)', () => {
       },
     })
     expect(sheetAmount(request, 'RUB', REFERENCES)).toEqual({
-      main: '9 200,00 ₽',
-      note: 'заявлено 100,00 $ · курс ЦБ на 18.11.2026 (сегодня)',
+      main: '9 200,00 ₽',
+      note: 'заявлено 100,00 $ · курс ЦБ на 18.11.2026 (сегодня)',
     })
-    expect(sheetAmount(request, 'USD', REFERENCES)).toEqual({ main: '100,00 $', note: null })
+    expect(sheetAmount(request, 'USD', REFERENCES)).toEqual({ main: '100,00 $', note: null })
     expect(sheetAmount(request, 'EUR', REFERENCES)).toEqual({
-      main: '100,00 $',
+      main: '100,00 $',
       note: 'нет курса ЦБ на 18.11.2026',
     })
   })
@@ -368,15 +395,15 @@ describe('the details sheet — header and timeline (EARS-542/546)', () => {
         'RUB',
         REFERENCES,
       ).note
-    expect(at('occurred_on')).toBe('заявлено 100,00 $ · курс ЦБ на 01.11.2026 (дата траты)')
+    expect(at('occurred_on')).toBe('заявлено 100,00 $ · курс ЦБ на 01.11.2026 (дата траты)')
     expect(at('operation_occurred_on')).toBe(
-      'заявлено 100,00 $ · курс ЦБ на 01.11.2026 (дата оплаты)',
+      'заявлено 100,00 $ · курс ЦБ на 01.11.2026 (дата оплаты)',
     )
   })
 
   it('EARS-542: the fee is named in its own currency', () => {
     expect(sheetFee(item({ feeAmount: '5000', feeCurrency: 'RUB' }), REFERENCES)).toBe(
-      'комиссия 50,00 ₽',
+      'комиссия 50,00 ₽',
     )
     expect(sheetFee(item(), REFERENCES)).toBe(null)
   })
@@ -476,15 +503,15 @@ describe('the details sheet — «Курс против рынка» (EARS-563)'
       lines: [
         {
           label: 'Рынок',
-          value: '9 200,00 ₽',
+          value: '9 200,00 ₽',
           note: 'курс ЦБ на 13.11.2026 · 1 USD = 92,00 ₽',
         },
         {
           label: 'Факт',
-          value: '9 384,00 ₽',
-          note: 'со счёта «Счёт 1» · в т.ч. комиссия 50,00 ₽',
+          value: '9 384,00 ₽',
+          note: 'со счёта «Счёт 1» · в т.ч. комиссия 50,00 ₽',
         },
-        { label: 'Переплата', value: '+184,00 ₽', note: 'хуже рынка на 2,0%' },
+        { label: 'Переплата', value: '+184,00 ₽', note: 'хуже рынка на 2,0%' },
       ],
       pending: null,
     })
@@ -495,9 +522,9 @@ describe('the details sheet — «Курс против рынка» (EARS-563)'
     expect(view).toMatchObject({
       kind: 'measured',
       lines: [
-        { label: 'Рынок', value: '100,00 $' },
-        { label: 'Факт', value: '102,00 $', note: expect.stringContaining('9 384,00 ₽') },
-        { label: 'Переплата', value: '+2,00 $', note: 'хуже рынка на 2,0%' },
+        { label: 'Рынок', value: '100,00 $' },
+        { label: 'Факт', value: '102,00 $', note: expect.stringContaining('9 384,00 ₽') },
+        { label: 'Переплата', value: '+2,00 $', note: 'хуже рынка на 2,0%' },
       ],
     })
   })
@@ -526,8 +553,8 @@ describe('the details sheet — «Курс против рынка» (EARS-563)'
     expect(view).toMatchObject({
       lines: [
         { label: 'Рынок' },
-        { label: 'Факт', value: '9 016,00 ₽', note: 'с карты сотрудника' },
-        { label: 'Переплата', value: '−184,00 ₽', note: 'лучше рынка на 2,0%' },
+        { label: 'Факт', value: '9 016,00 ₽', note: 'с карты сотрудника' },
+        { label: 'Переплата', value: '−184,00 ₽', note: 'лучше рынка на 2,0%' },
       ],
       pending: null,
     })
@@ -649,7 +676,7 @@ describe('«Отметить оплату» form (EARS-543)', () => {
   it('EARS-543: the debited amount is the request’s own when the currencies match, and asked when they differ', () => {
     expect(debitedAmountMode(item(), REFERENCES, '1')).toEqual({
       mode: 'same',
-      value: '12 500,00 ₽',
+      value: '12 500,00 ₽',
     })
     expect(debitedAmountMode(usd, REFERENCES, '1')).toEqual({ mode: 'asked', currency: 'RUB' })
     expect(debitedAmountMode(usd, REFERENCES, '')).toEqual({ mode: 'none' })
@@ -660,7 +687,7 @@ describe('«Отметить оплату» form (EARS-543)', () => {
       paidAmount: 'Счёт в RUB, заявка в USD: укажите сумму, фактически списанную со счёта, в RUB.',
     })
     expect(
-      issues(usd, { occurredOn: '2026-11-18', accountId: '1', paidAmount: '9 384,00' }),
+      issues(usd, { occurredOn: '2026-11-18', accountId: '1', paidAmount: '9 384,00' }),
     ).toEqual({})
   })
 
@@ -682,7 +709,7 @@ describe('«Отметить оплату» form (EARS-543)', () => {
     ).toEqual({ act: 'mark-paid', snapshot: 'tok-12', occurredOn: '2026-11-18', accountId: 1 })
     expect(
       toMarkPaidBody(
-        { occurredOn: '2026-11-18', accountId: '1', paidAmount: '9 384,00' },
+        { occurredOn: '2026-11-18', accountId: '1', paidAmount: '9 384,00' },
         usd,
         REFERENCES,
       ),

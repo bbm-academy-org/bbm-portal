@@ -411,11 +411,16 @@ months available)`, months with no spend counted as zero, each rounded once
   (EARS-722).
 - **EARS-718.** WHEN a member opens a breakdown line, the page shall list the
   operations behind it in the period, newest first: date, purpose, project,
-  counterparty, the expense amount in its own currency, its value in the
-  reporting currency, its provisional mark (EARS-719), and a link to the
-  request it came from where it came from one (spec 339 EARS-542). An operation
-  with several expense postings in one line is one row carrying their sum. The
-  rows shall sum exactly to the line. For the exchange-result line the rows
+  counterparty, its value in the reporting currency, its provisional mark
+  (EARS-719), and a link to the request it came from where it came from one
+  (spec 339 EARS-542). IF any listed operation is in a currency other than the
+  reporting one, THEN the list shall also show the expense amount in its own
+  currency, filled on every row — as a second amount column, on a phone as a
+  second line under the value; WHILE every listed
+  operation is in the reporting currency, the two amounts are equal and the
+  list shall carry the one column. An operation with several expense postings
+  in one line is one row carrying their sum. The rows shall sum exactly to the
+  line. For the exchange-result line the rows
   shall be the operations carrying a result — a reimbursement links to the
   request it settles (spec 339 EARS-528) — with the result signed: a loss
   positive, a gain negative (spec 338 EARS-340 item 5).

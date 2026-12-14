@@ -179,6 +179,27 @@ describe('checkKit — the whole verdict, as a pure seam', () => {
     expect(res.findings).toEqual([])
   })
 
+  it('accepts the three Plex face variables next/font/local sets at runtime (#703)', () => {
+    const res = checkKit({
+      ...clean,
+      files: [
+        {
+          rel: 'src/ui/theme.css',
+          text: '[data-bbm-language] { font-family: var(--font-plex-latin), var(--font-plex-cyrillic), var(--font-plex-latin-ext), system-ui; }',
+        },
+      ],
+    })
+    expect(res.findings).toEqual([])
+  })
+
+  it('still flags a mistyped Plex variable — the allowance is by exact name', () => {
+    const res = checkKit({
+      ...clean,
+      files: [{ rel: 'src/ui/theme.css', text: '.x { font-family: var(--font-plex-latn); }' }],
+    })
+    expect(res.findings.map((f) => f.kind)).toEqual(['unknown-variable'])
+  })
+
   it('flags a property declared as itself, wherever in the kit it is written', () => {
     const res = checkKit({
       ...clean,

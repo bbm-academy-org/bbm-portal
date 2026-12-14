@@ -37,7 +37,7 @@ export function ReportingCurrencySelect({
       <SelectTrigger size="sm" aria-label="Валюта итога" className={className}>
         <SelectValue />
       </SelectTrigger>
-      <SelectContent data-bbm-ui align="end">
+      <SelectContent position="popper" align="end">
         {currencies.map((currency) => (
           <SelectItem
             key={currency.code}

@@ -13,6 +13,7 @@ import {
   formatDisplayMoney,
   formatOriginalMoney,
   QUEUE_GROUPS,
+  queueRowTitle,
   type QueueStage,
 } from './request-queue-model'
 
@@ -176,6 +177,29 @@ export function mayAttachDocument(
   }
   if (!request.own && !permissions.canEnter) return false
   return ['draft', 'submitted', 'approved'].includes(request.status)
+}
+
+// ── The heading and the comment (EARS-542) ──────────────────────────────────
+
+/** Three to four lines of a phone's sheet, whose head does not scroll. */
+const HEADING_LIMIT = 120
+
+/**
+ * The sheet's heading is the SAME identifying line as the queue row (review of #564,
+ * UX 4): the note's first line, else the purpose. «Комментарий» carries on from it, so
+ * nothing is printed twice — unless the line is too long to head the sheet: then the
+ * heading is its beginning and the comment is the whole note.
+ */
+export function sheetHeading(request: RequestBoardItem): { title: string; note: string } {
+  const { title } = queueRowTitle(request)
+  const words = request.note?.trim() ?? ''
+  if (title.length <= HEADING_LIMIT) {
+    return { title, note: words.startsWith(title) ? words.slice(title.length).trim() : words }
+  }
+  const start = title.slice(0, HEADING_LIMIT)
+  const word = start.lastIndexOf(' ')
+  const cut = word > HEADING_LIMIT / 2 ? start.slice(0, word) : start
+  return { title: `${cut.replace(/[\s,;:.–—-]+$/, '')}…`, note: words }
 }
 
 // ── «Как оплатить» (EARS-542) ───────────────────────────────────────────────
@@ -425,9 +449,11 @@ export function sheetTimeline(request: RequestBoardItem): TimelineStep[] {
   return [{ label: 'Подана', detail: instant(request.createdAt), done: true }, decision, money]
 }
 
-/** «Заявка №12 · К оплате» — the sheet's first line. */
-export function sheetMeta(request: RequestBoardItem): string {
-  return `Заявка №${request.id} · ${QUEUE_GROUPS[request.stage].title}`
+/** «Заявка №12» and «К оплате» — the sheet's first line, the stage set apart as a pill. */
+export function sheetMeta(request: RequestBoardItem): { number: string; stage: string } {
+  // The group of drafts is named in the plural; one request is one.
+  const stage = request.stage === 'draft' ? 'Черновик' : QUEUE_GROUPS[request.stage].title
+  return { number: `Заявка №${request.id}`, stage }
 }
 
 // ── «Курс против рынка» (EARS-563) ──────────────────────────────────────────
