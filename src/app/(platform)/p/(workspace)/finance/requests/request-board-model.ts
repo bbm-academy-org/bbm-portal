@@ -97,21 +97,12 @@ export const BOARD_READ_QUERY_OPTIONS = {
   retryDelay: BOARD_READ_RETRY_DELAY_MS,
 } as const
 
-export function formatRequestMoney(amount: string, currency: string, precision: number): string {
-  const value = BigInt(amount)
-  const sign = value < 0n ? '−' : ''
-  const digits = (value < 0n ? -value : value).toString().padStart(precision + 1, '0')
-  const integer = precision === 0 ? digits : digits.slice(0, -precision)
-  const fraction = precision === 0 ? '' : `,${digits.slice(-precision)}`
-  return `${sign}${integer.replace(/\B(?=(\d{3})+(?!\d))/g, ' ')}${fraction} ${currency}`
-}
-
 /**
  * The board's four columns — the picked layout D of
  * `design-source/finance/RequestBoard.html`, which is `fidelity: wireframe`:
  * it fixes THIS composition (four columns = the four states of the status
- * machine a reader can act on) and no visual language. The look is the stock
- * shadcn/Refine theme, `design-source/README.md`'s `system:` row.
+ * machine a reader can act on) and no visual language: the look is
+ * `design-source/finance/visual-language/option-a.html`.
  *
  * `draft` and `cancelled` are real statuses and are deliberately NOT columns:
  * a draft belongs to its author alone and an approver has nothing to do with

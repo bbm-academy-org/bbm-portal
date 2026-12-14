@@ -99,6 +99,10 @@ const KIT_CSS_RE = /^src\/ui\/.*\.css$/
  *     `theme.css` into the `theme` layer.
  *   - `--radix-` — properties Radix sets on its own portalled elements at
  *     runtime (menu width, transform origin, available height).
+ *   - `--font-plex-latin` / `--font-plex-cyrillic` / `--font-plex-latin-ext` —
+ *     the `variable`s `next/font/local` declares on the element that carries
+ *     `PLEX_FONT_VARS` (`src/ui/fonts/plex.ts`, #703). Next generates their
+ *     `@font-face` and the custom property itself, so no stylesheet can.
  *
  * A name that is neither declared nor listed here is a typo, which is the whole
  * subject of the rule.
@@ -109,6 +113,9 @@ export const UPSTREAM_VARIABLES = [
   '--font-serif',
   '--spacing',
   '--radix-',
+  '--font-plex-latin',
+  '--font-plex-cyrillic',
+  '--font-plex-latin-ext',
 ]
 
 /**

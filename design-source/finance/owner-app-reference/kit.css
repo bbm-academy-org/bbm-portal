@@ -1,0 +1,25 @@
+/* GH-1381 — page layout of /kit itself (not a product component). */
+.kit { display: grid; grid-template-columns: 220px minmax(0, 1fr); min-height: 100vh; }
+.kit-nav { position: sticky; top: 0; height: 100vh; overflow: auto; padding: var(--sp-5) var(--sp-3); background: var(--bg-panel); border-right: 1px solid var(--line); }
+.kit-nav b { display: block; padding: 0 var(--sp-2) var(--sp-3); }
+.kit-nav a { display: block; padding: 5px var(--sp-2); border-radius: var(--r-m); text-decoration: none; color: var(--ink-2); font-size: var(--fs-m); }
+.kit-nav a:hover { background: var(--bg-raised); color: var(--ink-1); }
+.kit-nav .g { font-size: var(--fs-xs); color: var(--ink-3); padding: var(--sp-3) var(--sp-2) var(--sp-1); }
+.kit-main { padding: var(--sp-6) var(--sp-6) 80px; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-8); }
+.kit-main > header h1 { margin: 0 0 var(--sp-1); font-size: var(--fs-2xl); font-weight: var(--fw-medium); }
+.kit-main > header p { margin: 0; color: var(--ink-2); max-width: 90ch; }
+.blk > h2 { font-size: var(--fs-xl); font-weight: var(--fw-medium); margin: 0 0 var(--sp-1); }
+.blk > p.lead { margin: 0 0 var(--sp-4); color: var(--ink-2); max-width: 100ch; }
+.sw { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: var(--sp-2); }
+.sw div { display: flex; gap: var(--sp-2); align-items: center; font-size: var(--fs-s); }
+.sw i { width: 34px; height: 34px; border-radius: var(--r-m); flex: none; box-shadow: inset 0 0 0 1px rgba(255,255,255,.06); }
+.sw code, .mono { font-family: ui-monospace, Consolas, monospace; font-size: var(--fs-xs); color: var(--ink-3); }
+.type-row { display: grid; grid-template-columns: 140px 1fr; gap: var(--sp-3); align-items: baseline; padding: 4px 0; }
+.space-row { display: flex; align-items: center; gap: var(--sp-3); font-size: var(--fs-s); }
+.space-row b { background: var(--accent); height: 10px; border-radius: 2px; }
+.vtable td:first-child { color: var(--ink-2); }
+.verdict { display: inline-flex; gap: 6px; align-items: center; }
+.heat-pick { display: flex; flex-direction: column; gap: var(--sp-3); }
+.demo-row { display: flex; gap: var(--sp-4); align-items: center; flex-wrap: wrap; }
+.demo-col { display: flex; flex-direction: column; gap: var(--sp-2); }
+@media (max-width: 900px) { .kit { grid-template-columns: 1fr; } .kit-nav { position: static; height: auto; } }

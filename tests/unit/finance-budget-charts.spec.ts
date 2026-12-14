@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 
 import {
-  MonthlyBurnChart,
+  MonthlyBurnSvg,
   type AverageLevels,
   type MonthlyColumn,
 } from '@/app/(platform)/p/(workspace)/finance/reports/budget/BudgetCharts'
@@ -29,7 +29,7 @@ function render(gross: number, net: number) {
     caption: 'за 4 мес.: июн–сен',
   }
   const doc = new DOMParser().parseFromString(
-    renderToStaticMarkup(createElement(MonthlyBurnChart, { columns, averages })),
+    renderToStaticMarkup(createElement(MonthlyBurnSvg, { columns, averages, width: 760 })),
     'image/svg+xml',
   )
   const textY = (content: string) =>

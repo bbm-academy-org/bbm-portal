@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -53,5 +56,18 @@ describe('/p/finance/contractor-process error.tsx', () => {
     expect(container.textContent).not.toContain('boom')
     fireEvent.click(screen.getByRole('button', { name: 'Попробовать снова' }))
     expect(reset).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('the details panel inside the finance shell', () => {
+  it('sticks to the top of the window: no workspace bar renders above it (#703)', () => {
+    const css = readFileSync(
+      join(import.meta.dirname, '../../src/modules/contractor-process/view/contractor-process.css'),
+      'utf8',
+    )
+    const panel = /^\.cp-panel \{([^}]*)\}/m.exec(css)?.[1] ?? ''
+    expect(panel).toContain('position: sticky')
+    expect(panel).toMatch(/\btop: 0;/)
+    expect(panel).toContain('max-height: 100vh')
   })
 })

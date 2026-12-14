@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 
 import { signInThroughZitadel } from './support/zitadel-sign-in'
 
@@ -21,6 +21,32 @@ const ROUTE = '/p/finance/reports/budget'
 async function shoot(page: Page, name: string) {
   if (!shots) return
   await page.screenshot({ path: `${shots}/${name}.png`, fullPage: true })
+}
+
+/**
+ * The target is on screen AND nothing covers its centre — the precondition for a click that
+ * scrolls nothing. `toBeInViewport` alone misses a target under another element.
+ */
+async function expectClickableInPlace(target: Locator) {
+  await expect(target).toBeInViewport({ ratio: 1 })
+  const hit = await target.evaluate((element) => {
+    const box = element.getBoundingClientRect()
+    const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
+    return top !== null && element.contains(top)
+  })
+  expect(hit, 'the switch is covered — the click would scroll').toBe(true)
+}
+
+/** The overlay's computed face and surface are those of a panel on the page under it. */
+async function expectInPageLanguage(page: Page, overlay: Locator) {
+  const look = (element: Element) => {
+    const style = getComputedStyle(element)
+    return { font: style.fontFamily, surface: style.backgroundColor }
+  }
+  // A panel of the page, read without a role: the open overlay hides the page from the tree.
+  const panel = await page.locator('section:has(> div > #budget-monthly-title)').evaluate(look)
+  expect(panel.font, 'the page itself is set in the language').not.toMatch(/^(-apple|system-ui)/)
+  await expect.poll(() => overlay.evaluate(look)).toEqual(panel)
 }
 
 test.describe('budget dashboard (spec 584)', () => {
@@ -64,7 +90,17 @@ test.describe('budget dashboard (spec 584)', () => {
         }),
       )
       .toBeLessThanOrEqual(0)
+    // #728 — the portalled sheet keeps the language of the page that opened it: its face,
+    // its panel surface (not the page's, not the stock white card) and, closed, the focus.
+    await expectInPageLanguage(page, sheet)
+    await page.evaluate(() => document.documentElement.classList.add('dark'))
+    await expectInPageLanguage(page, sheet)
+    await page.evaluate(() => document.documentElement.classList.remove('dark'))
     await page.keyboard.press('Escape')
+    await expect(sheet).toHaveCount(0)
+    await expect(
+      page.getByTestId('budget-breakdown-rows').getByRole('button').first(),
+    ).toBeFocused()
 
     // EARS-721 — one click on the segmented switch travels in the URL and converts every tier,
     // the page staying where it was scrolled to
@@ -76,11 +112,13 @@ test.describe('budget dashboard (spec 584)', () => {
       usd,
       'USD is not a link on this stand — it has no Bank of Russia USD rate; sync the rates first',
     ).toBeVisible()
-    // Scrolled off the top yet with the switch still on screen, so the click itself scrolls
-    // nothing (Playwright scrolls an off-screen target into view before clicking it).
-    await page.evaluate(() => window.scrollTo(0, 40))
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(40)
-    await expect(usd).toBeInViewport({ ratio: 1 })
+    // Scrolled off the top yet with the switch still clickable where it stands, so the click
+    // itself scrolls nothing: Playwright scrolls a target into view when it is off screen OR
+    // covered, and the #703 page head puts this switch at the very top of the page, so only a
+    // small offset keeps it whole on screen.
+    await page.evaluate(() => window.scrollTo(0, 12))
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(12)
+    await expectClickableInPlace(usd)
     await usd.click()
     await expect(page).toHaveURL(/currency=USD/)
     await expect(page.getByTestId('budget-rate-line')).toContainText('Суммы пересчитаны в USD')
@@ -95,7 +133,7 @@ test.describe('budget dashboard (spec 584)', () => {
       'aria-current',
       'page',
     )
-    expect(await page.evaluate(() => window.scrollY), 'a currency switch keeps the scroll').toBe(40)
+    expect(await page.evaluate(() => window.scrollY), 'a currency switch keeps the scroll').toBe(12)
     await expect(page.getByTestId('budget-spent')).toContainText('$')
     await expect(
       page.getByTestId('budget-method').getByTestId('budget-waterline-note'),
@@ -104,9 +142,13 @@ test.describe('budget dashboard (spec 584)', () => {
 
     // the period switch keeps the chosen currency and does not throw the page to the top
     const periods = page.getByTestId('budget-periods')
-    await periods.scrollIntoViewIfNeeded()
+    // The #703 layout puts the switch on the first screen; scroll a little so a jump to the top
+    // would still show (the switch stays in view at this offset).
+    await page.evaluate(() => window.scrollTo(0, 60))
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(60)
+    await expectClickableInPlace(periods.getByRole('link', { name: 'Этот год' }))
     const before = await page.evaluate(() => window.scrollY)
-    expect(before, 'the period switch sits below the first screen').toBeGreaterThan(0)
+    expect(before, 'the page is scrolled before the period switch').toBeGreaterThan(0)
     await periods.getByRole('link', { name: 'Этот год' }).click()
     await expect(page).toHaveURL(/period=year/)
     await expect(page).toHaveURL(/currency=USD/)

@@ -14,10 +14,10 @@ import {
   type BreakdownRowView,
 } from '@/app/(platform)/p/(workspace)/finance/reports/budget/BudgetBreakdown'
 
-/** `sm:max-w-2xl` (672) less the sheet's px-4, the block's border and a classic scrollbar. */
-const DESKTOP_TABLE = 672 - 32 - 2 - 17
+/** The 45rem records sheet less its px-5 and a classic scrollbar. */
+const DESKTOP_TABLE = 720 - 40 - 17
 /** The narrowest phone (320 px), the sheet full width, less the same. */
-const PHONE_TABLE = 320 - 32 - 2 - 17
+const PHONE_TABLE = 320 - 40 - 17
 
 const width = (exchange: boolean, narrow: boolean) =>
   operationColumns(exchange, narrow).reduce((sum, column) => {
@@ -46,6 +46,24 @@ describe('budget drill-down columns', () => {
       'value',
     ])
     expect(operationColumns(false, true).map((column) => column.id)).toEqual(['purpose', 'value'])
+  })
+
+  it('drop the own-amount column when every operation is in the reporting currency', () => {
+    expect(operationColumns(false, false, { own: false }).map((column) => column.id)).toEqual([
+      'date',
+      'purpose',
+      'value',
+    ])
+  })
+
+  it('close the amount column with the total the rows add up to, and only when given one', () => {
+    for (const narrow of [false, true]) {
+      const columns = operationColumns(false, narrow, { total: '4 010 050,50 ₽' })
+      const footer = columns.at(-1)!.footer as () => ReactNode
+      expect(renderToStaticMarkup(footer())).toContain('4 010 050,50 ₽')
+      expect((columns[0]!.footer as () => ReactNode)()).toBe('Итого')
+      expect(operationColumns(false, narrow).every((column) => !column.footer)).toBe(true)
+    }
   })
 })
 
@@ -81,5 +99,18 @@ describe('budget drill-down amounts', () => {
       expect(markup).toContain('break-words')
     }
     expect(cellMarkup(false, true, 'value')).toContain(ROW.own)
+  })
+
+  it('on a phone every row carries its own amount too, once any operation is in another currency', () => {
+    const rouble = { ...ROW, own: '1\u00a0000,00\u00a0₽', value: '1\u00a0000,00\u00a0₽' }
+    const printed = (own: boolean) => {
+      const column = operationColumns(false, true, { own }).find((c) => c.id === 'value')
+      const cell = column!.cell as (context: { row: { original: BreakdownRowView } }) => ReactNode
+      return (
+        renderToStaticMarkup(cell({ row: { original: rouble } })).split(rouble.value).length - 1
+      )
+    }
+    expect(printed(true)).toBe(2)
+    expect(printed(false)).toBe(1)
   })
 })

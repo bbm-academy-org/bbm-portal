@@ -417,16 +417,16 @@ describe('the row as the owner reads it (review of #562, UX 2–7)', () => {
   })
 
   it('prints every display amount with its two decimals, so a column lines up', () => {
-    expect(formatDisplayMoney(125000n, 'USD')).toBe('1 250,00 $')
-    expect(formatDisplayMoney(4124n, 'USD')).toBe('41,24 $')
-    expect(formatDisplayMoney(-340000n, 'RUB')).toBe('−3 400,00 ₽')
+    expect(formatDisplayMoney(125000n, 'USD')).toBe('1 250,00 $')
+    expect(formatDisplayMoney(4124n, 'USD')).toBe('41,24 $')
+    expect(formatDisplayMoney(-340000n, 'RUB')).toBe('−3 400,00 ₽')
   })
 
   it('prints the original amount with the same ₽ / $ / € the converted one uses', () => {
-    expect(formatOriginalMoney('340000', 'RUB', 2)).toBe('3 400,00 ₽')
-    expect(formatOriginalMoney('125000', 'USD', 2)).toBe('1 250,00 $')
-    expect(formatOriginalMoney('84000', 'EUR', 2)).toBe('840,00 €')
-    expect(formatOriginalMoney('30000000', 'USDC', 6)).toBe('30,000000 USDC')
+    expect(formatOriginalMoney('340000', 'RUB', 2)).toBe('3 400,00 ₽')
+    expect(formatOriginalMoney('125000', 'USD', 2)).toBe('1 250,00 $')
+    expect(formatOriginalMoney('84000', 'EUR', 2)).toBe('840,00 €')
+    expect(formatOriginalMoney('30000000', 'USDC', 6)).toBe('30,000000 USDC')
   })
 })
 
@@ -462,10 +462,10 @@ describe('the owner finds the latest request (pre-acceptance UX pass, «не в�
 })
 
 describe('the stage groups read as tiers (pre-acceptance UX pass)', () => {
-  it('decide and pay are the primary work, reimburse secondary, drafts and the closed ones archived', () => {
+  it('everything still to be done is the primary work, drafts and the closed ones archived', () => {
     expect(QUEUE_GROUPS.decide.tier).toBe('primary')
     expect(QUEUE_GROUPS.pay.tier).toBe('primary')
-    expect(QUEUE_GROUPS.reimburse.tier).toBe('secondary')
+    expect(QUEUE_GROUPS.reimburse.tier).toBe('primary')
     for (const stage of ['draft', 'paid', 'refused', 'cancelled'] as const) {
       expect(QUEUE_GROUPS[stage].tier).toBe('archived')
     }

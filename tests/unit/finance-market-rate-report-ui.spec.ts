@@ -4,7 +4,7 @@
 // `buildMarketReport` (#559's model); the Refine table hook is mocked at its
 // boundary the way finance-requests-queue-ui.spec.ts mocks it, and the List
 // block and TanStack render for real.
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -173,6 +173,24 @@ function renderReport(value: MarketReport = report()) {
   )
 }
 
+/**
+ * The elements reading exactly `text`. `Amount` sets the currency sign in its own
+ * element, a margin apart, so a figure is matched without its spaces.
+ */
+function figures(root: HTMLElement, text: string): Element[] {
+  const plain = (value: string | null) => (value ?? '').replace(/\s/g, '')
+  return [...root.querySelectorAll('span.tabular-nums')].filter(
+    (node) => plain(node.textContent) === plain(text),
+  )
+}
+
+/** A KPI tile's text: label, figure, notes. */
+function tile(total: HTMLElement, label: string): string {
+  const found = [...total.children].find((node) => node.textContent?.startsWith(label))
+  expect(found, `no tile «${label}»`).toBeDefined()
+  return found!.textContent!.replace(/\s/g, '')
+}
+
 beforeEach(() => {
   window.localStorage.clear()
   router.push.mockReset()
@@ -182,9 +200,9 @@ afterEach(() => cleanup())
 
 describe('the words (EARS-559/564)', () => {
   it('EARS-564: Переплата carries its sign, months read as words, counts as Russian plurals', () => {
-    expect(formatOverpayment('18400', 'RUB')).toBe('+184,00 ₽')
-    expect(formatOverpayment('-18400', 'RUB')).toBe('−184,00 ₽')
-    expect(formatOverpayment('0', 'USD')).toBe('0,00 $')
+    expect(formatOverpayment('18400', 'RUB')).toBe('+184,00\u00a0₽')
+    expect(formatOverpayment('-18400', 'RUB')).toBe('−184,00\u00a0₽')
+    expect(formatOverpayment('0', 'USD')).toBe('0,00\u00a0$')
     expect(monthLabel('2026-11')).toBe('Ноябрь 2026')
     expect(measuredLabel({ payments: 2, chains: 1 })).toBe('2 платежа · 1 конвертация')
     expect(measuredLabel({ payments: 5, chains: 0 })).toBe('5 платежей')
@@ -216,20 +234,22 @@ describe('the period total (EARS-564)', () => {
     renderReport()
     const total = screen.getByRole('group', { name: 'Итого за период' })
     // Факт 9 384 + 9 016 + 100 000 = 118 400 ₽; Рынок 9 200 + 9 200 + 96 600 = 115 000 ₽.
-    expect(within(total).getByText('+3 400,00 ₽')).toBeTruthy()
+    expect(figures(total, '+3 400,00 ₽')).toHaveLength(1)
     expect(within(total).getByText('хуже рынка на 3,0%')).toBeTruthy()
-    expect(total.textContent).toContain('Факт 118 400,00 ₽ · Рынок 115 000,00 ₽')
+    expect(tile(total, 'Факт')).toContain('118400,00₽')
+    expect(tile(total, 'Рынок')).toContain('115000,00₽')
+    expect(tile(total, 'Измерено')).toContain('3операции')
     expect(total.textContent).toContain('2 платежа · 1 конвертация')
-    // The counted-not-summed figures stand beside the headline, at body size
-    // (pre-acceptance UX pass, item 9) — not in the fine print under it.
+    // The counted-not-summed figures are marked in the row of tiles (pre-acceptance
+    // UX pass, item 9) — not left to the fine print.
     const counters = within(total).getByRole('list', { name: 'Не учтено в сумме' })
     expect(
       within(counters)
         .getAllByRole('listitem')
         .map((node) => node.textContent),
     ).toEqual(['без курса: 1', 'факт не внесён: 1'])
-    expect(counters.className).toContain('text-sm')
-    expect(counters.className).not.toContain('text-muted-foreground')
+    for (const item of within(counters).getAllByRole('listitem'))
+      expect(item.querySelector('.text-warn')).not.toBeNull()
   })
 
   it('EARS-564: the period selector offers the five periods and navigates to the chosen one', () => {
@@ -266,7 +286,8 @@ describe('the period total (EARS-564)', () => {
     renderReport(buildMarketReport([pending], CONTEXT, ['RUB', 'USD', 'EUR'], {}))
     expect(screen.queryByText(/0,00/)).toBe(null)
     const total = screen.getByRole('group', { name: 'Итого за период' })
-    expect(total.textContent).toContain('Факт — · Рынок —')
+    expect(tile(total, 'Факт')).toContain('Факт—')
+    expect(tile(total, 'Рынок')).toContain('Рынок—')
     // Nothing measured: no table of dashes, the row is the muted «не измерено» line.
     for (const name of ['По месяцам', 'По получателям и маршрутам']) {
       const region = screen.getByRole('region', { name })
@@ -290,7 +311,7 @@ describe('the period total (EARS-564)', () => {
     renderReport(buildMarketReport([maria], CONTEXT, ['RUB', 'USD', 'EUR'], {}))
     const total = screen.getByRole('group', { name: 'Итого за период' })
     expect(within(total).getByText('Экономия · последние 12 месяцев')).toBeTruthy()
-    expect(within(total).getByText('184,00 ₽')).toBeTruthy()
+    expect(figures(total, '184,00 ₽')).toHaveLength(1)
     expect(within(total).getByText('лучше рынка на 2,0%')).toBeTruthy()
     expect(total.textContent).not.toContain('Переплата')
   })
@@ -319,11 +340,28 @@ describe('the breakdowns (EARS-565)', () => {
     expect(link.getAttribute('href')).toBe('/p/finance/requests?request=1')
     expect(within(sheet).getByText('Конвертация · RUB → USDT → USD')).toBeTruthy()
     expect(sheet.textContent).toContain('13.11.2026')
-    expect(sheet.textContent).toContain('100 000,00 ₽ → 1 050,00 $')
-    expect(within(sheet).getAllByText('+184,00 ₽').length).toBeGreaterThan(0)
+    expect(sheet.textContent).toMatch(/100\s000,00\s₽ → 1\s050,00\s\$/)
+    expect(figures(sheet, '+184,00 ₽').length).toBeGreaterThan(0)
+    for (const name of ['Факт', 'Рынок', 'Переплата'])
+      expect(within(sheet).getByRole('columnheader', { name })).toBeTruthy()
+    // The month's own sum closes the list it adds up from.
+    expect(within(sheet).getByText('Итого')).toBeTruthy()
+    expect(figures(sheet, '118 400,00 ₽')).toHaveLength(1)
     expect(within(sheet).getByText('факт не внесён')).toBeTruthy()
     // A conversion is in this list too, so the column is «Операция», not «Платёж».
     expect(within(sheet).getByRole('columnheader', { name: 'Операция' })).toBeTruthy()
+  })
+
+  it('gives the focus back to the row that opened the sheet', async () => {
+    renderReport()
+    const months = screen.getByRole('region', { name: 'По месяцам' })
+    const opener = within(months).getByRole('button', { name: 'Ноябрь 2026' })
+    opener.focus()
+    fireEvent.click(opener)
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    // The very element: a cell remounted behind the sheet would drop the focus to the page.
+    await waitFor(() => expect(document.activeElement).toBe(opener))
   })
 
   it('EARS-565: a row with nothing measured describes itself by its route alone — no «Переплата 0,00 ₽ · —»', () => {
@@ -370,7 +408,7 @@ describe('rows with nothing measured (pre-acceptance UX pass, item 7)', () => {
     expect(within(table).queryByRole('button', { name: 'Октябрь 2026' })).toBeNull()
     const line = within(months).getByRole('listitem')
     expect(line.textContent).toBe('Октябрь 2026 · не измерено: нет курса ЦБ на дату')
-    expect(line.className).toContain('text-muted-foreground')
+    expect(line.className).toContain('text-ink-3')
     // Still opens its sheet: the reader can see which payment it is.
     fireEvent.click(within(line).getByRole('button', { name: 'Октябрь 2026' }))
     expect(within(screen.getByRole('dialog')).getByText('без курса ЦБ на дату')).toBeTruthy()
@@ -388,8 +426,9 @@ describe('the display currency (EARS-566)', () => {
     fireEvent.click(screen.getByRole('tab', { name: '$' }))
     expect(window.localStorage.getItem(DISPLAY_CURRENCY_STORAGE_KEY)).toBe('USD')
     // 3 400 ₽ / 92 = 36,96 $ — from 1 286,96 $ Факт less 1 250,00 $ Рынок.
-    expect(within(total).getByText('+36,96 $')).toBeTruthy()
-    expect(total.textContent).toContain('Факт 1 286,96 $ · Рынок 1 250,00 $')
+    expect(figures(total, '+36,96 $')).toHaveLength(1)
+    expect(tile(total, 'Факт')).toContain('1286,96$')
+    expect(tile(total, 'Рынок')).toContain('1250,00$')
     expect(screen.getAllByText(/рынка на|как на рынке/).map((node) => node.textContent)).toEqual(
       wordingsBefore,
     )
@@ -406,7 +445,7 @@ describe('the display currency (EARS-566)', () => {
     window.localStorage.setItem(DISPLAY_CURRENCY_STORAGE_KEY, 'EUR')
     renderReport()
     expect(
-      within(screen.getByRole('group', { name: 'Итого за период' })).getByText('+34,00 €'),
-    ).toBeTruthy()
+      figures(screen.getByRole('group', { name: 'Итого за период' }), '+34,00 €'),
+    ).toHaveLength(1)
   })
 })

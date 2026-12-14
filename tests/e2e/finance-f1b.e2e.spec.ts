@@ -1,5 +1,7 @@
 import { expect, test, type Page, type Response } from '@playwright/test'
 
+import { financeReferenceUi } from '@/app/(platform)/p/(workspace)/admin/finance/reference-config'
+
 import { signInThroughZitadel } from './support/zitadel-sign-in'
 
 const idpHost = process.env.E2E_IDP_HOST
@@ -21,8 +23,6 @@ const CATEGORIES = '/p/admin/finance/categories'
 const CURRENCIES_API = `${API_ROOT}/currencies`
 const ACCOUNTS_API = `${API_ROOT}/accounts`
 const PROJECTS_API = `${API_ROOT}/projects`
-const PRODUCTS_API = `${API_ROOT}/products`
-const PURPOSES_API = `${API_ROOT}/purposes`
 
 const adminCredentials = { username: adminUsername!, password: adminPassword! }
 const memberCredentials = { username: memberUsername!, password: memberPassword! }
@@ -38,20 +38,37 @@ async function signIn(page: Page, target: string, credentials: typeof adminCrede
   await signInThroughZitadel(page, target, credentials, { idpHost })
 }
 
-async function saveCreated(page: Page, apiPath: string) {
+type Reference = keyof typeof financeReferenceUi
+
+/** The cabinet's one answer to a save: a toast in the table's own words, naming the record (#479). */
+async function expectSaved(page: Page, act: 'created' | 'saved', table: Reference, name: string) {
+  const toast = page.locator('[data-sonner-toast]')
+  await expect(toast).toContainText(financeReferenceUi[table][act])
+  await expect(toast).toContainText(name)
+}
+
+async function saveCreated(page: Page, table: Reference, name: string) {
   const response = page.waitForResponse(
     (candidate) =>
-      new URL(candidate.url()).pathname === apiPath && candidate.request().method() === 'POST',
+      new URL(candidate.url()).pathname === `${API_ROOT}/${table}` &&
+      candidate.request().method() === 'POST',
   )
   await page.getByRole('button', { name: 'Сохранить', exact: true }).click()
   expect((await response).status()).toBe(200)
-  await expect(page.getByRole('status')).toContainText('Запись сохранена')
+  await expectSaved(page, 'created', table, name)
 }
 
+/** «Деньги сейчас» on the overview: one table row per money account, then «Итого» (#703). */
+const accountTable = (page: Page) => page.getByRole('table', { name: 'Счета' })
+const accountRow = (page: Page, name: string) =>
+  accountTable(page).getByRole('row', { name, exact: true })
+const totalRow = (page: Page) => accountTable(page).getByRole('row', { name: /^Итого/ })
+
 async function expectThemedFinanceCanvas(page: Page) {
-  const canvas = page.locator('main[data-bbm-ui]')
+  // #703: the finance subtree is in the /p visual language (option A shell)
+  const canvas = page.locator('[data-bbm-ui][data-bbm-language]')
   const heading = canvas.getByRole('heading', { name: 'Финансы', level: 1 })
-  const card = canvas.locator('[data-slot="card"]').first()
+  const card = canvas.getByRole('region', { name: 'Деньги сейчас' })
   await expect(canvas).toBeVisible()
   await expect(card).toBeVisible()
 
@@ -68,7 +85,7 @@ async function expectThemedFinanceCanvas(page: Page) {
   )
 
   expect(headingStyle.fontFamily).not.toMatch(/times new roman|^serif$/i)
-  expect(headingStyle.fontSize).toBe('24px')
+  expect(headingStyle.fontSize).toBe('20px')
   expect(headingStyle.contentGutter).toBeGreaterThanOrEqual(16)
   expect(cardRadius).toBeGreaterThan(0)
 }
@@ -141,35 +158,37 @@ test.describe('finance F1b browser acceptance (#357, spec 338 EARS-324..326)', (
 
     await signIn(page, FINANCE, adminCredentials)
     for (const balance of [
-      { account: 'Основной банк', amount: '910 000,00', currency: 'RUB' },
-      { account: 'Наличные RUB', amount: '500 000,00', currency: 'RUB' },
-      { account: 'Корпоративная карта', amount: '5 500,00', currency: 'USD' },
-      { account: 'Карта THB', amount: '140 000,00', currency: 'THB' },
+      { account: 'Основной банк', amount: '910 000', currency: '₽' },
+      { account: 'Наличные RUB', amount: '500 000', currency: '₽' },
+      { account: 'Корпоративная карта', amount: '5 500', currency: '$' },
+      { account: 'Карта THB', amount: '140 000', currency: 'THB' },
     ]) {
-      const row = page.getByRole('group', { name: balance.account })
+      const row = accountRow(page, balance.account)
       await expect(row).toContainText(balance.amount)
       await expect(row).toContainText(balance.currency)
     }
 
-    const total = page.getByRole('group', { name: 'Итого' })
-    await expect(total).toContainText('2 010 000,00')
-    await expect(total).toContainText('RUB')
-    await expect(total).toContainText('По фактическим курсам операций')
+    const total = totalRow(page)
+    await expect(total).toContainText('2 010 000')
+    await expect(total).toContainText('₽')
+    await expect(page.getByRole('region', { name: 'Деньги сейчас' })).toContainText(
+      'По фактическим курсам операций',
+    )
 
     await page.getByRole('combobox', { name: 'Валюта итога' }).click()
     await page.getByRole('option', { name: /USD/ }).click()
     await expect(page).toHaveURL(/\/p\/finance\?currency=USD$/)
-    await expect(page.getByRole('group', { name: 'Итого' })).toContainText('31 825,00')
-    await expect(page.getByRole('group', { name: 'Итого' })).toContainText('USD')
+    await expect(totalRow(page)).toContainText('31 825')
+    await expect(totalRow(page)).toContainText('$')
 
     await page.getByRole('combobox', { name: 'Валюта итога' }).click()
     await page.getByRole('option', { name: /THB/ }).click()
     await expect(page).toHaveURL(/\/p\/finance\?currency=THB$/)
-    await expect(page.getByRole('group', { name: 'Итого' })).toContainText('1 113 875,00')
-    await expect(page.getByRole('group', { name: 'Итого' })).toContainText('THB')
+    await expect(totalRow(page)).toContainText('1 113 875')
+    await expect(totalRow(page)).toContainText('THB')
 
     for (const account of ['Основной банк', 'Наличные RUB', 'Корпоративная карта', 'Карта THB']) {
-      await expect(page.getByRole('group', { name: account })).toBeVisible()
+      await expect(accountRow(page, account)).toBeVisible()
     }
 
     for (const [path, rows] of [
@@ -208,7 +227,7 @@ test.describe('finance F1b browser acceptance (#357, spec 338 EARS-324..326)', (
     await page.getByLabel('Код').fill(currencyCode)
     await page.getByLabel('Название').fill(currencyName)
     await page.getByLabel('Точность').fill('2')
-    await saveCreated(page, CURRENCIES_API)
+    await saveCreated(page, 'currencies', currencyName)
 
     await page.goto(ACCOUNTS)
     await page.getByRole('button', { name: 'Добавить счёт' }).click()
@@ -219,19 +238,19 @@ test.describe('finance F1b browser acceptance (#357, spec 338 EARS-324..326)', (
     await page
       .getByRole('option', { name: `${currencyCode} — ${currencyName}`, exact: true })
       .click()
-    await saveCreated(page, ACCOUNTS_API)
+    await saveCreated(page, 'accounts', accountName)
 
     await page.goto(PROJECTS)
     await page.getByRole('button', { name: 'Добавить проект' }).click()
     await page.getByLabel('Название').fill(projectName)
-    await saveCreated(page, PROJECTS_API)
+    await saveCreated(page, 'projects', projectName)
 
     await page.goto(PRODUCTS)
     await page.getByRole('button', { name: 'Добавить продукт' }).click()
     await page.getByLabel('Название').fill(productName)
     await page.getByLabel('Проект').click()
     await page.getByRole('option', { name: projectName, exact: true }).click()
-    await saveCreated(page, PRODUCTS_API)
+    await saveCreated(page, 'products', productName)
 
     await page.goto(PURPOSES)
     await page.getByRole('button', { name: 'Добавить назначение' }).click()
@@ -240,14 +259,15 @@ test.describe('finance F1b browser acceptance (#357, spec 338 EARS-324..326)', (
     await page.getByRole('option', { name: 'Операционные расходы', exact: true }).click()
     await page.getByLabel('Привязка продукта').click()
     await page.getByRole('option', { name: 'Обязательна', exact: true }).click()
-    await saveCreated(page, PURPOSES_API)
+    await saveCreated(page, 'purposes', purposeName)
 
     await page.goto(FINANCE)
     await expectThemedFinanceCanvas(page)
-    const balanceTile = page.getByRole('group', { name: accountName })
-    await expect(balanceTile).toContainText(accountName)
-    await expect(balanceTile).toContainText('0,00')
-    await expect(balanceTile).toContainText(currencyCode)
+    // The new account holds exactly nothing, in its own currency and in the total's.
+    const balanceCells = accountRow(page, accountName).getByRole('cell')
+    await expect(balanceCells.nth(0)).toHaveText(accountName)
+    await expect(balanceCells.nth(1)).toHaveText(new RegExp(`^0\\s*${currencyCode}$`))
+    await expect(balanceCells.nth(2)).toHaveText(/^0\s*₽$/)
 
     await page.goto(CURRENCIES)
     const deleteResponse = page.waitForResponse(
@@ -266,6 +286,7 @@ test.describe('finance F1b browser acceptance (#357, spec 338 EARS-324..326)', (
 
     await page.goto(PROJECTS)
     const fundRow = page.getByRole('row').filter({ hasText: 'Фонд BBM' })
+    await expect(fundRow).toBeVisible()
     await expect(fundRow.getByRole('button', { name: 'Архивировать Фонд BBM' })).toHaveCount(0)
     const projectList = await page.context().request.get(PROJECTS_API)
     expect(projectList.status()).toBe(200)
@@ -286,7 +307,8 @@ test.describe('finance F1b browser acceptance (#357, spec 338 EARS-324..326)', (
     const originalRow = page.getByRole('row').filter({ hasText: accountName })
     await expect(originalRow).toContainText('Банк')
     await expect(originalRow).toContainText(currencyCode)
-    await originalRow.getByRole('button', { name: `Изменить ${accountName}` }).click()
+    // The record's name is the one way into its card (#479).
+    await originalRow.getByRole('button', { name: accountName, exact: true }).click()
     const renamedAccount = `${accountName} — переименован`
     await page.getByLabel('Название').fill(renamedAccount)
     const renameResponse = page.waitForResponse(
@@ -297,7 +319,7 @@ test.describe('finance F1b browser acceptance (#357, spec 338 EARS-324..326)', (
     )
     await page.getByRole('button', { name: 'Сохранить изменения' }).click()
     await renameResponse
-    await expect(page.getByRole('status')).toContainText('Изменения сохранены')
+    await expectSaved(page, 'saved', 'accounts', renamedAccount)
 
     await page.goto(ACCOUNTS)
     const renamedRow = page.getByRole('row').filter({ hasText: renamedAccount })

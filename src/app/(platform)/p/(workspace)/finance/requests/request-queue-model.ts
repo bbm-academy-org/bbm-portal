@@ -49,14 +49,14 @@ export type QueueGroup = {
   act: QueueAct | null
   collapsedByDefault: boolean
   /**
-   * How loud the group's heading is (pre-acceptance UX pass): the decisions and
-   * the payments are the work, a debt to a colleague comes next, the drafts
-   * and the closed groups are the archive. The heading carries it, not a box.
+   * How loud the group's heading is (pre-acceptance UX pass): the decisions, the
+   * payments and the debts to colleagues are the work, the drafts and the closed
+   * groups are the archive. The heading carries it, not a box.
    */
   tier: QueueTier
 }
 
-export type QueueTier = 'primary' | 'secondary' | 'archived'
+export type QueueTier = 'primary' | 'archived'
 
 export const QUEUE_GROUPS: Record<QueueStage, QueueGroup> = {
   decide: {
@@ -81,7 +81,7 @@ export const QUEUE_GROUPS: Record<QueueStage, QueueGroup> = {
     hint: 'человек заплатил сам; компания ему должна',
     act: 'mark-reimbursed',
     collapsedByDefault: false,
-    tier: 'secondary',
+    tier: 'primary',
   },
   draft: {
     stage: 'draft',
@@ -251,12 +251,15 @@ export function missingRateNote(missing: number): string | null {
   return `без ${missing} ${russianPlural(missing, 'заявки', 'заявок', 'заявок')}`
 }
 
+/** No-break: an amount never parts from its digits or its currency sign. */
+const MONEY_SPACE = '\u00a0'
+
 function groupedMoney(minor: bigint, precision: number): string {
   const negative = minor < 0n
   const digits = (negative ? -minor : minor).toString().padStart(precision + 1, '0')
   const integer = precision === 0 ? digits : digits.slice(0, digits.length - precision)
   const fraction = precision === 0 ? '' : `,${digits.slice(digits.length - precision)}`
-  return `${negative ? '−' : ''}${integer.replace(/\B(?=(\d{3})+(?!\d))/g, ' ')}${fraction}`
+  return `${negative ? '−' : ''}${integer.replace(/\B(?=(\d{3})+(?!\d))/g, MONEY_SPACE)}${fraction}`
 }
 
 /**
@@ -269,7 +272,7 @@ export function formatDisplayMoney(
   currency: DisplayCurrencyCode,
   precision = 2,
 ): string {
-  return `${groupedMoney(minor, precision)} ${displaySymbol(currency)}`
+  return `${groupedMoney(minor, precision)}${MONEY_SPACE}${displaySymbol(currency)}`
 }
 
 /**
@@ -279,7 +282,7 @@ export function formatDisplayMoney(
  */
 export function formatOriginalMoney(amount: string, currency: string, precision: number): string {
   const symbol = DISPLAY_CURRENCIES.find((option) => option.code === currency)?.symbol ?? currency
-  return `${groupedMoney(BigInt(amount), precision)} ${symbol}`
+  return `${groupedMoney(BigInt(amount), precision)}${MONEY_SPACE}${symbol}`
 }
 
 /**

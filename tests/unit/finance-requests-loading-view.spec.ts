@@ -46,9 +46,9 @@ import {
   REQUESTS_VIEW_STORAGE_KEY,
 } from '@/app/(platform)/p/(workspace)/finance/requests/request-table-model'
 
-/** The four-column kanban grid, exactly as the live pass read it in the DOM. */
+/** The four-column kanban placeholder. */
 function boardColumns(root: ParentNode): Element[] {
-  return [...root.querySelectorAll('.lg\\:grid-cols-4')]
+  return [...root.querySelectorAll('[data-skeleton="board"]')]
 }
 
 beforeEach(() => {
@@ -63,8 +63,7 @@ describe('which view the loading state draws (#388 defect C)', () => {
   it('draws table chrome, and no kanban column, for the default view', () => {
     const { container } = render(React.createElement(RequestsSkeleton, { view: 'table' }))
     expect(boardColumns(container)).toHaveLength(0)
-    // The chrome the table actually has: one bordered, rounded register box.
-    expect(container.querySelector('.rounded-md.border')).not.toBeNull()
+    expect(container.querySelector('[data-skeleton="register"]')).not.toBeNull()
   })
 
   it('draws the four kanban columns only for the kanban view', () => {
@@ -75,7 +74,7 @@ describe('which view the loading state draws (#388 defect C)', () => {
   it('names the view the ROUTE may assume: the table, because it has no browser to ask', () => {
     const { container } = render(React.createElement(RequestsLoading))
     expect(boardColumns(container)).toHaveLength(0)
-    expect(container.querySelector('.rounded-md.border')).not.toBeNull()
+    expect(container.querySelector('[data-skeleton="register"]')).not.toBeNull()
   })
 
   it('reads the stored view for the screen own skeleton, and defaults to the table', () => {

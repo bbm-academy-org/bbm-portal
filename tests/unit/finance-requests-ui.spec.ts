@@ -528,9 +528,15 @@ describe('/p/finance/requests board (spec 339 §C, Stage-A pick D)', () => {
     fireEvent.click(tab)
     const liabilities = await screen.findByRole('region', { name: 'Обязательства' })
     expect(within(liabilities).getByText('К. Смирнов')).toBeTruthy()
-    // Twice since #388: once on the row, once in the block's totals footer —
-    // a debt register exists to answer «сколько всего мы должны».
-    expect(within(liabilities).getAllByText('720,00 RUB')).toHaveLength(2)
+    // On the row, in the block's totals footer (#388) and as the tile's headline
+    // (#726) — a debt register exists to answer «сколько всего мы должны».
+    expect(liabilities.textContent!.match(/720,00\s?₽/g)).toHaveLength(3)
+
+    // #744: from 768 px the two cards share a row, so a name and its debt stay
+    // close; a full-width debts card put them up to 950 px apart.
+    const [total, debts] = [...liabilities.children].map((card) => card.className.split(/\s+/))
+    expect(total).toEqual(expect.arrayContaining(['col-span-12', 'md:col-span-5', 'lg:col-span-4']))
+    expect(debts).toEqual(expect.arrayContaining(['col-span-12', 'md:col-span-7', 'lg:col-span-5']))
   })
 
   // Since #388 wave 3 (owner acceptance 2026-09-15) an EMPTY form does not file

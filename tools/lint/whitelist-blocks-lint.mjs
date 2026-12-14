@@ -64,6 +64,13 @@
 //   | Form     | `@/ui/form` over react-hook-form + zod              | a kit FIELD primitive             | a `<form>` / `onSubmit` in the same diff |
 //   | List     | `@/ui/refine-ui/data-table/*` over `useTable`       | `@/ui/table` (or a raw `<table>`) | —                             |
 //   | Feedback | Refine notification provider → `@/ui/sonner` toasts | —                                 | `alert()`                     |
+//   | KPI tile | `@/ui/kpi-tile` (#703)                              | `@/ui/card`                       | `tabular-nums` + a `text-26`/`2xl`+ figure |
+//   | Ranked bar list | `@/ui/ranked-bars` (#703)                    | `@/ui/button`                     | a percentage `width:` bar     |
+//
+// The two #703 rows read a hand-built copy the same way `Form` does: the kit
+// primitive it would be built from, and a second condition that the class is
+// really there (a card with no headline figure, a button with no bar beside it,
+// is not). A copy built from bare `<div>`s imports nothing and is a MISS.
 //
 // WHY `Form` IS SHAPED THAT WAY. A raw `<form>` tag is NOT the class. Three
 // shapes live on `main` today that collect no fields at all — the sign-out
@@ -179,6 +186,25 @@ export const WHITELIST_ROWS = Object.freeze([
     settled:
       /['"`]@\/ui\/sonner['"`]|['"`]sonner['"`]|useNotificationProvider|['"`]@\/ui\/refine-ui\/notification/,
     hint: 'report the outcome through the ONE settled channel — Refine’s `successNotification` / `errorNotification`, or `toast.*` from `sonner` for a component that does not go through Refine',
+  }),
+  Object.freeze({
+    class: 'KPI tile',
+    settledImplementation: '`@/ui/kpi-tile` (`KpiTile`, `KpiChip`) — the #703 visual language',
+    departure: /['"`]@\/ui\/card['"`]/m,
+    // A card is the class only when it carries the headline figure: the large
+    // scale step together with tabular figures, in the same added lines.
+    requires: /^(?=[\s\S]*\btabular-nums\b)[\s\S]*\btext-(?:26|2xl|3xl|4xl)\b/,
+    settled: /['"`]@\/ui\/kpi-tile['"`]|<KpiTile(?=[\s/>])/,
+    hint: 'compose the kit `KpiTile` — `@/ui/kpi-tile` (label → value → notes → sparkline, the whole tile one link when it has a destination)',
+  }),
+  Object.freeze({
+    class: 'Ranked bar list',
+    settledImplementation: '`@/ui/ranked-bars` (`RankedBars`) — the #703 visual language',
+    departure: /['"`]@\/ui\/button['"`]/m,
+    // A button is the class only beside a bar drawn as a percentage width.
+    requires: /\bwidth:\s*(?:`[^`]*%`|[^,}\n]*\+\s*['"]%['"])/,
+    settled: /['"`]@\/ui\/ranked-bars['"`]|<RankedBars(?=[\s/>])/,
+    hint: 'compose the kit `RankedBars` — `@/ui/ranked-bars` (name · amount · share, a track scaled to the largest line, `onSelect` makes every line a button)',
   }),
 ])
 
