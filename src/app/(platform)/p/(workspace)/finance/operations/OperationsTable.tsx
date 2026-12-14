@@ -1,0 +1,440 @@
+'use client'
+
+import { getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table'
+import { ArrowDownIcon, ArrowUpIcon, PaperclipIcon } from 'lucide-react'
+import { useMemo } from 'react'
+
+import type { RegisterSort } from '@/lib/finance/register/address'
+import { Amount } from '@/ui/amount'
+import { Button } from '@/ui/button'
+import { KpiChip } from '@/ui/kpi-tile'
+import { DataTable } from '@/ui/refine-ui/data-table/data-table'
+import { cn } from '@/ui/utils'
+
+import type { GroupView, MarkView, RowView, SumView } from './operations-view'
+
+const TONE = { quiet: 'neutral', warn: 'warn', bad: 'bad' } as const
+
+export function Marks({ marks }: { marks: readonly MarkView[] }) {
+  return marks.map((mark) => (
+    <KpiChip key={mark.text} tone={TONE[mark.tone]}>
+      {mark.text}
+    </KpiChip>
+  ))
+}
+
+/** The sums of a set, each judged alone: a figure, or «—» with its reason (EARS-907, 920). */
+export function Sums({ sums, strong = false }: { sums: readonly SumView[]; strong?: boolean }) {
+  return sums.map((sum) => (
+    <span key={sum.key} data-sum={sum.key} className="text-13 text-ink-3">
+      {sum.label}{' '}
+      {sum.text === null ? (
+        <span className="text-ink-2">— {sum.reason}</span>
+      ) : (
+        <Amount
+          text={sum.text}
+          size="s"
+          tone={sum.positive ? 'pos' : undefined}
+          className={cn(strong ? 'font-semibold' : 'font-medium', !sum.positive && 'text-ink-1')}
+        />
+      )}
+      {sum.marks.map((mark) => (
+        <span key={mark} className="ml-1.5 inline-flex align-middle">
+          <KpiChip tone="warn">{mark}</KpiChip>
+        </span>
+      ))}
+      {sum.own !== null && (
+        <span className="ml-1.5 text-12 tabular-nums">
+          {sum.text === null ? sum.own : `(${sum.own})`}
+        </span>
+      )}
+    </span>
+  ))
+}
+
+/**
+ * Where a cell's part stands. The table answers the width of its own column, not of the
+ * window: an open card takes 480 px from it. WIDE is one line a row, MID two lines,
+ * below that who and how much.
+ */
+const WIDE_ONLY = 'hidden @min-[1240px]/ops:block'
+const BELOW_WIDE = '@min-[1240px]/ops:hidden'
+const PHONE_ONLY = '@min-[640px]/ops:hidden'
+const FROM_MID = 'hidden @min-[640px]/ops:block'
+const WIDE_COLUMN = 'hidden @min-[1240px]/ops:table-cell'
+const MID_COLUMN = 'hidden @min-[640px]/ops:table-cell'
+
+const Dash = () => <span className="text-ink-3">—</span>
+
+function Value({ row }: { row: RowView }) {
+  const { value } = row
+  if (value.text === null && value.reason === null && value.fee === null) return null
+  return (
+    <span className="block whitespace-normal">
+      {value.text !== null && <Amount text={value.text} size="s" className="text-ink-2" />}
+      {value.reason !== null && (
+        <span className="block text-11 text-pretty text-ink-3">— {value.reason}</span>
+      )}
+      {value.marks.map((mark) => (
+        <span key={mark} className="block text-11 text-warn">
+          {mark}
+        </span>
+      ))}
+      {value.fee !== null && <span className="block text-11 text-ink-3">{value.fee}</span>}
+    </span>
+  )
+}
+
+function Accounts({ row }: { row: RowView }) {
+  return (
+    <span className="block truncate" title={row.to === null ? row.from : `${row.from} → ${row.to}`}>
+      {row.from}
+      {row.to !== null && (
+        <>
+          <span className="text-ink-3"> → </span>
+          {row.to}
+        </>
+      )}
+    </span>
+  )
+}
+
+function Article({ row }: { row: RowView }) {
+  return row.article === null ? (
+    <Dash />
+  ) : (
+    <span className={row.article === 'без статьи' ? 'text-ink-3' : undefined}>{row.article}</span>
+  )
+}
+
+type SortState = {
+  value: RegisterSort
+  /** Why the rows cannot be sorted by amount, or null where they can (EARS-913). */
+  amountBlocked: string | null
+  onChange: (sort: RegisterSort) => void
+}
+
+function SortHead({
+  by,
+  sort,
+  children,
+}: {
+  by: 'date' | 'amount'
+  sort: SortState
+  children: React.ReactNode
+}) {
+  const active = sort.value.startsWith(by)
+  const ascending = sort.value.endsWith('asc')
+  const blocked = by === 'amount' ? sort.amountBlocked : null
+  const Arrow = active && ascending ? ArrowUpIcon : ArrowDownIcon
+  const next: RegisterSort = active && !ascending ? `${by}-asc` : `${by}-desc`
+  return (
+    <Button
+      variant="ghost"
+      disabled={blocked !== null}
+      title={blocked ?? undefined}
+      aria-label={`${by === 'date' ? 'Дата' : 'Сумма'}: ${
+        active ? (ascending ? 'по возрастанию' : 'по убыванию') : 'сортировать'
+      }`}
+      className={cn(
+        '-mx-1.5 h-6 gap-1 px-1.5 text-12 font-normal text-ink-3',
+        active && 'text-ink-1',
+      )}
+      onClick={() => sort.onChange(next)}
+    >
+      {children}
+      <Arrow aria-hidden className={cn('size-3', !active && 'opacity-0')} />
+    </Button>
+  )
+}
+
+const RIGHT = 'text-right [&>div]:justify-end'
+
+export function operationColumns(valueHead: string, sort: SortState): ColumnDef<RowView>[] {
+  return [
+    {
+      id: 'date',
+      size: 72,
+      meta: { className: cn(MID_COLUMN, 'w-[88px]! @min-[1240px]/ops:w-[72px]!') },
+      header: () => (
+        <SortHead by="date" sort={sort}>
+          Дата
+        </SortHead>
+      ),
+      cell: ({ row: { original: row } }) => (
+        <>
+          <span className="block truncate text-ink-2">{row.date}</span>
+          <span className={cn('truncate text-12 text-ink-3', BELOW_WIDE)}>{row.source}</span>
+        </>
+      ),
+    },
+    {
+      id: 'who',
+      size: 230,
+      meta: {
+        className: 'w-[60%]! @min-[640px]/ops:w-[200px]! @min-[1240px]/ops:w-[230px]!',
+      },
+      header: () => (
+        <>
+          <span className={PHONE_ONLY}>
+            <SortHead by="date" sort={sort}>
+              Дата
+            </SortHead>
+          </span>
+          <span className={FROM_MID}>Кому / от кого</span>
+        </>
+      ),
+      cell: ({ row: { original: row } }) => (
+        <>
+          <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+            <Button
+              variant="link"
+              data-op={row.id}
+              aria-label={`Операция № ${row.id}: ${row.who}`}
+              className={cn(
+                'block h-auto min-w-0 max-w-full justify-start truncate rounded-sm p-0 text-left text-13 font-normal text-ink-1',
+                row.struck && 'text-ink-3 line-through',
+              )}
+            >
+              {row.who}
+            </Button>
+            <Marks marks={row.marks} />
+          </span>
+          <span className={cn('truncate text-12 text-ink-3', PHONE_ONLY, 'block')}>
+            {row.date} · {row.purpose ?? row.from}
+          </span>
+        </>
+      ),
+    },
+    {
+      id: 'purpose',
+      size: 170,
+      meta: { className: cn(MID_COLUMN, 'w-[150px]! @min-[1240px]/ops:w-[170px]!') },
+      header: () => (
+        <>
+          <span className={WIDE_ONLY}>Назначение</span>
+          <span className={BELOW_WIDE}>Статья, назначение</span>
+        </>
+      ),
+      cell: ({ row: { original: row } }) => (
+        <>
+          <span className={cn('truncate', WIDE_ONLY)} title={row.purpose ?? undefined}>
+            {row.purpose ?? <Dash />}
+          </span>
+          <span className={cn('block truncate', BELOW_WIDE)}>
+            <Article row={row} />
+          </span>
+          <span className={cn('block truncate text-12 text-ink-3', BELOW_WIDE)}>{row.purpose}</span>
+        </>
+      ),
+    },
+    {
+      id: 'article',
+      size: 150,
+      meta: { className: WIDE_COLUMN },
+      header: () => 'Статья',
+      cell: ({ row: { original: row } }) => <Article row={row} />,
+    },
+    {
+      id: 'project',
+      size: 130,
+      meta: { className: WIDE_COLUMN },
+      header: () => 'Проект',
+      cell: ({ row: { original: row } }) =>
+        row.project === null ? (
+          <Dash />
+        ) : (
+          <span className="text-ink-2" title={row.project}>
+            {row.project}
+          </span>
+        ),
+    },
+    {
+      id: 'account',
+      size: 190,
+      meta: { className: cn(MID_COLUMN, 'w-[150px]! @min-[1240px]/ops:w-[190px]!') },
+      header: () => (
+        <>
+          <span className={WIDE_ONLY}>Счёт</span>
+          <span className={BELOW_WIDE}>Счёт, проект</span>
+        </>
+      ),
+      cell: ({ row: { original: row } }) => (
+        <>
+          <Accounts row={row} />
+          <span className={cn('block truncate text-12 text-ink-3', BELOW_WIDE)}>{row.project}</span>
+        </>
+      ),
+    },
+    {
+      id: 'amount',
+      size: 160,
+      meta: {
+        className: cn(RIGHT, 'w-[40%]! @min-[640px]/ops:w-[132px]! @min-[1240px]/ops:w-[160px]!'),
+      },
+      header: () => (
+        <SortHead by="amount" sort={sort}>
+          Сумма
+        </SortHead>
+      ),
+      cell: ({ row: { original: row } }) => (
+        <span className="block whitespace-normal">
+          <Amount
+            text={row.amount}
+            size="s"
+            tone={row.positive && !row.struck ? 'pos' : undefined}
+            className={cn(
+              'font-medium',
+              !row.positive && 'text-ink-1',
+              row.struck && 'text-ink-3 line-through',
+            )}
+          />
+          {row.amountTo !== null && (
+            <span className="inline-block whitespace-nowrap">
+              <span className="text-ink-3">&nbsp;→ </span>
+              <Amount text={row.amountTo} size="s" className="font-medium text-ink-1" />
+            </span>
+          )}
+          {row.document !== null && (
+            <span className="block text-11 text-ink-3">по документу {row.document}</span>
+          )}
+          <span className={BELOW_WIDE}>
+            <Value row={row} />
+          </span>
+        </span>
+      ),
+    },
+    {
+      id: 'value',
+      size: 130,
+      meta: { className: cn(RIGHT, WIDE_COLUMN) },
+      header: () => valueHead,
+      cell: ({ row: { original: row } }) => <Value row={row} />,
+    },
+    {
+      id: 'source',
+      size: 100,
+      meta: { className: WIDE_COLUMN },
+      header: () => 'Источник',
+      cell: ({ row: { original: row } }) => <span className="text-ink-2">{row.source}</span>,
+    },
+    {
+      id: 'document',
+      size: 32,
+      meta: { className: WIDE_COLUMN },
+      header: () => <span className="sr-only">Документ</span>,
+      cell: ({ row: { original: row } }) =>
+        row.documented ? (
+          <PaperclipIcon role="img" aria-label="Есть документ" className="size-3.5 text-ink-3" />
+        ) : null,
+    },
+  ]
+}
+
+/** The List block inside the register's panel: no frame, 13 px cells, the mockup's 34 px row. */
+const REGISTER_TABLE = cn(
+  '[&>div>div]:rounded-none [&>div>div]:border-0 [&_table]:text-13',
+  '[&_th]:h-8 [&_th]:text-12 [&_th]:font-normal [&_th]:text-ink-3 [&_td]:py-[7px] [&_td]:align-top',
+  '[&_:is(th,td):first-child]:pl-4 [&_:is(th,td):last-child]:pr-4',
+  // Below the wide layout the last columns are away: the amount ends the row.
+  '@max-[1239px]/ops:[&_:is(th,td):nth-child(7)]:pr-4 @max-[639px]/ops:[&_:is(th,td):nth-child(2)]:pl-4',
+)
+
+function GroupTable({
+  group,
+  columns,
+  open,
+  onOpen,
+}: {
+  group: GroupView
+  columns: ColumnDef<RowView>[]
+  open: number | null
+  onOpen: (id: number) => void
+}) {
+  // The page, the sorting and the filters are the server's: the table only lays rows out.
+  // eslint-disable-next-line react-hooks/incompatible-library -- TanStack's table is not memoizable, as in every register here
+  const reactTable = useReactTable({
+    data: group.rows,
+    columns,
+    getCoreRowModel: getCoreRowModel(),
+    getRowId: (row) => String(row.id),
+  })
+  return (
+    <DataTable
+      paginated={false}
+      table={{
+        reactTable,
+        refineCore: {
+          tableQuery: {
+            isLoading: false,
+            data: { data: group.rows, total: group.rows.length },
+          },
+          currentPage: 1,
+          setCurrentPage: () => undefined,
+          pageCount: 1,
+          pageSize: group.rows.length,
+          setPageSize: () => undefined,
+        },
+      }}
+      rowProps={({ original: row }) => ({
+        'aria-current': row.id === open ? 'true' : undefined,
+        className: cn(
+          'cursor-pointer border-line hover:bg-raised',
+          row.id === open &&
+            'bg-brand-soft hover:bg-brand-soft [&>td]:first:shadow-[inset_3px_0_0_var(--brand)]!',
+        ),
+        // The name is the row's button; a click anywhere on the row does the same,
+        // unless the reader is selecting text to copy.
+        onClick: () => {
+          if (window.getSelection()?.toString()) return
+          onOpen(row.id)
+        },
+      })}
+    />
+  )
+}
+
+/**
+ * The rows of the page, each group under its header with the sums of the WHOLE group
+ * (spec 736 EARS-916, 917): a group that runs over the page repeats it on the next.
+ */
+export function OperationsTable({
+  groups,
+  valueHead,
+  sort,
+  open,
+  onOpen,
+}: {
+  groups: readonly GroupView[]
+  valueHead: string
+  sort: SortState
+  open: number | null
+  onOpen: (id: number) => void
+}) {
+  const columns = useMemo(() => operationColumns(valueHead, sort), [valueHead, sort])
+  return (
+    <div className={REGISTER_TABLE}>
+      {groups.map((group, index) => (
+        <section
+          key={group.key}
+          aria-label={group.title ?? 'Операции'}
+          className={cn(index > 0 && '[&_thead]:collapse')}
+        >
+          {group.title !== null && (
+            <div className="sticky top-12 z-10 flex flex-wrap items-baseline gap-x-5 gap-y-0.5 border-y border-line bg-raised px-4 py-2 md:top-0">
+              <h3 className="text-13 font-semibold text-ink-1">{group.title}</h3>
+              <span className="text-13 text-ink-3">
+                {group.count}
+                {group.ahead !== null && `, ${group.ahead}`}
+              </span>
+              <span className="flex flex-wrap items-baseline gap-x-5 gap-y-0.5 sm:ml-auto sm:justify-end">
+                <Sums sums={group.sums} />
+              </span>
+            </div>
+          )}
+          <GroupTable group={group} columns={columns} open={open} onOpen={onOpen} />
+        </section>
+      ))}
+    </div>
+  )
+}
