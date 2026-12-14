@@ -736,9 +736,9 @@ the investment, debts and balances, the net result in red, a runway less
 optimistic. The owner's answers of 2026-12-09/10 on the PR are folded in,
 and the owner gave the go on the amended text on 2026-12-10. The header's
 composition is the owner's pick of variant «Б» of the #704 draft (2026-12-14);
-Q7 and Q8 are built as that draft shows them — lead reading of the owner's
-pick, confirmed at the live-stand acceptance (spec 338 → «Open questions —
-§E»)._
+Q7 and Q8 are built as that draft shows them: lead reading of the owner's
+pick of variant «Б»; the owner confirms or changes it at the live-stand
+acceptance (spec 338 → «Open questions — §E»)._
 
 - **EARS-730.** The header shall offer a **project selector** listing the
   root «Фонд BBM» and every node that carries an unretired budget (spec 338
@@ -759,7 +759,7 @@ pick, confirmed at the live-stand acceptance (spec 338 → «Open questions —
   out and the part not carved — the latter shown negative WHEN the
   descendants' limits exceed the node's (spec 338 EARS-351); nothing is
   refused for it.
-- **EARS-733.** Above tier 1 the header shall show one **first row** of
+- **EARS-733.** Tier 1, the header, shall open with one **first row** of
   figures, in this order:
   1. **Investment** — the selected node's limit; at the root, the overall
      investment limit;
@@ -786,11 +786,12 @@ pick, confirmed at the live-stand acceptance (spec 338 → «Open questions —
   colour and named «убыток» in words, never by colour alone; a month whose
   income covers its spend is not a loss and shall not be drawn as one. In the
   currency switch the net result is a flow figure (EARS-722 item 1). Every figure follows
-  the currency switch as tier 1 does (EARS-722) and carries the provisional
+  the currency switch (EARS-722) and carries the provisional
   and withheld marks of §F. _(owner, meeting 2026-12-03: the five figures
-  and the net result as a loss in red. Lead reading of the owner's pick,
-  confirmed at the live-stand acceptance — Q8 in spec 338 §E: what «debts» is,
-  and «одобрено к оплате» beside it)_
+  and the net result as a loss in red. Lead reading of the owner's pick
+  of variant «Б»; the owner confirms or changes it at the live-stand
+  acceptance — Q8 in spec 338 §E: what «debts» is, and «одобрено к оплате»
+  beside it)_
 
 - **EARS-734.** Runway shall be (remaining − **committed**) ÷ **burn**, in
   months, one decimal, rounded toward zero, labelled «≈ N мес. при текущем
@@ -803,8 +804,10 @@ pick, confirmed at the live-stand acceptance (spec 338 → «Open questions —
   gross burn taken exactly as `Σ ÷ N`, never its rounded display. The
   runway is computed exactly — `(remaining − committed) ÷ L` or
   `(remaining − committed) × N ÷ Σ`, whichever divisor is higher — and
-  rounded once. `L`, the average and committed are shown beside it, each
-  rounded for display, so a reader's check from the shown values agrees to
+  rounded once. Committed, what is left after it and the burn the number was
+  divided by — `L` or the average, named as which — are shown as rows under
+  it, and the other burn is named in the sentence below; each is rounded for
+  display, so a reader's check from the shown values agrees to
   the shown decimal or differs only by that rounding. The cases shall be
   decided in this order, the first that holds giving the answer:
   1. remaining is withheld, or committed is withheld (EARS-733 item 4) →
@@ -823,8 +826,8 @@ pick, confirmed at the live-stand acceptance (spec 338 → «Open questions —
   This supersedes EARS-707's numerator, divisor and case list; EARS-707's
   rounding, provisional mark, independence from the period selector and
   net-burn cash view stand. _(owner: a less optimistic runway. Lead reading of
-  the owner's pick, confirmed at the live-stand acceptance — Q7 in spec 338 §E:
-  this rule)_
+  the owner's pick of variant «Б»; the owner confirms or changes it at the
+  live-stand acceptance — Q7 in spec 338 §E: this rule)_
 
 - **EARS-735.** The breakdown's project grouping shall show one line per
   child of the selected node with its subtree's attributed parts, plus one

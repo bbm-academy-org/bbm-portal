@@ -1294,6 +1294,16 @@ the corpus's «потерялась в канале» case).
   the sync CLI, the queue, the §J route and the §D budget read model; #586
   adds it to the isolation test and keeps the other lines as they are._
 
+  _Extended 2026-12-14 (#704; spec 584 EARS-733 item 4 and EARS-734). The
+  budget read model reads the same rates for one more read-time figure,
+  «одобрено к оплате»: each approved and not yet posted `expense` item in a
+  foreign currency is valued in the budget currency at the rate the payment
+  queue shows it at (EARS-550, EARS-551). The figure enters the runway and
+  is a stock figure in another display currency, beside the limit, remaining,
+  owed to members and cash at cost. It is shown and never stored; no posting,
+  conversion step, balance or stored amount is computed from it, and the
+  allowlist of readers does not change._
+
   _Revised 2026-11-18 (owner decision 41, §J). The previous version read:
   «The CBR rates shall be a presentation source only: no posting, conversion
   step, balance, F1b card value or F3 report shall read them, and no amount
