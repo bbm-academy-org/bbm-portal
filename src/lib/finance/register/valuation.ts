@@ -20,10 +20,9 @@ import { platformReadTransaction, type PlatformTx } from '@/lib/platform/db/tran
 import { getLiveBudget } from '../budget/budgets'
 import { budgetItemIn } from '../budget/dashboard'
 import type { BudgetDisplayCandidate } from '../budget/display-currency'
-import { budgetDisplayReadingOf } from '../budget/reading'
+import { budgetDisplayReadingOf, budgetReadingDay } from '../budget/reading'
 import type { BudgetFigure } from '../budget/replay'
 import type { FinanceActor } from '../core/actor'
-import { moscowToday } from '../fx/rates'
 
 export type RegisterValuation = {
   fingerprint: string
@@ -169,7 +168,7 @@ export async function refreshValuation(
   actor: FinanceActor,
   fingerprint: string,
 ): Promise<RegisterValuation> {
-  const key = `${fingerprint}@${moscowToday()}`
+  const key = `${fingerprint}@${budgetReadingDay()}`
   if (loading?.key !== key) {
     const promise = load(actor)
     const mine = { key, promise }

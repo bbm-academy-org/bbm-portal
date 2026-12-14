@@ -17,8 +17,8 @@ import { sql, type SQL } from 'drizzle-orm'
 import { findMemberByEmail } from '@/lib/member'
 import { platformReadTransaction, type PlatformTx } from '@/lib/platform/db/transaction'
 
+import { budgetReadingDay } from '../budget/reading'
 import { assertFinancePlatformMember, holdsFinanceFlowRole, type FinanceActor } from '../core/actor'
-import { moscowToday } from '../fx/rates'
 import type {
   RegisterAddress,
   RegisterFigure,
@@ -131,7 +131,7 @@ export async function withRegisterValues<T>(
 ): Promise<T> {
   let failed = false
   for (let attempt = 0; ; attempt += 1) {
-    const today = moscowToday()
+    const today = budgetReadingDay()
     const giveUp = failed || attempt >= SNAPSHOT_ATTEMPTS
     const outcome = await platformReadTransaction(
       async (tx): Promise<{ done: T } | { stale: string }> => {

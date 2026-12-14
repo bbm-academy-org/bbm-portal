@@ -124,6 +124,9 @@ async function budgetOperationFacts(): Promise<BudgetOperationFact[]> {
   return [...operations.values()]
 }
 
+/** The day every reading is as of (spec 584 EARS-715): today in Moscow. */
+export const budgetReadingDay = (): string => moscowToday()
+
 /**
  * EARS-340 item 3 — `quantity` of `currency` at the Bank of Russia rate of the
  * day (the latest stored quote on or before it, EARS-552; USDT/USDC at USD's,
