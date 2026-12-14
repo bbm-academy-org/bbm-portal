@@ -43,6 +43,7 @@ import {
   resolveRealizedFxReversalOccurredOn,
 } from './fx-pool-locks'
 import { requireFundProject, requirePurpose } from './references'
+import { lockReversalRootIntakeItem } from './reversal-chain'
 
 /** What a caller offers when recording a fact. */
 export type RecordOperationInput = {
@@ -216,6 +217,7 @@ export async function reverseOperation(
     if (original === undefined) {
       throw new FinanceRefusal(`Операции #${operationId} нет в леджере — сторнировать нечего.`)
     }
+    await lockReversalRootIntakeItem(tx, operationId)
     const [already] = await tx
       .select({ id: financeOperation.id })
       .from(financeOperation)
