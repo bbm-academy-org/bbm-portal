@@ -346,7 +346,7 @@ describe('/p/finance overview in option A (#703: four KPI tiles, four panels)', 
     expect(html).toContain('href="/p/finance/reports/budget"')
   })
 
-  it('«К оплате» never converts: a request in another currency is counted apart (spec 339 EARS-553)', async () => {
+  it('EARS-371: «К оплате» never converts: a request in another currency is counted apart (spec 339 EARS-553)', async () => {
     listExpenseRequestsMock.mockResolvedValue([
       request({ id: 1, amount: 1_000_000n }),
       request({ id: 2, amount: 10_000n, currency: 'USD' }),
@@ -355,6 +355,8 @@ describe('/p/finance overview in option A (#703: four KPI tiles, four panels)', 
     const html = await render()
 
     expect(tile(html, 'overview-due')).toContain('10 000')
+    // The count is of every approved, unpaid request; the note says how many the sum leaves out.
+    expect(tile(html, 'overview-due')).toContain('3 заявки · 0 на согласовании')
     expect(tile(html, 'overview-due')).toContain('без 2 заявок в другой валюте')
   })
 
@@ -369,7 +371,7 @@ describe('/p/finance overview in option A (#703: four KPI tiles, four panels)', 
     expect(tile(html, 'overview-breakdown')).toContain('Бюджет не задан')
   })
 
-  it('«Деньги сейчас» is the accounts table: own currency, reporting currency, share, total', async () => {
+  it('EARS-369/370: «Деньги сейчас» is the accounts table: own currency, reporting currency, share, total', async () => {
     const html = await render()
     const accounts = tile(html, 'overview-accounts')!
 

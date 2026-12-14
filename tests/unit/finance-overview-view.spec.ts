@@ -13,7 +13,7 @@ import {
 } from '@/app/(platform)/p/(workspace)/finance/overview-view'
 
 describe('accountRows — the accounts table', () => {
-  it('gives each account its reported value and its share of the total', () => {
+  it('EARS-370: gives each account its reported value and its share of the total', () => {
     const rows = accountRows({
       accounts: [
         { accountId: 1, name: 'Банк', kind: 'bank', currency: 'RUB', balance: 75_00n },
@@ -31,7 +31,22 @@ describe('accountRows — the accounts table', () => {
     ])
   })
 
-  it('claims no share when the total or the account is not valued', () => {
+  it('EARS-370: a share is the account’s own percentage of the exact total, rounded to a whole one', () => {
+    const share = (amount: bigint, total: bigint) =>
+      accountRows({
+        accounts: [{ accountId: 1, name: 'Банк', kind: 'bank', currency: 'RUB', balance: amount }],
+        valued: [{ accountId: 1, amount }],
+        total,
+      })[0]!.share
+    expect(share(12_49n, 100_00n)).toBe(12)
+    expect(share(12_50n, 100_00n)).toBe(13)
+    expect(share(0n, 100_00n)).toBe(0)
+    // Nothing to be a share of.
+    expect(share(0n, 0n)).toBeNull()
+    expect(share(-5_00n, -5_00n)).toBeNull()
+  })
+
+  it('EARS-370: claims no share when the total or the account is not valued', () => {
     const rows = accountRows({
       accounts: [{ accountId: 2, name: 'Карта', kind: 'card', currency: 'THB', balance: 1n }],
       valued: [{ accountId: 2, amount: null }],

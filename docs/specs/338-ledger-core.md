@@ -1,7 +1,7 @@
 ---
 status: In dev
 issue: 338
-updated: 2026-12-09
+updated: 2026-12-14
 ---
 
 # Finance F1 — ledger core — spec (issue #338)
@@ -482,6 +482,36 @@ hundred-block, **EARS-301…** (spec 311 holds 401–499).
   URL was reached (spec 311 EARS-405/416): an unauthenticated request, and
   equally an **authenticated** session carrying neither role, which spec 311
   answers with a bare 403 (EARS-418). F1 exposes no public finance surface.
+
+- **EARS-369.** The system shall show beside each money account's native balance
+  its value in the selected reporting currency, taken at the same recorded cost
+  and over the same path as the EARS-325 total. That value shall be the
+  account's own balance multiplied by the exact path ratio and rounded half away
+  from zero once, to the reporting currency's minor unit; the reporting
+  currency's own accounts are 1:1 and a zero balance is zero in every currency.
+  IF an account's nonzero balance has no path to the reporting currency, THEN
+  its value shall be shown as «—» while the other accounts keep theirs.
+
+  The total stays EARS-325's: it rounds each source-currency AGGREGATE once and
+  is never the sum of these values. Where several accounts hold one foreign
+  currency, the minor-unit values of those accounts may therefore differ from
+  their share of the total by rounding alone: by at most `(n + 1) / 2` minor
+  units for `n` accounts of that currency, and by nothing for one account. The
+  total is the exact reading; no account's value shall be adjusted to meet it.
+  _(#703: the column arrived with the overview's accounts table.)_
+
+- **EARS-370.** The system shall show beside each account's value (EARS-369) its
+  share: that value as a percentage of the EARS-325 total, rounded to a whole
+  percent. IF the account has no value, the total is withheld, or the total is
+  zero or negative, THEN the share shall be «—». _(#703.)_
+- **EARS-371.** The «К оплате» figure on `/p/finance` shall be the sum of the
+  approved, unpaid requests (the payment stage of spec 339 EARS-535) whose
+  document currency IS the selected reporting currency. It shall convert
+  nothing (spec 339 EARS-553); the converted sum is the requests queue's. Beside
+  it the page shall state how many requests are approved and unpaid in every
+  currency, and how many await a decision. WHEN any approved, unpaid request is
+  in another currency, the page shall mark the sum as partial by naming how many
+  it leaves out: «без N заявок в другой валюте». _(#703.)_
 
 - **EARS-326.** Every cabinet write to a finance reference shall run through
   `platformTransaction` with the signed-in admin as actor (spec 311 EARS-439),
@@ -1750,7 +1780,7 @@ EARS-325's read model additionally has the following exact CI fixtures. Unless
 stated otherwise currencies have precision 2 and values below are minor units.
 
 **What is a fixture and what is a derivation.** Only the read model's public
-output is asserted by CI — `total`, `status`, `missingCurrencies`,
+output is asserted by CI — `total`, `valued`, `status`, `missingCurrencies`,
 `availableReportingCurrencies` and the account rows. The intermediate pair-pool
 states quoted below are hand derivations offered so a reader can reproduce a
 total by pencil; they are NOT asserted anywhere and no test imports the pool
@@ -1826,6 +1856,11 @@ pinned rather than assumed.
    not alter the pair rate. The final RUB aggregate `10_000` plus converted USD
    `22_500` makes an exact RUB total `32_500`. Endpoint money postings, the fee
    and system legs create no additional pair-rate event.
+
+10. **Accounts of one currency round on their own (EARS-369).** Given a direct
+    USD→RUB edge `1/2` and two USD accounts of `1` each, each account is valued
+    at RUB `1`, while the aggregate USD `2` makes the total exactly RUB `1`. With
+    balances of `-1` each the values are `-1` and the total `-1`.
 
 **§E (2026-12-09, #701) — CI, on synthetic ledgers.** The tree shapes and
 code uniqueness (EARS-346/347); a lesson moved after a posting: its reversal
