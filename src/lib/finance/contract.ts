@@ -48,6 +48,7 @@ export const financeAccountKindSchema = z.enum([
   'conversion',
   'fx_result',
   'liability',
+  'equity',
 ])
 export const financeAccountRecordSchema = z
   .object({
