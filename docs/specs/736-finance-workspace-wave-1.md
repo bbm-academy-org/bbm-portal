@@ -286,7 +286,10 @@ Ids take the free block 901–999.
   though the ledger keeps it on the fund (spec 338 EARS-345): a foreign-currency
   payment of one project is not also the fund's, and an exchange, a transfer or a
   reimbursement without a fee has no project. The row, the filter, the text search
-  and every sum read it the same way. The article panel shall offer the groups with
+  and every sum read it the same way. A reversal answers the counterparty filter
+  with the payee of the operation it reverses, so that the two rows of a pair are
+  found together. _(lead clarification, 2026-12-15, #737: a reversal has no payee of
+  its own)_ The article panel shall offer the groups with
   their articles and, after them, three lines for the operations that carry no
   article: **«Без статьи»** — expenses without one; **«Доходы»** — every income,
   until articles for income exist (EARS-926); **«Переводы и взносы»** —
@@ -309,7 +312,11 @@ Ids take the free block 901–999.
   its own, as «курсовой результат», when it is not zero **or not known**
   (EARS-920): for the same period and filters inside the budget's window,
   expenses plus it equal the dashboard's «Потрачено», and where either is
-  withheld, so is «Потрачено».
+  withheld, so is «Потрачено». WHILE a project filter is set, «курсовой результат»
+  is that of the operations listed, although the ledger keeps the result itself on
+  the fund and not on their project (EARS-905); a filter by project therefore gives
+  the sum of its rows, not a line of the dashboard. _(lead clarification, 2026-12-15,
+  #737)_
   **Only operations in force and dated today or earlier (Moscow) shall count**.
   An operation dated ahead is listed with the mark «впереди» and enters no total
   per kind, in roubles or in its own currency, until its day, because the

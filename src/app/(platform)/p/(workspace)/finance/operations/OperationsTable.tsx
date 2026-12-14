@@ -8,6 +8,7 @@ import type { RegisterSort } from '@/lib/finance/register/address'
 import { Amount } from '@/ui/amount'
 import { Button } from '@/ui/button'
 import { KpiChip } from '@/ui/kpi-tile'
+import { Popover, PopoverContent, PopoverTrigger } from '@/ui/popover'
 import { DataTable } from '@/ui/refine-ui/data-table/data-table'
 import { cn } from '@/ui/utils'
 
@@ -23,13 +24,43 @@ export function Marks({ marks }: { marks: readonly MarkView[] }) {
   ))
 }
 
+/**
+ * «—» and why in a few words; where there is more to say (a date, a currency), they open
+ * the whole reason. A popover and not a tooltip: it answers a tap as well as a key.
+ */
+function Withheld({ sum }: { sum: SumView }) {
+  if (sum.short === null || sum.short === sum.reason) {
+    return <span className="text-ink-2">— {sum.reason}</span>
+  }
+  return (
+    <span className="text-ink-2">
+      —{' '}
+      <Popover>
+        <PopoverTrigger asChild>
+          <Button
+            variant="link"
+            className="h-auto rounded-sm p-0 align-baseline text-13 font-normal text-ink-2 underline decoration-dotted underline-offset-4"
+          >
+            {sum.short}
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-64 p-3 text-13 text-ink-1">
+          <p>
+            Рублёвая сумма «{sum.label}» не посчитана: {sum.reason}.
+          </p>
+        </PopoverContent>
+      </Popover>
+    </span>
+  )
+}
+
 /** The sums of a set, each judged alone: a figure, or «—» with its reason (EARS-907, 920). */
 export function Sums({ sums, strong = false }: { sums: readonly SumView[]; strong?: boolean }) {
   return sums.map((sum) => (
     <span key={sum.key} data-sum={sum.key} className="text-13 text-ink-3">
       {sum.label}{' '}
       {sum.text === null ? (
-        <span className="text-ink-2">— {sum.reason}</span>
+        <Withheld sum={sum} />
       ) : (
         <Amount
           text={sum.text}
@@ -250,7 +281,7 @@ export function operationColumns(valueHead: string, inFigure: boolean): ColumnDe
         row.project === null ? (
           <Dash />
         ) : (
-          <span className="text-ink-2" title={row.project}>
+          <span className="block truncate text-ink-2" title={row.project}>
             {row.project}
           </span>
         ),

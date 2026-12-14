@@ -20,11 +20,18 @@ export type FilterOption = { value: string; label: string }
 /** The face of a filter: its name, then its value; a set one wears the accent. */
 export function filterClass(active: boolean): string {
   return cn(
-    'h-[30px] max-w-full min-w-0 rounded-md bg-transparent px-2.5 text-13 font-normal text-ink-1',
+    'h-[30px] max-w-full min-w-0 shrink rounded-md bg-transparent px-2.5 text-13 font-normal text-ink-1',
     active &&
       'border-brand bg-brand-soft hover:bg-brand-soft dark:border-brand dark:bg-brand-soft dark:hover:bg-brand-soft',
   )
 }
+
+/**
+ * Beside an open card the filters have just enough room for one line: there «все» is left
+ * out, and a set value is cut sooner.
+ */
+export const TIGHT = '@min-[1240px]/ops:max-w-24 @min-[1640px]/ops:max-w-44'
+export const TIGHT_ANY = '@min-[1240px]/ops:hidden @min-[1640px]/ops:inline'
 
 /**
  * One filter of the register (`.in.f` of `design-source/finance/operations/kit/kit.css`):
@@ -56,7 +63,9 @@ export function FilterPicker({
       <PopoverTrigger asChild>
         <Button variant="outline" className={filterClass(value !== null)}>
           <span className="text-ink-3">{label}</span>
-          <span className="max-w-44 truncate">{chosen}</span>
+          <span className={cn('max-w-44 min-w-0 truncate', TIGHT, value === null && TIGHT_ANY)}>
+            {chosen}
+          </span>
           <ChevronDownIcon aria-hidden className="text-ink-3" />
         </Button>
       </PopoverTrigger>

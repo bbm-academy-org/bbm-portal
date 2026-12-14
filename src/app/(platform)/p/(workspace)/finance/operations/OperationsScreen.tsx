@@ -195,9 +195,9 @@ export function OperationsScreen({
         aria-busy={busy}
         className="@container/ops min-w-0 rounded-lg border border-line bg-panel"
       >
-        <div className="flex flex-wrap items-center gap-2 px-4 pt-3">
+        <div className="flex flex-wrap items-center gap-2 px-4 pt-3 @min-[1240px]/ops:gap-1.5 @min-[1640px]/ops:gap-2">
           <SearchBox value={address.filters.q} onChange={(q) => filter({ q })} />
-          <div className="hidden @min-[1240px]/ops:block">
+          <div className="hidden shrink-0 @min-[1240px]/ops:block">
             <SegmentedTabs<RegisterKind | 'all'>
               label="Вид операции"
               value={address.filters.kind ?? 'all'}
@@ -251,29 +251,31 @@ export function OperationsScreen({
           {product !== null && (
             <Button
               variant="outline"
-              className="h-[30px] rounded-md border-brand bg-brand-soft px-2.5 text-13 font-normal dark:border-brand dark:bg-brand-soft"
+              className="h-[30px] min-w-0 shrink rounded-md border-brand bg-brand-soft px-2.5 text-13 font-normal dark:border-brand dark:bg-brand-soft"
               aria-label="Убрать фильтр по продукту"
               onClick={() => filter({ product: null })}
             >
               <span className="text-ink-3">Продукт</span>
-              {options.products.find(({ value }) => value === product)?.label ?? product}
+              <span className="max-w-44 min-w-0 truncate">
+                {options.products.find(({ value }) => value === product)?.label ?? product}
+              </span>
               <XIcon aria-hidden />
-            </Button>
-          )}
-          {filtered && (
-            <Button
-              variant="ghost"
-              className="h-[30px] px-2 text-13 font-normal text-ink-2"
-              onClick={clear}
-            >
-              Сбросить
             </Button>
           )}
         </div>
 
         {/* The sums flow round the grouping control: a withheld sum says why, and is long. */}
         <div className="flow-root px-4 pt-3 pb-3">
-          <div className="mb-2 flex items-center gap-2 sm:float-right sm:mb-0 sm:ml-6">
+          <div className="mb-2 flex flex-wrap items-center gap-2 sm:float-right sm:mb-0 sm:ml-6">
+            {filtered && (
+              <Button
+                variant="ghost"
+                className="h-[30px] px-2 text-13 font-normal text-ink-2 max-sm:order-last max-sm:-ml-2"
+                onClick={clear}
+              >
+                Сбросить
+              </Button>
+            )}
             <span className="text-13 text-ink-3">Группировка</span>
             <SegmentedTabs
               label="Группировка"
@@ -286,7 +288,7 @@ export function OperationsScreen({
             <div
               role="group"
               aria-label="Итоги"
-              className="text-13 leading-6 [&>span]:mr-5 max-sm:[&>span]:block"
+              className="text-13 leading-6 [&>span]:mr-5 [&>span]:inline-block max-sm:[&>span]:block"
             >
               <span className="font-semibold text-ink-1">{register.count}</span>
               <Sums sums={register.sums} strong />
@@ -411,7 +413,7 @@ function SearchBox({
     return () => clearTimeout(timer)
   }, [wanted, sent, onChange])
   return (
-    <InputGroup className="h-[30px] w-full rounded-md @min-[640px]/ops:w-56 @min-[1240px]/ops:w-40">
+    <InputGroup className="h-[30px] w-full rounded-md @min-[640px]/ops:w-56 @min-[1240px]/ops:w-40 @min-[1240px]/ops:shrink-0">
       <InputGroupAddon>
         <SearchIcon aria-hidden />
       </InputGroupAddon>

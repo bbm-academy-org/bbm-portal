@@ -199,6 +199,12 @@ export function withheldText(why: RegisterWithheld): string {
   }
 }
 
+/** The same in two or three words, for a line of sums; the whole reason opens from it. */
+function shortWithheldText(why: RegisterWithheld): string {
+  if (why.reason !== 'unknown') return withheldText(why)
+  return why.noRateOn.length > 0 ? 'нет курса ЦБ' : 'цена неизвестна'
+}
+
 const marksOf = (sum: RegisterSum): string[] => [
   ...(sum.provisional ? ['предварительно'] : []),
   ...(sum.status === 'known' && sum.cbr ? ['по курсу ЦБ'] : []),
@@ -207,9 +213,10 @@ const marksOf = (sum: RegisterSum): string[] => [
 export type SumView = {
   key: string
   label: string
-  /** Null where the sum is withheld; `reason` then says why. */
+  /** Null where the sum is withheld; `reason` then says why, `short` in a few words. */
   text: string | null
   reason: string | null
+  short: string | null
   positive: boolean
   marks: string[]
   /** The same sum in the currencies the money moved in. */
@@ -234,6 +241,7 @@ export function sumsView(
         label: FIGURE_LABELS[figure.figure].toLowerCase(),
         text: sum.status === 'known' ? money(sum.amount, figure.currency, precisions) : null,
         reason: sum.status === 'known' ? null : withheldText(sum),
+        short: sum.status === 'known' ? null : shortWithheldText(sum),
         positive: false,
         marks: marksOf(sum),
         own: null,
@@ -257,6 +265,7 @@ export function sumsView(
       label,
       text: sum.status === 'known' ? signed(direction * sum.amount, 'RUB', precisions) : null,
       reason: sum.status === 'known' ? null : withheldText(sum),
+      short: sum.status === 'known' ? null : shortWithheldText(sum),
       positive: direction === 1n && sum.status === 'known' && sum.amount > 0n,
       marks: marksOf(sum),
       own:
@@ -282,6 +291,7 @@ export function sumsView(
       label: 'курсовой результат',
       text: fx.status === 'known' ? signed(-fx.amount, 'RUB', precisions) : null,
       reason: fx.status === 'known' ? null : withheldText(fx),
+      short: fx.status === 'known' ? null : shortWithheldText(fx),
       positive: fx.status === 'known' && fx.amount < 0n,
       marks: marksOf(fx),
       own: null,

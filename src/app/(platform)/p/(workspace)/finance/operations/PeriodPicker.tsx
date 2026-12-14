@@ -9,7 +9,7 @@ import { Label } from '@/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/ui/popover'
 import { cn } from '@/ui/utils'
 
-import { filterClass } from './FilterPicker'
+import { filterClass, TIGHT_ANY } from './FilterPicker'
 import { periodPresets, periodText } from './operations-view'
 
 type Period = { from: string | null; to: string | null }
@@ -31,6 +31,7 @@ export function PeriodPicker({
     setOpen(false)
     onChange(next)
   }
+  const set = period.from !== null || period.to !== null
   return (
     <Popover
       open={open}
@@ -40,12 +41,19 @@ export function PeriodPicker({
       }}
     >
       <PopoverTrigger asChild>
-        <Button
-          variant="outline"
-          className={filterClass(period.from !== null || period.to !== null)}
-        >
-          <span className="text-ink-3">Период</span>
-          <span className="truncate">{periodText(period.from, period.to)}</span>
+        <Button variant="outline" className={filterClass(set)}>
+          {/* Beside an open card a set period speaks for itself, an unset one is its name. */}
+          <span
+            className={cn(
+              'text-ink-3',
+              set && '@min-[1240px]/ops:sr-only @min-[1640px]/ops:not-sr-only',
+            )}
+          >
+            Период
+          </span>
+          <span className={cn('min-w-0 truncate', !set && TIGHT_ANY)}>
+            {periodText(period.from, period.to)}
+          </span>
           <CalendarIcon aria-hidden className="text-ink-3" />
         </Button>
       </PopoverTrigger>

@@ -28,6 +28,7 @@ const sum = (key: string, text: string | null, patch: Partial<SumView> = {}): Su
   label: key,
   text,
   reason: null,
+  short: null,
   positive: false,
   marks: [],
   own: null,
@@ -303,12 +304,19 @@ describe('the sums and the figure over the list', () => {
       ahead: '1 впереди, ещё не посчитана',
       sums: [
         sum('расход', '−200 ₽'),
-        sum('доход', null, { reason: 'неизвестно, сколько рублей стоили EUR', own: '+500 €' }),
+        sum('доход', null, {
+          reason: 'неизвестно, сколько рублей стоили EUR',
+          short: 'цена неизвестна',
+          own: '+500 €',
+        }),
       ],
     })
     const totals = within(screen.getByRole('group', { name: 'Итоги' }))
-    expect(totals.getByText('доход').textContent).toBe(
-      'доход — неизвестно, сколько рублей стоили EUR+500 €',
+    expect(totals.getByText('доход').textContent).toBe('доход — цена неизвестна+500 €')
+    // The whole reason is one press away, by pointer, key or touch alike.
+    fireEvent.click(totals.getByRole('button', { name: 'цена неизвестна' }))
+    expect(screen.getByRole('dialog').textContent).toContain(
+      'неизвестно, сколько рублей стоили EUR',
     )
     expect(totals.getByText('1 впереди, ещё не посчитана')).toBeTruthy()
     expect(totals.getByText(/переводы, обмены и возвраты в итог не входят/)).toBeTruthy()

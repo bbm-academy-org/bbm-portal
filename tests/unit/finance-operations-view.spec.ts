@@ -202,6 +202,8 @@ describe('the totals, the groups and the panel (spec 736 §A)', () => {
       'неизвестно, сколько рублей стоили USD',
       '+50 $',
     ])
+    expect(income!.short).toBe('цена неизвестна')
+    expect(expenses!.short).toBeNull()
     expect(fx).toMatchObject({ label: 'курсовой результат', text: null })
     expect(plain(view.ahead)).toBe('2 впереди, ещё не посчитаны')
   })
@@ -232,7 +234,11 @@ describe('the totals, the groups and the panel (spec 736 §A)', () => {
       'none',
     )
     expect(view.sums).toHaveLength(1)
-    expect(view.sums[0]).toMatchObject({ text: null, reason: 'расчёт не удался' })
+    expect(view.sums[0]).toMatchObject({
+      text: null,
+      reason: 'расчёт не удался',
+      short: 'расчёт не удался',
+    })
     expect(plain(view.sums[0]!.own)).toBe('−1 ₽')
   })
 
