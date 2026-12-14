@@ -51,8 +51,9 @@ approved, or another surface — then it is this lane or a task of its own.
 5. **Live-verify the touched surface** if the fix touches anything rendered —
    the changed thing, in a real running stand, at the state that was broken. Not
    the whole matrix; not a screenshot of the test suite.
-6. **One PR, `Closes #N`**, with a filled-in «Product note (RU)» if a user would
-   notice the difference (they usually would — the thing was broken for them).
+6. **One PR, `Closes #N`** (`Part of #N` when the re-sync trigger of
+   [`design-process.md`](../../rules/design-process.md) §3 applies), with a filled-in
+   «Product note (RU)» if a user would notice the difference (they usually would — the thing was broken for them).
 7. **Review before merge.** Dispatch `bbm-reviewer` (Opus) with the PR number.
    Urgency is not a review exemption; it is the reason a second pair of eyes is
    cheap insurance.

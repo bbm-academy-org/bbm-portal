@@ -14,8 +14,9 @@ wireframes, eight base components, a lint `pnpm lint:ui-tokens`, and a
 `/p/ui-kit` showcase), and those contents were **deleted again on #360**
 (PR #373): they were derived from `fidelity: wireframe` sources, which fix
 layout and no visual language, and the owner rejected the stand. The Stage-A
-decision (Антон, 2026-08-26) puts the visual language of `/p/*` on the default
-theme of Refine's official shadcn/ui integration; the replacement components
+decision (Антон, 2026-08-26) took the components of Refine's official shadcn/ui
+integration; their stock theme remains only on the `/p` sections not yet moved (#725), and
+the `/p` design system is `.claude/rules/design-process.md` §3. The replacement components
 were copied into `src/ui` on the same issue (PR #376) — its README says what
 the kit holds. The directory and its boundary rule never moved.
 

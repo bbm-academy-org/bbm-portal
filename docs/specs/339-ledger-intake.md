@@ -1657,6 +1657,9 @@ list of unposted items is the view «Ждут проведения» of the oper
    posted operation's money leg sits on the liability account with your
    member id; the intake list's liability view shows the debt to you
    (EARS-513/527).
+   _(Amended 2026-12-14 by spec 736 (#736): the intake list is not built; the
+   liability view is the tab «Обязательства» of `/p/finance/requests`,
+   EARS-527.)_
 6. **Missing purpose.** On the request form, find no fitting purpose — file
    the proposal; as admin, turn it into a purpose; the request becomes
    submittable with it (EARS-526).
