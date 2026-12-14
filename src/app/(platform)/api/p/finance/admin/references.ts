@@ -11,7 +11,6 @@ import {
   FinanceAccessRefusal,
   FinanceRefusal,
   financeAccountCreateSchema,
-  financeAccountRecordSchema,
   financeAccountUpdateSchema,
   financeCategoryCreateSchema,
   financeCategoryUpdateSchema,
@@ -32,6 +31,7 @@ import {
   listProjects,
   listPurposes,
   updateReferenceRow,
+  type FinanceAccountKind,
   type FinanceActor,
   type FinanceReferenceRecord,
   type FinanceReferenceResource,
@@ -64,23 +64,66 @@ function referenceId(resource: FinanceReferenceResource, raw: string): string | 
   return id
 }
 
+/**
+ * Each serializer names the contract's fields instead of spreading the row: the
+ * module reads whole rows, so a spread sends every column a table gains into a
+ * `.strict()` answer schema and turns the list into a 500 (#749). The answer is
+ * validated by `adminRoute` alone; parsing it here would reach `readable()` as a
+ * ZodError and blame the caller with a 400 for a server-side fault.
+ */
 function serializeCurrency(row: Awaited<ReturnType<typeof listCurrencies>>[number]) {
-  return { ...row, id: row.code, retiredAt: iso(row.retiredAt) }
+  return {
+    id: row.code,
+    code: row.code,
+    name: row.name,
+    precision: row.precision,
+    retiredAt: iso(row.retiredAt),
+  }
 }
 function serializeAccount(row: Awaited<ReturnType<typeof listAccounts>>[number]) {
-  return financeAccountRecordSchema.parse({ ...row, retiredAt: iso(row.retiredAt) })
+  return {
+    id: row.id,
+    name: row.name,
+    kind: row.kind as FinanceAccountKind,
+    currency: row.currency,
+    isSystem: row.isSystem,
+    retiredAt: iso(row.retiredAt),
+  }
 }
 function serializeProject(row: Awaited<ReturnType<typeof listProjects>>[number]) {
-  return { ...row, retiredAt: iso(row.retiredAt) }
+  return {
+    id: row.id,
+    name: row.name,
+    isFund: row.isFund,
+    retiredAt: iso(row.retiredAt),
+  }
 }
 function serializeProduct(row: Awaited<ReturnType<typeof listProducts>>[number]) {
-  return { ...row, salePrice: row.salePrice?.toString() ?? null, retiredAt: iso(row.retiredAt) }
+  return {
+    id: row.id,
+    projectId: row.projectId,
+    name: row.name,
+    salePrice: row.salePrice?.toString() ?? null,
+    salePriceCurrency: row.salePriceCurrency,
+    retiredAt: iso(row.retiredAt),
+  }
 }
 function serializePurpose(row: Awaited<ReturnType<typeof listPurposes>>[number]) {
-  return { ...row, retiredAt: iso(row.retiredAt) }
+  return {
+    id: row.id,
+    name: row.name,
+    categoryId: row.categoryId,
+    productBinding: row.productBinding,
+    retiredAt: iso(row.retiredAt),
+  }
 }
 function serializeCategory(row: Awaited<ReturnType<typeof listCategories>>[number]) {
-  return { ...row, retiredAt: iso(row.retiredAt) }
+  return {
+    id: row.id,
+    name: row.name,
+    allocable: row.allocable,
+    retiredAt: iso(row.retiredAt),
+  }
 }
 
 async function list(resource: FinanceReferenceResource): Promise<FinanceReferenceRecord[]> {
