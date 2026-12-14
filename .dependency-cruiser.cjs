@@ -233,8 +233,7 @@ module.exports = {
       comment:
         'ADR-002 (#545): the contractor-process module (src/lib/contractor-process + ' +
         'src/modules/contractor-process) must not import CMS internals. It owns no persisted data: ' +
-        'the process is one JSON file read from the private path-maps repo (or the committed ' +
-        'example under content/finance/), cached briefly in memory.',
+        'the process is one committed file, content/finance/contractor-process.json.',
       severity: 'error',
       from: { path: '^src/(lib/contractor-process|modules/contractor-process)' },
       to: {
