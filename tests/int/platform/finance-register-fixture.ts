@@ -640,12 +640,12 @@ export async function cloneOperations(
              i.decided_at, i.posted_by, i.posted_at, c.id, i.created_by
         from copied c join core.finance_intake_item i on i.operation_id = c.old
        where i.source = 'manual' and i.settles_item_id is null`)
-    await tx.execute(
-      sql`select setval('core.finance_operation_id_seq', (select max(id) from core.finance_operation))`,
-    )
   })
-  // What autovacuum does to a table that grew; right after a bulk load it has not yet.
   await asMigrator(async (client) => {
+    await client.query(
+      `select setval('core.finance_operation_id_seq', (select max(id) from core.finance_operation))`,
+    )
+    // What autovacuum does to a table that grew; right after a bulk load it has not yet.
     for (const table of ['operation', 'posting', 'conversion_step', 'intake_item']) {
       await client.query(`analyze core.finance_${table}`)
     }
