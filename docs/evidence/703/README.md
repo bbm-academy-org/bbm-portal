@@ -95,3 +95,12 @@ After the merge of `main`, which brought the contractor process map (#545) into 
 - `contractor-process-{390,1440,2560}-light.png`, `contractor-process-1440-dark.png` — «Работа с исполнителями» opened
   from the sidebar, which now lists five sections. Frames of the other pages predate the merge and list four. The map
   keeps its own palette and follows the system theme, not the portal's `.dark` class; the dark frame sets both.
+
+## Gate fixes (fix round 11)
+
+Same stand and seed. Re-shot or added where the fix shows; the same views at the other widths look as before.
+
+- `sweep-budget-{390,768,1280}-light.png` — «Деньги на счетах» with kopecks (`2 996 515,50 ₽`) now steps down from 26 px
+  to 20.7, 19.8 and 19.5 px to fit its tile; the seven-digit sums step to 25 px at 768 and 1280. The sums include the test payment of round 10.
+- `sweep-requests-liabilities-{768,1024}-light.png` — new: from 768 px the debts card stands beside the total and is as
+  narrow as its two columns; it used to fill the whole row up to 1279 px.
