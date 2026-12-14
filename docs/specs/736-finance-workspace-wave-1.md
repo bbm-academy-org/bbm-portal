@@ -126,7 +126,8 @@ and vendored in `design-source/finance/operations/` (provenance and what is and
 is not picked: its row in `design-source/README.md`). The pick: the article tree
 on the left with sums, the table, the card in a column on the right, the rouble
 column on, and the entry form in that same right column. On grouping the owner
-said: «Groupings must be there in any case and switch in real time».
+said: «Группировки должны быть в любом случае и переключаться в реалтайме»
+(translated: “Groupings must be there in any case and switch in real time”).
 _Opening grouped by month is a reading of the screenshot he sent, not something
 he said._
 
@@ -158,6 +159,7 @@ Where the mockup and this spec disagree on data or behavior, **the spec wins**:
 | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | rouble values at one fixed rate                                               | the budget dashboard's own values (EARS-912)                                                                                                                                                                 |
 | no own-currency totals, no «—» with a reason                                  | both (EARS-907, 912, 920)                                                                                                                                                                                    |
+| «Без статьи» holds income too                                                 | expenses only; income stands under «Доходы» in the panel as in the grouping (EARS-905, 916)                                                                                                                  |
 | «Ждут документа»                                                              | «Ждут проведения» (EARS-925)                                                                                                                                                                                 |
 | a reversal on the day it was made                                             | on the day of the operation it reverses (EARS-947)                                                                                                                                                           |
 | «другая сумма», requested beside paid, and corrections on a request's payment | not in wave 1: #518/#519 and #742 (EARS-956)                                                                                                                                                                 |
@@ -278,9 +280,11 @@ Ids take the free block 901–999.
 - **EARS-905.** The register shall filter by period, kind, article or article
   group, project, counterparty, account, currency, source, and free text.
   Filters combine with «and». The article panel shall offer the groups with
-  their articles and «Без статьи», which holds every operation no posting of
-  which carries an article — transfers, conversions, contributions and, until
-  articles for income exist (EARS-926), income. _(period, project, article,
+  their articles and, after them, three lines for the operations that carry no
+  article: **«Без статьи»** — expenses without one; **«Доходы»** — every income,
+  until articles for income exist (EARS-926); **«Переводы и взносы»** —
+  transfers, conversions, contributions and reimbursements. These are the same
+  lines, with the same names and the same operations, as the groups of EARS-916. _(period, project, article,
   account, currency and source are US-1's; counterparty and text are
   agent-proposed)_
 - **EARS-906.** The text filter shall search the operation number, purpose,
@@ -295,39 +299,48 @@ Ids take the free block 901–999.
   roubles is an expense of 900 roubles. A fee on any kind shall count as an
   expense. Transfers, conversions and reimbursements shall add nothing but their
   fee, and the line shall say so. The exchange result of the set shall stand on
-  its own, as «курсовой результат», when it is not zero: for the same period and
-  filters inside the budget's window, expenses plus it equal the dashboard's
-  «Потрачено».
-  **Only operations in force shall count**: a reversed operation and its
+  its own, as «курсовой результат», when it is not zero **or not known**
+  (EARS-920): for the same period and filters inside the budget's window,
+  expenses plus it equal the dashboard's «Потрачено», and where either is
+  withheld, so is «Потрачено».
+  **Only operations in force and dated today or earlier (Moscow) shall count**.
+  An operation dated ahead is listed with the mark «впереди» and enters no total
+  per kind, in roubles or in its own currency, until its day, because the
+  dashboard does not count it either (spec 584 EARS-715); WHERE the set holds
+  such operations, the totals shall say how many are not counted yet. Likewise a reversed operation and its
   reversal are listed, marked, and enter no total, as on the dashboard (spec 338
   EARS-340). Sums are made from exact values, never from rounded ones on screen.
   WHERE an account filter is set, the register shall also show money in, money
   out and the net movement of that account in its own currency; with no other
-  filter set, the net movement equals the account's balance.
+  filter set, the net movement equals the account's balance, which includes
+  operations dated ahead, and so does this line.
 - **EARS-908.** Filters, sorting, grouping, page, page size and the open card
   shall live in the address, so that a reload or a copied link gives the same view. The
   contract other screens link into is:
 
-  | Parameter                                       | Value                                                                                       |
-  | ----------------------------------------------- | ------------------------------------------------------------------------------------------- |
-  | `from`, `to`                                    | inclusive dates, `YYYY-MM-DD`                                                               |
-  | `kind`                                          | `expense` `income` `transfer` `conversion` `contribution` `reimbursement`                   |
-  | `article`                                       | an article or group id, or `none`                                                           |
-  | `project`, `product`, `counterparty`, `account` | the record's id; `none` for `project` and `counterparty`                                    |
-  | `currency`, `source`                            | a currency code; a source of spec 338 EARS-316                                              |
-  | `q`                                             | text                                                                                        |
-  | `group`                                         | `none`, `month` or `article` (EARS-915); absent means `month`                               |
-  | `sort`, `page`, `size`                          | by date or by amount; default: date descending, then number descending; size 50, 100 or 200 |
-  | `op`                                            | the operation whose card is open                                                            |
-  | `new`                                           | the kind whose entry form is open (EARS-932); never together with `op`                      |
-  | `figure`, `cur`                                 | a figure of EARS-909; the currency the dashboard was showing it in                          |
+  | Parameter                                       | Value                                                                                                                       |
+  | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+  | `from`, `to`                                    | inclusive dates, `YYYY-MM-DD`                                                                                               |
+  | `kind`                                          | `expense` `income` `transfer` `conversion` `contribution` `reimbursement`                                                   |
+  | `article`                                       | an article or group id, or a line of EARS-905: `none` («Без статьи»), `income` («Доходы»), `internal` («Переводы и взносы») |
+  | `project`, `product`, `counterparty`, `account` | the record's id; `none` for `project` and `counterparty`                                                                    |
+  | `currency`, `source`                            | a currency code; a source of spec 338 EARS-316                                                                              |
+  | `q`                                             | text                                                                                                                        |
+  | `group`                                         | `none`, `month` or `article` (EARS-915); absent means `month`                                                               |
+  | `sort`, `page`, `size`                          | by date or by amount; default: date descending, then number descending; size 50, 100 or 200                                 |
+  | `op`                                            | the operation whose card is open                                                                                            |
+  | `new`                                           | the kind whose entry form is open (EARS-932); never together with `op`                                                      |
+  | `correct`                                       | the operation whose «Исправить» form is open (EARS-932); never together with `op` or `new`                                  |
+  | `figure`, `cur`                                 | a figure of EARS-909; the currency the dashboard was showing it in                                                          |
 
   Sorting by amount compares roubles: the amount itself, or the value of
   EARS-912; rows without one come last. Changing a filter or the grouping shall
   replace the address rather than add a step to the browser's history. IF a value names nothing that exists, THEN the register
   shall say which filter was not found and show no rows for it; it shall never
   drop the filter and show a wider list. A merged counterparty's id shall
-  resolve to the surviving record (EARS-973).
+  resolve to the surviving record (EARS-973). IF `correct` names an operation
+  that the reader may not correct or that cannot be corrected (EARS-941, 956),
+  THEN its card shall open instead of the form.
 
 - **EARS-909.** WHEN a member opens a dashboard figure of this table, the
   register shall open in **figure mode**: the figure's own period, project,
@@ -347,6 +360,9 @@ Ids take the free block 901–999.
   The column shall sum exactly to the figure clicked in every display currency,
   because each of these is itself a sum of operations converted one by one (spec
   584 EARS-722 item 1), provisional and withheld marks included (EARS-719/720).
+  The dashboard's line «без категории» opens with `article=none`; in figure mode
+  that is the dashboard's line as it stands, the fees of operations of every kind
+  included.
   **No other figure is a link**: the limit, the remainder, «owed to members» and
   cash at cost are balances converted once at the latest rate, so rows at their
   own days' rates would not sum to them (EARS-722 item 2); «paid out» and net
@@ -380,7 +396,11 @@ Ids take the free block 901–999.
   «по курсу ЦБ». The cell shall be empty where the amount is already in roubles. The fee of a
   transfer, a conversion or a reimbursement shall show there as «комиссия».
   The same calculation shall also give a value to operations before the budget's
-  start and ahead of today, and where there is no live budget, in roubles.
+  start, and where there is no live budget, in roubles. **An operation dated
+  ahead has no rouble value until its day** (Moscow): the dashboard gives it
+  none, so the cell shows «—» with the reason «дата впереди» where its amount is
+  outside roubles, and nothing dated ahead changes the value of another
+  operation.
   No such value shall be stored.
   _(owner's pick, 2026-12-14: the rouble column is on; the rule for its values is
   the lead's)_
@@ -389,8 +409,8 @@ Ids take the free block 901–999.
   of rows bounded by the page size however large the ledger is. The rows shall
   not be built on the read path that replays the whole ledger (#420). The rouble
   values, their sums and the figures of figure mode shall come from **one** run
-  of the dashboard's existing replay, which may be reused while the ledger, the
-  rates and the budget have not changed, is never written to the database and is
+  of the dashboard's existing replay, as of today (Moscow), which may be reused while the ledger, the
+  rates, the budget and the day have not changed, is never written to the database and is
   never served after one of them has. IF that run fails, THEN the rows, the
   filters and the own-currency totals shall still be shown, the rouble values
   shall be withheld with the reason, and sorting by amount shall be unavailable
@@ -403,25 +423,26 @@ Ids take the free block 901–999.
   the list, figure mode included. Switching shall take effect at once, with no
   reload and no «apply», shall keep the filters, the sorting and the open card,
   and shall return to the first page. Without a choice in the address the register opens by month.
-  _(the control: owner, 2026-12-14: «Groupings must be there in any case and
-  switch in real time»; opening by month: read from his screenshot, not said)_
+  _(the control: owner, 2026-12-14: «Группировки должны быть в любом случае и
+  переключаться в реалтайме»; opening by month: read from his screenshot, not said)_
 - **EARS-916.** Months shall follow the direction of the date sorting, newest
   first by default. Articles shall stand in the order of the tree, by article
-  group (an article outside any group stands for itself), then «Без статьи» for
-  expenses without an article, «Доходы», and «Переводы и взносы»; sorting works inside a group. Pages shall be cut by
+  group (an article outside any group stands for itself), then the three
+  lines of EARS-905: «Без статьи», «Доходы», «Переводы и взносы»; sorting works inside a group. Pages shall be cut by
   rows: a group that goes on over the page repeats its header with the same
   subtotal on the next one.
 - **EARS-917.** Every group shall show the number of its operations and its
   subtotals over the **whole filtered set**, by the rules of EARS-907 and 920, so
-  that the subtotals of all groups add up to the totals. The two rows of a reversed pair are listed in
-  their groups and are in no subtotal. Grouped by article, the header's expense is the value
+  that the subtotals of all groups add up to the totals. The two rows of a reversed pair, and an operation
+  dated ahead, are listed in their groups and are in no subtotal. Grouped by article, the header's expense is the value
   that falls on the article; the fees of its rows, which have no article, shall
   be named apart.
 - **EARS-918.** The article tree shall show beside each article and group its
   rouble expense under all current filters **except the article itself**, so
   that choosing one does not blank the others. For the same period and project these
   equal the dashboard's lines by article. Fees carry no article: the tree shall
-  show them as «Комиссии к операциям», and that line and the expenses of «Без
+  show them as «Комиссии к операциям», beside «Доходы» and «Переводы и взносы» it
+  shall show no sum, and that line and the expenses of «Без
   статьи» together equal the dashboard's «без категории». The exchange result is
   not in the tree.
 - **EARS-919.** On a wide window the register shall stand in three columns: the
@@ -429,15 +450,24 @@ Ids take the free block 901–999.
   form, so that opening either never covers the table. On a narrow window the right column shall open over the
   table instead.
 - **EARS-920.** IF an amount outside roubles has no rouble value — the dashboard
-  does not know what the money cost, there is no Bank of Russia rate, or the
-  operation is a transfer or an exchange, which has no value of its own — THEN
+  does not know what the money cost, there is no Bank of Russia rate, the
+  operation is dated ahead (EARS-912), or it is a transfer, an exchange or a
+  reimbursement, which has no value of its own — THEN
   its cell shall show «—» with the reason. IF any part of a rouble sum (a total,
   a subtotal, a figure of the tree) is unknown, THEN **that sum** shall be
   withheld with the reason, never shown as a partial number (spec 584 EARS-720);
-  the own-currency totals stay. **Each kind is judged alone**: an unknown income
-  or contribution shall not withhold the expenses, nor the reverse, and a
-  transfer, an exchange or a reimbursement without a value shall withhold
-  nothing, except that an unknown fee of it withholds the expenses it is part of.
+  the own-currency totals stay. **Each sum is judged alone** — expenses, income,
+  contributions and «курсовой результат»: an unknown income or contribution shall
+  not withhold the expenses, nor the reverse, and a transfer, an exchange or a
+  reimbursement shall withhold no total per kind, except that an unknown fee of
+  it withholds the expenses it is part of. IF the exchange result of any counted
+  operation, **of whatever kind**, is unknown, THEN «курсовой результат» shall be
+  withheld with the reason, and the totals per kind stay. With a budget in
+  roubles that happens when money of unknown cost is sold for roubles, pays a
+  rouble bill or repays a member, and when a repaid foreign-currency debt has no
+  known value itself: no Bank of Russia rate for its day, or no such debt in the
+  ledger before the repayment. A rouble debt repaid from a rouble account always
+  has a known result, zero.
   Only a posting the dashboard's calculation does not know at all withholds every
   rouble sum, as it does there. A sum with a provisional part carries its mark.
 
@@ -466,8 +496,9 @@ Ids take the free block 901–999.
   what each is waiting for. They are not operations yet: they are in no total
   and no other reader's list. No separate `/p/finance/intake` page is built.
 - **EARS-926.** The income form shall ask for no article, and an income shall
-  be listed under «Без статьи». _(owner, 2026-12-14:
-  articles for income come with #340)_
+  be listed under «Доходы», in the panel and in the grouping alike (EARS-905,
+  916). _(owner, 2026-12-14: articles for income come with #340; the line it
+  stands under is the lead's)_
 - **EARS-927.** The form shall send a key generated when it is opened, unique in
   the ledger's intake. WHEN the same key arrives again — a double click, a
   retry after a lost answer — the system shall record nothing and answer with
@@ -489,8 +520,9 @@ Ids take the free block 901–999.
   shall keep everything entered and name the field at fault.
 
 - **EARS-932.** «Новая операция» and «Исправить» shall open in the right column
-  of the register, beside the list, and have an address of their own
-  (EARS-908). A form with something entered in it shall never be lost silently:
+  of the register, beside the list, and have an address of their own:
+  `new` and `correct` of EARS-908. Closing «Исправить» without posting returns to
+  the card of that operation. A form with something entered in it shall never be lost silently:
   closing it, opening a card or leaving the page shall ask first. «Провести и
   ввести ещё» shall post and open an empty form of the same kind. WHEN a
   counterparty is chosen, the form may fill empty fields from the last operation
@@ -749,17 +781,26 @@ test against a real database.
 - **For EARS-912 and 907.** For each expense, income and contribution, the rouble value equals
   the dashboard's for the same operation, a spend from a foreign account and a
   partly repaid debt included; for one period and project, expenses plus the
-  exchange result equal «Потрачено».
+  exchange result equal «Потрачено». A member's dollar expense of 1 December
+  repaid by an operation dated 20 December, read on 14 December, keeps its
+  provisional value and mark on both screens; the repayment is listed and counted
+  nowhere. A spend dated 20 December enters both screens on that day, not before.
 - **For EARS-920.** With one income received in dollars, one contribution in
   dollars and one transfer between dollar accounts, and no spend from that money,
   the rouble total of income and that of contributions are withheld, that of
   expenses is shown, and every own-currency total is shown. A spend of unknown
-  cost withholds the expenses alone.
+  cost withholds the expenses alone. With 50 USD of income sold for 4,000 RUB and
+  then an expense of 100 RUB, expenses show 100 RUB, «курсовой результат» is
+  withheld naming USD, and the dashboard withholds «Потрачено». The same line is
+  withheld when those dollars pay a rouble bill, when they repay a member's rouble
+  debt, and when a dollar debt without a Bank of Russia rate is repaid; a rouble
+  debt repaid in roubles withholds nothing.
 - **For EARS-913.** On a ledger far larger than the acceptance seed, one page
   request fetches a bounded number of rows, in each grouping. After a posting, a
-  correction or a new rate no earlier rouble value is served.
+  correction, a new rate or midnight in Moscow no earlier rouble value is served.
 - **For EARS-915…918.** In each grouping, over all pages, every row of the filtered set is
-  listed and the subtotals add up to the totals; the tree equals the
+  listed and the subtotals add up to the totals; each line of the panel, taken as
+  a filter, lists exactly the operations of the group of the same name; the tree equals the
   dashboard's lines by article, reversed pairs, fees and operations without an
   article included.
 - **For EARS-973.** Dashboard totals before and after a merge are equal, and
@@ -867,7 +908,12 @@ invented.
     paid from them shows 900 ₽ beside it and counts as 900 ₽ in the total, the
     subtotal and the tree, as on the dashboard. An income of 50 USD shows «—» with the reason: the
     rouble total of income is withheld and says why, its 50 USD stay shown, and
-    the expense total does not change. _(EARS-907, 912, 915…918, 920)_
+    the expense total does not change. Those dollars are then sold for roubles:
+    «курсовой результат» is withheld with the reason, as «Потрачено» is on the
+    dashboard, and the expense total still stands. The income is found under
+    «Доходы», both in the panel and in the grouping. A spend dated next week is
+    listed with «впереди» and is in no total.
+    _(EARS-905, 907, 912, 915…918, 920)_
 17. **Entering beside the list.** He opens «Новая операция»: the form stands on
     the right and the list stays readable. He types an amount and clicks a row:
     the form asks before it is dropped. «Провести и ввести ещё» posts and opens
@@ -926,8 +972,9 @@ not reused.
 
 ## Decisions taken with the go
 
-Anton, in chat, 2026-12-14, answering a numbered list of five with «Go, and yes
-to all the questions». Three of the five concern this spec:
+Anton, in chat, 2026-12-14, answering a numbered list of five with “Go, and yes
+to all the questions” (translated; the original wording is not on record here).
+Three of the five concern this spec:
 
 | Asked                                                           | Answer and what it settles                                                                                                                                                                                                                                                   |
 | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -941,7 +988,7 @@ Whether the register shows amounts converted into one currency was answered by t
 column is on (EARS-912).
 
 **Income before #340 has no article.** It is counted in full in every total, is
-listed under «Без статьи», and stands in the first P&L as one unnamed line.
+listed under «Доходы», and stands in the first P&L as one unnamed line.
 **Wave 1 offers no way to give it an article afterwards**: «Исправить» changes a
 purpose, and the module refuses a purpose on income. #340 has to bring both the
 articles and a way to assign them to income already recorded; until it does, the
@@ -969,6 +1016,15 @@ about them one by one, so none is cited as a decision of his own:
 - the rouble value of an operation is the budget dashboard's, not the day's rate
   (EARS-912), and an unknown one withholds the total of its own kind (EARS-920);
 - the other agent-proposed items marked in EARS-905, 928, 932, 963, 964 and 975.
+
+**Settled in review after the go, by the lead.** The owner was not asked about
+these either:
+
+- an operation dated ahead is listed, but counted in no total per kind until its
+  day, as on the dashboard (EARS-907, 912);
+- income stands under «Доходы» and not under «Без статьи», everywhere (EARS-905,
+  916, 926);
+- an unknown exchange result is shown as withheld (EARS-907, 920).
 
 **Left out by the agents, the owner's answer pending.** Two features drawn on the
 directories frame he picked are not in wave 1: (a) former names kept and
