@@ -4,22 +4,21 @@ import { join } from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
-import {
-  CONTRACTOR_PROCESS_EXAMPLE_FILE,
-  parseContractorProcess,
-  type ContractorProcess,
-} from '@/lib/contractor-process'
+import { parseContractorProcess, type ContractorProcess } from '@/lib/contractor-process'
 
 /**
- * The data door of «Как работаем с исполнителями» (#545): one JSON file —
- * `processes/contractors.json` in the private `path-maps` repo, or the public
- * example committed here — validated before anything is drawn. The tests pin
+ * The data door of «Работа с исполнителями» (#545): one JSON file —
+ * `content/finance/contractor-process.json` — and what makes it valid. The
+ * committed file itself is checked in `contractor-process-data.spec.ts`. The tests pin
  * what a person editing that file is told: every violation is its own Russian
  * message that names the field by its path.
  */
 
 const repoRoot = join(import.meta.dirname, '..', '..')
-const exampleText = readFileSync(join(repoRoot, CONTRACTOR_PROCESS_EXAMPLE_FILE), 'utf8')
+const exampleText = readFileSync(
+  join(repoRoot, 'tests/fixtures/contractor-process/example.json'),
+  'utf8',
+)
 /** Invented values in the full shape of the real process data — every optional field used. */
 const fullShapeText = readFileSync(
   join(repoRoot, 'tests/fixtures/contractor-process/full-shape.json'),
@@ -54,7 +53,7 @@ function parsed(text: string): ContractorProcess {
 }
 
 describe('parseContractorProcess — valid data', () => {
-  it('accepts the public example committed in the repo', () => {
+  it('accepts the invented example', () => {
     const process = parsed(exampleText)
     expect(process.lanes.map((l) => l.id)).toEqual(['l1', 'l2', 'l3'])
     expect(process.stages).toHaveLength(3)

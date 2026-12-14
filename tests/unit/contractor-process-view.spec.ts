@@ -9,7 +9,7 @@ import { parseContractorProcess } from '@/lib/contractor-process'
 import { ContractorProcessView } from '@/modules/contractor-process/view/ContractorProcessView'
 
 /**
- * The «Как работаем с исполнителями» view (#545) over the public example: what
+ * The «Работа с исполнителями» view (#545) over the invented example: what
  * a member can do with the map — open a step (its «Сейчас», «Автоматизация»,
  * «Вопросы» and «lane · stage» line), open a lane («О роли» or «Вопросов к этой
  * дорожке нет.»), open a subprocess step, close with ✕ or Esc, switch the
@@ -22,7 +22,7 @@ import { ContractorProcessView } from '@/modules/contractor-process/view/Contrac
 
 const repoRoot = join(import.meta.dirname, '..', '..')
 const parsed = parseContractorProcess(
-  readFileSync(join(repoRoot, 'content/finance/contractor-process.example.json'), 'utf8'),
+  readFileSync(join(repoRoot, 'tests/fixtures/contractor-process/example.json'), 'utf8'),
 )
 if (!parsed.ok) throw new Error(parsed.errors.join('\n'))
 const example = parsed.process

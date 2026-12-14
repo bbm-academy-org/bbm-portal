@@ -13,7 +13,7 @@ import {
 } from '@/modules/contractor-process/layout'
 
 /**
- * The geometry of «Как работаем с исполнителями» (#545): a pure port of the
+ * The geometry of «Работа с исполнителями» (#545): a pure port of the
  * approved visual's renderer (`design-source/finance/contractor-process.visual.html`).
  *
  * `measure` is a deterministic stand-in for the canvas `measureText` the view
@@ -36,7 +36,7 @@ function load(relative: string): ContractorProcess {
   return parsed.process
 }
 
-const example = load('content/finance/contractor-process.example.json')
+const example = load('tests/fixtures/contractor-process/example.json')
 const fullShape = load('tests/fixtures/contractor-process/full-shape.json')
 
 function overlaps(d: DiagramLayout): string[] {
@@ -130,7 +130,7 @@ describe('contractor-process layout — matches the visual', () => {
 
 describe('contractor-process layout — invariants', () => {
   for (const [name, process] of [
-    ['the public example', example],
+    ['the invented example', example],
     ['the full-shape fixture', fullShape],
   ] as const) {
     describe(name, () => {

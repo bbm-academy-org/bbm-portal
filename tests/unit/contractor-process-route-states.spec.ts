@@ -9,8 +9,8 @@ import ContractorProcessLoading from '@/app/(platform)/p/(workspace)/finance/con
  * The route-level states of `/p/finance/contractor-process` (#545). Without its
  * own `loading.tsx` / `error.tsx` the route inherits `/p/finance`'s: the
  * balances skeleton (a primary cash card and four account tiles) while the
- * GitHub read runs, then a swap to the swimlane map — the #388 «defect C»
- * pattern — and «Остатки временно недоступны» on a render error. Pinned here:
+ * route loads, then a swap to the swimlane map — the #388 «defect C» pattern —
+ * and «Остатки временно недоступны» on a render error. Pinned here:
  * the loading frame is this section's (its header and the map's «Схема
  * рисуется…» placeholder, no balances look) and the error is worded for the
  * process, with a retry.
@@ -23,9 +23,7 @@ afterEach(cleanup)
 describe('/p/finance/contractor-process loading.tsx', () => {
   it('paints this section’s header and the map placeholder, not the balances skeleton', () => {
     const { container } = render(React.createElement(ContractorProcessLoading))
-    expect(
-      screen.getByRole('heading', { level: 1, name: 'Как работаем с исполнителями' }),
-    ).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 1, name: 'Работа с исполнителями' })).toBeTruthy()
     const placeholder = screen.getByRole('status')
     expect(placeholder.textContent).toBe('Схема рисуется…')
     expect(placeholder.getAttribute('aria-busy')).toBe('true')
@@ -50,9 +48,7 @@ describe('/p/finance/contractor-process error.tsx', () => {
     expect(alert.textContent).toContain('Не удалось нарисовать схему работы с исполнителями')
     expect(container.textContent).not.toMatch(/Остатки|финансовый контур/)
     // The section's own header stays, so the member knows where they are.
-    expect(
-      screen.getByRole('heading', { level: 1, name: 'Как работаем с исполнителями' }),
-    ).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 1, name: 'Работа с исполнителями' })).toBeTruthy()
     // The raw error is not shown to the member.
     expect(container.textContent).not.toContain('boom')
     fireEvent.click(screen.getByRole('button', { name: 'Попробовать снова' }))

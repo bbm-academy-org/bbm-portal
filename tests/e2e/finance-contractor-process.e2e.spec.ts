@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test'
 import { signInAsPlatformMember } from './support/platform-session'
 
 /**
- * «Как работаем с исполнителями» (`/p/finance/contractor-process`, #545), end
+ * «Работа с исполнителями» (`/p/finance/contractor-process`, #545), end
  * to end.
  *
  * What no lower tier can say: the unit tier renders the view in jsdom, which
@@ -24,10 +24,9 @@ import { signInAsPlatformMember } from './support/platform-session'
  *      automation view dims the steps that cannot be automated.
  *
  * The member flows are skipped without those variables. The stand draws the
- * public example (`content/finance/contractor-process.example.json`) unless it
- * holds `PATH_MAPS_GITHUB_TOKEN`; the assertions use only what every process
- * has — a step, a lane, a step with and one without automation — so they hold
- * on the live data too.
+ * committed process (`content/finance/contractor-process.json`), which is edited
+ * over time; the assertions use only what every process has — a step, a lane, a
+ * step with and one without automation.
  *
  *   E2E_PORT=<your stand> pnpm test:e2e tests/e2e/finance-contractor-process.e2e.spec.ts
  *
@@ -42,7 +41,7 @@ const MEMBER = { email: 'e2e-member@bbm.academy', roles: ['platform-user'] }
 const authSecret = process.env.AUTH_SECRET
 const databaseUrl = process.env.PLATFORM_DATABASE_URL
 
-test.describe('«Как работаем с исполнителями» (#545)', () => {
+test.describe('«Работа с исполнителями» (#545)', () => {
   test('an anonymous visit is sent to sign in and never sees the map', async ({ page }) => {
     await page.goto(PATH, { waitUntil: 'domcontentloaded' })
 
@@ -62,11 +61,11 @@ test.describe('«Как работаем с исполнителями» (#545)'
 
     await signInAsPlatformMember(context, baseURL as string, MEMBER)
     await page.goto('/p/finance')
-    await page.getByRole('link', { name: 'Как работаем с исполнителями' }).click()
+    await page.getByRole('link', { name: 'Работа с исполнителями' }).click()
 
     await expect(page).toHaveURL(new RegExp(`${PATH}$`))
     await expect(
-      page.getByRole('heading', { level: 1, name: 'Как работаем с исполнителями' }),
+      page.getByRole('heading', { level: 1, name: 'Работа с исполнителями' }),
     ).toBeVisible()
   })
 
