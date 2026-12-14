@@ -972,9 +972,9 @@ not reused.
 
 ## Decisions taken with the go
 
-Anton, in chat, 2026-12-14, answering a numbered list of five with “Go, and yes
-to all the questions” (translated; the original wording is not on record here).
-Three of the five concern this spec:
+Anton, in chat, 2026-12-14, answering a numbered list of five, put to him
+in English, with «Го и да на все вопросы»
+(“Go, and yes to all the questions”). Three of the five concern this spec:
 
 | Asked                                                           | Answer and what it settles                                                                                                                                                                                                                                                   |
 | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
