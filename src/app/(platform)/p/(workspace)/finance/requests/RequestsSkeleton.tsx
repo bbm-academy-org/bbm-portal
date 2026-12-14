@@ -12,8 +12,8 @@ import type { RequestsView } from './request-table-model'
  * default view; the screen asks the browser through `requestsLoadingView`.
  *
  * The words say what is loading (#473 item 2), where the loaded page's own title
- * and sub line sit. The register's placeholder is deliberately NOT a `<table>`:
- * that markup is the whitelist block's.
+ * and sub line sit. The register's placeholder is grey bars, never table markup:
+ * a table is the whitelist block's.
  */
 export function RequestsSkeleton({ view }: { view: RequestsView }) {
   return (
