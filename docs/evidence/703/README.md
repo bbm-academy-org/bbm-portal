@@ -52,3 +52,16 @@ months across a 2560 px chart stay a readable pair, not slivers far apart (1920,
 at every width and each chart fills its card's height beside the glass and «Куда ушли деньги» (1280–2560); the month axis
 thins its labels where a month's band is narrower than a label (390). On the overview, «Платежи впереди» takes the height
 of «Деньги сейчас» and shows only whole payments (1280–2560), and both tables keep one column edge for every row.
+
+## Overlays, market-rate and loading (fix round 8)
+
+Same stand, seed and member. Every frame of the width sweep above was re-shot on this round's head: `cn` used to drop a
+type-scale size that stood beside an ink colour, so some texts of the earlier frames were drawn at a stock size.
+
+- `sweep-market-rate-{390,1280,1440,1920,2560}-light.png`, `sweep-market-rate-{1440,2560}-dark.png` — «Курс против рынка»,
+  period «Всё время», full page; 0 px horizontal overflow at every width.
+- `overlay-<name>-{390,1440,2560}-light.png`, `overlay-<name>-1440-dark.png` — the viewport with the overlay open:
+  `operations-sheet` (a «Куда ушли деньги» row), `limit-sheet`, `limit-select` (its currency list), `limit-error` (both
+  required fields empty), `close-budget`, `currency-select` (the overview), `market-period-select`, `market-sheet` (a month).
+- `state-loading-{390,1440,2560}-light.png`, `state-loading-1440-dark.png` — the section's loading state on the budget
+  route, held by loading the page with scripts off.

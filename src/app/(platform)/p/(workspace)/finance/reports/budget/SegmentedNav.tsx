@@ -35,6 +35,7 @@ export function SegmentedNav({
   return (
     <nav
       aria-label={label}
+      // Where the segments wrap (a phone), each line fills the frame instead of baring its ground.
       className="inline-flex flex-wrap gap-px overflow-hidden rounded-md border border-line bg-line"
       data-testid={testId}
     >
@@ -47,7 +48,7 @@ export function SegmentedNav({
               aria-disabled="true"
               aria-describedby={`${idBase}-${segment.key}-reason`}
               title={segment.disabledReason}
-              className="cursor-not-allowed bg-panel px-2.5 py-1 text-13 whitespace-nowrap text-ink-3 opacity-50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
+              className="grow cursor-not-allowed bg-panel px-2.5 py-1 text-center text-13 whitespace-nowrap text-ink-3 opacity-50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
             >
               {segment.label}
             </span>
@@ -62,7 +63,7 @@ export function SegmentedNav({
             scroll={false}
             aria-current={segment.current ? 'page' : undefined}
             className={cn(
-              'px-2.5 py-1 text-13 whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset',
+              'grow px-2.5 py-1 text-center text-13 whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset',
               segment.current
                 ? 'bg-primary text-primary-foreground'
                 : 'bg-panel text-ink-2 hover:bg-raised hover:text-ink-1 active:bg-hover',
