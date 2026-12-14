@@ -352,6 +352,7 @@ const DEFERRALS_BY_ISSUE = {
       'EARS-928',
       'EARS-930',
       'EARS-931',
+      'EARS-932',
       'EARS-941',
       'EARS-942',
       'EARS-944',
@@ -389,10 +390,16 @@ const DEFERRALS_BY_ISSUE = {
       'EARS-912',
       'EARS-913',
       'EARS-914',
+      'EARS-915',
+      'EARS-916',
+      'EARS-917',
+      'EARS-918',
+      'EARS-919',
+      'EARS-920',
       'EARS-958',
     ],
     reason:
-      'spec 736 §A and the boundary to #742 — the operations register, its address contract and figure mode, written before any code; the issue builds it with tests named after these ids and drops them from this list.',
+      'spec 736 §A and the boundary to #742 — the operations register, its address contract, grouping, rouble values and figure mode, written before any code; the issue builds it with tests named after these ids and drops them from this list.',
   },
   738: {
     ids: [

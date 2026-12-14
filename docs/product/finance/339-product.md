@@ -113,8 +113,9 @@ never booked: the ledger and its balances stay on recorded amounts. The
 logic comes from the owner's personal budgeting app («Мой курс против
 рынка»), which shows only the percentage. Requirements: spec 339 §J.
 
-The manual-entry surface still needs a Stage-A pick vendored into
-`design-source/` before any markup (`.claude/rules/design-process.md`).
+The manual-entry surface: picked by the owner on 2026-12-14 (#736), a form in
+the right column of the operations register, vendored in
+`design-source/finance/operations/`.
 
 ## User stories
 

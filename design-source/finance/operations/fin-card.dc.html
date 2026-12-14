@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Карточка операции</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="kit/kit.css">
+<script src="kit/fin.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="bbmf" style="display:flex;flex-direction:column;flex:1;background:var(--bg-panel)">
+<sc-if value="{{ ready }}" hint-placeholder-val="{{ true }}"><div class="ph" style="align-items:flex-start;padding-top:14px;gap:4px"><div class="sp" style="min-width:0"><div class="t12 muted">{{ kind }}, {{ o.dateFull }}</div><h2 style="font-size:16px;white-space:normal">{{ o.name }}</h2></div><sc-if value="{{ nav }}" hint-placeholder-val="{{ true }}"><button type="button" class="btn ic" aria-label="Предыдущая" onClick="{{ onPrev }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6"></path></svg></button><button type="button" class="btn ic" aria-label="Следующая" onClick="{{ onNext }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button></sc-if><button type="button" class="btn ic" aria-label="Закрыть" onClick="{{ onClose }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg></button></div>
+<div class="pb" style="flex:1">
+<sc-if value="{{ o.isTr }}" hint-placeholder-val="{{ false }}"><div style="display:grid;grid-template-columns:minmax(0,1fr) 20px minmax(0,1fr);gap:10px;align-items:center"><div><div class="t12 muted">Откуда</div><div class="m">{{ o.acc }}</div><span class="amt l">{{ o.sum }}<i>{{ o.cur }}</i></span></div><span class="muted"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5l7 7-7 7"></path></svg></span><div><div class="t12 muted">Куда</div><div class="m">{{ o.acc2 }}</div><span class="amt l">{{ got }}<i>{{ o.cur2 }}</i></span></div></div><sc-if value="{{ o.two }}" hint-placeholder-val="{{ false }}"><p class="t13 muted" style="margin-top:10px">{{ rate }}</p></sc-if></sc-if>
+<sc-if value="{{ o.notTr }}" hint-placeholder-val="{{ true }}"><span class="{{ bigTone }}">{{ o.sum }}<i>{{ o.cur }}</i></span><sc-if value="{{ o.foreign }}" hint-placeholder-val="{{ false }}"><div class="t12 muted">{{ inRub }}</div></sc-if>
+<div class="row wrap" style="margin-top:8px;gap:6px"><sc-if value="{{ o.hasCat }}" hint-placeholder-val="{{ true }}"><span class="row t13" style="gap:6px"><span class="sw" style="{{ o.sw }}"></span>{{ path }}</span></sc-if><sc-if value="{{ o.gone }}" hint-placeholder-val="{{ false }}"><span class="chip r">сторнирована</span></sc-if><sc-if value="{{ o.rev }}" hint-placeholder-val="{{ false }}"><span class="chip">сторно</span></sc-if><sc-if value="{{ o.nodoc }}" hint-placeholder-val="{{ false }}"><span class="chip w">без чека</span></sc-if><sc-if value="{{ o.diff }}" hint-placeholder-val="{{ false }}"><span class="chip w">другая сумма</span></sc-if><sc-if value="{{ o.eq }}" hint-placeholder-val="{{ false }}"><span class="chip">взнос</span></sc-if></div></sc-if>
+<sc-if value="{{ o.diff }}" hint-placeholder-val="{{ true }}"><div class="sec"><h3>{{ req.title }}</h3><div style="display:grid;grid-template-columns:1fr 1fr 1.2fr;gap:10px" class="t13"><div><div class="muted t12">Запрошено</div><span class="amt ">{{ req.ask }}<i>₽</i></span></div><div><div class="muted t12">Оплачено</div><span class="amt ">{{ o.sum }}<i>₽</i></span></div><div><div class="muted t12">Разница</div><span class="warn">{{ req.diff }}</span></div></div><p class="t13 ink2" style="margin-top:8px">{{ o.note }}</p><p style="margin-top:6px"><a class="link" href="#">Открыть заявку</a> <span class="t12 muted">{{ req.by }}</span></p></div></sc-if>
+<sc-if value="{{ hasHist }}" hint-placeholder-val="{{ false }}"><div class="sec"><h3>История исправления</h3><ul class="col t13" style="gap:8px"><sc-for list="{{ hist }}" as="x" hint-placeholder-count="3"><li class="row" style="align-items:baseline"><span class="muted" style="width:44px">{{ x.date }}</span><span class="{{ x.cls }}">{{ x.text }}</span><span class="amt ">{{ x.sum }}<i>₽</i></span></li></sc-for></ul><p style="margin-top:8px"><button type="button" class="link" onClick="{{ openPair }}">{{ pairText }}</button></p></div></sc-if>
+<div class="sec"><dl class="kv"><sc-for list="{{ facts }}" as="k" hint-placeholder-count="6"><dt>{{ k.k }}</dt><dd>{{ k.v }}</dd></sc-for></dl></div>
+<div class="sec"><h3>Документы</h3><sc-if value="{{ o.doc }}" hint-placeholder-val="{{ true }}"><div class="file"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7zM14 2v5h6"></path></svg><span class="sp el">{{ file }}</span><a class="link" href="#">Открыть</a></div></sc-if><sc-if value="{{ o.noDoc }}" hint-placeholder-val="{{ false }}"><div class="drop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 6-8.4 8.6a2 2 0 1 0 2.8 2.8l8.4-8.6a4 4 0 1 0-5.6-5.6l-8.4 8.5a6 6 0 1 0 8.5 8.5l8.4-8.5"></path></svg><span>Документа нет. Перетащите файл сюда или <span class="link t13">выберите</span></span></div></sc-if></div>
+<sc-if value="{{ hasMore }}" hint-placeholder-val="{{ true }}"><div class="sec"><h3>Ещё с этим контрагентом</h3><ul class="col t13" style="gap:7px"><sc-for list="{{ more }}" as="x" hint-placeholder-count="4"><li class="row"><span class="muted" style="width:48px">{{ x.date }}</span><button type="button" class="sp el" onClick="{{ x.open }}">{{ x.catText }}</button><span class="{{ x.tone }}">{{ x.sum }}<i>{{ x.cur }}</i></span></li></sc-for></ul></div></sc-if>
+</div>
+<sc-if value="{{ canFix }}" hint-placeholder-val="{{ true }}"><div class="foot low"><button type="button" class="btn out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11"></path></svg>Исправить</button><button type="button" class="btn gh">Сторнировать</button><span class="sp"></span><span class="t12 muted">сторно и новая запись</span></div></sc-if></sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"op":{"editor":"int","default":2,"min":1,"max":50,"section":"Карточка"},"nav":{"editor":"boolean","default":true,"tsType":"boolean","section":"Карточка"},"onClose":{"editor":null},"onPrev":{"editor":null},"onNext":{"editor":null},"onOpen":{"editor":null},"$preview":{"width":480,"height":820}}'>
+class Component extends DCLogic {
+  componentDidMount() { if (!window.BBMFin) this.t = setInterval(() => { if (window.BBMFin) { clearInterval(this.t); this.forceUpdate(); } }, 60); this.mq = window.matchMedia('(min-width: 1701px)'); this.onMq = () => this.setState({ wide: this.mq.matches }); this.onMq(); this.mq.addEventListener('change', this.onMq); }
+  componentWillUnmount() { clearInterval(this.t); if (this.mq) this.mq.removeEventListener('change', this.onMq); }
+  renderVals() {
+    const B = window.BBMFin; if (!B) return { ready: false };
+    const p = this.props, no = () => {}, open = p.onOpen || no, S = B.OPS, s = S.find(x => x.id === (p.op ?? 2)) || S[1], o = B.view(s);
+    const gone = S.find(x => x.gone), rev = S.find(x => x.rev), fixed = S[S.indexOf(rev) - 1], tri = [gone, rev, fixed], pair = s.gone ? rev : s.rev ? gone : null;
+    const more = s.who && !pair ? S.filter(x => x.who === s.who && x !== s).slice(0, 5).map(x => ({ ...B.view(x), open: () => open(x.id) })) : [];
+    const facts = [['Дата денег', o.dateFull]];
+    if (!o.isTr) facts.push(['Счёт', o.acc], [s.v > 0 && !s.rev ? 'От кого' : 'Кому', s.who], ['Проект', o.project]);
+    if (s.fee && !o.isTr) facts.push(['Комиссия', B.num(s.fee) + B.NB + '₽']);
+    facts.push(['Источник', s.src.replace('заявка', 'заявка №')], ['Провела', 'Анна Примерова, ' + o.dateFull]);
+    if (!s.req) facts.push(['Комментарий', o.note]);
+    return { ready: true, o, nav: p.nav ?? true, onClose: p.onClose || no, onPrev: p.onPrev || no, onNext: p.onNext || no,
+      kind: o.isTr ? 'Перевод между счетами' : s.rev ? 'Сторно' : o.eq ? 'Взнос в фонд' : s.v > 0 ? 'Доход' : 'Расход',
+      got: o.isTr ? B.num(s.v2) : '', rate: o.two ? 'Курс обмена ' + B.num(s.v / s.v2, 1) + ' ₽ за 1 ' + s.cur2 + (s.fee ? ', комиссия банка ' + B.num(s.fee) + ' ₽' : '') : '',
+      bigTone: o.tone + ' xl', inRub: o.foreign ? B.num(Math.round(B.rub(s))) + ' ₽ по курсу операции ' + B.num(B.RATE[s.cur], 1) : '', path: o.group + ' › ' + o.cat,
+      req: s.req ? { title: 'Заявка № ' + s.req.n, ask: B.num(s.req.ask), diff: 'на ' + B.num(s.req.ask + s.v) + ' ₽ меньше', by: 'подала ' + s.req.by } : {},
+      hasHist: !!pair, hist: tri.map((x, i) => ({ date: B.dt(x.d), sum: B.signed(x.v), cls: 'sp' + (x === s ? ' m' : ''), text: ['Проведена с ошибкой', 'Сторно: лишний ноль в сумме', 'Введена заново'][i] + (x === s ? ' — эта запись' : '') })),
+      openPair: () => pair && open(pair.id), pairText: s.gone ? 'Открыть сторно' : 'Открыть исходную',
+      facts: facts.map(([k, v]) => ({ k, v })), file: s.req ? 'Акт и чек, монтаж.pdf' : 'Платёжный документ.pdf', hasMore: more.length > 0, more, canFix: !pair };
+  }
+}
+</script>
+</body>
+</html>

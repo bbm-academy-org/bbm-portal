@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Каркас портала</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="kit/kit.css">
+<script src="kit/fin.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="bbm" data-theme="{{ theme }}">
+<div class="app">
+<aside class="side"><div>
+<nav aria-label="Разделы">
+<div class="grp">Финансы</div>
+<a href="#" class="{{ c.overview }}">Обзор</a><a href="#" class="{{ c.budget }}">Бюджет</a><a href="Main.dc.html" class="{{ c.operations }}">Операции</a><a href="#" class="{{ c.requests }}">Заявки</a><a href="#" class="{{ c.fx }}">Курс против рынка</a><a href="fin-directories.dc.html" class="{{ c.directories }}">Справочники</a>
+<div class="grp">Платформа</div>
+<a href="#" class="{{ c.home }}">Главная</a><a href="#" class="{{ c.hours }}">Часы</a><a href="#" class="{{ c.okr }}">OKR</a><a href="#" class="{{ c.processes }}">Процессы</a>
+</nav>
+<div class="who"><span class="av">АП</span><span class="sp">Анна Примерова</span><span class="t12 muted">Выйти</span></div>
+</div></aside>
+<main style="min-width:0">
+<sc-if value="{{ hasChildren }}" hint-placeholder-val="{{ true }}">{{ children }}</sc-if>
+<sc-if value="{{ noChildren }}" hint-placeholder-val="{{ false }}"><header class="head"><div><h1>Название экрана</h1><div class="sub">пояснение</div></div></header><div class="body"><div class="muted">Здесь содержимое экрана</div></div></sc-if>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;active&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;operations&quot;,&quot;directories&quot;],&quot;default&quot;:&quot;operations&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Каркас&quot;},&quot;dark&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Каркас&quot;},&quot;$preview&quot;:{&quot;width&quot;:2560,&quot;height&quot;:900}}">
+class Component extends DCLogic {
+  renderVals() {
+    const p = this.props, on = p.active ?? 'operations', c = {};
+    ['overview', 'budget', 'operations', 'requests', 'fx', 'directories', 'home', 'hours', 'okr', 'processes'].forEach(k => { c[k] = k === on ? 'on' : ''; });
+    return { c, theme: p.dark ? 'dark' : 'light', children: p.children, hasChildren: !!p.children, noChildren: !p.children };
+  }
+}
+</script>
+</body>
+</html>

@@ -280,8 +280,9 @@ hundred-block, **EARS-301…** (spec 311 holds 401–499).
   the operation it reverses, also for a currency conversion, so the sum is zero
   in every period too; whether a reversal is allowed while later operations
   exist is decided by the check of EARS-948, not by their mere presence
-  (EARS-947/948). Until that go
-  this clause stands as written.)_
+  (EARS-947/948); the payment of a request and a reimbursement are refused
+  outright until #742 (EARS-956). Until that go this clause stands as
+  written.)_
 - **EARS-315.** IF an operation has already been reversed, THEN the system
   shall refuse a second reversal of it; a reversal operation itself shall be
   reversible (undoing a mistaken reversal).

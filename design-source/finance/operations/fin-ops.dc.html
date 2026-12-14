@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Список операций</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="kit/kit.css">
+<script src="kit/fin.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<section class="panel bbmf">
+<sc-if value="{{ ready }}" hint-placeholder-val="{{ true }}"><div class="pb" style="display:flex;flex-direction:column;gap:12px">
+<div class="row wrap">
+<div class="in f" style="flex:1 1 240px;max-width:420px"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 21l-4.3-4.3M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16"></path></svg><input type="text" value="{{ q }}" onInput="{{ onQ }}" placeholder="Кому, комментарий, заявка" aria-label="Поиск"></div>
+<div class="seg"><sc-for list="{{ types }}" as="t" hint-placeholder-count="5"><button type="button" class="{{ t.cls }}" onClick="{{ t.pick }}">{{ t.name }}</button></sc-for></div>
+<button type="button" class="in f act"><span class="k">Период</span><span class="v el ">4 квартал 2026</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2"></path></svg></button>
+<sc-if value="{{ full }}" hint-placeholder-val="{{ true }}"><button type="button" class="in f"><span class="k">Проект</span><span class="v el ">все</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button></sc-if><sc-if value="{{ empty }}" hint-placeholder-val="{{ false }}"><button type="button" class="in f act"><span class="k">Проект</span><span class="v el ">Портал</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button></sc-if>
+<button type="button" class="in f"><span class="k">Счёт</span><span class="v el ">все</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button><button type="button" class="in f"><span class="k">Контрагент</span><span class="v el ">все</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button><button type="button" class="in f"><span class="k">Валюта</span><span class="v el ">все</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button><button type="button" class="in f"><span class="k">Источник</span><span class="v el ">все</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button>
+<sc-if value="{{ hasCat }}" hint-placeholder-val="{{ false }}"><button class="in f act" type="button" onClick="{{ dropCat }}"><span class="k">Статья</span>{{ cat }}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg></button></sc-if>
+</div>
+<sc-if value="{{ full }}" hint-placeholder-val="{{ true }}"><div class="row wrap t13" style="gap:4px 20px"><span class="m">{{ t.count }}</span><sc-if value="{{ t.hasOut }}" hint-placeholder-val="{{ true }}"><span><span class="muted">расход</span> <span class="amt ">{{ t.out }}<i>₽</i></span></span></sc-if><sc-if value="{{ t.hasEq }}" hint-placeholder-val="{{ false }}"><span><span class="muted">взносы</span> <span class="amt ">{{ t.eq }}<i>₽</i></span></span></sc-if><sc-if value="{{ t.hasIn }}" hint-placeholder-val="{{ true }}"><span><span class="muted">доход</span> <span class="amt pos">{{ t.inn }}<i>₽</i></span></span></sc-if><span class="muted t12 only-w">переводы в итог не входят</span><div class="by"><span class="muted">Группировка</span><div class="seg" role="group" aria-label="Группировка"><sc-for list="{{ bys }}" as="b" hint-placeholder-count="3"><button type="button" class="{{ b.cls }}" aria-pressed="{{ b.on }}" onClick="{{ b.pick }}">{{ b.name }}</button></sc-for></div></div></div></sc-if>
+</div>
+<sc-if value="{{ full }}" hint-placeholder-val="{{ true }}"><div class="tscroll"><sc-for list="{{ groups }}" as="g" hint-placeholder-count="1"><div>
+<sc-if value="{{ g.head }}" hint-placeholder-val="{{ false }}"><div class="ghd"><span class="b">{{ g.title }}</span><span class="muted">{{ g.t.count }}</span><span class="sp"></span><sc-if value="{{ g.t.hasEq }}" hint-placeholder-val="{{ false }}"><span><span class="muted">взносы</span> <span class="amt ">{{ g.t.eq }}<i>₽</i></span></span></sc-if><sc-if value="{{ g.t.hasIn }}" hint-placeholder-val="{{ true }}"><span><span class="muted">доход</span> <span class="amt pos">{{ g.t.inn }}<i>₽</i></span></span></sc-if><sc-if value="{{ g.t.hasOut }}" hint-placeholder-val="{{ true }}"><span class="m"><span class="muted" style="font-weight:400">расход</span> <span class="amt ">{{ g.t.out }}<i>₽</i></span></span></sc-if></div></sc-if>
+<table class="{{ g.cls }}"><thead><tr><th scope="col" class="c-date">Дата</th><th scope="col" class="c-who">Кому / от кого</th><th scope="col" class="c-cat">Статья</th><th scope="col" class="c-pr">Проект</th><th scope="col" class="c-acc">Счёт</th><sc-if value="{{ notes }}" hint-placeholder-val="{{ false }}"><th scope="col" class="c-note">Комментарий</th></sc-if><th scope="col" class="c-sum n">Сумма</th><sc-if value="{{ rubCol }}" hint-placeholder-val="{{ true }}"><th scope="col" class="c-rub n">В рублях</th></sc-if><sc-if value="{{ wide }}" hint-placeholder-val="{{ true }}"><th scope="col" class="c-src">Источник</th></sc-if><th scope="col" class="c-doc" aria-label="Документ"></th></tr></thead><tbody><sc-for list="{{ g.rows }}" as="r" hint-placeholder-count="12"><tr data-id="{{ r.id }}" class="{{ r.cls }}" onClick="{{ r.pick }}"><td class="c-date ink2">{{ r.date }}</td>
+<td class="c-who"><div class="cell nmc"><button type="button" class="nm el">{{ r.name }}</button><sc-if value="{{ r.gone }}" hint-placeholder-val="{{ false }}"><span class="chip r">сторнирована</span></sc-if><sc-if value="{{ r.rev }}" hint-placeholder-val="{{ false }}"><span class="chip">сторно</span></sc-if><sc-if value="{{ r.nodoc }}" hint-placeholder-val="{{ false }}"><span class="chip w">без чека</span></sc-if><sc-if value="{{ r.diff }}" hint-placeholder-val="{{ false }}"><span class="chip w">другая сумма</span></sc-if><sc-if value="{{ r.eq }}" hint-placeholder-val="{{ false }}"><span class="chip">взнос</span></sc-if></div></td>
+<td class="c-cat"><div class="cell"><sc-if value="{{ r.hasCat }}" hint-placeholder-val="{{ true }}"><span class="sw" style="{{ r.sw }}"></span><span class="el">{{ r.cat }}</span></sc-if><sc-if value="{{ r.noCat }}" hint-placeholder-val="{{ false }}"><span class="muted">{{ r.catText }}</span></sc-if></div></td>
+<td class="c-pr ink2">{{ r.project }}</td>
+<td class="c-acc"><sc-if value="{{ r.notTr }}" hint-placeholder-val="{{ true }}">{{ r.acc }}</sc-if><sc-if value="{{ r.isTr }}" hint-placeholder-val="{{ false }}"><span class="nw">{{ r.acc }} <span class="muted">→</span></span> <span class="nw">{{ r.acc2 }}</span></sc-if></td>
+<sc-if value="{{ notes }}" hint-placeholder-val="{{ false }}"><td class="c-note muted">{{ r.note }}</td></sc-if>
+<td class="c-sum n"><span class="{{ r.tone }}">{{ r.sum }}<i>{{ r.cur }}</i></span><sc-if value="{{ r.two }}" hint-placeholder-val="{{ false }}"> <span class="muted">→</span> <span class="amt">{{ r.sum2 }}<i>{{ r.cur2 }}</i></span></sc-if><sc-if value="{{ r.under }}" hint-placeholder-val="{{ false }}"><div class="sub2">{{ r.rub }}</div></sc-if></td>
+<sc-if value="{{ rubCol }}" hint-placeholder-val="{{ true }}"><td class="c-rub n muted">{{ r.rub }}</td></sc-if>
+<sc-if value="{{ wide }}" hint-placeholder-val="{{ true }}"><td class="c-src ink2">{{ r.src }}</td></sc-if>
+<td class="c-doc"><sc-if value="{{ r.doc }}" hint-placeholder-val="{{ true }}"><span class="muted" title="Документ приложен"><svg viewBox="0 0 24 24" aria-hidden="true" style="width:14px;height:14px;display:block"><path d="m16 6-8.4 8.6a2 2 0 1 0 2.8 2.8l8.4-8.6a4 4 0 1 0-5.6-5.6l-8.4 8.5a6 6 0 1 0 8.5 8.5l8.4-8.5"></path></svg></span></sc-if></td></tr></sc-for></tbody></table>
+</div></sc-for></div>
+<div class="foot"><span class="t12 muted">1–{{ n }} из {{ n }}</span><span class="sp"></span><button type="button" class="in f"><span class="v el ">по 100</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button></div></sc-if>
+<sc-if value="{{ empty }}" hint-placeholder-val="{{ false }}"><div style="padding:72px 24px;text-align:center;border-top:1px solid var(--line)"><div class="m" style="font-size:16px">За 4 квартал таких операций нет</div><p class="muted t13" style="margin:6px auto 16px;max-width:460px">Поиск «аренда зала» и проект «Портал» вместе ничего не нашли. Без проекта подходят 2 операции, за всё время — 5.</p><div class="row wrap" style="justify-content:center"><button type="button" class="btn out sm">Убрать проект</button><button type="button" class="btn out sm">Искать за всё время</button><button type="button" class="btn gh sm" onClick="{{ reset }}">Сбросить всё</button></div></div></sc-if>
+<sc-if value="{{ nothing }}" hint-placeholder-val="{{ false }}"><div style="padding:72px 24px;text-align:center;border-top:1px solid var(--line)"><div class="m" style="font-size:16px">Таких операций нет</div><p class="muted t13" style="margin:6px auto 16px;max-width:460px">Измените поиск или уберите статью.</p><button type="button" class="btn out sm" onClick="{{ reset }}">Сбросить всё</button></div></sc-if></sc-if>
+</section>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;grouping&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;none&quot;,&quot;month&quot;,&quot;cat&quot;],&quot;default&quot;:&quot;cat&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Таблица&quot;},&quot;rub&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Таблица&quot;},&quot;notes&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Таблица&quot;},&quot;f&quot;:{&quot;editor&quot;:null},&quot;onFilter&quot;:{&quot;editor&quot;:null},&quot;cur&quot;:{&quot;editor&quot;:null},&quot;onPick&quot;:{&quot;editor&quot;:null},&quot;$preview&quot;:{&quot;width&quot;:1560,&quot;height&quot;:1000}}">
+class Component extends DCLogic {
+  state = { own: {} };
+  componentDidMount() { if (!window.BBMFin) this.t = setInterval(() => { if (window.BBMFin) { clearInterval(this.t); this.forceUpdate(); } }, 60); this.mq = window.matchMedia('(min-width: 1701px)'); this.onMq = () => this.setState({ wide: this.mq.matches }); this.onMq(); this.mq.addEventListener('change', this.onMq); }
+  componentWillUnmount() { clearInterval(this.t); if (this.mq) this.mq.removeEventListener('change', this.onMq); }
+  // Группировку переключают на самом экране; новое значение свойства возвращает её к исходной.
+  componentDidUpdate(was) { if (was.grouping !== this.props.grouping) this.setState({ by: null }); }
+  renderVals() {
+    const B = window.BBMFin; if (!B) return { ready: false };
+    const s = this.state, p = this.props, f = p.f ?? s.own ?? {}, by = s.by ?? p.grouping ?? 'month', rub = p.rub ?? true, wide = !!s.wide, notes = !!p.notes && wide;
+    const set = x => p.onFilter ? p.onFilter({ ...f, ...x }) : this.setState({ own: { ...f, ...x } });
+    const l = B.found(f), pick = p.onPick || (() => {});
+    const groups = B.groups(l, by).map((g, i) => ({ ...g, cls: 'tb ops' + (notes ? ' notes' : '') + (g.head ? (i ? ' later-group' : '') : ' stick'),
+      rows: g.rows.map(o => { const r = B.view(o); return { ...r, under: rub && !wide && r.foreign, cls: (o.id === p.cur ? 'on ' : '') + (o.gone ? 'gone' : ''), pick: () => pick(o.id) }; }) }));
+    return { ready: true, wide, notes, rubCol: rub && wide, groups, n: l.length, t: B.totals(l), full: l.length > 0, empty: !!f.empty, nothing: !l.length && !f.empty,
+      q: f.empty ? 'аренда зала' : f.q || '', onQ: e => set({ q: e.target.value, empty: false }), cat: f.cat || '', hasCat: !!f.cat, dropCat: () => set({ cat: '' }), reset: () => set({ q: '', cat: '', type: 'Все', empty: false }),
+      bys: [['none', 'нет'], ['month', 'по месяцам'], ['cat', 'по статьям']].map(([k, name]) => ({ name, on: k === by, cls: k === by ? 'on' : '', pick: () => this.setState({ by: k }) })),
+      types: B.TYPES.map(n => ({ name: n, cls: n === (f.type || 'Все') ? 'on' : '', pick: () => set({ type: n }) })) };
+  }
+}
+</script>
+</body>
+</html>

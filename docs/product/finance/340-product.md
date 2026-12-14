@@ -180,7 +180,8 @@ structure — there the inputs are sliders, here they are facts from the ledger.
 
 ## Design pick (Stage A)
 
-_Not yet run._ Five reading surfaces plus the overview are the largest visual
+_Run for the operations register only: picked by the owner on 2026-12-14 (#736),
+vendored in `design-source/finance/operations/`. Not yet run for the rest._ Five reading surfaces plus the overview are the largest visual
 surface in the epic and need a Stage-A pick vendored into `design-source/` before
 markup (`.claude/rules/design-process.md`). The register and the P&L table are
 the two that decide the rest.
@@ -305,8 +306,10 @@ the two that decide the rest.
   2026-12-08, #701 — «stays on the project's common node, visibly»)_
 - **US-37** — As a member, I click a figure on the dashboard and land in the
   register on exactly the operations it is made of, with what each one adds to
-  that figure. _(owner, 2026-12-14, #736, as part of the register; the extra
-  column is `agent-proposed` — question 3 of spec 736)_
+  that figure. _(owner, 2026-12-14, #736, as part of the register; the figure's
+  column is `agent-proposed`. Outside such a figure the register shows each
+  operation's value in roubles, picked by the owner the same day — spec 736
+  EARS-912.)_
 
 ## Flows
 

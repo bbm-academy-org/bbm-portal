@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Операции</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="kit/kit.css">
+<script src="kit/fin.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<dc-import name="portal-shell" active="operations" dark="{{ dark }}" hint-size="100%,1440px">
+<header class="head"><div><h1>Операции</h1><div class="sub">все движения денег · на 14 декабря 2026</div></div><span class="sp"></span><a class="btn gh sm" href="#">Ждут документа <span class="chip w">2</span></a><a class="btn pri" href="fin-entry.dc.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"></path></svg>Операция</a></header>
+<sc-if value="{{ ready }}" hint-placeholder-val="{{ true }}"><div class="body"><div class="{{ grid }}">
+<dc-import name="fin-articles" sums="{{ sums }}" cat="{{ f.cat }}" on-cat="{{ onCat }}" hint-size="100%,820px"></dc-import>
+<dc-import name="fin-ops" f="{{ f }}" on-filter="{{ onFilter }}" grouping="month" rub="{{ rub }}" notes="{{ over }}" cur="{{ cur }}" on-pick="{{ onPick }}" hint-size="100%,1400px"></dc-import>
+<sc-if value="{{ right }}" hint-placeholder-val="{{ true }}"><aside class="{{ paneCls }}" aria-label="Карточка и итог отбора">
+<sc-if value="{{ open }}" hint-placeholder-val="{{ true }}"><dc-import name="fin-card" op="{{ cur }}" on-close="{{ onClose }}" on-prev="{{ onPrev }}" on-next="{{ onNext }}" on-open="{{ onPick }}" hint-size="100%,820px"></dc-import></sc-if>
+<sc-if value="{{ showSum }}" hint-placeholder-val="{{ false }}"><div class="ph"><h2>Итог отбора</h2><span class="t12 muted">выберите строку, чтобы открыть операцию</span></div>
+<div class="pb"><div class="t12 muted">Расход за период</div><span class="amt xl">{{ s.total }}<i>₽</i></span>
+<div class="col" style="gap:10px;margin-top:14px"><sc-for list="{{ s.cats }}" as="c" hint-placeholder-count="5"><div><div class="row t13" style="margin-bottom:3px"><span class="sw" style="{{ c.sw }}"></span><span class="sp">{{ c.name }}</span><span class="amt ">{{ c.sum }}<i>₽</i></span><span class="t12 muted" style="width:38px;text-align:right">{{ c.pct }}</span></div><div class="bar"><b style="{{ c.bar }}"></b></div></div></sc-for></div>
+<div class="sec"><h3>С каких счетов платили</h3><div class="col t13" style="gap:7px"><sc-for list="{{ s.accs }}" as="a" hint-placeholder-count="4"><div class="row"><span class="sp">{{ a.name }}</span><span class="muted t12">{{ a.count }}</span><span style="width:110px;text-align:right"><span class="amt">{{ a.sum }}<i>{{ a.cur }}</i></span></span></div></sc-for></div></div>
+<div class="sec"><h3>Проверить</h3><ul class="col t13" style="gap:7px"><li class="row"><span class="sp">Проведены без чека: {{ s.nodoc }}</span><a class="link" href="#">показать</a></li><li class="row"><span class="sp">Оплачены не в запрошенной сумме: {{ s.diff }}</span><a class="link" href="#">показать</a></li></ul></div></div></sc-if>
+<sc-if value="{{ noSum }}" hint-placeholder-val="{{ false }}"><div class="ph"><h2>Итог отбора</h2></div><div class="pb muted t13">Итог появится, когда найдётся хотя бы одна операция.</div></sc-if>
+</aside></sc-if>
+</div></div>
+<sc-if value="{{ sheet }}" hint-placeholder-val="{{ false }}"><button type="button" class="scrim" aria-label="Закрыть карточку" onClick="{{ onClose }}"></button><aside class="sheet" aria-label="Карточка операции"><dc-import name="fin-card" op="{{ cur }}" nav="{{ false }}" on-close="{{ onClose }}" on-open="{{ onPick }}" hint-size="100%,820px"></dc-import></aside></sc-if></sc-if>
+</dc-import>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;Карточка&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;в колонке справа&quot;,&quot;поверх таблицы&quot;],&quot;default&quot;:&quot;в колонке справа&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Карточка операции&quot;},&quot;Суммы&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Дерево статей&quot;},&quot;Рубли&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Таблица&quot;},&quot;Состояние&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;открыта карточка&quot;,&quot;список&quot;,&quot;ничего не найдено&quot;],&quot;default&quot;:&quot;открыта карточка&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Что показать&quot;},&quot;Тема&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;светлая&quot;,&quot;тёмная&quot;],&quot;default&quot;:&quot;тёмная&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Что показать&quot;},&quot;$preview&quot;:{&quot;width&quot;:2560,&quot;height&quot;:2280}}">
+class Component extends DCLogic {
+  state = { f: null, cur: undefined };
+  componentDidMount() { if (!window.BBMFin) this.t = setInterval(() => { if (window.BBMFin) { clearInterval(this.t); this.forceUpdate(); } }, 60); this.mq = window.matchMedia('(min-width: 1701px)'); this.onMq = () => this.setState({ wide: this.mq.matches }); this.onMq(); this.mq.addEventListener('change', this.onMq); }
+  componentWillUnmount() { clearInterval(this.t); if (this.mq) this.mq.removeEventListener('change', this.onMq); }
+  // «Состояние» возвращает экран к исходному виду; остальные настройки ничего не сбрасывают.
+  componentDidUpdate(was) { if (was['Состояние'] !== this.props['Состояние']) this.setState({ f: null, cur: undefined }); }
+  renderVals() {
+    const B = window.BBMFin, p = this.props, dark = p['Тема'] === 'тёмная';
+    if (!B) return { ready: false, dark };
+    const st = p['Состояние'] ?? 'открыта карточка', over = p['Карточка'] === 'поверх таблицы', sums = p['Суммы'] ?? true, empty = st === 'ничего не найдено';
+    const f = this.state.f || { cat: '', type: 'Все', q: '', empty }, l = B.found(f);
+    const cur = this.state.cur === undefined ? (st === 'открыта карточка' ? 2 : null) : this.state.cur, open = cur !== null;
+    const go = d => { const n = l[l.findIndex(o => o.id === cur) + d]; if (n) this.setState({ cur: n.id }); };
+    const tot = B.sum(l, B.isOut), cats = B.CATS.map(c => [c, B.sum(l, o => o.t !== 'tr' && B.inCat(o, c.g))]).filter(x => x[1] < 0).sort((a, b) => a[1] - b[1]), mx = cats.length ? cats[0][1] : 1;
+    const accs = Object.values(B.A).map(a => [a, l.filter(o => o.acc === a && o.t === 'out' && !o.gone)]).filter(x => x[1].length);
+    return { ready: true, dark, sums, over, f, cur, open, right: !over, sheet: over && open, showSum: !open && l.length > 0, noSum: !open && !l.length,
+      rub: p['Рубли'] ?? true,
+      grid: 'gl' + (over ? ' two-col' : '') + (sums ? ' sums' : ''), paneCls: 'panel stickp pane' + (open ? ' open' : ''),
+      onCat: cat => this.setState({ f: { ...f, cat, empty: false }, cur: null }), onFilter: x => this.setState({ f: x }), onPick: id => this.setState({ cur: id }), onClose: () => this.setState({ cur: null }), onPrev: () => go(-1), onNext: () => go(1),
+      s: { total: B.signed(Math.round(tot)), nodoc: l.filter(o => o.nodoc).length, diff: l.filter(o => o.req).length,
+        cats: cats.map(([c, v]) => ({ name: c.g, sum: B.num(Math.round(v)), pct: Math.round(v / tot * 100) + '%', sw: 'background:var(' + c.c + ')', bar: 'width:' + (v / mx * 100).toFixed(1) + '%;background:var(' + c.c + ')' })),
+        accs: accs.map(([a, x]) => ({ name: a, count: B.opsW(x.length), sum: B.num(x.reduce((s, o) => s + o.v, 0), x[0].cur !== '₽'), cur: x[0].cur })) } };
+  }
+}
+</script>
+</body>
+</html>
