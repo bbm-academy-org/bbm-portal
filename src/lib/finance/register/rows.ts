@@ -46,6 +46,10 @@ export type RowFacts = {
   reverses: number | null
   reversedBy: number | null
   noReceipt: boolean
+  /** A stored document stands behind it; its content is the card's question. */
+  documented: boolean
+  /** It turns another operation back, so its money moved the other way. */
+  turned: boolean
 }
 
 type Json = Record<string, unknown>
@@ -76,10 +80,11 @@ export async function rowFacts(
            pu.id as purpose_id, pu.name as purpose, i.id as item_id,
            cp.id as counterparty_id, cp.name as counterparty,
            i.fee_amount::text as fee_amount, i.fee_currency,
-           (i.source = 'request' or i.settles_item_id is not null) and not exists (
+           (i.source = 'request' or i.settles_item_id is not null) as owes_receipt,
+           exists (
              select 1 from core.finance_document_link dl
                join core.finance_document d on d.id = dl.document_id and d.storage_state = 'ready'
-              where dl.intake_item_id = i.id) as no_receipt
+              where dl.intake_item_id = i.id) as documented
       from up
       join core.finance_operation o on o.id = up.id
       join core.finance_operation first on first.id = up.at
@@ -217,6 +222,8 @@ function factsOf(head: Json, legs: readonly Json[], kind: RegisterKind): RowFact
     fee,
     reverses: nullableId(head.reverses),
     reversedBy: nullableId(head.reversed_by),
-    noReceipt: head.no_receipt === true,
+    noReceipt: head.owes_receipt === true && head.documented !== true,
+    documented: head.documented === true,
+    turned,
   }
 }

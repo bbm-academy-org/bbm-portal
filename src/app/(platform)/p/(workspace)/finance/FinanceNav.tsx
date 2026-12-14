@@ -24,6 +24,7 @@ import { cn } from '@/ui/utils'
 export const FINANCE_SECTIONS = [
   { href: '/p/finance', name: 'Обзор' },
   { href: '/p/finance/reports/budget', name: 'Бюджет' },
+  { href: '/p/finance/operations', name: 'Операции' },
   { href: '/p/finance/requests', name: 'Заявки' },
   { href: '/p/finance/reports/market-rate', name: 'Курс против рынка' },
   { href: '/p/finance/contractor-process', name: 'Работа с исполнителями' },

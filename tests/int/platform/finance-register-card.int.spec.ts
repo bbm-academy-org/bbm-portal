@@ -86,12 +86,16 @@ describe('the operation card', () => {
   it('EARS-911: everyone learns that a document exists, only those admitted see which', async () => {
     const { ops } = ledger
     expect((await card(ops.subscription.operation)).documents).toEqual({ count: 0, files: [] })
-    expect((await card(ops.subscription.operation)).noReceipt).toBe(true)
+    expect(await card(ops.subscription.operation)).toMatchObject({
+      noReceipt: true,
+      documented: false,
+    })
     await receipt(ops.subscription.item)
     const paid = ops.subscription.operation
     for (const actor of [MEMBER, ENTRY, APPROVER]) {
-      const { documents, noReceipt } = await card(paid, actor)
+      const { documents, noReceipt, documented } = await card(paid, actor)
       expect(noReceipt).toBe(false)
+      expect(documented).toBe(true)
       expect(documents.count).toBe(1)
       expect(documents.files).toHaveLength(1)
     }
@@ -111,6 +115,8 @@ describe('the operation card', () => {
       const one = await card(id)
       expect(one.history.map((step) => step.operationId)).toEqual(chain)
       expect(one.history.map((step) => step.reverses)).toEqual([null, chain[0], chain[1]])
+      // Reversing the reversal moves the money the first way again.
+      expect(one.turned).toBe(id === ops.restored.reversal)
     }
     expect(await card(ops.cancelled.id)).toMatchObject({
       reversed: true,
