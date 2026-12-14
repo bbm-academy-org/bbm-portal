@@ -747,6 +747,12 @@ research answers.
   arrives — a budget may sit on any node of the project tree, still at most
   one unretired budget per node (EARS-351); the fund's budget is the root
   budget, the overall investment limit.)_
+  _(Pending the owner's go on #746, spec 746
+  (`docs/specs/746-budget-approval.md`): a budget may also be drawn up for a
+  period, as articles, and approved by a vote (EARS-1001). «At most one
+  unretired budget per project» then holds for directly set limits only; voted
+  budgets of one node may follow one another but not overlap (EARS-1002). Until
+  that go this clause stands as written.)_
 - **EARS-339.** The budget shall be recorded on `/p/finance`, beside the reading
   it governs, and not in `/p/admin/finance/*`: that cabinet section admits
   reference administration (`platform-admin` or `finance-entry`, EARS-330 and
@@ -767,6 +773,12 @@ research answers.
   (EARS-326). A budget is retired, never deleted. Reading a budget and every
   figure of EARS-340…345 shall be open to every platform member (spec 339
   EARS-530, decision 32).
+  _(Pending the owner's go on #746, spec 746
+  (`docs/specs/746-budget-approval.md`): a voted budget changes only through an
+  accepted proposal, whatever the role of the session (EARS-1040). This clause
+  keeps governing the overall limit (EARS-1052) and a limit set directly on a
+  node without a voted budget (EARS-1051). Until that go this clause stands as
+  written.)_
 - **EARS-340.** The budget figures shall be computed by one **budget cost-basis
   replay** in the budget's currency `B`. It is separate from the EARS-325
   pair-rate graph and from EARS-328's per-pair pool, and it reads no
@@ -1266,6 +1278,13 @@ question below asks what this research answers.
   budgets of its nearest budgeted descendants and how much is not — the rest
   shown negative when the descendants' limits exceed it. Carving beyond the
   parent shall be shown, never refused: a limit is plan (EARS-338).
+  _(Pending the owner's go on #746, spec 746
+  (`docs/specs/746-budget-approval.md`): «at most one unretired budget per node»
+  holds for directly set limits only (EARS-1002), and a project's voted budget
+  replaces the limit set directly on that node (EARS-1051). In the carving a
+  voted project budget counts with its limit until its last day and with what
+  was spent in its period after it (EARS-1052). Until that go this clause stands
+  as written.)_
 - **EARS-352.** For a budget on a node other than the root, «spent» shall be
   the EARS-341 part (a) values attributed (EARS-356) to the node's subtree,
   windowed by that budget's own `starts_on`; remaining, share used and the
@@ -1274,6 +1293,10 @@ question below asks what this research answers.
   the root's «spent». Income on a node is the income postings booked in its
   subtree. Contributed, owed to members, cash at cost and the EARS-344
   relation are figures of BBM as a whole and exist only at the root.
+  _(Pending the owner's go on #746, spec 746
+  (`docs/specs/746-budget-approval.md`): for a voted budget «spent» is windowed
+  by its first **and** last day, not by `starts_on` alone (EARS-1051). Until
+  that go this clause stands as written.)_
 
 #### Payouts, the member link and «Команда» / «Подрядчики»
 
@@ -1653,6 +1676,10 @@ never delete (EARS-351, as EARS-339); the **capitalisation policy** — create
 once, read by every member, update (platform node, partner project, BBM's
 share) with an audit trail, no delete and no retire — the policy is changed,
 never removed (EARS-363).
+_(Pending the owner's go on #746, spec 746: a voted budget has its own create,
+read, update and close rules («CRUD check» there), and `finance-approve` cannot
+update or retire one directly (EARS-1040). Until that go the paragraph above
+stands as written.)_
 
 Deliberately unsupported: creating/editing system accounts (EARS-305); any
 cabinet surface for operations or postings — the fact core is written only by

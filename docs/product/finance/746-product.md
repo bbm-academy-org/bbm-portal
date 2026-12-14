@@ -1,0 +1,100 @@
+---
+status: Draft
+epic: finance (#115) — see ./brief.md
+surface: user-facing
+updated: 2026-12-14
+---
+
+# Budget approval: drafting a budget and approving it by its holders (#746)
+
+## Feature summary
+
+A budget for a project or a period is drawn up on the portal, article by article,
+and comes into force only when the people who hold it have agreed. The rules, the
+numbers and the states are in `docs/specs/746-budget-approval.md`; this page says
+what each person gets.
+
+**Provenance.** _(owner)_ marks what Anton said in chat on 2026-12-14, recorded on
+#746. Everything else is **`agent-proposed — UNCONFIRMED`**.
+
+## User stories
+
+- **US-1** — As the author of a budget, I set each article with a slider, an exact
+  amount or a percentage, right on the board, and always see how much is not
+  distributed yet. _(owner: simple controls on the board, percentages or amounts;
+  the remainder is `agent-proposed`)_
+- **US-2** — As the author, I put the draft to the vote with a deadline, and from
+  then on its amounts cannot change under the voters. _(`agent-proposed`)_
+- **US-3** — As a holder, I agree with the whole budget in one act, or with all of
+  it except the articles I name. _(owner: whole or by article)_
+- **US-4** — As a holder, I object to an article with a reason, and it does not
+  come into force until the objection is answered. _(owner: a majority, and every
+  objection answered)_
+- **US-5** — As a holder who was not convinced by the answer, I can say so, and all
+  holders then vote on that article once more. _(`agent-proposed`)_
+- **US-6** — As any member, I see for every article who agreed, who objected, who
+  has not voted, how many votes are needed and why it passed or did not.
+  _(`agent-proposed`)_
+- **US-7** — As the author or a holder, I ask to change one article later, and the
+  last agreed amount stays in force until the change is agreed. _(owner: an article
+  can be re-agreed; the amount staying in force is `agent-proposed`)_
+- **US-8** — As the author or a holder, I move money between articles as one change,
+  which passes or fails as one. _(`agent-proposed`)_
+- **US-9** — As any member, I compare two versions of a budget by article, with the
+  votes and objections behind each. _(`agent-proposed`)_
+- **US-10** — As a portal administrator, I keep the list of a budget's voters, and
+  contractors are not on it. _(owner: holders vote, contractors do not; the list is
+  `agent-proposed`, question 2 on #746)_
+- **US-11** — As a holder, I can rely on it that nobody changes an agreed amount
+  alone, whatever their role. _(`agent-proposed`, question 4 on #746)_
+- **US-12** — As a member who is not a holder, I read the budget and the discussion
+  but have no vote. _(owner: contractors do not vote; open reading is decision 32
+  on #115)_
+- **US-13** — As a member, I see the agreed amounts as the plan and the limit on
+  the other finance screens, because they are entered only once.
+  _(`agent-proposed`)_
+
+## Flows
+
+**From a draft to a budget.** The author sets the total, distributes it over
+articles, puts what is left into the reserve and opens a vote for seven days. Most
+holders agree with everything. One objects to an article; the author answers; the
+holder accepts the answer or asks for another vote on that article. The articles
+that passed are in force as soon as the round has its result.
+
+**A change in the middle of the period.** Experts need more. A holder proposes to
+take it from the reserve, with a reason. Until it is agreed, both old amounts stand.
+
+**Too few answers.** The deadline passes and too few voted yes. The board says how
+many votes were missing. The author may ask once more; nothing has come into force by
+silence.
+
+## Product acceptance criteria
+
+- The author can set an article by slider, by amount and by percentage.
+- The author sees the undistributed amount at all times.
+- A holder can agree with the whole budget in one act.
+- A holder can object to one article and agree with the rest.
+- An objection without a reason is not accepted.
+- An article with an unanswered objection does not come into force.
+- An article without more than half of all voters in favour does not come into force.
+- An agreed article stays in force while a change to it is being voted on.
+- A member who is not a voter cannot vote.
+- Nobody can change an agreed amount outside a vote.
+- Any member can compare two versions of a budget.
+- The agreed total of a project is the limit its dashboard shows.
+
+## Out of scope
+
+Roles of participation (#748), plan against actual by month (#740), votes by size of
+share, anonymous votes, blocking payments, messages outside the portal.
+
+## Design pick (Stage A)
+
+_Not picked yet: three layouts go to the owner on #746._
+
+## Open questions
+
+Questions 2–5 on #746: who votes on the first budget, whether votes weigh the same,
+what happens to one person editing a limit, whether roles are built at the same time.
+Question 1 is answered: a majority, and every objection answered (Anton, 2026-12-14).
