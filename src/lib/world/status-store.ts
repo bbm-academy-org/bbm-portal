@@ -10,15 +10,19 @@
  * transaction — an equal status first (EARS-866), then the optimistic version
  * (EARS-865) — so neither can be raced.
  */
-import { and, eq, sql } from 'drizzle-orm'
+import { and, eq, inArray, sql } from 'drizzle-orm'
 
-import { getMembersByIds } from '@/lib/member'
+import { getMembersByIds, upsertMemberWithAliases } from '@/lib/member'
 import { getPlatformDb } from '@/lib/platform/db/client'
 import {
   worldWorkStatus,
   type WorldWorkStatusRow,
 } from '@/lib/platform/db/schema/world/world-work-status'
-import { platformTransaction, type AuditContext } from '@/lib/platform/db/transaction'
+import {
+  platformTransaction,
+  type AuditContext,
+  type AuditSource,
+} from '@/lib/platform/db/transaction'
 
 import { WORK_STATUSES, type WorkStatus } from './derive'
 
@@ -230,4 +234,181 @@ export async function writeWorkStatus(
 
   const current = raw.row ? (await toSaved([raw.row]))[0] : NEVER_CHANGED(write.workId)
   return { kind: raw.kind, current }
+}
+
+/**
+ * The registry row a one-time status seed writes as (#732) — a service member,
+ * never a person: the card shows its name as the author of every status it set,
+ * and a status whose author is anyone else is a person's own and is never
+ * touched by the seed.
+ */
+export interface SeedAuthor {
+  email: string
+  name: string
+  slug: string
+  role: string
+}
+
+/** One status a one-time seed proposes, with the change time its evidence carries. */
+export interface ProposedWorkStatus {
+  workId: string
+  status: WorkStatus
+  /** The date of the evidence; null only for «не начато», which writes no row. */
+  statusChangedAt: Date | null
+}
+
+/**
+ * What the seed does to one work, decided under the row lock:
+ *  - `insert` — no saved status yet, a started status is planned;
+ *  - `update` — the seed's own earlier status, now different;
+ *  - `in_place` — already as planned (or «не начато» with no row): nothing written;
+ *  - `kept` — a status somebody else set: left alone, never overwritten.
+ */
+export type SeedDecision = 'insert' | 'update' | 'in_place' | 'kept'
+
+export interface SeedRowResult {
+  planned: ProposedWorkStatus
+  decision: SeedDecision
+  /** The saved status before the run (version 0 = never changed). */
+  before: SavedWorkStatus
+}
+
+export interface SeedRunResult {
+  /** The service member; `created` when this run added it to the registry. */
+  author: { created: boolean }
+  rows: SeedRowResult[]
+  /** False for a dry run: the same transaction, rolled back. */
+  applied: boolean
+}
+
+type SeedOutcome = {
+  created: boolean
+  decided: Array<{ planned: ProposedWorkStatus; decision: SeedDecision }>
+  /** The locked rows as they stood before the run. */
+  before: StoredRow[]
+}
+
+class DryRunRollback extends Error {
+  constructor(readonly outcome: SeedOutcome) {
+    super('world status seed: dry run, rolled back')
+  }
+}
+
+const sameInstant = (a: Date | null, b: Date | null) =>
+  a === null || b === null ? a === b : a.getTime() === b.getTime()
+
+/**
+ * The one-time initial status seed of a world file (#732,
+ * `tools/platform/world-status-seed.ts`). ONE attributed transaction whose actor
+ * is the service member (ensured through the member module inside it, so the
+ * database stamps it as `updated_by` and journals every write — EARS-864):
+ * each planned work's row is locked and decided — a row whose author is not the
+ * service member is a person's own status and is kept as it is; the service's
+ * own row or a missing one gets the planned status, its evidence date as
+ * `status_changed_at` and a raised version, so a card left open is refused
+ * rather than silently overwritten (EARS-865). A rerun finds every row in place
+ * and writes nothing. `apply: false` runs the very same transaction and rolls
+ * it back, so a dry run's decisions are the ones the database would take.
+ * Never called by the portal (`tests/unit/world-overwrite-door-guard.spec.ts`).
+ */
+export async function seedWorkStatuses(input: {
+  worldKey: string
+  author: SeedAuthor
+  source: AuditSource
+  rows: readonly ProposedWorkStatus[]
+  apply: boolean
+}): Promise<SeedRunResult> {
+  const { worldKey, author } = input
+  const ctx: AuditContext = { actorEmail: author.email, source: input.source }
+  const keyOf = (workId: string) =>
+    and(eq(worldWorkStatus.worldKey, worldKey), eq(worldWorkStatus.workId, workId))
+
+  const run = () =>
+    platformTransaction(ctx, async (tx): Promise<SeedOutcome> => {
+      const ensured = await upsertMemberWithAliases(
+        {
+          email: author.email,
+          name: author.name,
+          slug: author.slug,
+          role: author.role,
+          status: 'inactive',
+        },
+        { db: tx },
+      )
+      const authorId = ensured.member.id
+      const ids = input.rows.map((r) => r.workId)
+      const locked =
+        ids.length === 0
+          ? []
+          : await tx
+              .select(COLUMNS)
+              .from(worldWorkStatus)
+              .where(
+                and(eq(worldWorkStatus.worldKey, worldKey), inArray(worldWorkStatus.workId, ids)),
+              )
+              .for('update')
+      const byId = new Map(locked.map((row) => [row.workId, row]))
+
+      const decided: SeedOutcome['decided'] = []
+      for (const planned of input.rows) {
+        const row = byId.get(planned.workId) ?? null
+        const at = planned.statusChangedAt ?? sql`now()`
+        let decision: SeedDecision
+        if (row === null) {
+          if (planned.status === 'not_started') {
+            decision = 'in_place'
+          } else {
+            const [inserted] = await tx
+              .insert(worldWorkStatus)
+              .values({
+                worldKey,
+                workId: planned.workId,
+                status: planned.status,
+                statusChangedAt: at,
+                version: 1,
+              })
+              .onConflictDoNothing({ target: [worldWorkStatus.worldKey, worldWorkStatus.workId] })
+              .returning(COLUMNS)
+            // Lost to a concurrent first write — a person's: theirs stands.
+            decision = inserted ? 'insert' : 'kept'
+          }
+        } else if (row.updatedBy !== authorId) {
+          decision = 'kept'
+        } else if (
+          row.status === planned.status &&
+          sameInstant(row.statusChangedAt, planned.statusChangedAt)
+        ) {
+          decision = 'in_place'
+        } else {
+          await tx
+            .update(worldWorkStatus)
+            .set({ status: planned.status, statusChangedAt: at, version: row.version + 1 })
+            .where(and(keyOf(planned.workId), eq(worldWorkStatus.version, row.version)))
+          decision = 'update'
+        }
+        decided.push({ planned, decision })
+      }
+
+      const outcome: SeedOutcome = { created: ensured.created, decided, before: locked }
+      if (!input.apply) throw new DryRunRollback(outcome)
+      return outcome
+    })
+
+  let outcome: SeedOutcome
+  try {
+    outcome = await run()
+  } catch (error) {
+    if (!(error instanceof DryRunRollback)) throw error
+    outcome = error.outcome
+  }
+  const before = new Map((await toSaved(outcome.before)).map((s) => [s.workId, s]))
+  return {
+    applied: input.apply,
+    author: { created: outcome.created },
+    rows: outcome.decided.map(({ planned, decision }) => ({
+      planned,
+      decision,
+      before: before.get(planned.workId) ?? NEVER_CHANGED(planned.workId),
+    })),
+  }
 }

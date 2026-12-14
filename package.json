@@ -87,6 +87,8 @@
     "platform:finance:acceptance-seed": "cross-env NODE_OPTIONS=--no-deprecation tsx tools/platform/finance-acceptance-seed.ts",
     "preplatform:world:acceptance-seed": "node scripts/require-node.mjs",
     "platform:world:acceptance-seed": "cross-env NODE_OPTIONS=--no-deprecation tsx tools/platform/world-acceptance-seed.ts",
+    "preplatform:world:status-seed": "node scripts/require-node.mjs",
+    "platform:world:status-seed": "cross-env NODE_OPTIONS=--no-deprecation tsx tools/platform/world-status-seed.ts",
     "preplatform:finance:fx:sync": "node scripts/require-node.mjs",
     "platform:finance:fx:sync": "cross-env NODE_OPTIONS=--no-deprecation tsx tools/platform/finance-fx-sync.ts",
     "preplatform:hours:verify": "node scripts/require-node.mjs",
