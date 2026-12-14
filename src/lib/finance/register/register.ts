@@ -27,6 +27,7 @@ import type {
   RegisterKind,
 } from './address'
 import { operationFacts } from './facts'
+import { sumJson, SUMS, VALUES_AS, valuedFrom } from './sums'
 import { rowFacts, type NamedRef, type OwnAmount, type RowFacts } from './rows'
 import {
   heldValuation,
@@ -304,30 +305,6 @@ function figureConditions(
 
 // ── the statement ────────────────────────────────────────────────────────────
 
-const VALUES_AS = sql.raw(
-  'as v (o int, p int, k text, a numeric, v boolean, b boolean, w jsonb, d jsonb)',
-)
-
-/** One sum over the entries of `slots`, in the shape of `SumBody`. */
-const sumJson = (slots: string): SQL => {
-  const mine = `slot in (${slots
-    .split(' ')
-    .map((slot) => `'${slot}'`)
-    .join(', ')})`
-  return sql.raw(`jsonb_build_object(
-    'a', coalesce(sum(a) filter (where ${mine}), 0)::text,
-    'u', count(*) filter (where ${mine} and a is null),
-    'v', coalesce(bool_or(v) filter (where ${mine}), false),
-    'b', coalesce(bool_or(b) filter (where ${mine}), false),
-    'w', coalesce(jsonb_agg(distinct w) filter (where ${mine} and a is null), '[]'::jsonb),
-    'd', coalesce(jsonb_agg(distinct d) filter (where ${mine} and a is null), '[]'::jsonb))`)
-}
-
-const SUMS = sql`jsonb_build_object(
-  'expenses', ${sumJson('article fee')}, 'articleExpenses', ${sumJson('article')},
-  'fees', ${sumJson('fee')}, 'income', ${sumJson('i')}, 'contributions', ${sumJson('c')},
-  'exchangeResult', ${sumJson('x')}, 'figure', ${sumJson('figure')})`
-
 /** One row for the whole set, and one for each group standing on the page. */
 const ALL_OR_SHOWN = sql.raw(
   `having grouping(t.group_key) = 1 or t.group_key in (select group_key from paged)`,
@@ -396,16 +373,7 @@ async function readRegister(
     matched as materialized (
       select ops.* from ops where ${all([...filterConditions(filters, reader), ...nothing])}
     ),
-    valued as materialized (
-      select v.*, l.category_id,
-             case when v.k <> 'e' then v.k
-                  when l.category_id is null and v.p is distinct from m.main_posting then 'fee'
-                  else 'article' end as slot
-        from jsonb_to_recordset(${valuation?.valuesIn('RUB') ?? '[]'}::jsonb) ${VALUES_AS}
-        join matched m on m.id = v.o
-        left join legs l on l.id = v.p
-       where v.k <> 'p'
-    ),
+    ${valuedFrom('matched', valuation)},
     part as materialized (
       select v.*
         from jsonb_to_recordset(${

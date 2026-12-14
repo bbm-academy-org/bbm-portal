@@ -413,4 +413,17 @@ export type {
   BudgetPeriodKey,
   BudgetWaterlinePoint,
 } from './budget/dashboard'
+// ── the operations register (spec 736 §A, #737) ─────────────────────────────
+// Its address is pure: a client component imports `@/lib/finance/register/address`.
+export { getOperationsRegister } from './register/register'
+export type {
+  OperationsRegister,
+  RegisterGroupHeader,
+  RegisterPanel,
+  RegisterRow,
+  RegisterTotals,
+} from './register/register'
+export { getOperationCard } from './register/card'
+export type { OperationCard, OperationCardLink, OperationCardStep } from './register/card'
+export type { RegisterCell, RegisterSum, RegisterWithheld } from './register/values'
 export type { MarketChainFact, MarketChainLeg, MarketIntakeFact } from './market-facts'
