@@ -800,7 +800,7 @@ export function RequestsBoardScreen() {
           // is the list row's snapshot token (review of #564, S1): a request
           // that changed under an open form remounts it on what it now is —
           // fresh defaults, fresh token — never a stale form with a new token.
-          key={`${selected.id}-${opening ?? 'none'}-${selected.documents.length}-${selected.snapshot ?? ''}`}
+          contentKey={`${selected.id}-${opening ?? 'none'}-${selected.documents.length}-${selected.snapshot ?? ''}`}
           request={selected}
           references={references}
           canApprove={permissions.canApprove}

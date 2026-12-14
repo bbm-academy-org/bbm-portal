@@ -201,7 +201,10 @@ describe('the details sheet — acts of the stage (EARS-542)', () => {
   })
 
   it('EARS-542: the first line names the request and its stage', () => {
-    expect(sheetMeta(item({ status: 'approved' }))).toBe('Заявка №12 · К оплате')
+    expect(sheetMeta(item({ status: 'approved' }))).toEqual({
+      number: 'Заявка №12',
+      stage: 'К оплате',
+    })
   })
 })
 

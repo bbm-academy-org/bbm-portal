@@ -32,6 +32,8 @@ export function useReturnFocus(first?: React.RefObject<HTMLElement | null>) {
 const WIDTH = {
   /** A register: room for its amount columns, a step wider where the screen has it. */
   records: 'data-[side=right]:sm:max-w-[45rem] data-[side=right]:min-[120rem]:max-w-[52rem]',
+  /** One record read in full: two facts abreast, a step wider on the 2560 px screen. */
+  details: 'data-[side=right]:sm:max-w-[36rem] data-[side=right]:min-[120rem]:max-w-[44rem]',
   form: 'data-[side=right]:sm:max-w-[30rem]',
 } as const
 
@@ -68,24 +70,43 @@ export function FinanceSheet({
   )
 }
 
-/** The title, one quiet line of what it counts, then (`children`) the sheet's own figure. */
+/**
+ * The title, one quiet line of what it counts, then (`children`) the sheet's own figure.
+ * A sheet about ONE record names it above the title instead (`lead`: number and state),
+ * and its title, the author's own words of any length, steps down to body size.
+ */
 export function FinanceSheetHead({
   title,
   description,
+  lead,
   children,
 }: {
   title: React.ReactNode
-  description: React.ReactNode
   children?: React.ReactNode
-}) {
+} & (
+  | { description: React.ReactNode; lead?: undefined }
+  | { lead: React.ReactNode; description?: undefined }
+)) {
   return (
     <div className="relative border-b border-line px-5 pt-4 pb-4">
-      <SheetTitle className="pr-10 text-20 font-semibold tracking-[-0.01em] break-words text-ink-1">
+      {lead === undefined ? null : (
+        <SheetDescription className="mb-1.5 flex min-h-5 flex-wrap items-center gap-x-2 gap-y-1 pr-10 text-13 text-ink-2">
+          {lead}
+        </SheetDescription>
+      )}
+      <SheetTitle
+        className={cn(
+          'font-semibold break-words text-ink-1',
+          lead === undefined ? 'pr-10 text-20 tracking-[-0.01em]' : 'text-16 text-pretty',
+        )}
+      >
         {title}
       </SheetTitle>
-      <SheetDescription className="pr-10 text-12 text-pretty text-ink-3">
-        {description}
-      </SheetDescription>
+      {lead === undefined ? (
+        <SheetDescription className="pr-10 text-12 text-pretty text-ink-3">
+          {description}
+        </SheetDescription>
+      ) : null}
       {children}
       <SheetClose asChild>
         <Button variant="ghost" size="icon-sm" className="absolute top-3.5 right-3.5">
@@ -101,10 +122,13 @@ export function FinanceSheetBody({ className, ...props }: React.ComponentProps<'
   return <div className={cn('min-h-0 flex-1 overflow-y-auto px-5 py-4', className)} {...props} />
 }
 
-/** The actions, the primary one last at the right edge; on a phone they share the width. */
+/**
+ * The actions, the primary one last at the right edge; on a phone they share the width,
+ * and where they do not fit one line the primary takes the top one.
+ */
 export function FinanceSheetFoot({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex gap-2 border-t border-line px-5 py-3 *:flex-1 sm:justify-end sm:*:flex-none">
+    <div className="flex flex-wrap-reverse gap-2 border-t border-line px-5 py-3 *:flex-1 sm:flex-wrap sm:justify-end sm:*:flex-none">
       {children}
     </div>
   )

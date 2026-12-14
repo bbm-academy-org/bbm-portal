@@ -425,9 +425,11 @@ export function sheetTimeline(request: RequestBoardItem): TimelineStep[] {
   return [{ label: 'Подана', detail: instant(request.createdAt), done: true }, decision, money]
 }
 
-/** «Заявка №12 · К оплате» — the sheet's first line. */
-export function sheetMeta(request: RequestBoardItem): string {
-  return `Заявка №${request.id} · ${QUEUE_GROUPS[request.stage].title}`
+/** «Заявка №12» and «К оплате» — the sheet's first line, the stage set apart as a pill. */
+export function sheetMeta(request: RequestBoardItem): { number: string; stage: string } {
+  // The group of drafts is named in the plural; one request is one.
+  const stage = request.stage === 'draft' ? 'Черновик' : QUEUE_GROUPS[request.stage].title
+  return { number: `Заявка №${request.id}`, stage }
 }
 
 // ── «Курс против рынка» (EARS-563) ──────────────────────────────────────────

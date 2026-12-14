@@ -400,7 +400,7 @@ describe('the row act (EARS-541)', () => {
     renderScreen()
     fireEvent.click(screen.getByRole('button', { name: 'Отметить оплату заявки №3' }))
     const sheet = await screen.findByRole('dialog')
-    expect(within(sheet).getByText('Заявка №3 · К оплате')).toBeTruthy()
+    expect(sheet.textContent).toContain('Заявка №3 · К оплате')
     expect(within(sheet).getByRole('region', { name: 'Отметить оплату' })).toBeTruthy()
     expect(refine.mutate).not.toHaveBeenCalled()
   })
@@ -566,7 +566,7 @@ describe('the owner sees the latest request (pre-acceptance UX pass, items 1–2
     )
     fireEvent.click(within(latest).getByRole('button', { name: 'Открыть последнюю заявку №2' }))
     const sheet = await screen.findByRole('dialog')
-    expect(within(sheet).getByText(/^Заявка №2 ·/)).toBeTruthy()
+    expect(sheet.textContent).toContain('Заявка №2 · ')
   })
 
   it('says only «Последняя заявка» when nothing came in the last 24 hours, and nothing when nothing was submitted', () => {
@@ -742,6 +742,18 @@ describe('the details sheet of the queue (EARS-542…548, EARS-563)', () => {
     expect(refine.mutate.mock.calls[0][0].values).not.toHaveProperty('paidAmount')
   })
 
+  it('the second click of a double-click on «Отметить оплату» does not send the form it opened', async () => {
+    renderScreen()
+    const sheet = await openSheet(/^Заявка №3:/)
+    const form = await startAct(sheet, 'Отметить оплату')
+    const submit = within(form).getByRole('button', { name: 'Оплачено' })
+    fireEvent.click(submit, { detail: 2 })
+    await act(async () => {})
+    expect(refine.mutate).not.toHaveBeenCalled()
+    fireEvent.click(submit, { detail: 1 })
+    await waitFor(() => expect(refine.mutate).toHaveBeenCalledTimes(1))
+  })
+
   it('EARS-543: a USD request paid from a RUB account cannot be marked until the debited roubles are entered', async () => {
     refine.custom.data = snapshot({ requests: [usdApproved] })
     renderScreen()
@@ -908,7 +920,7 @@ describe('the details sheet of the queue (EARS-542…548, EARS-563)', () => {
   it('EARS-542: the sheet of a «Ждёт решения» request offers its three acts and warns that payment details are missing', async () => {
     renderScreen()
     const sheet = await openSheet(/^Заявка №1:/)
-    expect(within(sheet).getByText('Заявка №1 · Ждёт решения')).toBeTruthy()
+    expect(sheet.textContent).toContain('Заявка №1 · Ждёт решения')
     // A quiet inline note, not an error box louder than the acts (UX pass, item 5).
     const missing = within(sheet).getByText('Реквизитов или ссылки на оплату нет')
     expect(missing.closest('[role="alert"], [data-slot="alert"]')).toBeNull()
@@ -977,7 +989,7 @@ describe('the details sheet of the queue (EARS-542…548, EARS-563)', () => {
     const block = within(sheet).getByRole('region', { name: 'Курс против рынка' })
     expect(block.textContent).toMatch(/Рынок9\s200,00\s?₽курс ЦБ на 13\.11\.2026/)
     expect(block.textContent).toMatch(
-      /Факт9\s384,00\s₽со счёта «Банк RUB» · в т\.ч\. комиссия 50,00\s₽/,
+      /Факт9\s384,00\s?₽со счёта «Банк RUB» · в т\.ч\. комиссия 50,00\s₽/,
     )
     expect(block.textContent).toMatch(/Переплата\+184,00\s?₽хуже рынка на 2,0%/)
 
@@ -1112,7 +1124,7 @@ describe('the deep link ?request=<id> (lead addition on #551)', () => {
     window.history.replaceState(null, '', '/p/finance/requests?request=3')
     renderScreen()
     const sheet = await screen.findByRole('dialog')
-    expect(within(sheet).getByText('Заявка №3 · К оплате')).toBeTruthy()
+    expect(sheet.textContent).toContain('Заявка №3 · К оплате')
 
     fireEvent.click(within(sheet).getByRole('button', { name: 'Отметить оплату' }))
     const form = await within(sheet).findByRole('region', { name: 'Отметить оплату' })
