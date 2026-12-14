@@ -100,7 +100,7 @@ function Level({
  *   the row reads figure · vessel · levels from left to right;
  * - the vessel keeps a beaker's proportion: about a third of the card's width,
  *   88–128 px, as tall as the row leaves it (220 px floor). The card itself
- *   never grows wide — the «Динамика» grid caps its track (`DYNAMICS_GRID`);
+ *   never grows wide — the pair grid caps its track (`PAIR_GRID`);
  * - each legend group's first line is centred on the level it names and a
  *   leader tick runs from it to the vessel: plan at the rim, «Осталось» at the
  *   fill line, fact at the middle of the spent part (`glassZones`).

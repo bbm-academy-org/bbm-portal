@@ -581,7 +581,7 @@ view in shape up to the differences between the operations' own rates.
      captions crowded every figure). WHILE `D` is `B` the block shall say
      «все суммы в \<B\>, точно, без пересчёта». Otherwise it shall say
      «операции, выплаты и предварительная часть — по фактическому курсу
-     каждой операции; лимит, остаток, долги участникам и деньги на счетах —
+     каждой операции; лимит, остаток, долги участникам, одобрено к оплате и деньги на счетах —
      по курсу ЦБ на \<date\>; графики совпадают по форме с видом в \<B\>
      с точностью до разницы курсов операций», followed by EARS-729's count
      and its marked months, the relation lines of item 4, EARS-713's rate

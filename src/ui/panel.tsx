@@ -7,12 +7,15 @@ import { cn } from '@/ui/utils'
  * `.panel` / `.panel-head` / `.panel-body`): one surface step above the page, a
  * 13 px semibold title, a quiet sub line that says what the panel counts, and an
  * actions slot at the right edge. Panels in one grid row stretch to equal height.
+ * `alarm` draws the border in the negative colour, as `KpiTile` does (#704) — the
+ * tone, never the only signal: the panel says why in words.
  */
 export function Panel({
   title,
   titleId,
   sub,
   actions,
+  alarm = false,
   children,
   className,
   bodyClassName,
@@ -22,13 +25,18 @@ export function Panel({
   titleId?: string
   sub?: React.ReactNode
   actions?: React.ReactNode
+  alarm?: boolean
   children: React.ReactNode
   className?: string
   bodyClassName?: string
 } & Omit<React.ComponentProps<'section'>, 'title' | 'children'>) {
   return (
     <section
-      className={cn('flex min-w-0 flex-col rounded-lg border border-line bg-panel', className)}
+      className={cn(
+        'flex min-w-0 flex-col rounded-lg border border-line bg-panel',
+        alarm && 'border-neg/45',
+        className,
+      )}
       aria-labelledby={title === undefined ? undefined : titleId}
       {...rest}
     >

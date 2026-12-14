@@ -36,9 +36,13 @@ function render(gross: number, net: number) {
     Number(
       [...doc.querySelectorAll('text')].find((t) => t.textContent === content)!.getAttribute('y'),
     )
-  const lineY = (stroke: string) =>
-    Number(doc.querySelector(`line[stroke="${stroke}"]`)!.getAttribute('y1'))
-  return { textY, grossLine: lineY('var(--chart-4)'), netLine: lineY('var(--chart-5)') }
+  const lineY = (selector: string) =>
+    Number(doc.querySelector(`line${selector}`)!.getAttribute('y1'))
+  return {
+    textY,
+    grossLine: lineY('[stroke="var(--chart-4)"]'),
+    netLine: lineY('[data-level="net"]'),
+  }
 }
 
 describe('MonthlyBurnChart average tags', () => {

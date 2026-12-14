@@ -59,6 +59,14 @@ const labelClass = 'fill-muted-foreground text-11'
 const strongClass = 'fill-foreground text-12 font-semibold'
 
 /**
+ * Net burn's colour (EARS-733): a loss while spend exceeds income, and not one
+ * in a month whose income covers it. The legend says the word beside it.
+ */
+const netColor = (net: number) => (net > 0 ? 'var(--neg)' : 'var(--pos)')
+/** The outline of a net bar lies inside its width, so the pair keeps its rhythm. */
+const NET_STROKE = 2
+
+/**
  * Every how many months a label is written: all of them while a band holds a
  * label, else every k-th counted back from the latest month, so the current
  * month always keeps its name.
@@ -223,8 +231,13 @@ export function MonthlyBurnSvg({
     averages === null
       ? []
       : [
-          { y: tagYs[0]!, k: 'ср. валовый', v: averages.grossText },
-          { y: tagYs[1]!, k: 'ср. чистый', v: averages.netText },
+          { y: tagYs[0]!, k: 'ср. валовый', v: averages.grossText, fill: undefined },
+          {
+            y: tagYs[1]!,
+            k: 'ср. чистый',
+            v: averages.netText,
+            fill: netColor(averages.net),
+          },
         ]
   return (
     <svg
@@ -270,10 +283,15 @@ export function MonthlyBurnSvg({
                 fill={c.partial ? `url(#${hatchId})` : 'var(--chart-1)'}
               />
             )}
-            {c.net !== null && (
+            {c.net !== null && c.net !== 0 && (
               <path
-                d={column(cx + 1, c.net, y, bw, r)}
-                fill={c.partial ? 'var(--chart-6)' : 'var(--chart-2)'}
+                data-series="net"
+                d={column(cx + 1 + NET_STROKE / 2, c.net, y, bw - NET_STROKE, r)}
+                fill={c.partial ? 'none' : netColor(c.net)}
+                fillOpacity={0.34}
+                stroke={netColor(c.net)}
+                strokeWidth={NET_STROKE}
+                strokeDasharray={c.partial ? '3 3' : undefined}
               />
             )}
             {labelled(i, columns.length, step) && (
@@ -307,7 +325,8 @@ export function MonthlyBurnSvg({
             x2={PAD_L + band * (averages.to + 1) - 4}
             y1={y(averages.net)}
             y2={y(averages.net)}
-            stroke="var(--chart-5)"
+            data-level="net"
+            stroke={netColor(averages.net)}
             strokeWidth="2"
             strokeDasharray="5 4"
             strokeLinecap="round"
@@ -317,7 +336,12 @@ export function MonthlyBurnSvg({
               <text x={PAD_L + iw + 12} y={tag.y - 2} className={labelClass}>
                 {tag.k}
               </text>
-              <text x={PAD_L + iw + 12} y={tag.y + 12} className={strongClass}>
+              <text
+                x={PAD_L + iw + 12}
+                y={tag.y + 12}
+                className={strongClass}
+                style={{ fill: tag.fill }}
+              >
                 {tag.v}
               </text>
             </g>

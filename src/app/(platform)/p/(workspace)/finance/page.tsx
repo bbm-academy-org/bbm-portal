@@ -411,6 +411,7 @@ function LimitTile({ dashboard }: { dashboard: BudgetDashboardView | null }) {
   if (glass.remainingShare !== null) notes.push(`${glass.remainingShare}% из ${money(glass.limit)}`)
   if (runway.case === 'value' && runway.months !== null)
     notes.push(`запас хода ${monthsText(runway.months)}`)
+  else if (runway.case === 'committed') notes.push('лимит занят одобренными заявками')
   return (
     <KpiTile
       className={TILE}

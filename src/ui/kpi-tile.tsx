@@ -22,8 +22,8 @@ const FIGURE_ROOM = cn(
  * pinned to the bottom so the tiles of a row line up. With a destination the
  * WHOLE tile is one link (hover lifts it one surface step, the arrow says it
  * goes somewhere); without one it is a plain panel and claims no affordance.
- * `alarm` rings the tile in the negative tint — the tone, never the only signal:
- * the note says why in words.
+ * `alarm` draws the tile's border in the negative colour (#704: the former tint
+ * was invisible) — the tone, never the only signal: the note says why in words.
  */
 export function KpiTile({
   label,
@@ -74,7 +74,7 @@ export function KpiTile({
   )
   const surface = cn(
     'block min-w-0 rounded-lg border border-line bg-panel',
-    alarm && 'shadow-[inset_0_0_0_1px_var(--bad-bg)]',
+    alarm && 'border-neg/45',
   )
   if (href === undefined) {
     return (
