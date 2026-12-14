@@ -548,7 +548,7 @@ a declared clause.
   (EARS-571).)_
   _(Pending the owner's go on #736, spec 736
   (`docs/specs/736-finance-workspace-wave-1.md`): an item may come to have
-  several operations, one of them in force. A correction keeps the item posted
+  several operations, at most one of them in force. A correction keeps the item posted
   and points it at the new operation; a reversal returns it to the queue or
   closes it (EARS-942…944). Until that go this clause stands as written.)_
 - **EARS-506.** IF an intake item has no attached document, THEN the system
@@ -918,6 +918,11 @@ a declared clause.
   metadata row only afterward; either failure keeps the row and key available
   for retry. This lifecycle records durable intent and recovery state; it does
   not claim a distributed transaction between Postgres and object storage.
+  _(Pending the owner's go on #736, spec 736
+  (`docs/specs/736-finance-workspace-wave-1.md`): the rule covers an item that
+  was ever posted, so a request whose payment was cancelled keeps its receipts
+  when it returns to the queue (data model, migration 1; EARS-943). Until that go
+  this clause stands as written.)_
 
 ### E. One-time history reconstruction — operational, not a product surface
 
@@ -947,8 +952,10 @@ The retired requirement numbers 517–521 are not reused.
   audited and touching no posting (EARS-571).)_
   _(Pending the owner's go on #736, spec 736
   (`docs/specs/736-finance-workspace-wave-1.md`): two transitions out of
-  `posted` are added, both only together with a reversal of the operation: to
-  `approved`, and to `refused` marked as closed by the reversal (EARS-943/944);
+  `posted` are added, both only for an operation that is reversed: back to
+  where the request stood before the payment, `approved` or `submitted`, and to
+  `refused` marked as closed by the reversal or as paid by another operation
+  (EARS-943/944, EARS-954);
   and the one act of EARS-510 also covers `manual` items (EARS-924). Until that
   go this clause stands as written.)_
 
@@ -978,6 +985,13 @@ the corpus's «потерялась в канале» case).
   `personal_funds`, in `submitted` or `approved`, or posted but not settled
   (EARS-528); `draft`; `paid` — posted, and settled where `personal_funds`;
   `refused`; `cancelled`.
+  _(Pending the owner's go on #736, spec 736
+  (`docs/specs/736-finance-workspace-wave-1.md`): a request whose payment is
+  reversed reads «Оплата сторнирована» and waits for a decision instead of
+  standing under `paid` or `reimburse`; a request paid by another operation is
+  `paid`; one closed after a reversal reads «закрыта после сторно», not
+  `refused` (EARS-943/944, EARS-954). Until that go
+  this clause stands as written.)_
 - **EARS-536.** `/p/finance/requests` shall open on the scope «В работе»
   showing, in this order, the groups «Ждёт решения», «К оплате», «Вернуть
   сотруднику» and «Черновики» (collapsed by default), each with its count and
@@ -1063,6 +1077,11 @@ the corpus's «потерялась в канале» case).
   bypassed: routing the backlog through `backfill` would skip it and mis-state
   the realized FX already recognised for later dates, while marking oldest
   first needs no new machinery.
+  _(Pending the owner's go on #736, spec 736
+  (`docs/specs/736-finance-workspace-wave-1.md`): the guard ignores an operation
+  that has been fully reversed (EARS-930), and a correction is checked by
+  EARS-948 instead. Until that go
+  this clause stands as written.)_
 - **EARS-544.** WHEN the owner submits «Отметить возврат» on a
   `personal_funds` request with the date, the account the refund left and
   the refund amount debited from it, the system shall, in one transaction:

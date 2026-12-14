@@ -279,8 +279,8 @@ external vendors and a contingency buffer (prior art §4).
   accounts, articles, purposes, projects, products, payees and currencies in
   one place inside the finance section, group the articles, and archive what is
   no longer used without losing it from past operations. _(owner, 2026-12-14,
-  #736 — the directories; groups and restoring an archived record are
-  `agent-proposed`)_
+  #736 — the directories; the purposes directory, groups and restoring an
+  archived record are `agent-proposed`)_
 - **US-29** — As the owner, I merge two records of the same payee into one and
   read all their operations under one name, with no operation changed.
   _(owner, 2026-12-14, #736)_

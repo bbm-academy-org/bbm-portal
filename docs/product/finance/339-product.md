@@ -217,14 +217,15 @@ The manual-entry surface still needs a Stage-A pick vendored into
 - **US-29** — As the person who enters operations, I record an expense, an
   income, a transfer, a conversion or a contribution from one form, and pay a
   request or repay a member from the same place; holding both finance roles, I
-  do it in one act. _(owner, 2026-12-14, #736; the single act is
-  `agent-proposed`)_
+  do it in one act. _(owner, 2026-12-14, #735: expense, income, transfer,
+  contribution and the payment of a request; conversion, repaying a member and
+  the single act are `agent-proposed`)_
 - **US-30** — As the approver, I correct a posted operation by giving the right
   values and a reason, or cancel one that never happened; the old entry, the
   reversal and the new one all stay visible and linked. _(owner, 2026-12-14,
-  #736: correction only by reversal, with the history visible. What a corrected
-  payment does to its request, and how a wrong article is fixed, are questions
-  1 and 2 of spec 736, not decided yet)_
+  #736: correction only by reversal, with the history visible. What becomes of
+  a request whose payment is cancelled, and how a wrong article is fixed, are
+  questions 1 and 2 of spec 736, not decided yet)_
 
 ## Flows
 

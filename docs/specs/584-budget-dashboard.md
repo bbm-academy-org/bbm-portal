@@ -400,6 +400,11 @@ months available)`, months with no spend counted as zero, each rounded once
   line per child plus «— общее» (EARS-735), and the category grouping shows
   payouts under «Команда» / «Подрядчики» (EARS-736); a part is grouped by
   the node it is attributed to, not the node it was booked on.)_
+  _(Pending the owner's go on #736, spec 736
+  (`docs/specs/736-finance-workspace-wave-1.md`): the counterparty grouping reads
+  a merged counterparty as the record it was merged into, one line for both
+  (EARS-973). Until that go
+  this clause stands as written.)_
 - **EARS-717.** Lines shall be ordered by value, largest first, with the
   exchange-result line last; each shall show its value in the reporting
   currency and its share of the grouping's shown total as a percentage

@@ -275,6 +275,13 @@ hundred-block, **EARS-301…** (spec 311 holds 401–499).
   postings mirror the original's with negated amounts and identical dimensions;
   both operations shall remain visible, and their sum shall be zero in every
   cut.
+  _(Pending the owner's go on #736, spec 736
+  (`docs/specs/736-finance-workspace-wave-1.md`): a reversal carries the date of
+  the operation it reverses, also for a currency conversion, so the sum is zero
+  in every period too; whether a reversal is allowed while later operations
+  exist is decided by the check of EARS-948, not by their mere presence
+  (EARS-947/948). Until that go
+  this clause stands as written.)_
 - **EARS-315.** IF an operation has already been reversed, THEN the system
   shall refuse a second reversal of it; a reversal operation itself shall be
   reversible (undoing a mistaken reversal).
@@ -351,6 +358,12 @@ hundred-block, **EARS-301…** (spec 311 holds 401–499).
   the clause and `src/lib/finance/conversions.ts` cannot drift; the F1a
   limitation that the pool is per currency PAIR is named in that module's
   header.)_
+  _(Pending the owner's go on #736, spec 736
+  (`docs/specs/736-finance-workspace-wave-1.md`): a corrected operation keeps its
+  place in the day, and the pair's prior steps are read in that order
+  (EARS-947); a correction that leaves the exchange unchanged copies the
+  recorded result (EARS-946). Until that go
+  this clause stands as written.)_
 - **EARS-329.** IF an operation carries no conversion step (a payment or
   transfer in one currency), THEN the system shall post no FX result: the
   ledger holds no rate source for it (decision 18 records only actual
@@ -490,6 +503,12 @@ hundred-block, **EARS-301…** (spec 311 holds 401–499).
   URL was reached (spec 311 EARS-405/416): an unauthenticated request, and
   equally an **authenticated** session carrying neither role, which spec 311
   answers with a bare 403 (EARS-418). F1 exposes no public finance surface.
+
+  _(Pending the owner's go on #736, spec 736
+  (`docs/specs/736-finance-workspace-wave-1.md`): within one day a corrected
+  operation is replayed in the place of the one it corrects, not by its own
+  `operation_id` (EARS-947). Until that go
+  this clause stands as written.)_
 
 - **EARS-326.** Every cabinet write to a finance reference shall run through
   `platformTransaction` with the signed-in admin as actor (spec 311 EARS-439),
@@ -755,6 +774,9 @@ research answers.
      `fx_result` postings and the non-step `conversion` postings that balance
      them are skipped — they cancel per currency (EARS-328), and the replay
      derives its own exchange result.
+     _(Pending the owner's go on #736, spec 736 EARS-947: within one day a
+     corrected operation takes the place of the one it corrects, not the place
+     of its own `operation_id`. Until that go this item stands as written.)_
   2. **State.** For every currency `X ≠ B`: a **holding pool** (quantity, cost in
      `B`) mirroring the `X` balance of all company money accounts, and, per
      member, an **owed pool** mirroring that member's `X` balance of the

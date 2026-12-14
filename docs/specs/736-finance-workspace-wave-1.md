@@ -17,8 +17,9 @@ updated: 2026-12-14
 - **Product source:** `docs/product/finance/340-product.md` US-1, US-12, US-27,
   US-37; `docs/product/finance/339-product.md` US-12, US-16, US-25, US-29,
   US-30; `docs/product/finance/338-product.md` US-28, US-29.
-- **Amends, once the go is given:** spec 338 (EARS-315, 324, 326, 330, 332),
-  spec 339 (EARS-504, 505, 510, 524, 528, 532), spec 584 (EARS-718). Each of
+- **Amends, once the go is given:** spec 338 (EARS-314, 315, 324, 325, 326,
+  328, 330, 332, 340), spec 339 (EARS-504, 505, 510, 516, 524, 528, 532, 535,
+  543), spec 584 (EARS-716, 718). Each of
   those clauses carries a note pointing here and stays in force as written
   until the go.
 
@@ -69,6 +70,7 @@ where it is confirmed. §B depends on it.
 | documents                                | the finance document store of spec 339 §D                                                   |
 | schema changes                           | the platform migration pipeline, additive only                                              |
 | history of an operation                  | the ledger itself: the reversal pair plus the one new link of EARS-942                      |
+| whether a correction breaks other facts  | the shipped budget replay and exchange-result arithmetic, run again (EARS-948)              |
 
 **Donor & benchmark pass:** the layout donor is the operations screen of the
 owner's own home-accounting application, named by him on 2026-12-11 (a live
@@ -92,12 +94,21 @@ history is the same principle applied to a payee.
 | six reference tables under `/p/admin/finance/*`; counterparties have no screen                                   | one directories area inside the finance section, seven directories                               |
 | articles are a flat list                                                                                         | groups and articles, two levels                                                                  |
 
-Two facts of the shipped code shape §C. A posted intake item is immutable by a
-database trigger (migration 0011), so reversing an operation cannot release or
-re-point the item behind it until that trigger is amended. And a conversion
-cannot be reversed while a later active operation of the same currency pair
-exists, nor can an earlier one be posted after it
-(`src/lib/finance/fx-pool-locks.ts`); #666 owns lifting that.
+Three facts of the shipped code shape §C.
+
+- A posted intake item is immutable by a database trigger (migration 0011), so
+  a reversal cannot release or re-point the item behind it until that trigger
+  is amended.
+- A reversal of an operation with a conversion step is dated not at the
+  original but at the latest event of the currency pair, and while any later
+  operation of the pair is in force it is refused
+  (`resolveRealizedFxReversalOccurredOn` in `src/lib/finance/fx-pool-locks.ts`).
+  Both are stricter than the readings need: every reading finds a reversed pair
+  by its link, never by its date (spec 338 EARS-325).
+- The budget replay depends on the order of operations within a day, and no
+  guard looks at it: a spend from a foreign account, or a member's
+  foreign-currency debt, has no conversion step, so the pair guards never see
+  it.
 
 ## Design gate (stage 1b)
 
@@ -117,26 +128,55 @@ flight in the repository at a time, so each task checks the open PRs first.
    - `finance_intake_operation` — which operations an intake item has produced:
      item, operation (unique), and the counterparty **as it was when that
      operation was posted**. Backfilled from `finance_intake_item.operation_id`,
-     which keeps pointing at the operation currently in force. The counterparty
-     is stored here because it lives on the item and not on a posting: without
-     it, correcting a payee would silently change what the replaced operation
-     says.
+     a reversed one included: the table says what the item produced, not what is
+     in force. The counterparty is stored here because it lives on the item and
+     not on a posting: without it, correcting a payee would silently change what
+     the replaced operation says.
    - `finance_operation.reason` (text, nullable), `finance_operation.replaces`
      (the operation this one corrects, unique, nullable) and
-     `finance_operation.day_order_of` (nullable; EARS-947).
-   - `finance_intake_item.entry_key` (unique, nullable; EARS-927) and
-     `finance_intake_item.closed_by_reversal` (boolean, default false;
-     EARS-944), the latter excluded from the source-reference uniqueness for
-     `manual` and `request` only.
-   - The migration-0011 trigger amended: a posted item may change only in the
-     transaction shape of EARS-942 and EARS-943, that is, when the operation it
-     points at has a reversal. The migration-0014 document guard amended so
-     that an item that was ever posted keeps its documents whatever its status
-     becomes (spec 339 EARS-516).
+     `finance_operation.day_order_of` (nullable; the first operation of the
+     chain of corrections, EARS-947).
+   - `finance_intake_item.entry_key` (unique, nullable; EARS-927),
+     `closed_by_reversal` (boolean, default false; EARS-944) and
+     `paid_by_item_id` (nullable, unique; EARS-943). An item closed by a
+     reversal is excluded from the source-reference uniqueness for `manual` and
+     `request` only.
+   - **The posted-item trigger** (`finance_intake_document_retained`, migration 0011) admits exactly two changes of a `posted` item and checks the whole
+     transition, not only that a reversal exists. _Correction:_ the status stays
+     `posted`, and the new operation is in force and `replaces` the old one,
+     which is reversed; only the fields of EARS-945 and the posting facts may
+     differ. _Release:_ the old operation is reversed, `operation_id` becomes
+     null and the status becomes the one EARS-943/944 gives; only the payment
+     facts, the decision, the reason and the two closing columns may differ. A
+     request answered «Оплачена другой операцией» is stored as `refused` with
+     `paid_by_item_id` set and reads as paid, because the database allows the
+     status `posted` only to an item with an operation of its own.
+     Kind, source, source reference, provenance and submitter never change. A
+     `posted` row whose operation was reversed earlier is therefore open to the
+     release of EARS-954 and to nothing else.
+   - **The document guards** follow «was ever posted» — a row in
+     `finance_intake_operation` — instead of the status `posted`, so a released
+     request keeps the receipts it had (spec 339 EARS-516). Both functions are
+     amended from their latest text: `finance_document_link_retained` from
+     migration **0019**, which lets a receipt follow the posting (EARS-545), and
+     `finance_document_retained` from migration **0012**. A released request
+     still accepts new documents.
+   - **Audit.** `finance_intake_operation` carries the audit columns and the
+     capture trigger; every new column joins its table's trigger whitelist and
+     `tools/lint/audit-coverage-allowlist.mjs`. The same holds for migrations 2
+     and 3.
+   - One ledger lock, shared by every posting and exclusive for a correction or
+     a cancellation, so that the check of EARS-948 reads a ledger nobody is
+     writing.
 2. **Article tree (#738).** `finance_category.is_group` (default false) and
-   `parent_id`, with a check that a group has no parent.
+   `parent_id`, with a check that a group has no parent. A trigger on
+   `finance_category` and one on `finance_purpose`, each locking the row it
+   refers to, hold the rest of EARS-965: a parent is a group, a group in use
+   cannot become an article, and a purpose names an article.
 3. **Counterparties (#384).** `finance_counterparty.retired_at` and
-   `merged_into_id`, with checks against pointing at itself.
+   `merged_into_id`, with a check against pointing at itself. A merge and its
+   undo lock both records in id order and read them again under the lock
+   (EARS-972).
 4. **Register indexes (#737)**, only those the query plan on a large synthetic
    ledger shows are needed.
 
@@ -160,14 +200,19 @@ Ids take the free block 901–999.
   A transfer, a conversion and a reimbursement are one row each, reading
   «откуда → куда».
 - **EARS-903.** The kind shall be read from the operation's postings and never
-  stored, by the first rule that fits: a contribution credits the contributions account; a reimbursement
-  debits the debt to a member; a transfer moves one currency between two
-  company accounts; a conversion moves between currencies; an income credits
-  income; everything else is an expense. A reversal shows the kind of the
-  operation it reverses.
+  stored, by the first rule that fits: a contribution credits the contributions
+  account; a reimbursement debits the debt to a member; a **transfer** moves
+  money between two company accounts of one currency; a **conversion** moves
+  money between two company accounts of different currencies; an income credits
+  income; everything else is an expense. A bill in one currency paid from one
+  company account in another names one company account, so it is an expense. A
+  reversal shows the kind of the operation it reverses.
 - **EARS-904.** The amount shall be what left or reached the account, in that
   account's own currency, fee included; a transfer or a conversion shows both
-  sides. WHERE the document was in another
+  sides. For a payment with a member's own funds it is what the member paid, in
+  the currency of the debt. This currency is **the operation's currency** for
+  the totals of EARS-907 and for the `currency` filter; a conversion matches
+  either of its two. WHERE the document was in another
   currency or for another amount, the row shall show the document's amount
   beside it. WHERE a member paid with their own funds, the account cell shall
   say so and name the member rather than show an empty account.
@@ -184,12 +229,15 @@ Ids take the free block 901–999.
   allowed to see it (EARS-911). It shall never reveal by a match a field the
   reader cannot open.
 - **EARS-907.** The register shall show totals for the whole filtered set, not
-  for the page: expenses, income and contributions, separately per currency,
-  with a reversal subtracting what it reverses. Transfers, conversions and
-  reimbursements shall add only their fee. WHERE an account filter is set, the
-  register shall also show money in, money out and the net movement of that
-  account; with no other filter set, the net movement equals the account's
-  balance.
+  for the page: expenses, income and contributions, separately per currency, by
+  the currency of EARS-904. A bill of 10 dollars paid with 900 roubles is an
+  expense of 900 roubles. A fee on any kind shall count as an expense. Transfers,
+  conversions and reimbursements shall add nothing but their fee. **Only
+  operations in force shall count**: a reversed operation and its reversal are
+  listed, marked, and enter no total, as on the dashboard (spec 338 EARS-340).
+  WHERE an account filter is set, the register shall also show money in, money
+  out and the net movement of that account; with no other filter set, the net
+  movement equals the account's balance.
 - **EARS-908.** Filters, sorting, page, page size and the open card shall live
   in the address, so that a reload or a copied link gives the same view. The
   contract other screens link into is:
@@ -199,12 +247,12 @@ Ids take the free block 901–999.
   | `from`, `to`                                    | inclusive dates, `YYYY-MM-DD`                                             |
   | `kind`                                          | `expense` `income` `transfer` `conversion` `contribution` `reimbursement` |
   | `article`                                       | an article or group id, or `none`                                         |
-  | `project`, `product`, `counterparty`, `account` | the record's id                                                           |
+  | `project`, `product`, `counterparty`, `account` | the record's id; `none` for `project` and `counterparty`                  |
   | `currency`, `source`                            | a currency code; a source of spec 338 EARS-316                            |
   | `q`                                             | text                                                                      |
   | `sort`, `page`, `size`                          | default: date descending, then number descending; size 50, 100 or 200     |
   | `op`                                            | the operation whose card is open                                          |
-  | `figure`, `cur`                                 | figure mode, EARS-909                                                     |
+  | `figure`, `cur`                                 | a figure of EARS-909; the currency the dashboard was showing it in        |
 
   Changing a filter shall replace the address rather than add a step to the
   browser's history. IF a value names nothing that exists, THEN the register
@@ -212,14 +260,31 @@ Ids take the free block 901–999.
   drop the filter and show a wider list. A merged counterparty's id shall
   resolve to the surviving record (EARS-973).
 
-- **EARS-909.** WHEN a member opens a dashboard figure that stands for a set of
-  operations, the register shall open in **figure mode**: the figure's own
-  period, project, grouping and currency, and one extra column with what each
-  operation contributes to that figure, taken from the dashboard's own reading
-  (spec 338 §D–§E). The column shall sum exactly to the figure clicked,
-  provisional and withheld marks included (spec 584 EARS-719). Figures that are
-  not a set of operations — the limit, the remainder, the runway, shares and
-  averages — shall not be links.
+- **EARS-909.** WHEN a member opens a dashboard figure of this table, the
+  register shall open in **figure mode**: the figure's own period, project,
+  grouping and currency, and one extra column with what each operation
+  contributes to that figure, taken from the dashboard's own reading (spec 338
+  §D–§E).
+
+  | Dashboard figure                                            | `figure`      | What a row shows                                                                                        |
+  | ----------------------------------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------- |
+  | «Потрачено»; a month's spend; the total of a breakdown      | `spent`       | the operation's expense value plus its exchange result                                                  |
+  | a line of the breakdown by project, article or counterparty | `expenses`    | the operation's expense value that falls in that line                                                   |
+  | the line «курсовой результат»                               | `fx-result`   | the operation's exchange result, a loss positive                                                        |
+  | the provisional part of «Потрачено»                         | `provisional` | the part of the member's debt still owed, at that operation's value — not the operation's whole expense |
+  | income, in total or of one month                            | `income`      | the operation's income                                                                                  |
+  | contributed                                                 | `contributed` | the operation's contribution                                                                            |
+
+  The column shall sum exactly to the figure clicked in every display currency,
+  because each of these is itself a sum of operations converted one by one (spec
+  584 EARS-722 item 1), provisional and withheld marks included (EARS-719/720).
+  **No other figure is a link**: the limit, the remainder, «owed to members» and
+  cash at cost are balances converted once at the latest rate, so rows at their
+  own days' rates would not sum to them (EARS-722 item 2); «paid out» and net
+  burn subtract one set from another; shares, averages, the runway and points of
+  the cumulative chart are not sums of rows. A figure added to the dashboard
+  later is not a link until it has a row here.
+
 - **EARS-910.** WHILE in figure mode, the register shall name the figure it was
   opened from and shall say that fully reversed pairs are left out, because the
   dashboard leaves them out. WHEN a filter is changed by hand, the register
@@ -230,8 +295,9 @@ Ids take the free block 901–999.
 - **EARS-911.** The operation card shall show every fact of the operation: the
   fields of its row, the fee, the recorded rate of each conversion step, who
   posted it and when, the linked request where there is one, its documents, and
-  its correction history in both directions (EARS-949). The note shall be shown
-  to its author and the finance roles only, and the **content** of a document
+  its correction history in both directions (EARS-949). The card of a payment
+  that a request rests on (EARS-943) shall name that request too. The note shall
+  be shown to its author and the finance roles only, and the **content** of a document
   only to those spec 339 EARS-523 admits; everyone else sees that a document
   exists. A link to a request opens it on the requests page.
 - **EARS-912.** Outside figure mode the register shall show every amount in its
@@ -294,15 +360,21 @@ Ids take the free block 901–999.
   refuse the posting, as it does today, **until #519 lands**; from then on the
   two amounts are recorded as #519 defines. This spec does not define the
   requested-versus-paid shape a second time.
-- **EARS-930.** IF a foreign-currency operation is dated before an already
-  posted operation of the same currency pair, THEN the system shall refuse it
-  with the readable message of spec 339 EARS-543, **until #666 lands**. The form
-  shall not suggest changing the date to get past it.
+- **EARS-930.** IF a **new** foreign-currency operation is dated before an
+  operation of the same currency pair that is in force, THEN the system shall
+  refuse it with the readable message of spec 339 EARS-543, **until #666
+  lands**. A fully reversed operation shall not count, neither by its own date
+  nor by its reversal's. The form shall not suggest changing the date to get
+  past it. A correction is not a new operation and follows EARS-948 instead.
 - **EARS-931.** WHEN an operation is posted, the form shall close onto the
   register with the new operation's card open. WHEN it is refused, the form
   shall keep everything entered and name the field at fault.
 
 ### C. Correction (#389)
+
+One algorithm serves every correction and every cancellation: **reverse, post
+the replacement in the same place, then check that nothing else in the ledger
+became untrue.** The clauses below state its parts.
 
 - **EARS-941.** The card of an operation in force shall offer a
   `finance-approve` holder two acts: **«Исправить»** — the money moved, but
@@ -313,64 +385,119 @@ Ids take the free block 901–999.
   transaction, reverse the operation exactly (spec 338 EARS-314), post a new one
   from the corrected values, and point the intake item behind it at the new
   one. The item shall stay posted throughout, so a request that was paid never
-  shows as payable. IF any part fails, THEN nothing shall change. _(the
-  consequence for a request: **proposed - owner decision pending**, question 1)_
-- **EARS-943.** WHEN «Сторнировать» is confirmed on the payment of a request
-  that was approved before it was paid, the system shall ask what becomes of the
-  request and do one of two things in the same transaction: return it to «К
-  оплате» with its payment facts cleared, or close it with the reason given. It
-  shall preselect neither. _(**proposed - owner decision pending**, question 1)_
-- **EARS-944.** WHEN «Сторнировать» is confirmed on any other item — a request
-  filed as already paid, a directly entered operation, a reconstructed one —
-  the system shall close that item with the reason, shown as «закрыта после
-  сторно» and never as a refused request. An item closed so shall free its
-  source link for a new `manual` or `request` item, so a mistaken reversal can
-  be put right by entering the payment again with its real link; a `backfill`
-  item keeps its reference, or a resumed reconstruction would post it twice.
-- **EARS-945.** The correction form shall allow the date, the paid amount, the
-  account, the fee, the purpose, the project and product, and the counterparty to
-  change. The requested amount and currency, the submitter, the
-  source link and the provenance shall be shown and not editable. The kind
-  shall not be editable: a wrong kind is a reversal and a new entry. A new
-  purpose's product rule applies (spec 338 EARS-320).
-- **EARS-946.** WHEN only the purpose — and with it the article — the project,
-  the product or the counterparty changes, the system shall perform
-  the same act with the money copied: every account, amount, currency,
-  conversion step and recorded exchange result of the replaced operation shall
-  be taken over unchanged, and only the grouping the corrected values imply
-  shall differ. No exchange result shall be computed again; therefore later
-  operations of the same currency pair, and an account archived since, shall
-  not block it. _(**proposed - owner decision pending**, question 2; settles
-  #651 if accepted)_
-- **EARS-947.** An operation posted by EARS-946 shall keep the date of the one
-  it replaces **and its place among that day's operations**, in every reading
-  and every order guard that depends on the order of operations: the budget
-  replay, current money, and the currency-pair guards. Without this, a
-  corrected label could change what a later payment of the same day cost, or
-  block the reversal of one.
-- **EARS-948.** IF a correction changes money — the date, an amount, the
-  account or the fee — on a foreign-currency operation that a later operation of
-  the same currency pair follows, THEN the system shall refuse it, naming that
-  later operation, **until #666 lands**.
+  shows as payable. IF any part fails, THEN nothing shall change.
+- **EARS-943.** WHEN «Сторнировать» is confirmed on the payment of a request,
+  whether the request was filed before the payment or as already paid, the
+  system shall ask what is true of the request now, shall preselect nothing, and
+  shall do one of three things in the same transaction. _(**proposed - owner
+  decision pending**, question 1)_
+  - **«Ещё не оплачена»** — the request goes back to where it stood before the
+    payment: approved, or submitted when the payment itself was the approval or
+    the request was filed as already paid. Payment facts entered by the payment
+    are cleared; those the submitter filed stay, to be edited as usual.
+  - **«Оплачена другой операцией»** — the approver picks the expense that really
+    paid it: an operation in force, entered directly or reconstructed, that no
+    other request rests on. The request reads as paid by that operation and
+    stays so through its later corrections.
+  - **«Не нужна»** — the request is closed with the reason given.
+- **EARS-944.** WHEN «Сторнировать» is confirmed on an operation that is not the
+  payment of a request — entered directly, reconstructed, or a reimbursement —
+  the system shall close the item behind it with the reason. Any item closed
+  with no payment behind it, a request included, shall read «закрыта после
+  сторно» and never as a refused request. It shall free its source link for a
+  new `manual` or `request` item, so a mistaken cancellation can be put right by
+  entering the payment again with its real link; a `backfill` item keeps its
+  reference, or a resumed reconstruction would post it twice.
+- **EARS-945.** «Исправить» shall let these change: the date; the document's
+  amount and currency; the paid amount; the account, or both accounts of a
+  transfer or conversion; the fee; the purpose, project and product; the
+  counterparty; the contributor of a contribution. Where an operation has one
+  amount, that amount is corrected, so 1,000.00 typed for 100.00 becomes 100.00.
+  For a request this corrects the amount on the request as well: until #519 a
+  same-currency request has a single amount, the earlier one stays readable on
+  the replaced operation and in the audit, and from #519 the requested amount is
+  a fact of its own that this act does not touch. The submitter, the source
+  link, the provenance, the kind, and whether the company or a member paid shall
+  be shown and not editable: a mistake there is put right by «Сторнировать» and
+  a new entry. Product rules apply to a new purpose (spec 338 EARS-320), and a
+  value chosen anew shall not be archived.
+- **EARS-946.** The replacement shall **copy whatever was not changed**. WHERE
+  the date and the amounts and currencies of the exchange are unchanged — a
+  correction of the purpose and with it the article, the project, the product,
+  the counterparty, the account or the fee — its conversion steps and recorded
+  exchange result shall be taken over as they are and nothing computed again.
+  Otherwise the exchange result of the corrected operation shall be computed
+  from the operations that stand before its place. An unchanged value archived
+  since shall not block the correction. _(correcting a label through this act:
+  **proposed - owner decision pending**, question 2; settles #651 if accepted)_
+- **EARS-947.** **Dates and places.** A reversal shall carry the date of the
+  operation it reverses, whatever its kind and however much later it is made.
+  The replacement shall carry the corrected date and stand among the operations
+  of that day **where the number of the first operation it descends from puts
+  it**, not where its own new number would. Every calculation and guard that
+  reads operations in order shall use this place: the budget replay, current
+  money, the exchange result of the next conversion (`realizedFxResult` in
+  `src/lib/finance/conversions.ts`), and the currency-pair guards in
+  `src/lib/finance/fx-pool-locks.ts`.
+
+  What this does to figures: the mistaken value leaves the month it was in, the
+  right one enters the month of the corrected date, and **the month in which the
+  correction is made does not move**. A past month can therefore change, on the
+  register and on the dashboard alike (spec 584 EARS-714); nothing in wave 1
+  closes a month. Every total counts the corrected operation once: balances,
+  spent and its breakdowns, the remainder, income, contributed, owed and cash at
+  cost. A corrected exchange amount or date may also change what later spending
+  from the same holding cost in the budget; that is the corrected truth and is
+  not refused.
+
+- **EARS-948.** **The check.** Before either act is committed, the system shall
+  compare the whole ledger, operations dated ahead included, before and after
+  the change. IF any line below fails, THEN it shall refuse the act, change
+  nothing, and name the first operation concerned and the way out:
+
+  | Must still hold                                                                                                                                                                                                                                                                                                               | Way out it names                                                                                             |
+  | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+  | **Cost.** No budget value or figure that was known becomes unknown: a later spend does not lose the money it was paid from.                                                                                                                                                                                                   | correct or cancel the later spend first, or enter the missing exchange                                       |
+  | **Debts.** Every reimbursement, posted or waiting, still finds its debt. One that names the debt: the debt is in force, stands before it, and has the same member, currency and amount. One that names none, as reconstructed ones may: the member's debt in that currency is at no point below zero where it was not before. | cancel the reimbursement, correct, mark the reimbursement again                                              |
+  | **Exchange results.** No later operation in force would get another exchange result than without the change, because recorded results are never rewritten (spec 338 EARS-319).                                                                                                                                                | cancel the later operations of the pair, latest first, correct, enter them again; not needed once #666 lands |
+  | **Archived accounts.** No archived account's balance changes.                                                                                                                                                                                                                                                                 | restore the account, correct, move the money off it, archive it again                                        |
+
+  The third line replaces, for both acts, today's refusal whenever any later
+  operation of the pair exists: roubles paid for foreign bills carry no exchange
+  result, so such payments do not block each other.
+
 - **EARS-949.** Every reversal and every replacement shall stay in the register
   and shall show, in both directions, what it reverses, replaces or is replaced
-  by, with the reason, the author and the time. The replaced operation shall go
-  on showing the facts it was posted with, its counterparty included.
-- **EARS-950.** IF the payment being corrected or reversed was made with a
-  member's own funds and the debt has already been reimbursed, THEN the system
-  shall refuse until the reimbursement is reversed — except for a correction
-  that leaves the member, the currency and the amount of the debt as they were.
-  Reversing a reimbursement shall close it and reopen the debt. A reimbursement
-  has no «Исправить»: it is reversed and marked again.
+  by, with the reason, the author, and the time the correction was made, since
+  its date says only which day it corrects. The replaced operation shall go on
+  showing the facts it was posted with, its counterparty included. A correction
+  therefore leaves three linked rows, two of them marked as not counted.
+- **EARS-950.** Cancelling a reimbursement shall close it and reopen the debt. A
+  reimbursement has no «Исправить»: it is cancelled and marked again. A debt
+  that has been reimbursed may still have its label, its counterparty, or its
+  date up to the reimbursement corrected; its member, currency and amount wait
+  for the reimbursement to be cancelled (EARS-948).
 - **EARS-951.** The system shall refuse to reverse a reversal of an operation
   that came from an intake item, and no screen shall offer it; the way back is
   EARS-944's new entry, or paying the returned request again. This narrows spec
   338 EARS-315, which allowed it when no item stood behind an operation.
 - **EARS-952.** A correction of where a cost is **attributed** — the split, the
   hours rule, the work period — is not this act: it stays spec 339 EARS-571 and
-  touches no posting. WHERE that attribution exists (#708), «Исправить» shall
-  carry it over unchanged unless the booked project itself changes, and shall
-  then ask for it again.
+  touches no posting. «Исправить» shall offer no field for it.
+- **EARS-953.** _(built by #708)_ WHERE an operation carries such an
+  attribution, «Исправить» shall carry it over unchanged unless the booked
+  project itself changes, and shall then ask for it again.
+- **EARS-954.** **An item whose operation is already reversed.** The system
+  shall read «in force» from the ledger and never from the item's status. WHILE
+  the operation a request points at is reversed, or the operation it is paid by
+  (EARS-943) is cancelled, the request shall read **«Оплата сторнирована»**:
+  listed with the requests that need a decision, neither as paid nor as a debt
+  to a member, and refused by «Отметить оплату» and «Отметить возврат». It shall
+  offer a `finance-approve` holder the question of EARS-943 with its three
+  answers and a reason; any other such item shall offer only the closing of
+  EARS-944. This covers requests whose payment was reversed before this spec and
+  entered again as a separate operation: the approver picks that operation under
+  «Оплачена другой операцией». No migration answers for him.
 
 ### D. Directories (#738, #384)
 
@@ -392,7 +519,9 @@ Ids take the free block 901–999.
 - **EARS-964.** IF a company account's balance is not zero, THEN the system
   shall refuse to archive it and shall name the balance. _(agent-proposed:
   today it is allowed, and the money stays in the totals under an archived
-  name)_
+  name)_ Once archived, its balance stays zero: no new operation may name it, and
+  a correction that would move money on or off it is refused until it is restored
+  (EARS-948).
 - **EARS-965.** Articles shall form two levels: a group, and articles in a group
   or outside any. A purpose shall name an article and never a group, and no
   operation shall be posted to a group. Groups are created by hand; the existing
@@ -406,10 +535,13 @@ Ids take the free block 901–999.
   system shall refuse to turn it into a group.
 - **EARS-968.** System accounts shall be listed and read-only (spec 338
   EARS-305). The fund project shall not be archivable (EARS-304).
-- **EARS-969.** The account's owner, the project tree with its codes, and the
-  counterparty's member link shall appear in these directories as #519, #705
-  and #707 define them; until each lands, its directory is shown without it.
-  Whichever of #705 and #738 lands second follows the addresses of EARS-961.
+- **EARS-969.** _(built by #519)_ The accounts directory shall show and edit the
+  account's owner as #519 defines it.
+- **EARS-977.** _(built by #705)_ The projects directory shall show and edit the
+  project tree and its codes as #705 defines them. Whichever of #705 and #738
+  lands second follows the addresses of EARS-961.
+- **EARS-978.** _(built by #707)_ The counterparty directory shall show and edit
+  the member link as #707 defines it.
 - **EARS-970.** The purposes directory shall carry the queue of proposed
   purposes with «создать назначение» and «отклонить» (spec 339 EARS-526).
 - **EARS-971.** The counterparty directory shall offer rename, archive, restore
@@ -421,20 +553,23 @@ Ids take the free block 901–999.
   for a confirmation, and then record only that the duplicate now stands for the
   survivor. No operation, request or document shall be rewritten. Records
   merged earlier into the duplicate shall move to the survivor, so a merged
-  record always points straight at a live one. IF the survivor is itself merged
-  or archived, or is the duplicate, THEN the system shall refuse.
+  record always points straight at one that is not merged itself. The survivor
+  may be archived later, and the names merged into it then go on reading under
+  it. IF the survivor is merged or archived at the moment of the merge, or is the
+  duplicate, THEN the system shall refuse. Of two merges made at once, the
+  second shall be judged by what the first one left, so no chain and no circle
+  can form.
 - **EARS-973.** Every list, filter, total and dashboard grouping shall read a
   merged counterparty as its survivor; the operation card shall also name the
   record the operation was posted with.
-- **EARS-974.** WHERE the member link exists (#707, spec 339 EARS-569), merging
-  shall keep these true: a merged record never holds a link, and a member is
+- **EARS-974.** _(built by #707)_ WHERE the member link exists (spec 339
+  EARS-569), merging shall keep these true: a merged record never holds a link, and a member is
   linked to at most one counterparty. IF both records are linked to different
   members, THEN the merge shall be refused until one link is removed. WHERE only
   the duplicate is linked, the link shall move to the survivor, and the
   confirmation shall say that the survivor's past payouts will then read as
   «Команда». WHERE only the survivor is linked, the duplicate's payouts will
-  read so, and the confirmation shall say that. Until the link exists there is
-  nothing to check, and the rule needs no change when it arrives.
+  read so, and the confirmation shall say that.
 - **EARS-975.** A merge shall be undoable from the survivor's record: the
   duplicate stands on its own again and its operations read under it. Undoing
   shall not move back a member link, nor records that had been merged into the
@@ -447,24 +582,39 @@ Ids take the free block 901–999.
 These are conditions on the builds, not extra behavior; each is an integration
 test against a real database.
 
-- **For EARS-946/947 — not yet verified that the ledger allows it.** Correcting
-  only the article of a foreign-currency payment that has later payments of the
-  same pair, one of them on the same day, leaves the conversion steps and every
-  account, amount, currency and recorded exchange result identical, and leaves
-  every balance, the current-money total, the budget's spent, remaining and
-  exchange result unchanged; only the two articles' lines differ. A later
-  same-day payment can still be reversed. If this cannot be made to hold, #389
-  stops and returns to the owner with question 2 reopened; it does not ship a
-  version that recomputes.
-- **For EARS-942.** After a correction at every intermediate failure point, the
-  request is either as before or paid with the new facts, and is never listed
+- **For EARS-942…948, the general one.** For every kind of operation and every
+  field of EARS-945: after the act, every balance, the current-money total and
+  every dashboard figure equal those of a ledger in which the corrected values
+  had been entered in the first place. After a refusal nothing has changed.
+- **For EARS-946/947.** Correcting only the article of a foreign-currency
+  payment that has later payments of the same pair, one of them on the same day,
+  leaves every recorded amount and exchange result identical and every total
+  unchanged; only the two articles' lines differ, and the exchange result of the
+  next conversion is what it would have been. _(Replayed on 2026-12-14 through
+  the shipped `replayBudget` and `evaluateCurrentMoney` on synthetic facts: the
+  totals hold when the replacement keeps its place. The database path is still
+  to be proven by #389. If it cannot be made to hold, #389 stops and returns to
+  the owner with question 2 reopened; it does not ship a version that
+  recomputes.)_
+- **For EARS-947.** Totals by month, on the register and on the dashboard, after
+  correcting a March payment in June: March holds the corrected value once, June
+  does not move. The same with a later operation of the pair dated ahead of
+  today. With the shipped reversal date both cases fail.
+- **For EARS-948.** Each line of the table: an act it refuses with nothing
+  changed, and the nearest act it allows (scenarios 13…17).
+- **For EARS-942/943.** After a failure at every intermediate point, the request
+  is either as before or in its new state, and a corrected one is never listed
   as payable.
-- **For EARS-909.** For each kind of dashboard line, the figure-mode rows sum to
-  the figure.
+- **For the amended triggers.** A posted item whose operation is reversed admits
+  the two transitions and refuses any other update; the receipt of a released
+  request can be neither deleted nor detached, and a new one can be added.
+- **For EARS-909.** For each `figure`, in the budget's currency and in another
+  display currency, the rows sum to the figure, a partly repaid debt included.
 - **For EARS-913.** On a ledger far larger than the acceptance seed, one page
   request fetches a bounded number of rows.
 - **For EARS-973.** Dashboard totals before and after a merge are equal, and
-  only the two payee lines become one.
+  only the two payee lines become one. Two merges at once leave no chain and no
+  circle.
 
 ## CRUD check (task-cycle stage 1a)
 
@@ -478,7 +628,8 @@ test against a real database.
 | counterparties                           | any member inline; the same roles in the directory        | every member                             | rename; merge and undo (EARS-972/975); member link with #707 | archive and restore                                   |
 
 Deliberately unsupported: editing a posted operation in place; reversing a
-reversal from a screen (EARS-951); changing an operation's kind; entering a
+reversal from a screen (EARS-951); correcting an operation's kind or who paid,
+the company or a member (cancel and enter again); entering a
 conversion of several steps; repaying a member's debt as one sum across several
 requests (#630); bulk edits and export; merging anything but counterparties.
 
@@ -513,20 +664,23 @@ invented.
    and a contribution, then pays a request and reimburses a member from the same
    button; the request moves to «Оплачено» and no second entry appears.
    _(EARS-922, 923, 926)_
-7. **Correct a payment.** He corrects the date and account of a paid request
-   with a reason. The request stays paid with the new facts; the register shows
-   three linked rows. _(EARS-941, 942, 945, 949)_
+7. **Correct a payment.** In June he corrects the account of a request paid in
+   March and moves its date to another day of March, with a reason. The request stays paid with the new facts; the
+   register shows three linked rows, all in March, of which only the right one
+   is counted; June's totals do not move. _(EARS-941, 942, 945, 947, 949)_
 8. **Wrong article.** He changes only the purpose on an old foreign-currency
    payment that has later ones. It succeeds; the two articles change, and the
-   balances, the spent total and the exchange result do not. Changing its amount
-   is refused with the later payment named. _(EARS-946, 947, 948)_
-9. **The payment did not happen.** He reverses the payment of an approved
-   request, is asked what becomes of it, returns it to «К оплате» and pays it
-   again. He reverses a duplicate direct entry: it is closed with the reason.
-   _(EARS-943, 944, 951)_
-10. **Reimbursed debt.** Correcting the amount of a reimbursed own-funds payment
-    is refused; he reverses the reimbursement, the debt is open again, and the
-    correction goes through. _(EARS-950)_
+   balances, the spent total and the exchange result do not. _(EARS-946, 947)_
+9. **The payment did not happen.** He marks the wrong request paid straight from
+   «Ждёт решения», cancels it, answers «Ещё не оплачена», and it waits for a
+   decision again. An approved one returns to «К оплате», and he pays it again.
+   A request filed as already paid is asked about too. He cancels a duplicate
+   direct entry: it is closed with the reason. _(EARS-943, 944, 951)_
+10. **Reimbursed debt.** A member's payment recorded as 100.00 RUB was really
+    120.00, and it is reimbursed. Correcting the amount is refused; he cancels
+    the reimbursement, the debt is open again, corrects it to 120.00 and marks
+    the reimbursement of 120.00. Spent is 120.00 and nothing is owed.
+    _(EARS-948, 950)_
 11. **Directories.** A `finance-entry` holder opens the directories, creates the
     group «Сервисы» and moves an article into it; the register's left panel
     follows, past operations included. He archives and restores a project. An
@@ -535,10 +689,42 @@ invented.
     the role can read and cannot edit. _(EARS-961…968)_
 12. **Merge duplicates.** He merges «Пример ООО» into «ООО Пример»: the filter,
     the dashboard and the list show one name, and an old card says which record
-    it was posted with. He undoes it: two names again. _(EARS-971…975)_
+    it was posted with. He undoes it: two names again. _(EARS-971…973, 975)_
+13. **A slip in the amount.** A direct expense of 1,000.00 RUB should have been
+    100.00. He corrects the amount: spent falls by 900.00, the balance rises by
+    900.00, the month is the same. The same slip on a request paid in roubles
+    corrects the request too. _(EARS-945, 947)_
+14. **An exchange and a spend on one day.** On 10 March 100 USD are bought for
+    9,000 RUB, then 50 USD are spent; the spend costs 4,500 RUB. The purchase was
+    really 9,500 RUB: after the correction the spend costs 4,750 RUB and nothing
+    becomes unknown. Correcting the purchase to 40 USD, or cancelling it, is
+    refused, naming the spend; cancelling a duplicate of it goes through.
+    _(EARS-947, 948 «Cost»)_
+15. **The date of a debt.** A member paid 100 USD on 1 April, reimbursed on
+    5 April. The date can be corrected to 30 March or to 5 April; 7 April is
+    refused, naming the reimbursement. The same in roubles. For a reimbursement
+    that names no debt, cancelling the only 100 RUB payment it covered is
+    refused; cancelling one of two goes through, and nothing is owed.
+    _(EARS-948 «Debts»)_
+16. **The date of a foreign payment.** The only bill of 10 USD paid with 900 RUB
+    is moved from 12 March to 10 March. It also goes through when another such
+    bill was paid on 5 June, and so does cancelling a duplicate of it. In the
+    register it is an expense of 900 RUB, with 10 USD beside it. _(EARS-903, 904,
+    907, 948)_
+17. **What has to wait.** 100 USD were bought for 9,000 RUB and 50 USD of them
+    later sold for 5,000 RUB, a recorded gain of 500 RUB. Correcting the purchase
+    to 9,500 RUB is refused, naming the sale; correcting its account goes
+    through. Moving an old payment off an archived account is refused until the
+    account is restored. _(EARS-946, 948 «Exchange results», «Archived
+    accounts»; 964)_
+18. **A payment reversed long ago.** A request whose payment was reversed before
+    this wave, with the right payment standing as a separate operation, reads
+    «Оплата сторнирована». He picks that operation; the request reads paid by
+    it, and the operation's card names the request. _(EARS-911, 943, 954)_
 
 Verified by tests rather than by the owner: the section «Required proof»,
-EARS-913, EARS-929, EARS-930, EARS-974 (once #707 lands).
+EARS-913, EARS-929, EARS-930; with their own issues EARS-953 (#708), EARS-969
+(#519), EARS-977 (#705), EARS-974 and EARS-978 (#707).
 
 ## Order of the builds
 
@@ -548,9 +734,19 @@ EARS-913, EARS-929, EARS-930, EARS-974 (once #707 lands).
   payment in the same currency differs from the requested sum cannot be posted
   at all (EARS-929), and the owner approved entering «the actual amount».
   Building #389 first is possible but ships the act with that hole in it.
-- **#666 after.** Wave 1 works without it; the price is EARS-930 and EARS-948: a
-  late or wrong-money foreign-currency payment followed by others of the same
-  pair is refused with an explanation.
+- **#666 after.** Wave 1 works without it. The price is EARS-930 — a new
+  foreign-currency payment dated before one already recorded in the same pair is
+  refused — and the third line of EARS-948.
+
+Restoring an archived account (EARS-963) is the way out of the fourth line of
+EARS-948 and belongs to #738. If #389 lands first, it brings the restore of
+accounts with it.
+
+**What wave 1 does not correct in one step**, each refused with its way out: an
+exchange amount whose later resale already has a recorded exchange result
+(#666); the member, currency or amount of a debt already reimbursed; the kind of
+an operation and who paid it. **With no way inside wave 1:** giving an article to
+a recorded income (question 3).
 
 ## Out of scope
 
@@ -571,22 +767,34 @@ Four questions are with the owner. The recommended option is written into the
 clauses named below so that the spec reads whole, but **none of them is
 decided**. Each row says what a different answer would change.
 
-| #   | Question                                                       | Written in as                                                                                                                                                               | Status                            | Another answer changes                                                                                                                             |
-| --- | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | What happens to a request when its payment is corrected?       | «Исправить» keeps it paid; «Сторнировать» asks whether to return it to «К оплате» or close it. Alternative: always back to the queue, which shows paid money as payable     | proposed - owner decision pending | EARS-942 (its second sentence) and EARS-943; scenarios 7 and 9                                                                                     |
-| 2   | How is a wrong article or project on a posted operation fixed? | one click that reverses and enters again with the money copied. Alternatives: a label laid over the old entry; not possible at all                                          | proposed - owner decision pending | EARS-946 and 947, their proof, `day_order_of`; scenario 8; a label would also need spec 338 EARS-313/332 amended. Decides #651                     |
-| 3   | Does income get articles now?                                  | no, they come with the reports (#340)                                                                                                                                       | proposed - owner decision pending | EARS-926, the «Без статьи» sentence of EARS-905; a «yes» adds an income side to the article directory (EARS-965) and an article to the income form |
-| 4   | Does the register show amounts converted into one currency?    | only when opened from a dashboard figure. Alternative: always, at the Bank of Russia rate, which shows a second number for a spend the dashboard already values differently | proposed - owner decision pending | EARS-912, and the read path of EARS-913, which would need a rate source that brings no replay back                                                 |
+| #   | Question                                                                                                          | Written in as                                                                                                                                                                                                                                                                                                                                                                | Status                            | Another answer changes                                                                                                                                                                                                                                                                                                                                      |
+| --- | ----------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | A payment is cancelled because it did not happen. What becomes of its request, also of one filed as already paid? | the system asks each time: not paid yet, paid by another operation, or not needed. Alternatives: always back to the queue, which shows a duplicate or an already paid request as payable; always closed, which loses a vendor still to be paid                                                                                                                               | proposed - owner decision pending | EARS-943 and EARS-954 (the question and its answers), the closing sentence of EARS-944, EARS-911 (the card names the request), EARS-951 (the way back), `paid_by_item_id` and the release transition in migration 1, the proof for EARS-943, product US-30; scenarios 9 and 18. Not EARS-942: a corrected payment keeps its request paid under every answer |
+| 2   | How is a wrong article, project or payee on a recorded operation fixed?                                           | by the same «Исправить». Each fix leaves **three linked rows** — the old one, its reversal, the right one — on the day of the operation, not of the fix; the totals of any period count only the right one, so in a past month the amount moves from one article to the other and the sum stays. Alternatives: a label laid over the old entry, one row; not possible at all | proposed - owner decision pending | a label: EARS-945, 946, 949 and 953, the proof for EARS-946, scenario 8, and spec 338 EARS-313 and 332. Not possible: purpose, project, product and counterparty leave EARS-945, and EARS-946, 950, 953 and scenario 8 change with them. EARS-947/948 stay either way, because money corrections need them. Decides #651                                    |
+| 3   | Does income get articles now?                                                                                     | no, they come with the reports (#340). Alternative: now                                                                                                                                                                                                                                                                                                                      | proposed - owner decision pending | EARS-926, «Без статьи» in EARS-905, EARS-945 for an income, EARS-965, the CRUD table; and not the form alone: articles and purposes must tell income from expense, the module must accept a purpose on income, which it refuses today, and spec 338 EARS-327 and migration 2 change with it                                                                 |
+| 4   | Does the register show amounts converted into one currency?                                                       | only when opened from a dashboard figure. Alternative: always, at the Bank of Russia rate, which shows a second number for a spend the dashboard already values differently                                                                                                                                                                                                  | proposed - owner decision pending | EARS-907 (a total across currencies), EARS-910 (what leaving figure mode drops), EARS-912, scenario 3, and the read path of EARS-913, which would need a rate source that brings no replay back                                                                                                                                                             |
 
-**Consequence of question 3 as proposed.** Income entered before #340 has no
-article. It is counted in full in every total and listed under «Без статьи»,
-but the first P&L can show it only as one unnamed line until each such income
-is given an article. That is done by the correction of EARS-946, one operation
-at a time and leaving three rows each, so the longer income is entered before
-#340, the more of this there is. Waiting is recommended because
-no income is being entered today. If income is expected
-to start before #340, the answer should be «now».
+**Consequence of question 3 as proposed.** Income recorded before #340 has no
+article. It is counted in full in every total, is listed under «Без статьи», and
+stands in the first P&L as one unnamed line. **Wave 1 offers no way to give it
+an article afterwards**: «Исправить» changes a purpose, and the module refuses a
+purpose on income. #340 would have to bring both the articles and a way to
+assign them to income already recorded; until it does, the line stays unnamed.
+Waiting is recommended because no income is being entered today. If income is
+expected to start before #340, the answer should be «now».
 
-To be confirmed at the go, not asked as questions: an operation may exist
-without a request («Prior decisions»), and the agent-proposed items marked in
-EARS-905, 928, 963, 964 and 975.
+To be confirmed at the go, not asked as questions and **not recorded as the
+owner's decisions**:
+
+- an operation may exist without a request («Prior decisions»);
+- the **purposes** directory (EARS-961): the approved list in #738 does not name
+  it;
+- **conversion** and **repaying a member** among the kinds of entry (EARS-921):
+  the approved list in #735 names expense, income, transfer, contribution and
+  the payment of a request;
+- **one person filing, approving and posting in one act** (EARS-924);
+- a corrected payment keeps its request paid, and correcting a same-currency
+  amount also corrects the amount on the request until #519 (EARS-942, 945);
+- a correction belongs to the day it corrects, so a past month can change
+  (EARS-947);
+- the other agent-proposed items marked in EARS-905, 928, 963, 964 and 975.
