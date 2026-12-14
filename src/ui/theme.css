@@ -142,7 +142,8 @@
   --color-p-4: var(--p-4);
   --color-p-5: var(--p-5);
   --color-p-none: var(--p-none);
-  /* The fixed type scale — the ONLY sizes the language uses (11/12/13/14/16/20/26). */
+  /* The fixed type scale — the ONLY sizes the language uses (11/12/13/14/16/20/26).
+     One exception: a 26 px figure too long for its KPI tile steps down to fit (`kpi-tile.tsx`). */
   --text-11: 11px;
   --text-12: 12px;
   --text-13: 13px;

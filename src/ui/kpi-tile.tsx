@@ -4,6 +4,19 @@ import type React from 'react'
 import { cn } from '@/ui/utils'
 
 /**
+ * A headline figure keeps 26 px while it fits the tile and steps down with its
+ * length (`--figure-em`, from `Amount` xl) when it does not; its line keeps the
+ * 26 px height, so the notes of a row stay level. The room is the tile's content
+ * box. From 1440 px, where six tiles share a row, a long figure may first run
+ * through the right padding, so the accepted 26 px stays.
+ */
+const FIGURE_ROOM = cn(
+  '@container [--figure-room:100cqi] min-[90rem]:[--figure-room:calc(100cqi+1rem)]',
+  '[&_[data-headline]]:text-[length:min(26px,calc(var(--figure-room)/var(--figure-em)))]',
+  '[&_[data-headline]]:leading-[32.5px]',
+)
+
+/**
  * The KPI tile of the `/p` visual language (#703, `design-source/finance/visual-language/`
  * `.stat` + `mock.js` `tile`): label → value → one-fact note lines → sparkline,
  * pinned to the bottom so the tiles of a row line up. With a destination the
@@ -44,7 +57,7 @@ export function KpiTile({
           </span>
         )}
       </div>
-      <div className="min-w-0">{value}</div>
+      <div className={cn('min-w-0', FIGURE_ROOM)}>{value}</div>
       {notes.length > 0 && (
         <div className="text-12 text-ink-3">
           {notes.map((note, index) => (

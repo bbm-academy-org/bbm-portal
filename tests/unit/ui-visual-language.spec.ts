@@ -150,6 +150,49 @@ describe('Amount — one money format, the currency symbol muted', () => {
   })
 })
 
+/** The width, in px, the fitted size asks for at 26 px: 26 × the figure's em estimate. */
+const estimatedWidth = (text: string) => {
+  const html = renderToStaticMarkup(h(Amount, { text, size: 'xl' }))
+  return 26 * Number(/--figure-em:([\d.]+)/.exec(html)?.[1])
+}
+
+describe('a headline figure fits its tile', () => {
+  // Widths measured in Plex Sans at 26 px on the live pages (#730).
+  it.each([
+    ['7\u00a0800\u00a0₽', 80.3],
+    ['988\u00a0715,50\u00a0₽', 148.2],
+    ['5\u00a0000\u00a0000\u00a0₽', 131.6],
+    ['2\u00a0996\u00a0515,50\u00a0₽', 169.2],
+    ['36\u00a0191,51\u00a0$', 132.6],
+  ])('estimates %s at no less than its drawn width, and within a pixel of it', (text, drawn) => {
+    expect(estimatedWidth(text)).toBeGreaterThanOrEqual(drawn - 0.1)
+    expect(estimatedWidth(text)).toBeLessThan(drawn + 1)
+  })
+
+  it('opens the tile as the room the figure is measured against, linked or not', () => {
+    for (const href of [undefined, '#x']) {
+      const { container } = render(
+        h(KpiTile, {
+          label: 'Деньги на счетах',
+          value: h(Amount, { text: '99\u00a0999\u00a0999,99\u00a0₽', size: 'xl' }),
+          href,
+        }),
+      )
+      const room = container.querySelector('[data-headline]')!.parentElement!
+      expect(room.className).toMatch(/(^|\s)@container(\s|$)/)
+      expect(room.className).toContain('[--figure-room:100cqi]')
+      expect(room.className).toContain('calc(var(--figure-room)/var(--figure-em))')
+      cleanup()
+    }
+  })
+
+  it('leaves the fixed sizes alone', () => {
+    for (const size of ['s', 'm', 'l'] as const) {
+      expect(renderToStaticMarkup(h(Amount, { text: '1 ₽', size }))).not.toContain('data-headline')
+    }
+  })
+})
+
 describe('KpiTile — label → value → one-fact notes → sparkline', () => {
   it('is ONE link when it has a destination, with the notes in order', () => {
     const { container } = render(

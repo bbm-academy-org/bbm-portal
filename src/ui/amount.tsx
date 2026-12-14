@@ -1,3 +1,5 @@
+import type React from 'react'
+
 import { cn } from '@/ui/utils'
 
 /**
@@ -23,6 +25,17 @@ const SIZE: Record<AmountSize, string> = {
 
 const TRAILING_SYMBOL = /^(.*\d)\s+(\D+)$/
 
+/**
+ * The drawn width of a headline figure in ems of its own size, tracking and the
+ * smaller symbol included. Plex's tabular digits and signs share one advance, so
+ * a short table is exact to a hundredth; a spelled-out code or unit is rounded up.
+ */
+function headlineWidth(figure: string, symbol: string): number {
+  let width = symbol === '' ? 0 : symbol.length === 1 ? 0.527 : 0.155 + 0.45 * symbol.length
+  for (const char of figure) width += /\s/.test(char) ? 0.222 : /[.,]/.test(char) ? 0.274 : 0.585
+  return Number(width.toFixed(3))
+}
+
 export function Amount({
   text,
   size = 'm',
@@ -43,6 +56,13 @@ export function Amount({
   const big = size === 'l' || size === 'xl'
   return (
     <span
+      // For a holder that fits the headline to its own width (`KpiTile`).
+      {...(size === 'xl' && {
+        'data-headline': '',
+        style: {
+          '--figure-em': headlineWidth(match?.[1] ?? text, match?.[2] ?? ''),
+        } as React.CSSProperties,
+      })}
       className={cn(
         'whitespace-nowrap tabular-nums',
         SIZE[size],
@@ -62,6 +82,7 @@ export function Amount({
               'ml-[0.25em] font-normal',
               tone === 'neg' ? 'text-neg opacity-80' : 'text-ink-2',
               big && 'text-[0.62em]',
+              size === 'xl' && 'leading-[1.25]',
             )}
           >
             {match[2]}
