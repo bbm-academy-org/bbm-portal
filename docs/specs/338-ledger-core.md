@@ -578,7 +578,7 @@ hundred-block, **EARS-301…** (spec 311 holds 401–499).
   _(Pending the owner's go on #736, spec 736
   (`docs/specs/736-finance-workspace-wave-1.md`): the rule is kept. A wrong
   purpose on a posted operation is corrected by a reversal and a new operation
-  in one act (EARS-946, owner question 2 there), and articles gain groups, which
+  in one act (EARS-946, owner question 1 there), and articles gain groups, which
   are a reading and are never posted to (EARS-965/966). Until that go this
   clause stands as written.)_
 - **EARS-333.** The module's public API shall expose, as a query, the postings

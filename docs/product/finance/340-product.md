@@ -306,7 +306,7 @@ the two that decide the rest.
 - **US-37** — As a member, I click a figure on the dashboard and land in the
   register on exactly the operations it is made of, with what each one adds to
   that figure. _(owner, 2026-12-14, #736, as part of the register; the extra
-  column is `agent-proposed` — question 4 of spec 736)_
+  column is `agent-proposed` — question 3 of spec 736)_
 
 ## Flows
 

@@ -291,7 +291,8 @@ has no Stage-A pick yet; it runs at #389
 pickup, before any markup.
 _(Pending the owner's go on #736: this page is not built. Entry opens from the
 operations register, and unposted items are the register's view «Ждут
-проведения» — spec 736 EARS-921/925; the pick is made on #736.)_
+проведения» — spec 736 EARS-921/925; the liability view is the tab
+«Обязательства» of the requests page; the pick is made on #736.)_
 
 ## Data model (lead-level engineering decisions)
 
@@ -531,8 +532,8 @@ a declared clause.
   with the existing one.
   _(Pending the owner's go on #736, spec 736
   (`docs/specs/736-finance-workspace-wave-1.md`): an item closed by a reversal
-  no longer holds its reference for a new `manual` or `request` item; a
-  `backfill` item still does (EARS-944). Until that go this clause stands as
+  no longer holds its reference for a new `manual` item; a `backfill` item still
+  does (EARS-944). Until that go this clause stands as
   written.)_
 - **EARS-505.** WHEN an intake item is posted, the system shall record the
   operation and link it to the item **atomically** — one
@@ -547,11 +548,11 @@ a declared clause.
   node, money or any other field; the change touches no posting
   (EARS-571).)_
   _(Pending the owner's go on #736, spec 736
-  (`docs/specs/736-finance-workspace-wave-1.md`): an item may come to have
-  several operations, at most one of them in force. A correction keeps the item posted
-  and points it at the new operation, changing the payment facts of a request
-  and never what was requested (EARS-955); a reversal returns it to the queue or
-  closes it (EARS-942…944). Until that go this clause stands as written.)_
+  (`docs/specs/736-finance-workspace-wave-1.md`): an item that is
+  neither a request nor a reimbursement may come to have several operations, at
+  most one of them in force. A correction keeps the item posted and points it at
+  the new operation; a cancellation closes it (EARS-942, 944). A posted request
+  or reimbursement stays as it is (EARS-956). Until that go this clause stands as written.)_
 - **EARS-506.** IF an intake item has no attached document, THEN the system
   shall refuse to post it through direct entry (#389) or the automated
   verifier (EARS-531 — it has nothing to verify without a document): the
@@ -747,6 +748,11 @@ a declared clause.
 - **EARS-527.** The intake surface shall show a **liability view**: the
   member-filtered balances of the system liability accounts — who BBM
   currently owes and how much, per currency (scenario 5).
+  _(Pending the owner's go on #736, spec 736
+  (`docs/specs/736-finance-workspace-wave-1.md`): the view stays where it is
+  built, the tab «Обязательства» of `/p/finance/requests`; no separate intake
+  page is built for it (EARS-959). Until that go this clause stands as
+  written.)_
 - **EARS-528.** A `kind = transfer` intake item may name the system
   `liability` account as its `counter_account` and shall then carry the
   `member` whose debt it settles and — on every source except `backfill` —
@@ -789,10 +795,6 @@ a declared clause.
   only way BBM reimburses (through a payment agent, from the company's rouble
   account). The liability side keeps its exact currency and amount; the
   paying side may now be in roubles (EARS-568)._
-  _(Pending the owner's go on #736, spec 736
-  (`docs/specs/736-finance-workspace-wave-1.md`): reversing a reimbursement
-  closes its transfer item, which frees `settles_item` and reopens the debt
-  (EARS-950). Until that go this clause stands as written.)_
 
 - **EARS-568.** WHERE a reimbursement transfer (EARS-528) settles a liability
   in a currency other than its paying company account's — the owner's flow: a
@@ -921,8 +923,8 @@ a declared clause.
   not claim a distributed transaction between Postgres and object storage.
   _(Pending the owner's go on #736, spec 736
   (`docs/specs/736-finance-workspace-wave-1.md`): the rule covers an item that
-  was ever posted, so a request whose payment was cancelled keeps its receipts
-  when it returns to the queue (data model, migration 1; EARS-943). Until that go
+  was ever posted, so one closed by a reversal keeps its receipts (data model,
+  migration 1; EARS-944). Until that go
   this clause stands as written.)_
 
 ### E. One-time history reconstruction — operational, not a product surface
@@ -952,11 +954,10 @@ The retired requirement numbers 517–521 are not reused.
   work period — which `finance-approve` alone may change after posting,
   audited and touching no posting (EARS-571).)_
   _(Pending the owner's go on #736, spec 736
-  (`docs/specs/736-finance-workspace-wave-1.md`): two transitions out of
-  `posted` are added, both only for an operation that is reversed: back to
-  where the request stood before the payment, `approved` or `submitted`, and to
-  `refused` marked as closed by the reversal or as paid by another operation
-  (EARS-943/944, EARS-954);
+  (`docs/specs/736-finance-workspace-wave-1.md`): one transition out of
+  `posted` is added, only for an item that is neither a request nor a
+  reimbursement and only when its operation is reversed: to `refused`, marked as
+  closed by the reversal (EARS-944, 956);
   and the one act of EARS-510 also covers `manual` items (EARS-924). Until that
   go this clause stands as written.)_
 
@@ -986,13 +987,6 @@ the corpus's «потерялась в канале» case).
   `personal_funds`, in `submitted` or `approved`, or posted but not settled
   (EARS-528); `draft`; `paid` — posted, and settled where `personal_funds`;
   `refused`; `cancelled`.
-  _(Pending the owner's go on #736, spec 736
-  (`docs/specs/736-finance-workspace-wave-1.md`): a request whose payment is
-  reversed reads «Оплата сторнирована» and waits for a decision instead of
-  standing under `paid` or `reimburse`; a request paid by another operation is
-  `paid`; one closed after a reversal reads «закрыта после сторно», not
-  `refused` (EARS-943/944, EARS-954). Until that go
-  this clause stands as written.)_
 - **EARS-536.** `/p/finance/requests` shall open on the scope «В работе»
   showing, in this order, the groups «Ждёт решения», «К оплате», «Вернуть
   сотруднику» and «Черновики» (collapsed by default), each with its count and
@@ -1081,9 +1075,7 @@ the corpus's «потерялась в канале» case).
   _(Pending the owner's go on #736, spec 736
   (`docs/specs/736-finance-workspace-wave-1.md`): the guard ignores an operation
   that has been fully reversed (EARS-930), and a correction is checked by
-  EARS-948 instead; an actual amount that differs from the requested one is
-  recorded beside it, in the same currency too, in the shape #519 brings
-  (EARS-929). Until that go
+  EARS-948 instead. Nothing else about paying a request changes. Until that go
   this clause stands as written.)_
 - **EARS-544.** WHEN the owner submits «Отметить возврат» on a
   `personal_funds` request with the date, the account the refund left and
@@ -1603,9 +1595,10 @@ amended text on 2026-12-10; what stays open is spec 338 → «Open questions
 | approvals (approve/refuse/confirm-post)           | `finance-approve` only (EARS-501); the posting act also enters the paying account, `occurred_on` and the account-side amount (EARS-533) | queue — approve role                                                                                                                                                                                                                                        | n/a — a decision is not edited; a wrong posting is corrected by reversal                                                                         | n/a                                                                                                                                                                                                |
 
 _(Pending the owner's go on #736, the rows «intake items» and «counterparties»
-change: an item may leave `posted` together with a reversal, the list is the
-register's «Ждут проведения», and counterparties can be merged, archived and
-restored — spec 736 EARS-925, EARS-942…944, EARS-971…975.)_
+change: an item that is neither a request nor a reimbursement may leave `posted`
+together with a reversal, the list of unposted items is the register's «Ждут
+проведения», and counterparties can be merged, archived and
+restored — spec 736 EARS-925, 942, 944, 971…975.)_
 
 Deliberately unsupported: editing or deleting anything already posted (the
 ledger's own EARS-313 stands; a posted item's attribution is the one

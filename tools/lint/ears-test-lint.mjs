@@ -363,14 +363,10 @@ const DEFERRALS_BY_ISSUE = {
       'EARS-951',
       'EARS-952',
       'EARS-956',
+      'EARS-959',
     ],
     reason:
-      'spec 736 §B and §C — entry, correction and reversal of operations without a request, written before any code; the issue builds it with tests named after these ids and drops them from this list.',
-  },
-  742: {
-    ids: ['EARS-923', 'EARS-929', 'EARS-943', 'EARS-950', 'EARS-954', 'EARS-955', 'EARS-957'],
-    reason:
-      'spec 736 §B and §C — paying, reimbursing, correcting and cancelling the payment of a request, written before any code; the issue builds it with tests named after these ids and drops them from this list.',
+      'spec 736 §B, §C and the boundary to #742 — entry, correction and reversal of operations without a request, written before any code; the issue builds it with tests named after these ids and drops them from this list.',
   },
   519: {
     ids: ['EARS-969'],
@@ -393,9 +389,10 @@ const DEFERRALS_BY_ISSUE = {
       'EARS-912',
       'EARS-913',
       'EARS-914',
+      'EARS-958',
     ],
     reason:
-      'spec 736 §A — the operations register, its address contract and figure mode, written before any code; the issue builds it with tests named after these ids and drops them from this list.',
+      'spec 736 §A and the boundary to #742 — the operations register, its address contract and figure mode, written before any code; the issue builds it with tests named after these ids and drops them from this list.',
   },
   738: {
     ids: [
