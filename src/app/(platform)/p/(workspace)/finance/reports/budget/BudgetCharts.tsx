@@ -90,7 +90,8 @@ export function barWidth(band: number): number {
   return Math.min(band / 3, Math.max(12, band * 0.2), 48)
 }
 
-function column(x: number, v: number, y: (v: number) => number, bw: number, r: number): string {
+function column(x: number, v: number, y: (v: number) => number, bw: number): string {
+  const r = Math.min(3, bw / 2)
   const top = y(Math.max(v, 0))
   const bot = y(Math.min(v, 0))
   if (bot - top < r * 2) return `M${x},${top} h${bw} V${Math.max(bot, top + 1)} h${-bw} Z`
@@ -214,7 +215,8 @@ export function MonthlyBurnSvg({
   const y = (v: number) => padT + ih - ((v - y0) / (y1 - y0)) * ih
   const band = iw / Math.max(columns.length, 1)
   const bw = barWidth(band)
-  const r = Math.min(3, bw / 2)
+  // A phone's bar can be thinner than the outline it loses to the stroke.
+  const netWidth = Math.max(1, bw - NET_STROKE)
   const step = labelStep(band)
   // The mockup hangs the gross tag on its line and the net tag NET_TAG_DROP
   // below its own; when the averages sit close (few refunds) the two tags are
@@ -279,14 +281,14 @@ export function MonthlyBurnSvg({
           <g key={c.key} data-month={c.key}>
             {c.gross !== null && (
               <path
-                d={column(cx - bw - 1, c.gross, y, bw, r)}
+                d={column(cx - bw - 1, c.gross, y, bw)}
                 fill={c.partial ? `url(#${hatchId})` : 'var(--chart-1)'}
               />
             )}
             {c.net !== null && c.net !== 0 && (
               <path
                 data-series="net"
-                d={column(cx + 1 + NET_STROKE / 2, c.net, y, bw - NET_STROKE, r)}
+                d={column(cx + 1 + NET_STROKE / 2, c.net, y, netWidth)}
                 fill={c.partial ? 'none' : netColor(c.net)}
                 fillOpacity={0.34}
                 stroke={netColor(c.net)}

@@ -395,10 +395,10 @@ function Method({ view }: { view: View }) {
             {view.money(dashboard.runway.committed)}) ÷ больший из двух расходов: последний полный
             месяц
             {dashboard.runway.last !== null &&
-              `, ${monthName(dashboard.runway.last.month)}, — ${view.money(dashboard.runway.last.gross)}`}{' '}
+              ` (${monthName(dashboard.runway.last.month)}, ${view.money(dashboard.runway.last.gross)})`}{' '}
             или среднее за {monthsText(dashboard.runway.n)} (
-            {monthRange(dashboard.runway.averagedMonths)}) — {view.money(dashboard.runway.avgGross)}
-            . Чистый расход — {view.money(dashboard.runway.avgNet)}
+            {monthRange(dashboard.runway.averagedMonths)}, {view.money(dashboard.runway.avgGross)}).
+            Чистый расход — {view.money(dashboard.runway.avgNet)}
             {PER_MONTH} Доход в запас хода не входит. Одобрено к оплате — одобренные заявки на
             расход, которые ещё не проведены.
           </MethodLine>
