@@ -42,6 +42,7 @@ import {
   formatMinorUnits,
   intakeLiabilityOf,
   liveSettlementsOf,
+  reversedDebtRefusal,
   settlementsOf,
 } from './account-placement'
 import {
@@ -803,7 +804,7 @@ async function gateIneligibility(
         await assertRealizedFxWriteOrder(tx, [candidate.pair], fxLocks, date, row.source)
       }
     }
-    return null
+    return await reversedDebtRefusal(tx, row)
   } catch (error) {
     if (error instanceof FinanceRefusal) return error.message
     throw error

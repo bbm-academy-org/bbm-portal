@@ -133,7 +133,8 @@ export async function assertRealizedFxWriteOrder(
   }
 }
 
-async function reversalChain(tx: PlatformTx, operationId: number): Promise<ReversalChain> {
+/** The root of the chain this operation belongs to, and how far above it the operation sits. */
+export async function reversalChain(tx: PlatformTx, operationId: number): Promise<ReversalChain> {
   const result = await tx.execute(sql`
     with recursive lineage as (
       select o.id, o.occurred_on, o.reverses, 0 as depth
@@ -151,7 +152,7 @@ async function reversalChain(tx: PlatformTx, operationId: number): Promise<Rever
   `)
   const row = result.rows[0] as { id: number; occurred_on: string; depth: number } | undefined
   if (row === undefined) {
-    throw new Error(`FX reversal root for operation #${operationId} is absent.`)
+    throw new Error(`Reversal root for operation #${operationId} is absent.`)
   }
   return {
     root: { id: Number(row.id), occurredOn: row.occurred_on },
