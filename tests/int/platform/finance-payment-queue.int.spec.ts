@@ -1211,12 +1211,16 @@ describe('a reversed debt is not repaid (EARS-528, issue #743)', () => {
     expect(rubBalance(await liabilityBalances({ memberId: refs.memberMemberId }))).toBe(0n)
   })
 
-  /** The wait events of everything this client blocks, directly or through another waiter. */
-  async function waitEvents(client: Client, expected: number): Promise<string[]> {
+  /**
+   * The lock type each session blocked by this client waits for, directly or
+   * through another waiter. Read from `pg_locks`: `pg_stat_activity.wait_event` is
+   * hidden from a role that does not own the session.
+   */
+  async function waitedLocks(client: Client, expected: number): Promise<string[]> {
     const deadline = Date.now() + 2_000
-    let events: string[] = []
+    let locks: string[] = []
     while (Date.now() < deadline) {
-      const result = await client.query<{ wait_event: string }>(`
+      const result = await client.query<{ locktype: string }>(`
         with recursive waiters(pid) as (
           select pid from pg_stat_activity where pg_backend_pid() = any(pg_blocking_pids(pid))
           union
@@ -1224,14 +1228,15 @@ describe('a reversed debt is not repaid (EARS-528, issue #743)', () => {
             from pg_stat_activity activity
             join waiters on waiters.pid = any(pg_blocking_pids(activity.pid))
         )
-        select activity.wait_event from waiters join pg_stat_activity activity using (pid)
-         order by activity.wait_event
+        select locks.locktype from waiters join pg_locks locks using (pid)
+         where not locks.granted
+         order by locks.locktype
       `)
-      events = result.rows.map((row) => row.wait_event)
-      if (events.length >= expected) return events
+      locks = result.rows.map((row) => row.locktype)
+      if (locks.length >= expected) return locks
       await new Promise((resolve) => setTimeout(resolve, 25))
     }
-    return events
+    return locks
   }
 
   /**
@@ -1261,9 +1266,9 @@ describe('a reversed debt is not repaid (EARS-528, issue #743)', () => {
       const pending: Promise<unknown>[] = []
       try {
         pending.push(refusalOf(first()))
-        await waitEvents(client, 1)
+        await waitedLocks(client, 1)
         pending.push(refusalOf(second()))
-        const waits = await waitEvents(client, 2)
+        const waits = await waitedLocks(client, 2)
         await client.query('select pg_advisory_unlock($1::bigint)', [barrierKey])
         lockHeld = false
         const [firstError, secondError] = await Promise.all(pending)
