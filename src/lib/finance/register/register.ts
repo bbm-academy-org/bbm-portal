@@ -167,7 +167,6 @@ export async function getOperationsRegister(
 
 /** The member behind a session, for the note's author rule (EARS-911). */
 export async function readerMemberId(tx: PlatformTx, actor: FinanceActor): Promise<number | null> {
-  if (actor.email.trim() === '') return null
   return (await findMemberByEmail(actor.email, { db: tx }))?.id ?? null
 }
 

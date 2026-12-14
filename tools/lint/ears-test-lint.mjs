@@ -375,31 +375,9 @@ const DEFERRALS_BY_ISSUE = {
       'spec 736 §D — the account owner in the accounts directory, written before any code; the issue builds it with a test named after this id and drops it from this list.',
   },
   737: {
-    ids: [
-      'EARS-901',
-      'EARS-902',
-      'EARS-903',
-      'EARS-904',
-      'EARS-905',
-      'EARS-906',
-      'EARS-907',
-      'EARS-908',
-      'EARS-909',
-      'EARS-910',
-      'EARS-911',
-      'EARS-912',
-      'EARS-913',
-      'EARS-914',
-      'EARS-915',
-      'EARS-916',
-      'EARS-917',
-      'EARS-918',
-      'EARS-919',
-      'EARS-920',
-      'EARS-958',
-    ],
+    ids: ['EARS-901', 'EARS-914', 'EARS-915', 'EARS-919'],
     reason:
-      'spec 736 §A and the boundary to #742 — the operations register, its address contract, grouping, rouble values and figure mode, written before any code; the issue builds it with tests named after these ids and drops them from this list.',
+      'spec 736 §A — the page of the operations register: its route and place in the navigation, the states of the list, the grouping control and the three columns. The server side landed first with tests for the rest of §A; what those clauses say about the SCREEN (its words and marks, the dashboard links of EARS-909, the figure named by EARS-910) is the page PR of #737 too. It names its tests after these ids and drops them from this list.',
   },
   738: {
     ids: [

@@ -229,7 +229,8 @@ flight in the repository at a time, so each task checks the open PRs first.
    undo lock both records in id order and read them again under the lock
    (EARS-972).
 4. **Register indexes (#737)**, only those the query plan on a large synthetic
-   ledger shows are needed.
+   ledger shows are needed. Measured on 18,023 operations: none is, so there is
+   no such migration.
 
 **What the deploy itself changes: no existing row's facts and no figure.**
 Operations already recorded get no `reason`, `replaces` or `day_order_of`, so
@@ -309,7 +310,10 @@ Ids take the free block 901–999.
   dashboard does not count it either (spec 584 EARS-715); WHERE the set holds
   such operations, the totals shall say how many are not counted yet. Likewise a reversed operation and its
   reversal are listed, marked, and enter no total, as on the dashboard (spec 338
-  EARS-340). Sums are made from exact values, never from rounded ones on screen.
+  EARS-340). WHILE the reversal is dated ahead, the original is still in force and
+  counts until that day. WHERE a reversal is dated before its original, it stands
+  alone until the original's day: it lowers the own-currency totals, and the rouble
+  sums are withheld, because the dashboard withholds its own. Sums are made from exact values, never from rounded ones on screen.
   WHERE an account filter is set, the register shall also show money in, money
   out and the net movement of that account in its own currency; with no other
   filter set, the net movement equals the account's balance, which includes
@@ -361,8 +365,8 @@ Ids take the free block 901–999.
   because each of these is itself a sum of operations converted one by one (spec
   584 EARS-722 item 1), provisional and withheld marks included (EARS-719/720).
   The dashboard's line «без категории» opens with `article=none`; in figure mode
-  that is the dashboard's line as it stands, the fees of operations of every kind
-  included.
+  that is the dashboard's line as it stands, every fee without an article
+  included (EARS-917).
   **No other figure is a link**: the limit, the remainder, «owed to members» and
   cash at cost are balances converted once at the latest rate, so rows at their
   own days' rates would not sum to them (EARS-722 item 2); «paid out» and net
@@ -371,8 +375,8 @@ Ids take the free block 901–999.
   later is not a link until it has a row here.
 
 - **EARS-910.** WHILE in figure mode, the register shall name the figure it was
-  opened from and shall say that fully reversed pairs are left out, because the
-  dashboard leaves them out. WHEN a filter is changed by hand, the register
+  opened from and shall say that fully reversed pairs and operations dated ahead
+  are left out, because the dashboard leaves them out. WHEN a filter is changed by hand, the register
   shall leave figure mode, and the rouble column shall come back in the place of
   the figure's. Grouping and sorting shall not leave figure mode; there the
   groups' subtotals are of the figure and sum to it. The contract shall admit
@@ -435,13 +439,15 @@ Ids take the free block 901–999.
   subtotals over the **whole filtered set**, by the rules of EARS-907 and 920, so
   that the subtotals of all groups add up to the totals. The two rows of a reversed pair, and an operation
   dated ahead, are listed in their groups and are in no subtotal. Grouped by article, the header's expense is the value
-  that falls on the article; the fees of its rows, which have no article, shall
-  be named apart.
+  that falls on the article. The fee of an expense is posted to the article of its
+  purpose, as the dashboard counts it, so it is part of that value; a fee **without
+  an article** — of a transfer, a conversion or a reimbursement, or of an expense
+  whose purpose has none — shall be named apart.
 - **EARS-918.** The article tree shall show beside each article and group its
   rouble expense under all current filters **except the article itself**, so
   that choosing one does not blank the others. For the same period and project these
-  equal the dashboard's lines by article. Fees carry no article: the tree shall
-  show them as «Комиссии к операциям», beside «Доходы» and «Переводы и взносы» it
+  equal the dashboard's lines by article. The tree shall
+  show the fees without an article (EARS-917) as «Комиссии к операциям»; beside «Доходы» and «Переводы и взносы» it
   shall show no sum, and that line and the expenses of «Без
   статьи» together equal the dashboard's «без категории». The exchange result is
   not in the tree.
@@ -1021,7 +1027,12 @@ about them one by one, so none is cited as a decision of his own:
 these either:
 
 - an operation dated ahead is listed, but counted in no total per kind until its
-  day, as on the dashboard (EARS-907, 912);
+  day, as on the dashboard (EARS-907, 912), and is left out of figure mode (EARS-910);
+- an operation whose reversal is dated ahead counts until that day, as on the
+  dashboard (EARS-907);
+- an expense's fee stands under the article of its purpose, as posting records it
+  and the dashboard counts it; only fees without an article stand under «Комиссии к
+  операциям» (EARS-917, 918);
 - income stands under «Доходы» and not under «Без статьи», everywhere (EARS-905,
   916, 926);
 - an unknown exchange result is shown as withheld (EARS-907, 920).

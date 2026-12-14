@@ -449,6 +449,10 @@ describe('the register over a ledger with every kind of operation', () => {
     expect({ amount: amount(panel.none.expenses) + amount(panel.fees) }).toEqual(
       dashed(lines.get('c0')!),
     )
+    // 200 RUB without an article; fees of 50 (exchange), 15 (transfer) and 5 (that expense).
+    // The banner's fee of 10 RUB is in its article, as posted.
+    expect(shown(panel.none.expenses)).toEqual({ amount: 20_000n })
+    expect(shown(panel.fees)).toEqual({ amount: 7_000n })
   })
 
   it('EARS-918: choosing an article does not blank the others', async () => {
