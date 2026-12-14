@@ -25,7 +25,7 @@ States not shown by any option: empty budget, loading, error, permission-denied,
 `build-{overview,budget,requests,market-rate}-{light,dark}.png` — the built pages on the implementer's own dev stand (branch
 platform DB, the finance acceptance seed), Playwright headless Chromium, 1440 px wide, full page, signed in as the dev-stand
 test member; dark = the `dark` class on `<html>` (the theme toggle is #378). Overview and budget are option A's two pages;
-«Заявки» and «Курс против рынка» carry the same tokens and shell but no option-A composition of their own.
+the «Заявки» and «Курс против рынка» frames predate their composition in the language (current ones: rounds 8 and 9 below).
 
 ## Narrow and state frames (fix round 3)
 
@@ -65,3 +65,15 @@ type-scale size that stood beside an ink colour, so some texts of the earlier fr
   required fields empty), `close-budget`, `currency-select` (the overview), `market-period-select`, `market-sheet` (a month).
 - `state-loading-{390,1440,2560}-light.png`, `state-loading-1440-dark.png` — the section's loading state on the budget
   route, held by loading the page with scripts off.
+
+## Requests (fix round 9)
+
+Same stand, seed and member, plus one member record for the test account (the bulk plan needs a recorder). The `[seed:…]`
+prefixes are the acceptance seed's own titles. 0 px horizontal overflow and no text under 11 px in any frame.
+
+- `sweep-requests-{queue,board}-{390,1280,1440,1920,2560}-light.png`, `sweep-requests-{queue,board}-{1440,2560}-dark.png`,
+  `sweep-requests-liabilities-{1440,2560}-light.png` — the three views of «Заявки», full page.
+- `overlay-request-<name>-{390,1440,2560}-light.png`, `overlay-request-<name>-1440-dark.png` — the viewport with a sheet
+  open: `details` (a request awaiting a decision), `form` («Новая заявка», empty), `form-errors` (a refused submit: a sum
+  with three decimals, an account in another currency without its sum; nothing was filed), `bulk` (the plan of «Отметить
+  все … как оплаченные» with the rows left out; a preview, nothing was posted).
