@@ -15,6 +15,8 @@ export type RankedBar = {
   name: React.ReactNode
   /** The amount, formatted by the surface's one money formatter. */
   value: React.ReactNode
+  /** `value` is a sentence saying why there is no amount: it wraps, and has no share. */
+  withheld?: boolean
   /** The share of the whole, without the per-cent sign; null when not counted. */
   share: string | null
   /** The size the track is drawn from; its sign is ignored. */
@@ -62,11 +64,21 @@ export function RankedBars({
               <span className="truncate">{row.name}</span>
               {row.mark}
             </span>
-            <span className="text-13 whitespace-nowrap text-ink-2 tabular-nums">
+            <span
+              data-bar-value
+              className={cn(
+                'text-13',
+                row.withheld
+                  ? 'text-right text-ink-3'
+                  : 'whitespace-nowrap text-ink-2 tabular-nums',
+              )}
+            >
               {row.value}
-              <span className="ml-1.5 inline-block min-w-[3.2em] text-right text-ink-3">
-                {row.share === null ? '—' : `${row.share}%`}
-              </span>
+              {!row.withheld && (
+                <span className="ml-1.5 inline-block min-w-[3.2em] text-right text-ink-3">
+                  {row.share === null ? '—' : `${row.share}%`}
+                </span>
+              )}
             </span>
             <span
               aria-hidden
@@ -81,7 +93,8 @@ export function RankedBars({
           </>
         )
         const shape = cn(
-          'grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-[3px] rounded-md px-1.5 py-1 text-left text-14',
+          'grid w-full items-center gap-x-3 gap-y-[3px] rounded-md px-1.5 py-1 text-left text-14',
+          row.withheld ? 'grid-cols-2' : 'grid-cols-[minmax(0,1fr)_auto]',
           row.minor ? 'text-ink-3' : 'text-ink-1',
         )
         return (

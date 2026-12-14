@@ -7,12 +7,18 @@
 // layout, so they are pinned here against the room the sheet gives the table.
 import type { ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { createElement } from 'react'
+import { describe, expect, it, vi } from 'vitest'
 
 import {
+  BudgetBreakdown,
   operationColumns,
+  type BreakdownLineView,
   type BreakdownRowView,
 } from '@/app/(platform)/p/(workspace)/finance/reports/budget/BudgetBreakdown'
+
+// The list needs Refine's context, not a router.
+vi.mock('@refinedev/nextjs-router', () => ({ default: {} }))
 
 /** The 45rem records sheet less its px-5 and a classic scrollbar. */
 const DESKTOP_TABLE = 720 - 40 - 17
@@ -112,5 +118,41 @@ describe('budget drill-down amounts', () => {
     }
     expect(printed(true)).toBe(2)
     expect(printed(false)).toBe(1)
+  })
+})
+
+describe('a withheld line of «Куда ушли деньги» (EARS-720)', () => {
+  it('hands the list its reason as a wrapping sentence, not as an amount on one line', () => {
+    const line = (key: string, value: string, amount: number | null): BreakdownLineView => ({
+      key,
+      name: key,
+      value,
+      total: value,
+      amount,
+      share: amount === null ? null : '100',
+      provisional: false,
+      exchange: false,
+      slot: null,
+      rows: [],
+    })
+    const reason = 'нет курса ЦБ на 15 ноября 2026 и ещё 19 дат'
+    const grouping = {
+      lines: [line('Команда', '1 000 $', 1000), line('Боты', reason, null)],
+      total: reason,
+      addsUp: false,
+    }
+    const markup = renderToStaticMarkup(
+      createElement(BudgetBreakdown, {
+        groupings: { project: grouping, category: grouping, counterparty: grouping },
+        periodCaption: '',
+      }),
+    )
+    const classOf = (text: string) =>
+      new RegExp(`<span data-bar-value="[^"]*" class="([^"]*)">${text.replace('$', '\\$')}`).exec(
+        markup,
+      )?.[1]
+    expect(classOf('1 000 $')).toContain('whitespace-nowrap')
+    expect(classOf(reason)).toBeDefined()
+    expect(classOf(reason)).not.toContain('whitespace-nowrap')
   })
 })

@@ -138,9 +138,11 @@ describe('Amount — one money format, the currency symbol muted', () => {
   })
 
   it('is handed figureText’s withheld flag by the budget report, never a bare formatted text', () => {
-    const page = readRepo('src/app/(platform)/p/(workspace)/finance/reports/budget/page.tsx')
-    expect(page).not.toMatch(/<Amount text=\{money\(/)
-    expect(page).toMatch(/<Amount \{\.\.\.fig\(glass\.remaining, true\)\}/)
+    const header = readRepo(
+      'src/app/(platform)/p/(workspace)/finance/reports/budget/BudgetHeader.tsx',
+    )
+    expect(header).not.toMatch(/<Amount text=\{money\(/)
+    expect(header).toMatch(/\{\.\.\.fig\(glass\.remaining\)\}/)
   })
 
   it('takes a known figure at its size even when it carries no trailing symbol', () => {
@@ -278,6 +280,23 @@ describe('RankedBars — name · amount · share, thin track, identity colour', 
     expect(buttons).toHaveLength(3)
     fireEvent.click(buttons[1]!)
     expect(onSelect).toHaveBeenCalledWith('b')
+  })
+
+  it('wraps a withheld value inside its row, and keeps an amount on one line', () => {
+    const sentence = 'нет курса ЦБ на 15 ноября 2026 и ещё 19 дат'
+    const withheld = { key: 'w', name: 'Боты', value: sentence, share: null, magnitude: 0 }
+    const { getAllByRole } = render(
+      h(RankedBars, { rows: [rows[0]!, { ...withheld, withheld: true }], label: 'Расходы' }),
+    )
+    const [amount, reason] = getAllByRole('listitem').map((item) =>
+      item.querySelector<HTMLElement>('[data-bar-value]')!,
+    )
+    expect(amount!.className).toContain('whitespace-nowrap')
+    expect(reason!.className).not.toContain('whitespace-nowrap')
+    // The value's column may shrink, so the sentence cannot push past the panel.
+    expect(reason!.parentElement!.className).toContain('grid-cols-2')
+    expect(amount!.parentElement!.className).not.toContain('grid-cols-2')
+    expect(reason!.textContent).toBe(sentence)
   })
 })
 
