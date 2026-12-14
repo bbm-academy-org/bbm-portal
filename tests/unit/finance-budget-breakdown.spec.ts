@@ -56,7 +56,7 @@ describe('budget drill-down columns', () => {
     ])
   })
 
-  it('EARS-718: close the amount column with the total the rows add up to, and only when given one', () => {
+  it('close the amount column with the total the rows add up to, and only when given one', () => {
     for (const narrow of [false, true]) {
       const columns = operationColumns(false, narrow, { total: '4 010 050,50 ₽' })
       const footer = columns.at(-1)!.footer as () => ReactNode

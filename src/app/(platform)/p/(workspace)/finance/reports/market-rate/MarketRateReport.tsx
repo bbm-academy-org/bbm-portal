@@ -471,7 +471,9 @@ function Breakdown({
   title,
   sub,
   rows,
-  columns,
+  firstHeader,
+  total,
+  narrow,
   currency,
   onOpen,
 }: {
@@ -479,11 +481,20 @@ function Breakdown({
   title: string
   sub: string
   rows: MarketReportRow[]
-  columns: ColumnDef<MarketReportRow>[]
+  firstHeader: string
+  total: MarketReport['total']
+  narrow: boolean
   currency: DisplayCurrencyCode
   onOpen: (row: MarketReportRow) => void
 }) {
   const { measured, unmeasured } = splitMeasuredRows(rows, currency)
+  // A column's `cell` is rendered as a component, so a new column list on every render
+  // remounts every cell — the row button that opened the sheet included, and with it
+  // the focus the sheet has to give back.
+  const columns = React.useMemo(
+    () => rowColumns(currency, narrow, firstHeader, total, onOpen),
+    [currency, narrow, firstHeader, total, onOpen],
+  )
   return (
     <Panel title={title} titleId={id} sub={sub} bodyClassName="pt-1.5">
       {measured.length === 0 ? null : (
@@ -537,9 +548,6 @@ export function MarketRateReport({ report, period, periods, precisions }: Market
   const totalShown = hasSum(total, totals)
   const head = headline(totals.overpayment, currency)
 
-  // No manual memo: the React Compiler memoizes these on their real inputs.
-  const monthColumns = rowColumns(currency, narrow, 'Месяц', total, setOpened)
-  const payeeColumns = rowColumns(currency, narrow, 'Кому и каким маршрутом', total, setOpened)
   const openedColumns = itemColumns(currency, precisions, mobile, opened)
 
   // A row with nothing measured has no Переплата to name (review of #563).
@@ -666,7 +674,9 @@ export function MarketRateReport({ report, period, periods, precisions }: Market
                   title="По месяцам"
                   sub="месяц открывает свои операции"
                   rows={report.months}
-                  columns={monthColumns}
+                  firstHeader="Месяц"
+                  total={total}
+                  narrow={narrow}
                   currency={currency}
                   onOpen={setOpened}
                 />
@@ -677,7 +687,9 @@ export function MarketRateReport({ report, period, periods, precisions }: Market
                 title="По получателям и маршрутам"
                 sub="строка открывает свои операции"
                 rows={report.payees}
-                columns={payeeColumns}
+                firstHeader="Кому и каким маршрутом"
+                total={total}
+                narrow={narrow}
                 currency={currency}
                 onOpen={setOpened}
               />

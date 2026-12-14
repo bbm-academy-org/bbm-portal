@@ -4,7 +4,7 @@
 // `buildMarketReport` (#559's model); the Refine table hook is mocked at its
 // boundary the way finance-requests-queue-ui.spec.ts mocks it, and the List
 // block and TanStack render for real.
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -350,6 +350,18 @@ describe('the breakdowns (EARS-565)', () => {
     expect(within(sheet).getByText('факт не внесён')).toBeTruthy()
     // A conversion is in this list too, so the column is «Операция», not «Платёж».
     expect(within(sheet).getByRole('columnheader', { name: 'Операция' })).toBeTruthy()
+  })
+
+  it('gives the focus back to the row that opened the sheet', async () => {
+    renderReport()
+    const months = screen.getByRole('region', { name: 'По месяцам' })
+    const opener = within(months).getByRole('button', { name: 'Ноябрь 2026' })
+    opener.focus()
+    fireEvent.click(opener)
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    // The very element: a cell remounted behind the sheet would drop the focus to the page.
+    await waitFor(() => expect(document.activeElement).toBe(opener))
   })
 
   it('EARS-565: a row with nothing measured describes itself by its route alone — no «Переплата 0,00 ₽ · —»', () => {
