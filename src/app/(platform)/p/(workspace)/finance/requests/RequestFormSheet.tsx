@@ -81,7 +81,7 @@ const HINT = 'text-12 text-pretty text-ink-3'
  * `FormItem` is `grid gap-2`, so its implicit column is `auto` and the column's
  * automatic minimum is the largest min-content among its items; the kit's
  * `SelectTrigger` is `whitespace-nowrap`, so that min-content is the whole
- * label of the selected option — «Нет подходящего — предложу новое» is 282 px
+ * label of the selected option — «Нет подходящего — предложу новое» was 282 px
  * against a 245 px column — and `w-full` cannot clamp below `min-width: auto`.
  * Without the class the column grew to 283 px, the sheet body scrolled
  * sideways (clientWidth 277 vs scrollWidth 299) and the chevron sat 8 px off a
@@ -201,7 +201,7 @@ export function RequestFormSheet({
                             </SelectTrigger>
                           </FormControl>
                           <SelectContent>
-                            <SelectItem value={NONE}>Нет подходящего — предложу новое</SelectItem>
+                            <SelectItem value={NONE}>Нет в списке — предложу новое</SelectItem>
                             {references.purposes.map((purpose) => (
                               <SelectItem key={purpose.id} value={String(purpose.id)}>
                                 {purpose.name}
@@ -383,7 +383,7 @@ export function RequestFormSheet({
               {/* The currency cell holds three letters, so below `sm` it is the one
                   that gives: at 390 px a fixed 9rem track left «Сумма документа»
                   88.5 px, wrapping its label and its refusal (PR #470 review). */}
-              <div className="grid grid-cols-[minmax(0,1fr)_6rem] gap-3 sm:grid-cols-[minmax(0,1fr)_9rem]">
+              <div className="grid grid-cols-[minmax(0,1fr)_6rem] items-start gap-3 sm:grid-cols-[minmax(0,1fr)_9rem]">
                 <FormField
                   control={form.control}
                   name="amount"

@@ -33,7 +33,7 @@ type LiabilityRow = RequestsSnapshot['liabilities'][number] & { id: string }
  * REUSE (#388 wave 3). A register of records is the whitelist's List block
  * (`docs/design/ui-whitelist.md` → «List»), so this panel no longer hand-builds
  * a `<Table>` out of `@/ui` primitives either: it declares two columns and the
- * block does the rest — head, rows, skeleton, empty state, pager, and the
+ * block does the rest — head, rows, pager, and the
  * totals row that answers the one question a debt register exists for, «сколько
  * всего мы должны».
  */
@@ -73,6 +73,8 @@ export function LiabilityPanel({
       {
         id: 'memberName',
         accessorKey: 'memberName',
+        // Both widths fit a phone's panel: a wider pair scrolls, and the debt leaves the screen.
+        size: 130,
         header: ({ column }: { column: Column<LiabilityRow> }) => (
           <>
             Участник
@@ -89,7 +91,7 @@ export function LiabilityPanel({
       {
         id: 'balance',
         accessorKey: 'balance',
-        size: 200,
+        size: 130,
         header: () => <div className="w-full text-right">Долг</div>,
         footer: () => (
           <div className="text-right">
@@ -124,6 +126,17 @@ export function LiabilityPanel({
     refineCoreProps: { resource: LIABILITIES_RESOURCE, pagination: { pageSize: PAGE_SIZE } },
   })
 
+  if (liabilities.length === 0) {
+    return (
+      <section aria-label="Обязательства">
+        <p className="rounded-md border border-dashed border-line-strong px-3.5 py-2.5 text-13 text-ink-3">
+          <span className="font-medium text-ink-1">Долгов перед участниками нет</span> — все траты
+          со своих средств уже возмещены.
+        </p>
+      </section>
+    )
+  }
+
   return (
     <section aria-label="Обязательства" className="grid grid-cols-12 items-start gap-3">
       <KpiTile
@@ -154,8 +167,6 @@ export function LiabilityPanel({
             table={table}
             // A register that fits one page has nothing to page through.
             paginated={liabilities.length > PAGE_SIZE}
-            emptyTitle="Долгов перед участниками нет"
-            emptyDescription="Все траты со своих средств уже возмещены."
           />
         </div>
       </Panel>

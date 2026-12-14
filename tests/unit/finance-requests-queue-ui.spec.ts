@@ -1100,6 +1100,28 @@ describe('the details sheet of the queue (EARS-542…548, EARS-563)', () => {
     ).toBeTruthy()
   })
 
+  it('EARS-547: a preview the server refuses keeps the selected rows on the sheet and the confirm disabled', async () => {
+    refine.custom.data = snapshot({ requests: [...QUEUE, usdApproved] })
+    renderScreen()
+    fireEvent.click(
+      within(group('К оплате')).getByRole('button', { name: 'Отметить все 2 как оплаченные…' }),
+    )
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.keyDown(within(dialog).getByRole('combobox', { name: 'Счёт пакета' }), {
+      key: 'ArrowDown',
+    })
+    fireEvent.click(screen.getByRole('option', { name: 'Банк RUB · RUB' }))
+    await waitFor(() => expect(refine.mutate).toHaveBeenCalledTimes(1))
+    await act(async () =>
+      refine.mutate.mock.calls[0][1].onError({ message: 'Отметку оплаты некому записать.' }),
+    )
+    expect(within(dialog).getByRole('alert').textContent).toContain('некому записать')
+    const selected = within(dialog).getByRole('region', { name: 'Выбранные заявки' })
+    expect(within(selected).getAllByRole('listitem')).toHaveLength(2)
+    const confirm = within(dialog).getByRole('button', { name: 'Отметить 2 как оплаченные' })
+    expect((confirm as HTMLButtonElement).disabled).toBe(true)
+  })
+
   it('EARS-547: cancelling the bulk dialog posts nothing', async () => {
     refine.custom.data = snapshot({ requests: [...QUEUE, usdApproved] })
     renderScreen()

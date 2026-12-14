@@ -198,7 +198,8 @@ export function BulkMarkPaidSheet({
           <Alert variant="destructive" role="alert">
             <AlertDescription>{state.message}</AlertDescription>
           </Alert>
-        ) : state.kind === 'ready' ? (
+        ) : null}
+        {state.kind === 'ready' ? (
           <>
             <section aria-label="Будет отмечено" className="flex flex-col">
               <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 rounded-md bg-raised px-3 py-2.5">
@@ -231,12 +232,12 @@ export function BulkMarkPaidSheet({
             </section>
             {excluded.length === 0 ? null : (
               <section aria-label="Не войдут в пакет" className="flex flex-col">
-                <h3 className="text-13 font-semibold text-ink-1">
+                <h3 className="px-3 text-13 font-semibold text-ink-1">
                   Не войдут: {requestCountLabel(excluded.length)}
                 </h3>
                 <ul className="divide-y divide-line">
                   {excluded.map((row) => (
-                    <li key={row.id} className="py-2">
+                    <li key={row.id} className="px-3 py-2">
                       <span className="block text-13 break-words text-ink-2">
                         №{row.id}
                         {byId.has(row.id) ? ` · ${queueRowTitle(byId.get(row.id)!).title}` : ''}
@@ -254,11 +255,13 @@ export function BulkMarkPaidSheet({
           // Until the account is named there is no plan and no total to promise; what
           // was selected is already known, and the reader checks it here.
           <section aria-label="Выбранные заявки" className="flex flex-col">
-            <p role="status" className="rounded-md bg-raised px-3 py-2.5 text-13 text-ink-2">
-              {state.kind === 'loading'
-                ? 'Проверяем заявки…'
-                : 'Выберите счёт — покажем, что отметится и что останется.'}
-            </p>
+            {state.kind === 'failed' ? null : (
+              <p role="status" className="rounded-md bg-raised px-3 py-2.5 text-13 text-ink-2">
+                {state.kind === 'loading'
+                  ? 'Проверяем заявки…'
+                  : 'Выберите счёт — покажем, что отметится и что останется.'}
+              </p>
+            )}
             <BatchRows
               currency={currency}
               rows={rows.map((request) => ({ request, detail: queuePayee(request).name }))}
@@ -285,7 +288,9 @@ export function BulkMarkPaidSheet({
             )
           }}
         >
-          {pending ? 'Отмечаем…' : bulkConfirmLabel(planned.length, group)}
+          {pending
+            ? 'Отмечаем…'
+            : bulkConfirmLabel(state.kind === 'ready' ? planned.length : rows.length, group)}
         </Button>
       </FinanceSheetFoot>
     </FinanceSheet>

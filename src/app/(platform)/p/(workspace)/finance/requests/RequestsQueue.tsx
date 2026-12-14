@@ -708,7 +708,7 @@ function QueueGroup({
         )}
         {rows.length === 0 ? null : (
           // The rows' amounts end on this same edge.
-          <span className="min-w-[130px] text-right">
+          <span className="text-right sm:min-w-[130px]">
             <SumText
               sum={sum}
               currency={currency}
@@ -780,7 +780,7 @@ function LatestRequestTile({ requests }: { requests: readonly RequestBoardItem[]
         // The payee gives way; the amount and the age stay whole.
         <span key="rest" className="flex min-w-0">
           <span className="truncate">{payee}</span>
-          <span className="whitespace-nowrap tabular-nums">{` · ${amount} · ${age}`}</span>
+          <span className="whitespace-pre tabular-nums">{` · ${amount} · ${age}`}</span>
         </span>,
       ]}
     />
