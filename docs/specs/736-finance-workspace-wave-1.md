@@ -1030,6 +1030,9 @@ these either:
   day, as on the dashboard (EARS-907, 912), and is left out of figure mode (EARS-910);
 - an operation whose reversal is dated ahead counts until that day, as on the
   dashboard (EARS-907);
+- a reversal dated before its original stands alone until the original's day: it
+  lowers the own-currency totals, and the rouble sums are withheld, as on the
+  dashboard (EARS-907);
 - an expense's fee stands under the article of its purpose, as posting records it
   and the dashboard counts it; only fees without an article stand under «Комиссии к
   операциям» (EARS-917, 918);
