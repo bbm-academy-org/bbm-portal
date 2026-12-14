@@ -15,8 +15,8 @@ import {
  * `tests/unit/contractor-process-data.spec.ts`, so an edit that breaks it fails
  * CI. Every error is Russian and starts with the path of the field it is about
  * (`steps[2].lane: …`), so a person editing the file in GitHub finds the place
- * without reading the code. Schema errors
- * are reported first and alone; the cross-checks need a well-formed diagram.
+ * without reading the code. Schema errors are reported first and alone; the
+ * cross-checks need a well-formed diagram.
  */
 
 export type ContractorProcessParseResult =

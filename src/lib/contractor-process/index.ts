@@ -5,7 +5,6 @@
  * Nothing here may import CMS internals (enforced by dependency-cruiser).
  */
 export { parseContractorProcess } from './parse'
-export type { ContractorProcessParseResult } from './parse'
 export { contractorProcessSchema } from './schema'
 export type {
   ContractorProcess,

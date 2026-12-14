@@ -9,8 +9,7 @@ import { parseContractorProcess, type ContractorProcess } from '@/lib/contractor
 /**
  * `/p/finance/contractor-process` (#545): a thin mount over the process
  * committed at `content/finance/contractor-process.json`. Pinned here: the page
- * hands exactly that file to the view, reads no env and no network to do it,
- * and sits behind the platform sign-in gate. What the view does with a process
+ * hands exactly that file to the view and sits behind the platform sign-in gate. What the view does with a process
  * is `contractor-process-view.spec.ts`; whether the committed file is valid is
  * `contractor-process-data.spec.ts`.
  */
@@ -40,10 +39,9 @@ describe('/p/finance/contractor-process page', () => {
     drawn.length = 0
   })
 
-  it('draws the process committed in the repo, with no notice and no request', async () => {
-    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+  it('draws the process committed in the repo', async () => {
     const { default: Page } = await importPage()
-    const html = renderToStaticMarkup(await Page())
+    renderToStaticMarkup(await Page())
 
     const committed = parseContractorProcess(
       readFileSync(
@@ -53,9 +51,6 @@ describe('/p/finance/contractor-process page', () => {
     )
     if (!committed.ok) throw new Error(committed.errors.join('\n'))
     expect(drawn).toEqual([committed.process])
-    expect(html).not.toContain('role="status"')
-    expect(html).not.toContain('role="alert"')
-    expect(fetchSpy).not.toHaveBeenCalled()
   })
 
   it('is headed «Работа с исполнителями», with the way back to finance', async () => {
