@@ -90,7 +90,11 @@ describe('the language tokens (src/ui/theme.css)', () => {
 
   it('sets Plex with tabular figures on the opted-in subtree, through the base layer scope', () => {
     expect(code).toMatch(
-      /\[data-bbm-ui\]\[data-bbm-language\] \{[^}]*var\(--font-plex-latin\), var\(--font-plex-cyrillic\)[^}]*'tnum' 1/,
+      /^\[data-bbm-language\] \{[^}]*--font-sans:\s*var\(--font-plex-latin\), var\(--font-plex-cyrillic\)/m,
+    )
+    // the root itself and a kit root nested in it (a portalled overlay, #728)
+    expect(code).toMatch(
+      /\[data-bbm-ui\]:is\(\[data-bbm-language\], \[data-bbm-language\] \*\) \{[^}]*'tnum' 1/,
     )
   })
 })

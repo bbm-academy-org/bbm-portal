@@ -3,6 +3,7 @@
 import * as React from 'react'
 import { AlertDialog as AlertDialogPrimitive } from 'radix-ui'
 
+import { useOverlayContainer } from '@/ui/overlay-root'
 import { cn } from '@/ui/utils'
 import { Button } from '@/ui/button'
 
@@ -17,7 +18,10 @@ function AlertDialogTrigger({
 }
 
 function AlertDialogPortal({ ...props }: React.ComponentProps<typeof AlertDialogPrimitive.Portal>) {
-  return <AlertDialogPrimitive.Portal data-slot="alert-dialog-portal" {...props} />
+  const container = useOverlayContainer()
+  return (
+    <AlertDialogPrimitive.Portal data-slot="alert-dialog-portal" container={container} {...props} />
+  )
 }
 
 function AlertDialogOverlay({

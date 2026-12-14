@@ -143,6 +143,14 @@ Two consequences worth knowing before adding a component:
   `tests/unit/ui-kit.spec.ts` renders every portaled surface open and asserts it
   lands inside a `[data-bbm-ui]` subtree; a NEW portaled component is covered
   only once it is added to that list.
+- **An overlay opens in the theme of the subtree that opened it (#728).** A
+  surface with its own scoped theme (`data-bbm-language`) is an `OverlayRoot`
+  (`overlay-root.tsx`); every portalled kit component passes
+  `useOverlayContainer()` as its portal's `container`, so its content mounts inside
+  that root and inherits font, tokens and dark values. With no root above it the
+  container is `undefined` and Radix portals to `document.body` as upstream does.
+  A NEW portalled component wires the same hook and joins
+  `tests/unit/ui-overlay-root.spec.ts`; a call site never names the theme.
 - **When `/p/okr` and `/p/hours` are re-skinned**, the honest move is to drop the
   prefix and go back to stock preflight rather than to keep growing the subset.
 

@@ -330,6 +330,13 @@
   --mark-provisional: var(--warn-bg);
   --mark-provisional-foreground: var(--warn);
   --radius: 0.5rem;
+  /* The face as the stock font ROLE, not only as the root's own `font-family`:
+     `font-sans` / `font-heading` and the base layer's `[data-bbm-ui]` rule all
+     read it, so a nested kit root (every portalled overlay, #728) and a kit title
+     stay in Plex. Three families, one face — see `src/ui/fonts/plex.ts`. */
+  --font-sans:
+    var(--font-plex-latin), var(--font-plex-cyrillic), var(--font-plex-latin-ext), system-ui,
+    sans-serif;
   --sidebar: var(--bg-panel);
   --sidebar-foreground: var(--ink-2);
   --sidebar-primary: var(--brand);
@@ -497,15 +504,31 @@
   [data-bbm-ui] {
     @apply bg-background font-sans text-foreground;
   }
-  /* The `/p` visual language (#703): IBM Plex Sans with tabular figures on the
-     whole subtree, the scale's 14 px body. The three families are the scripts of
-     one face — see `src/ui/fonts/plex.ts` for why they are separate. */
-  [data-bbm-ui][data-bbm-language] {
-    font-family:
-      var(--font-plex-latin), var(--font-plex-cyrillic), var(--font-plex-latin-ext), system-ui,
-      sans-serif;
+  /* The `/p` visual language (#703): tabular figures on the whole subtree, the
+     scale's 14 px body; the face itself is the language's `--font-sans`. The second
+     branch is a kit root nested in the subtree — an overlay (#728). */
+  [data-bbm-ui]:is([data-bbm-language], [data-bbm-language] *) {
     font-size: 14px;
     line-height: 1.45;
     font-feature-settings: 'tnum' 1;
   }
+}
+
+/* The toaster inside the language (#728). Sonner injects UNLAYERED styles that
+   name a system font and its own status hues on its root, so this rule is outside
+   the layers too and one attribute more specific. Status keeps its word and icon. */
+[data-bbm-language] [data-sonner-toaster][data-sonner-theme] {
+  font-family: inherit;
+  --success-bg: color-mix(in srgb, var(--pos) 8%, var(--bg-panel));
+  --success-border: color-mix(in srgb, var(--pos) 30%, var(--bg-panel));
+  --success-text: var(--pos);
+  --error-bg: color-mix(in srgb, var(--neg) 8%, var(--bg-panel));
+  --error-border: color-mix(in srgb, var(--neg) 30%, var(--bg-panel));
+  --error-text: var(--neg);
+  --warning-bg: var(--warn-bg);
+  --warning-border: color-mix(in srgb, var(--warn) 30%, var(--bg-panel));
+  --warning-text: var(--warn);
+  --info-bg: color-mix(in srgb, var(--brand) 8%, var(--bg-panel));
+  --info-border: color-mix(in srgb, var(--brand) 30%, var(--bg-panel));
+  --info-text: var(--brand);
 }

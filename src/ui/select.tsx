@@ -3,6 +3,7 @@
 import * as React from 'react'
 import { Select as SelectPrimitive } from 'radix-ui'
 
+import { useOverlayContainer } from '@/ui/overlay-root'
 import { cn } from '@/ui/utils'
 import { ChevronDownIcon, CheckIcon, ChevronUpIcon } from 'lucide-react'
 
@@ -57,8 +58,9 @@ function SelectContent({
   align = 'center',
   ...props
 }: React.ComponentProps<typeof SelectPrimitive.Content>) {
+  const container = useOverlayContainer()
   return (
-    <SelectPrimitive.Portal>
+    <SelectPrimitive.Portal container={container}>
       <SelectPrimitive.Content
         data-slot="select-content"
         data-bbm-ui

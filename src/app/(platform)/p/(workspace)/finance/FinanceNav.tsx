@@ -38,12 +38,9 @@ function currentHref(pathname: string): string | null {
 export function FinanceNav({
   platform,
   member,
-  languageClassName,
 }: {
   platform: { href: string; name: string; external: boolean }[]
   member: { name: string; signOut: React.ReactNode }
-  /** The Plex font variables: the sheet is portalled out of the shell's subtree. */
-  languageClassName?: string
 }) {
   const pathname = usePathname() ?? ''
   const current = currentHref(pathname)
@@ -63,13 +60,9 @@ export function FinanceNav({
           </SheetTrigger>
           <SheetContent
             side="left"
-            data-bbm-language
             aria-describedby={undefined}
             showCloseButton={false}
-            className={cn(
-              languageClassName,
-              'gap-0 bg-panel p-0 text-ink-1 data-[side=left]:w-[264px]',
-            )}
+            className="gap-0 bg-panel p-0 text-ink-1 data-[side=left]:w-[264px]"
           >
             <div className="flex items-center justify-between border-b border-line py-2 pr-2 pl-5">
               <SheetTitle className="text-14 font-medium text-ink-1">Меню</SheetTitle>

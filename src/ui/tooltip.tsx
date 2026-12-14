@@ -3,6 +3,7 @@
 import * as React from 'react'
 import { Tooltip as TooltipPrimitive } from 'radix-ui'
 
+import { useOverlayContainer } from '@/ui/overlay-root'
 import { cn } from '@/ui/utils'
 
 function TooltipProvider({
@@ -32,8 +33,9 @@ function TooltipContent({
   children,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Content>) {
+  const container = useOverlayContainer()
   return (
-    <TooltipPrimitive.Portal>
+    <TooltipPrimitive.Portal container={container}>
       <TooltipPrimitive.Content
         data-slot="tooltip-content"
         data-bbm-ui

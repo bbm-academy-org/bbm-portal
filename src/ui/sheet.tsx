@@ -3,6 +3,7 @@
 import * as React from 'react'
 import { Dialog as SheetPrimitive } from 'radix-ui'
 
+import { useOverlayContainer } from '@/ui/overlay-root'
 import { cn } from '@/ui/utils'
 import { Button } from '@/ui/button'
 import { XIcon } from 'lucide-react'
@@ -20,7 +21,8 @@ function SheetClose({ ...props }: React.ComponentProps<typeof SheetPrimitive.Clo
 }
 
 function SheetPortal({ ...props }: React.ComponentProps<typeof SheetPrimitive.Portal>) {
-  return <SheetPrimitive.Portal data-slot="sheet-portal" {...props} />
+  const container = useOverlayContainer()
+  return <SheetPrimitive.Portal data-slot="sheet-portal" container={container} {...props} />
 }
 
 function SheetOverlay({

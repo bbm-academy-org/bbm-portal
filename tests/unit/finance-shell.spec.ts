@@ -164,7 +164,6 @@ describe('the finance sidebar on a narrow screen (spec 311 EARS-428)', () => {
     await renderNav()
     fireEvent.click(screen.getByRole('button', { name: 'Меню' }))
     const sheet = await screen.findByRole('dialog', { name: 'Меню' })
-    expect(sheet.hasAttribute('data-bbm-language')).toBe(true)
     for (const name of ['Обзор', 'Бюджет', 'Заявки', 'Курс против рынка', 'Главная', 'Часы']) {
       expect(within(sheet).getByRole('link', { name })).toBeTruthy()
     }
