@@ -25,7 +25,7 @@ async function shoot(page: Page, name: string) {
 
 /**
  * The target is on screen AND nothing covers its centre — the precondition for a click that
- * scrolls nothing. `toBeInViewport` alone misses a target under the sticky top bar.
+ * scrolls nothing. `toBeInViewport` alone misses a target under another element.
  */
 async function expectClickableInPlace(target: Locator) {
   await expect(target).toBeInViewport({ ratio: 1 })
@@ -34,7 +34,7 @@ async function expectClickableInPlace(target: Locator) {
     const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
     return top !== null && element.contains(top)
   })
-  expect(hit, 'the switch is covered (the sticky top bar?) — the click would scroll').toBe(true)
+  expect(hit, 'the switch is covered — the click would scroll').toBe(true)
 }
 
 /** The overlay's computed face and surface are those of a panel on the page under it. */
@@ -114,8 +114,8 @@ test.describe('budget dashboard (spec 584)', () => {
     ).toBeVisible()
     // Scrolled off the top yet with the switch still clickable where it stands, so the click
     // itself scrolls nothing: Playwright scrolls a target into view when it is off screen OR
-    // covered, and the #703 page head puts this switch right under the sticky top bar, which
-    // covers it from a 20 px offset on.
+    // covered, and the #703 page head puts this switch at the very top of the page, so only a
+    // small offset keeps it whole on screen.
     await page.evaluate(() => window.scrollTo(0, 12))
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(12)
     await expectClickableInPlace(usd)

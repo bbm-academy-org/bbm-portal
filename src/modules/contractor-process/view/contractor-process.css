@@ -50,9 +50,9 @@
 }
 
 /* Addition: the diagram is a full-screen tool in the visual, so the section
-   breaks out of the finance layout's 1160px column to the full width of
-   `main` (container units: `100vw` would count a classic scrollbar and scroll
-   the page sideways). */
+   always takes the full width of `main`, beside the finance sidebar
+   (container units: `100vw` would count a classic scrollbar and scroll the
+   page sideways). */
 main:has(.cp-root) {
   container-type: inline-size;
 }

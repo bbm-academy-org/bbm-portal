@@ -175,6 +175,9 @@ describe('the finance sidebar on a narrow screen (spec 311 EARS-428)', () => {
     ]) {
       expect(within(sheet).getByRole('link', { name })).toBeTruthy()
     }
+    expect(
+      within(sheet).getByRole('link', { name: 'Работа с исполнителями' }).getAttribute('href'),
+    ).toBe('/p/finance/contractor-process')
     expect(within(sheet).getByRole('link', { name: 'Бюджет' }).getAttribute('aria-current')).toBe(
       'page',
     )

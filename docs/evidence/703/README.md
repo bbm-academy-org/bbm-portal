@@ -87,3 +87,9 @@ other frames predate the two requests, so their totals differ by that sum.
 
 - `overlay-operations-mixed-390-light.png` — a «Куда ушли деньги» row in `$`: on a phone each operation's own amount is
   the second line under its value.
+
+After the merge of `main`, which brought the contractor process map (#545) into the finance shell:
+
+- `contractor-process-{390,1440,2560}-light.png`, `contractor-process-1440-dark.png` — «Работа с исполнителями» opened
+  from the sidebar, which now lists five sections. Frames of the other pages predate the merge and list four. The map
+  keeps its own palette and follows the system theme, not the portal's `.dark` class; the dark frame sets both.

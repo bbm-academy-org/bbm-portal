@@ -101,7 +101,7 @@ describe('budget drill-down amounts', () => {
     expect(cellMarkup(false, true, 'value')).toContain(ROW.own)
   })
 
-  it('EARS-718: on a phone every row carries its own amount too, once any operation is in another currency', () => {
+  it('on a phone every row carries its own amount too, once any operation is in another currency', () => {
     const rouble = { ...ROW, own: '1\u00a0000,00\u00a0₽', value: '1\u00a0000,00\u00a0₽' }
     const printed = (own: boolean) => {
       const column = operationColumns(false, true, { own }).find((c) => c.id === 'value')
