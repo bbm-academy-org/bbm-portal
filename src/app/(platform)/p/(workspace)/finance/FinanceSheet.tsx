@@ -10,9 +10,11 @@ import { cn } from '@/ui/utils'
 /**
  * Focus goes back to the control that opened the overlay. Radix only does so for
  * its own `Trigger`; the finance overlays open from state (a ranked bar, a table
- * row), and without this a keyboard reader lands on the top of the page.
+ * row), and without this a keyboard reader lands on the top of the page. A sheet
+ * that stands in for another one (details, then its edit form) opens from a control
+ * that is already gone: its screen remembers the first opener and passes it in.
  */
-export function useReturnFocus() {
+export function useReturnFocus(first?: React.RefObject<HTMLElement | null>) {
   const opener = React.useRef<HTMLElement | null>(null)
   return {
     onOpenAutoFocus: () => {
@@ -20,7 +22,7 @@ export function useReturnFocus() {
     },
     onCloseAutoFocus: (event: Event) => {
       event.preventDefault()
-      opener.current?.focus()
+      ;(first?.current ?? opener.current)?.focus()
     },
   }
 }
@@ -42,14 +44,17 @@ export function FinanceSheet({
   open,
   onOpenChange,
   width,
+  opener,
   children,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   width: keyof typeof WIDTH
+  /** The control the focus goes back to, when the sheet opened from another sheet. */
+  opener?: React.RefObject<HTMLElement | null>
   children: React.ReactNode
 }) {
-  const focus = useReturnFocus()
+  const focus = useReturnFocus(opener)
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent

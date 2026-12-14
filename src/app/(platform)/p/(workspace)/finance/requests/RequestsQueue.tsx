@@ -222,7 +222,13 @@ function Sorter({ column, sortKey }: { column: Column<RequestBoardItem>; sortKey
 
 // ── the cells ───────────────────────────────────────────────────────────────
 
-type CellContext = {
+/**
+ * What every cell reads, handed down through React context and not through the column
+ * definitions: TanStack mounts a column's `cell` as a component, so columns rebuilt on
+ * each render would remount every row, and the sheet would have no control to give the
+ * focus back to when it closes.
+ */
+type QueueCells = {
   currency: DisplayCurrencyCode
   now: Date
   references: RequestBoardReferences
@@ -230,14 +236,24 @@ type CellContext = {
   onAct: (request: RequestBoardItem, act: QueueAct) => void
 }
 
+const QueueCellsContext = React.createContext<QueueCells | null>(null)
+
+function useQueueCells(): QueueCells {
+  const cells = React.useContext(QueueCellsContext)
+  if (cells === null) throw new Error('A queue cell renders inside RequestsQueue.')
+  return cells
+}
+
 /** «новая» — the newest submissions are found at a glance (review of #562, UX «последняя заявка»). */
-function NewMark({ request, now }: { request: RequestBoardItem; now: Date }) {
+function NewMark({ request }: { request: RequestBoardItem }) {
+  const { now } = useQueueCells()
   if (!isNewInQueue(request, now)) return null
   // Filled: a tint sat on the muted date line and read as part of it.
   return <Badge className="h-4 px-1.5 text-11">новая</Badge>
 }
 
-function AgeText({ request, now }: { request: RequestBoardItem; now: Date }) {
+function AgeText({ request }: { request: RequestBoardItem }) {
+  const { now } = useQueueCells()
   const age = requestAge(request.createdAt, now)
   const overdue = isOverdue(request.stage, age.days)
   return (
@@ -256,15 +272,8 @@ function AgeText({ request, now }: { request: RequestBoardItem; now: Date }) {
  * block owns its `TableRow`, so a whole-row click is outside its API (and is
  * what `lint:interaction-states` exists for).
  */
-function TitleCell({
-  request,
-  onOpen,
-  wrap,
-}: {
-  request: RequestBoardItem
-  onOpen: (request: RequestBoardItem) => void
-  wrap: boolean
-}) {
+function TitleCell({ request, wrap }: { request: RequestBoardItem; wrap: boolean }) {
+  const { onOpen } = useQueueCells()
   const { title, subtitle } = queueRowTitle(request)
   return (
     <div className="min-w-0">
@@ -295,8 +304,8 @@ function TitleCell({
   )
 }
 
-function AmountCell({ request, context }: { request: RequestBoardItem; context: CellContext }) {
-  const { currency, references } = context
+function AmountCell({ request }: { request: RequestBoardItem }) {
+  const { currency, references } = useQueueCells()
   const shown = request.display[currency]
   const original = formatOriginalMoney(
     request.amount,
@@ -325,15 +334,8 @@ function AmountCell({ request, context }: { request: RequestBoardItem; context: 
   )
 }
 
-function ActButton({
-  request,
-  act,
-  onAct,
-}: {
-  request: RequestBoardItem
-  act: QueueAct
-  onAct: (request: RequestBoardItem, act: QueueAct) => void
-}) {
+function ActButton({ request, act }: { request: RequestBoardItem; act: QueueAct }) {
+  const { onAct } = useQueueCells()
   return (
     <Button
       variant="outline"
@@ -348,7 +350,8 @@ function ActButton({
 }
 
 /** What closed the request, as the phone's last line: «оплачено 29 окт.», «отказ: …». */
-function OutcomeLine({ request, now }: { request: RequestBoardItem; now: Date }) {
+function OutcomeLine({ request }: { request: RequestBoardItem }) {
+  const { now } = useQueueCells()
   const outcome = queueOutcome(request)
   if (outcome === null) return null
   const text =
@@ -358,6 +361,27 @@ function OutcomeLine({ request, now }: { request: RequestBoardItem; now: Date })
   return (
     <span className="block truncate text-12 text-ink-3" title={text}>
       {text}
+    </span>
+  )
+}
+
+/** «Подана»: the day, with the year once it is not the current one. */
+function FiledDay({ request }: { request: RequestBoardItem }) {
+  const { now } = useQueueCells()
+  return <span>{filedDay(request.createdAt, now)}</span>
+}
+
+/** The last column of a closed group: the payment date, or the reason in full on hover. */
+function OutcomeCell({ request }: { request: RequestBoardItem }) {
+  const { now } = useQueueCells()
+  const outcome = queueOutcome(request)
+  if (outcome === null) return <span className="text-ink-3">—</span>
+  if (outcome.kind === 'paid') {
+    return <span className="tabular-nums">{calendarDay(outcome.date, now)}</span>
+  }
+  return (
+    <span className="line-clamp-2 whitespace-normal break-words" title={outcome.reason}>
+      {outcome.reason}
     </span>
   )
 }
@@ -388,7 +412,7 @@ function sortableHeader(label: string, sortKey: QueueSortKey, alignEnd = false) 
   return Header
 }
 
-function amountColumn(context: CellContext, size: number, withAct: boolean, stage: QueueStage) {
+function amountColumn(size: number, withAct: boolean, stage: QueueStage) {
   const column: ColumnDef<RequestBoardItem> = {
     id: 'amount',
     size,
@@ -398,11 +422,9 @@ function amountColumn(context: CellContext, size: number, withAct: boolean, stag
       return (
         <div className="space-y-1.5 text-right tabular-nums">
           <div>
-            <AmountCell request={row.original} context={context} />
+            <AmountCell request={row.original} />
           </div>
-          {act === null ? null : (
-            <ActButton request={row.original} act={act} onAct={context.onAct} />
-          )}
+          {act === null ? null : <ActButton request={row.original} act={act} />}
         </div>
       )
     },
@@ -411,12 +433,7 @@ function amountColumn(context: CellContext, size: number, withAct: boolean, stag
 }
 
 /** The phone row: one stacked cell, then the amount with its act under it. */
-function narrowColumns(
-  context: CellContext,
-  stage: QueueStage,
-  slot: GroupSlot,
-): ColumnDef<RequestBoardItem>[] {
-  const { now, onOpen } = context
+function narrowColumns(stage: QueueStage, slot: GroupSlot): ColumnDef<RequestBoardItem>[] {
   return [
     {
       id: 'filed',
@@ -429,32 +446,27 @@ function narrowColumns(
         return (
           <div className="min-w-0 space-y-0.5">
             <div className="flex items-center gap-1.5 text-12 text-ink-3 tabular-nums">
-              <span>{filedDay(request.createdAt, now)}</span>
+              <FiledDay request={request} />
               <span aria-hidden>·</span>
-              <AgeText request={request} now={now} />
+              <AgeText request={request} />
               <RequestSourceLink request={request} compact />
-              <NewMark request={request} now={now} />
+              <NewMark request={request} />
             </div>
             <span className="block truncate text-12 text-ink-2">
               {request.createdByName ?? '—'} → {payee.name}
               {payee.paidSelf ? <span className="text-ink-3"> · заплатил(а) сам(а)</span> : null}
             </span>
-            <TitleCell request={request} onOpen={onOpen} wrap />
-            <OutcomeLine request={request} now={now} />
+            <TitleCell request={request} wrap />
+            <OutcomeLine request={request} />
           </div>
         )
       },
     },
-    amountColumn(context, 140, slot === 'act', stage),
+    amountColumn(140, slot === 'act', stage),
   ]
 }
 
-function wideColumns(
-  context: CellContext,
-  stage: QueueStage,
-  slot: GroupSlot,
-): ColumnDef<RequestBoardItem>[] {
-  const { now, onOpen, onAct } = context
+function wideColumns(stage: QueueStage, slot: GroupSlot): ColumnDef<RequestBoardItem>[] {
   const columns: ColumnDef<RequestBoardItem>[] = [
     {
       id: 'filed',
@@ -465,12 +477,12 @@ function wideColumns(
         return (
           <div className="min-w-0 space-y-0.5">
             <div className="flex items-center gap-1.5 text-ink-2 tabular-nums">
-              <span>{filedDay(request.createdAt, now)}</span>
+              <FiledDay request={request} />
               <RequestSourceLink request={request} compact />
-              <NewMark request={request} now={now} />
+              <NewMark request={request} />
             </div>
             <span className="block text-12">
-              <AgeText request={request} now={now} />
+              <AgeText request={request} />
             </span>
           </div>
         )
@@ -511,7 +523,7 @@ function wideColumns(
       id: 'purpose',
       size: 200,
       header: sortableHeader('На что', 'purpose'),
-      cell: ({ row }) => <TitleCell request={row.original} onOpen={onOpen} wrap={false} />,
+      cell: ({ row }) => <TitleCell request={row.original} wrap={false} />,
     },
   ]
   if (slot === 'act') {
@@ -524,7 +536,7 @@ function wideColumns(
         const act = queueRowAct(stage, true)
         return act === null ? null : (
           <div className="flex justify-end">
-            <ActButton request={row.original} act={act} onAct={onAct} />
+            <ActButton request={row.original} act={act} />
           </div>
         )
       },
@@ -535,21 +547,10 @@ function wideColumns(
       size: slot === 'paid' ? 120 : 170,
       enableSorting: false,
       header: () => <span>{slot === 'paid' ? 'Оплачено' : 'Причина отказа'}</span>,
-      cell: ({ row }) => {
-        const outcome = queueOutcome(row.original)
-        if (outcome === null) return <span className="text-ink-3">—</span>
-        if (outcome.kind === 'paid') {
-          return <span className="tabular-nums">{calendarDay(outcome.date, now)}</span>
-        }
-        return (
-          <span className="line-clamp-2 whitespace-normal break-words" title={outcome.reason}>
-            {outcome.reason}
-          </span>
-        )
-      },
+      cell: ({ row }) => <OutcomeCell request={row.original} />,
     })
   }
-  columns.push(amountColumn(context, 130, false, stage))
+  columns.push(amountColumn(130, false, stage))
   return columns
 }
 
@@ -639,7 +640,6 @@ function QueueGroup({
   rows,
   isCollapsed,
   onToggle,
-  context,
   canApprove,
   narrow,
   sort,
@@ -650,7 +650,6 @@ function QueueGroup({
   rows: RequestBoardItem[]
   isCollapsed: boolean
   onToggle: () => void
-  context: CellContext
   canApprove: boolean
   narrow: boolean
   sort: QueueSort
@@ -659,12 +658,12 @@ function QueueGroup({
 }) {
   const group = QUEUE_GROUPS[stage]
   const bulk = isCollapsed || onBulk === undefined ? null : bulkGroupOf(stage, rows, canApprove)
-  const { currency, now } = context
+  const { currency, now } = useQueueCells()
   const sum = sumInDisplay(rows, currency)
   const slot = groupSlot(stage, canApprove)
   const columns = React.useMemo(
-    () => (narrow ? narrowColumns(context, stage, slot) : wideColumns(context, stage, slot)),
-    [context, narrow, slot, stage],
+    () => (narrow ? narrowColumns(stage, slot) : wideColumns(stage, slot)),
+    [narrow, slot, stage],
   )
   const fresh = rows.filter((request) => isNewInQueue(request, now)).length
   return (
@@ -743,27 +742,20 @@ function QueueGroup({
  * its number and what it is open the request's sheet; a chip counts what the last
  * 24 hours brought.
  */
-function LatestRequestTile({
-  requests,
-  now,
-  context,
-}: {
-  requests: readonly RequestBoardItem[]
-  now: Date
-  context: CellContext
-}) {
+function LatestRequestTile({ requests }: { requests: readonly RequestBoardItem[] }) {
+  const { currency, now, references, onOpen } = useQueueCells()
   const latest = latestRequest(requests, now)
   if (latest === null) return null
   const { request, fresh } = latest
-  const shown = request.display[context.currency]
+  const shown = request.display[currency]
   const amount =
     shown.kind === 'no_rate'
       ? formatOriginalMoney(
           request.amount,
           request.currency,
-          currencyPrecision(context.references.currencies, request.currency),
+          currencyPrecision(references.currencies, request.currency),
         )
-      : formatDisplayMoney(BigInt(shown.amount), context.currency)
+      : formatDisplayMoney(BigInt(shown.amount), currency)
   const payee = queuePayee(request).name
   const age = latestRequestAge(request.createdAt, now)
   return (
@@ -779,7 +771,7 @@ function LatestRequestTile({
           aria-label={`Открыть последнюю заявку №${request.id}`}
           title={queueRowTitle(request).title}
           className="my-1 block h-auto max-w-full truncate border-0 p-0 text-left text-14 font-medium text-ink-1"
-          onClick={() => context.onOpen(request)}
+          onClick={() => onOpen(request)}
         >
           {`№${request.id} · ${queueRowTitle(request).title}`}
         </Button>
@@ -893,7 +885,7 @@ export function RequestsQueue({
   )
   const authors = React.useMemo(() => queueAuthors(requests), [requests])
   const stale = rateStaleness(fx.latestRateDate, fx.today)
-  const context = React.useMemo<CellContext>(
+  const cells = React.useMemo<QueueCells>(
     () => ({ currency, now, references, onOpen, onAct }),
     [currency, now, references, onOpen, onAct],
   )
@@ -923,7 +915,6 @@ export function RequestsQueue({
           [stage]: !(current[stage] ?? QUEUE_GROUPS[stage].collapsedByDefault),
         }))
       }
-      context={context}
       canApprove={canApprove}
       narrow={narrow}
       sort={sort}
@@ -933,7 +924,7 @@ export function RequestsQueue({
   )
 
   return (
-    <>
+    <QueueCellsContext.Provider value={cells}>
       <div className="grid grid-cols-12 items-stretch gap-3">
         <div role="group" aria-label="Итоги очереди" className="contents">
           {kpis.map((entry) => (
@@ -947,7 +938,7 @@ export function RequestsQueue({
             />
           ))}
         </div>
-        <LatestRequestTile requests={requests} now={now} context={context} />
+        <LatestRequestTile requests={requests} />
       </div>
 
       {/* What narrows the groups stands right over them: whose and which requests first,
@@ -1020,7 +1011,7 @@ export function RequestsQueue({
       ) : (
         groups.map(renderGroup)
       )}
-    </>
+    </QueueCellsContext.Provider>
   )
 }
 

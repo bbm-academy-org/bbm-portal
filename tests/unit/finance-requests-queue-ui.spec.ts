@@ -516,6 +516,23 @@ describe('the queue row carries what the replaced table carried (#480, #517)', (
     expect(within(sheet).getByRole('heading', { name: 'Монтаж' })).toBeTruthy()
   })
 
+  it('gives the focus back to the row that opened the sheet, a re-read in between included', async () => {
+    const view = renderScreen()
+    const opener = screen.getByRole('button', { name: /^Заявка №2: / })
+    opener.focus()
+    fireEvent.click(opener)
+    await screen.findByRole('dialog')
+    // An attached receipt re-reads the board under the open sheet.
+    refine.custom.data = snapshot({
+      requests: QUEUE.map((row) => (row.id === 2 ? { ...row, snapshot: 'token-2' } : row)),
+    })
+    view.rerender(React.createElement(RequestsBoardScreen))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Закрыть' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(opener.isConnected).toBe(true)
+    await waitFor(() => expect(document.activeElement).toBe(opener))
+  })
+
   it('a long note truncates inside its column and stays readable in full on hover', () => {
     const note = 'Очень длинный комментарий '.repeat(12).trim()
     refine.custom.data = snapshot({ requests: [item({ id: 1, note })] })

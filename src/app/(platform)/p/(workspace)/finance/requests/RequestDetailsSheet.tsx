@@ -75,6 +75,7 @@ import {
   type SheetForm,
 } from './request-sheet-model'
 import { RequestSourceLink } from './RequestSourceLink'
+import { useReturnFocus } from '../FinanceSheet'
 import { useSheetOverlayMark } from './sheet-overlay'
 
 /** The act names the endpoint takes (`POST …/requests/:id/actions`). */
@@ -852,6 +853,7 @@ export function RequestDetailsSheet({
   today,
   pending,
   opening,
+  opener,
   actFailure,
   uploading,
   uploadFailure,
@@ -868,6 +870,8 @@ export function RequestDetailsSheet({
   today: string
   pending: boolean
   opening: SheetOpening
+  /** The control that opened it: the focus goes back there, however often the sheet re-keyed. */
+  opener: React.RefObject<HTMLElement | null>
   /** The last act's refusal, verbatim — shown in the form that sent it. */
   actFailure?: string
   uploading: boolean
@@ -878,6 +882,7 @@ export function RequestDetailsSheet({
   onClose: () => void
 }) {
   useSheetOverlayMark()
+  const focus = useReturnFocus(opener)
   const currency = useDisplayCurrency()
   // Initialised, not synchronised: the screen re-keys this component on the
   // request and its opening, so a row act MOUNTS the sheet with its form open.
@@ -933,6 +938,7 @@ export function RequestDetailsSheet({
   return (
     <Sheet open onOpenChange={(open) => (open ? undefined : onClose())}>
       <SheetContent
+        {...focus}
         side="right"
         showCloseButton={false}
         className="w-full gap-0 overflow-y-auto sm:max-w-lg"

@@ -238,6 +238,8 @@ export function RequestsBoardScreen() {
   )
 
   const [showLiabilities, setShowLiabilities] = React.useState(false)
+  // What opened the details sheet, across its re-keys and the edit form that replaces it.
+  const opener = React.useRef<HTMLElement | null>(null)
   const [selectedId, setSelectedId] = React.useState<number | null>(null)
   const [opening, setOpening] = React.useState<SheetOpening>(null)
   const [actFailure, setActFailure] = React.useState<string | undefined>(undefined)
@@ -619,6 +621,7 @@ export function RequestsBoardScreen() {
    * the request opened before (review of #564, S2).
    */
   function openSheet(id: number, next: SheetOpening) {
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
     setActFailure(undefined)
     setUploadFailure(undefined)
     setRefusedForm(null)
@@ -805,6 +808,7 @@ export function RequestsBoardScreen() {
           today={fx.today}
           pending={mutation.isPending}
           opening={opening ?? refusedForm}
+          opener={opener}
           actFailure={actFailure}
           uploading={uploading}
           uploadFailure={uploadFailure}

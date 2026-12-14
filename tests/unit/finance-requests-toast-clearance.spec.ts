@@ -68,6 +68,7 @@ function sheet() {
     today: '2026-11-18',
     pending: false,
     opening: null,
+    opener: { current: null },
     uploading: false,
     onAct: vi.fn(),
     onAttach: vi.fn(),
