@@ -18,17 +18,10 @@ import {
 } from '@/ui/form'
 import { Input } from '@/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/select'
-import { Separator } from '@/ui/separator'
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from '@/ui/sheet'
 import { Textarea } from '@/ui/textarea'
+import { cn } from '@/ui/utils'
 
+import { FinanceSheet, FinanceSheetBody, FinanceSheetFoot, FinanceSheetHead } from '../FinanceSheet'
 import type { RequestBoardItem, RequestBoardReferences } from './request-board-contract'
 import { useSheetOverlayMark } from './sheet-overlay'
 import {
@@ -43,14 +36,20 @@ import {
 
 const NONE = '—'
 
+/** One question of the form: its heading, then the fields that answer it. */
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="space-y-4">
-      <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{title}</h3>
+    <section className="flex flex-col gap-4 border-t border-line pt-5 first:border-0 first:pt-0">
+      <h3 className="text-14 font-semibold text-ink-1">{title}</h3>
       {children}
     </section>
   )
 }
+
+/** Two answers abreast, each with what it opens under it; one under the other on a phone. */
+const PAIR = 'grid items-start gap-x-4 gap-y-4 sm:grid-cols-2'
+const COLUMN = 'flex min-w-0 flex-col gap-4'
+const HINT = 'text-12 text-pretty text-ink-3'
 
 /**
  * «Новая заявка» — the EARS-508 field contract as a form, in the SAME sheet the
@@ -95,6 +94,7 @@ export function RequestFormSheet({
   canNameCompanyAccount,
   pending,
   failure,
+  opener,
   onSubmit,
   onClose,
 }: {
@@ -110,6 +110,8 @@ export function RequestFormSheet({
   canNameCompanyAccount: boolean
   pending: boolean
   failure?: string
+  /** Set when the form stands in for the details sheet: what had opened that one. */
+  opener?: React.RefObject<HTMLElement | null>
   onSubmit: (value: RequestFormValue) => void
   onClose: () => void
 }) {
@@ -156,25 +158,23 @@ export function RequestFormSheet({
   const productMode = productFieldMode(references, purposeId, projectId)
 
   return (
-    <Sheet open onOpenChange={(open) => (open ? undefined : onClose())}>
-      <SheetContent
-        data-bbm-ui
-        side="right"
-        showCloseButton={false}
-        className="w-full overflow-y-auto sm:max-w-lg"
-      >
-        <SheetHeader>
-          <SheetTitle>
-            {request === undefined ? 'Новая заявка' : `Заявка №${request.id}`}
-          </SheetTitle>
-          <SheetDescription>
-            Заявка на расход: что купили, сколько и кому. Документ прикладывается к карточке после
-            сохранения.
-          </SheetDescription>
-        </SheetHeader>
-
-        <Form {...form}>
-          <form className="space-y-6 px-4 pb-4" onSubmit={form.handleSubmit(onSubmit)} noValidate>
+    <FinanceSheet
+      open
+      onOpenChange={(open) => (open ? undefined : onClose())}
+      width="details"
+      opener={opener}
+    >
+      <Form {...form}>
+        <form
+          className="flex min-h-0 flex-1 flex-col"
+          onSubmit={form.handleSubmit(onSubmit)}
+          noValidate
+        >
+          <FinanceSheetHead
+            title={request === undefined ? 'Новая заявка' : `Заявка №${request.id}`}
+            description="Заявка на расход: что купили, сколько и кому. Документ прикладывается к карточке после сохранения."
+          />
+          <FinanceSheetBody className="flex flex-col gap-5">
             {failure ? (
               <Alert variant="destructive" role="alert">
                 <AlertDescription>{failure}</AlertDescription>
@@ -182,140 +182,151 @@ export function RequestFormSheet({
             ) : null}
 
             <Section title="Что и зачем">
-              <FormField
-                control={form.control}
-                name="purposeId"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Назначение</FormLabel>
-                    <Select
-                      value={field.value === '' ? NONE : field.value}
-                      disabled={pending}
-                      onValueChange={(value) => field.onChange(value === NONE ? '' : value)}
-                    >
-                      <FormControl>
-                        <SelectTrigger className="w-full min-w-0">
-                          <SelectValue placeholder="Выберите назначение" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent data-bbm-ui>
-                        <SelectItem value={NONE}>Нет подходящего — предложу новое</SelectItem>
-                        {references.purposes.map((purpose) => (
-                          <SelectItem key={purpose.id} value={String(purpose.id)}>
-                            {purpose.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              {purposeId === '' ? (
-                <FormField
-                  control={form.control}
-                  name="purposeProposal"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Предложение назначения</FormLabel>
-                      <FormControl>
-                        <Input
-                          {...field}
+              <div className={PAIR}>
+                <div className={COLUMN}>
+                  <FormField
+                    control={form.control}
+                    name="purposeId"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Назначение</FormLabel>
+                        <Select
+                          value={field.value === '' ? NONE : field.value}
                           disabled={pending}
-                          placeholder="Например: аренда студии"
-                        />
-                      </FormControl>
-                      <FormDescription>
-                        Предложение уйдёт админу в справочники; заявка ждёт, пока назначение не
-                        появится.
-                      </FormDescription>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              ) : null}
+                          onValueChange={(value) => field.onChange(value === NONE ? '' : value)}
+                        >
+                          <FormControl>
+                            <SelectTrigger className="w-full min-w-0">
+                              <SelectValue placeholder="Выберите назначение" />
+                            </SelectTrigger>
+                          </FormControl>
+                          <SelectContent>
+                            <SelectItem value={NONE}>Нет подходящего — предложу новое</SelectItem>
+                            {references.purposes.map((purpose) => (
+                              <SelectItem key={purpose.id} value={String(purpose.id)}>
+                                {purpose.name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
 
-              <FormField
-                control={form.control}
-                name="projectId"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Проект</FormLabel>
-                    <Select value={field.value} disabled={pending} onValueChange={field.onChange}>
-                      <FormControl>
-                        <SelectTrigger className="w-full min-w-0">
-                          <SelectValue placeholder="Выберите проект" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent data-bbm-ui>
-                        {references.projects.map((project) => (
-                          <SelectItem key={project.id} value={String(project.id)}>
-                            {project.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+                  {purposeId === '' ? (
+                    <FormField
+                      control={form.control}
+                      name="purposeProposal"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Предложение назначения</FormLabel>
+                          <FormControl>
+                            <Input
+                              {...field}
+                              disabled={pending}
+                              placeholder="Например: аренда студии"
+                            />
+                          </FormControl>
+                          <FormDescription className={HINT}>
+                            Предложение уйдёт админу в справочники; заявка ждёт, пока назначение не
+                            появится.
+                          </FormDescription>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  ) : null}
+                </div>
+                <div className={COLUMN}>
+                  <FormField
+                    control={form.control}
+                    name="projectId"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Проект</FormLabel>
+                        <Select
+                          value={field.value}
+                          disabled={pending}
+                          onValueChange={field.onChange}
+                        >
+                          <FormControl>
+                            <SelectTrigger className="w-full min-w-0">
+                              <SelectValue placeholder="Выберите проект" />
+                            </SelectTrigger>
+                          </FormControl>
+                          <SelectContent>
+                            {references.projects.map((project) => (
+                              <SelectItem key={project.id} value={String(project.id)}>
+                                {project.name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
 
-              {productMode === 'empty' ? (
-                <FormField
-                  control={form.control}
-                  name="productId"
-                  render={() => (
-                    <FormItem>
-                      <FormLabel>Продукт</FormLabel>
-                      <Select disabled value={NONE}>
-                        <FormControl>
-                          <SelectTrigger className="w-full min-w-0">
-                            <SelectValue placeholder="У проекта нет продуктов" />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent data-bbm-ui>
-                          <SelectItem value={NONE}>У проекта нет продуктов</SelectItem>
-                        </SelectContent>
-                      </Select>
-                      <FormDescription>{productEmptyFact(references, projectId)}</FormDescription>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              ) : null}
+                  {productMode === 'empty' ? (
+                    <FormField
+                      control={form.control}
+                      name="productId"
+                      render={() => (
+                        <FormItem>
+                          <FormLabel>Продукт</FormLabel>
+                          <Select disabled value={NONE}>
+                            <FormControl>
+                              <SelectTrigger className="w-full min-w-0">
+                                <SelectValue placeholder="У проекта нет продуктов" />
+                              </SelectTrigger>
+                            </FormControl>
+                            <SelectContent>
+                              <SelectItem value={NONE}>У проекта нет продуктов</SelectItem>
+                            </SelectContent>
+                          </Select>
+                          <FormDescription className={HINT}>
+                            {productEmptyFact(references, projectId)}
+                          </FormDescription>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  ) : null}
 
-              {productMode === 'options' ? (
-                <FormField
-                  control={form.control}
-                  name="productId"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Продукт</FormLabel>
-                      <Select
-                        value={field.value === '' ? NONE : field.value}
-                        disabled={pending}
-                        onValueChange={(value) => field.onChange(value === NONE ? '' : value)}
-                      >
-                        <FormControl>
-                          <SelectTrigger className="w-full min-w-0">
-                            <SelectValue placeholder="Выберите продукт" />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent data-bbm-ui>
-                          <SelectItem value={NONE}>Без продукта</SelectItem>
-                          {products.map((product) => (
-                            <SelectItem key={product.id} value={String(product.id)}>
-                              {product.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              ) : null}
+                  {productMode === 'options' ? (
+                    <FormField
+                      control={form.control}
+                      name="productId"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Продукт</FormLabel>
+                          <Select
+                            value={field.value === '' ? NONE : field.value}
+                            disabled={pending}
+                            onValueChange={(value) => field.onChange(value === NONE ? '' : value)}
+                          >
+                            <FormControl>
+                              <SelectTrigger className="w-full min-w-0">
+                                <SelectValue placeholder="Выберите продукт" />
+                              </SelectTrigger>
+                            </FormControl>
+                            <SelectContent>
+                              <SelectItem value={NONE}>Без продукта</SelectItem>
+                              {products.map((product) => (
+                                <SelectItem key={product.id} value={String(product.id)}>
+                                  {product.name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  ) : null}
+                </div>
+              </div>
 
               <FormField
                 control={form.control}
@@ -357,7 +368,7 @@ export function RequestFormSheet({
                           placeholder="https://chat.bbm.academy/bbm/pl/…"
                         />
                       </FormControl>
-                      <FormDescription>
+                      <FormDescription className={HINT}>
                         Необязательно. Пост в Mattermost или другое место, где трату обсуждали, — в
                         заявке появится ссылка «Источник».
                       </FormDescription>
@@ -403,7 +414,7 @@ export function RequestFormSheet({
                             <SelectValue />
                           </SelectTrigger>
                         </FormControl>
-                        <SelectContent data-bbm-ui>
+                        <SelectContent>
                           {references.currencies.map((row) => (
                             <SelectItem key={row.code} value={row.code}>
                               {row.code}
@@ -417,63 +428,63 @@ export function RequestFormSheet({
                 />
               </div>
 
-              <FormField
-                control={form.control}
-                name="counterpartyId"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Контрагент</FormLabel>
-                    <Select
-                      value={field.value === '' ? NONE : field.value}
-                      disabled={pending}
-                      onValueChange={(value) => field.onChange(value === NONE ? '' : value)}
-                    >
-                      <FormControl>
-                        <SelectTrigger className="w-full min-w-0">
-                          <SelectValue placeholder="Выберите контрагента" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent data-bbm-ui>
-                        <SelectItem value={NONE}>Нет в списке — впишу нового</SelectItem>
-                        {references.counterparties.map((row) => (
-                          <SelectItem key={row.id} value={String(row.id)}>
-                            {row.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+              <div className={cn(PAIR, counterpartyId !== '' && 'sm:grid-cols-1')}>
+                <FormField
+                  control={form.control}
+                  name="counterpartyId"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Контрагент</FormLabel>
+                      <Select
+                        value={field.value === '' ? NONE : field.value}
+                        disabled={pending}
+                        onValueChange={(value) => field.onChange(value === NONE ? '' : value)}
+                      >
+                        <FormControl>
+                          <SelectTrigger className="w-full min-w-0">
+                            <SelectValue placeholder="Выберите контрагента" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value={NONE}>Нет в списке — впишу нового</SelectItem>
+                          {references.counterparties.map((row) => (
+                            <SelectItem key={row.id} value={String(row.id)}>
+                              {row.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
 
-              {/* EARS-508/532 asks for ONE counterparty — picked from the
+                {/* EARS-508/532 asks for ONE counterparty — picked from the
                   reference or created inline. The select above answers that
                   question; the free text only exists for the answer it cannot
                   give, exactly as the purpose / proposal pair above. Standing
                   under a picked counterparty it asked the same question twice
                   and never said which of the two would be filed (#388). */}
-              {counterpartyId === '' ? (
-                <FormField
-                  control={form.control}
-                  name="counterpartyName"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Новый контрагент</FormLabel>
-                      <FormControl>
-                        <Input {...field} disabled={pending} placeholder="Название" />
-                      </FormControl>
-                      <FormDescription>
-                        Появится в справочнике: заявка будет числиться за ним.
-                      </FormDescription>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              ) : null}
+                {counterpartyId === '' ? (
+                  <FormField
+                    control={form.control}
+                    name="counterpartyName"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Новый контрагент</FormLabel>
+                        <FormControl>
+                          <Input {...field} disabled={pending} placeholder="Название" />
+                        </FormControl>
+                        <FormDescription className={HINT}>
+                          Появится в справочнике: заявка будет числиться за ним.
+                        </FormDescription>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                ) : null}
+              </div>
             </Section>
-
-            <Separator />
 
             <Section title="Как оплачено">
               <FormField
@@ -508,9 +519,9 @@ export function RequestFormSheet({
                         }}
                       />
                     </FormControl>
-                    <div className="space-y-1">
+                    <div className="flex flex-col gap-0.5">
                       <FormLabel>Уже потрачено</FormLabel>
-                      <FormDescription>
+                      <FormDescription className={HINT}>
                         {alreadyPaid
                           ? 'Деньги уже ушли; это подтверждение траты — назовите счёт и дату.'
                           : 'Деньги ещё не двигались. Счёт списания и дату впишет финансовая роль в момент проведения.'}
@@ -522,14 +533,14 @@ export function RequestFormSheet({
               />
 
               {alreadyPaid ? (
-                <div className="space-y-4 border-l-2 pl-4">
+                <div className="flex flex-col gap-4 rounded-md bg-raised p-4">
                   {/* DECISION 36 — the company-account branch is a role's. A
                       submitter holding neither finance role is not shown a
                       choice they cannot make; they are TOLD what was filed,
                       because a silently-set fact that creates a debt to them is
                       exactly the kind of thing a form must say out loud. */}
                   {canNameCompanyAccount ? null : (
-                    <p className="text-sm text-muted-foreground">
+                    <p className="text-13 text-pretty text-ink-2">
                       Оформлено как оплаченное своими средствами: BBM останется должен эту сумму —
                       долг попадёт в «Обязательства». Списание с корпоративного счёта оформляет
                       финансовая роль.
@@ -551,9 +562,9 @@ export function RequestFormSheet({
                               }}
                             />
                           </FormControl>
-                          <div className="space-y-1">
+                          <div className="flex flex-col gap-0.5">
                             <FormLabel>Оплачено своими средствами</FormLabel>
-                            <FormDescription>
+                            <FormDescription className={HINT}>
                               BBM останется должен эту сумму — долг попадёт в «Обязательства».
                             </FormDescription>
                             <FormMessage />
@@ -563,109 +574,115 @@ export function RequestFormSheet({
                     />
                   ) : null}
 
-                  {personalFunds || !canNameCompanyAccount ? null : (
-                    <FormField
-                      control={form.control}
-                      name="accountId"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Счёт списания</FormLabel>
-                          <Select
-                            value={field.value === '' ? NONE : field.value}
-                            disabled={pending}
-                            onValueChange={(value) => field.onChange(value === NONE ? '' : value)}
-                          >
-                            <FormControl>
-                              <SelectTrigger className="w-full min-w-0">
-                                <SelectValue placeholder="Выберите счёт" />
-                              </SelectTrigger>
-                            </FormControl>
-                            <SelectContent data-bbm-ui>
-                              <SelectItem value={NONE}>Не выбран</SelectItem>
-                              {references.accounts.map((row) => (
-                                <SelectItem key={row.id} value={String(row.id)}>
-                                  {row.name} · {row.currency}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                  )}
-
-                  {crossCurrency ? (
-                    <FormField
-                      control={form.control}
-                      name="paidAmount"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Списано со счёта, {account.currency}</FormLabel>
-                          <FormControl>
-                            <Input
-                              {...field}
-                              inputMode="decimal"
+                  <div className={PAIR}>
+                    {personalFunds || !canNameCompanyAccount ? null : (
+                      <FormField
+                        control={form.control}
+                        name="accountId"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Счёт списания</FormLabel>
+                            <Select
+                              value={field.value === '' ? NONE : field.value}
                               disabled={pending}
-                              placeholder="0,00"
-                            />
+                              onValueChange={(value) => field.onChange(value === NONE ? '' : value)}
+                            >
+                              <FormControl>
+                                <SelectTrigger className="w-full min-w-0">
+                                  <SelectValue placeholder="Выберите счёт" />
+                                </SelectTrigger>
+                              </FormControl>
+                              <SelectContent>
+                                <SelectItem value={NONE}>Не выбран</SelectItem>
+                                {references.accounts.map((row) => (
+                                  <SelectItem key={row.id} value={String(row.id)}>
+                                    {row.name} · {row.currency}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                    )}
+
+                    {crossCurrency ? (
+                      <FormField
+                        control={form.control}
+                        name="paidAmount"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Списано со счёта, {account.currency}</FormLabel>
+                            <FormControl>
+                              <Input
+                                {...field}
+                                inputMode="decimal"
+                                disabled={pending}
+                                placeholder="0,00"
+                              />
+                            </FormControl>
+                            <FormDescription className={HINT}>
+                              Счёт в {account.currency}, документ в {currency} — нужна фактически
+                              списанная сумма.
+                            </FormDescription>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                    ) : null}
+
+                    <FormField
+                      control={form.control}
+                      name="occurredOn"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Дата движения денег</FormLabel>
+                          <FormControl>
+                            <Input {...field} type="date" disabled={pending} />
                           </FormControl>
-                          <FormDescription>
-                            Счёт в {account.currency}, документ в {currency} — нужна фактически
-                            списанная сумма.
+                          <FormDescription className={HINT}>
+                            День, когда деньги действительно ушли, — не дата документа.
                           </FormDescription>
                           <FormMessage />
                         </FormItem>
                       )}
                     />
-                  ) : null}
-
-                  <FormField
-                    control={form.control}
-                    name="occurredOn"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Дата движения денег</FormLabel>
-                        <FormControl>
-                          <Input {...field} type="date" disabled={pending} />
-                        </FormControl>
-                        <FormDescription>
-                          День, когда деньги действительно ушли, — не дата документа.
-                        </FormDescription>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
+                  </div>
                 </div>
               ) : null}
             </Section>
+          </FinanceSheetBody>
 
-            <SheetFooter className="gap-2 px-0">
-              <div className="flex flex-row flex-wrap items-center gap-2">
-                <Button
-                  type="submit"
-                  disabled={pending || blockReason !== null}
-                  aria-describedby={blockReason === null ? undefined : 'submit-block-reason'}
+          {/* HELPER TEXT, NOT A TOOLTIP. A tooltip on a disabled button is
+                unreachable by pointer (a `disabled` control fires no pointer
+                events) exactly while it is needed, and a reason worth showing
+                is worth showing without being asked. */}
+          <FinanceSheetFoot
+            note={
+              blockReason === null ? null : (
+                <p
+                  id="submit-block-reason"
+                  className="min-w-0 text-12 text-pretty text-ink-3 sm:flex-1"
                 >
-                  {pending ? 'Сохраняем…' : 'Подать заявку'}
-                </Button>
-                <Button type="button" variant="outline" disabled={pending} onClick={onClose}>
-                  Отмена
-                </Button>
-              </div>
-              {/* HELPER TEXT, NOT A TOOLTIP. A tooltip on a disabled button is
-                  unreachable by pointer (a `disabled` control fires no pointer
-                  events) exactly while it is needed, and a reason worth showing
-                  is worth showing without being asked. */}
-              {blockReason === null ? null : (
-                <p id="submit-block-reason" className="text-sm text-muted-foreground">
                   {blockReason}
                 </p>
-              )}
-            </SheetFooter>
-          </form>
-        </Form>
-      </SheetContent>
-    </Sheet>
+              )
+            }
+          >
+            <Button type="button" variant="outline" disabled={pending} onClick={onClose}>
+              Отмена
+            </Button>
+            <Button
+              type="submit"
+              disabled={pending || blockReason !== null}
+              aria-describedby={blockReason === null ? undefined : 'submit-block-reason'}
+            >
+              {pending ? 'Сохраняем…' : 'Подать заявку'}
+            </Button>
+          </FinanceSheetFoot>
+        </form>
+      </Form>
+    </FinanceSheet>
   )
 }

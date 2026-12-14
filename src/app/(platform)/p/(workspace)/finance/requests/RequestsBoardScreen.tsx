@@ -787,6 +787,7 @@ export function RequestsBoardScreen() {
           canNameCompanyAccount={permissions.canEnter || permissions.canApprove}
           pending={mutation.isPending}
           failure={formFailure}
+          opener={editing === undefined ? undefined : opener}
           onSubmit={fileRequest}
           onClose={() => setFormFor(null)}
         />

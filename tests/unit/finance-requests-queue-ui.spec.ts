@@ -948,7 +948,8 @@ describe('the details sheet of the queue (EARS-542…548, EARS-563)', () => {
     const row = within(paid).getByText('Оплачено в октябре').closest('tr')!
     expect(within(row).getByText('без чека')).toBeTruthy()
     const sheet = await openSheet(/^Заявка №7:/)
-    expect(within(sheet).getByText('без чека')).toBeTruthy()
+    // The mark in the head, and the payment step of the timeline.
+    expect(within(sheet).getAllByText('без чека')).toHaveLength(2)
   })
 
   it('EARS-563: a posted USD payment carries «Курс против рынка» — Рынок, Факт, Переплата — and $ changes the amounts, not the %', async () => {

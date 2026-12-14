@@ -124,12 +124,22 @@ export function FinanceSheetBody({ className, ...props }: React.ComponentProps<'
 
 /**
  * The actions, the primary one last at the right edge; on a phone they share the width,
- * and where they do not fit one line the primary takes the top one.
+ * and where they do not fit one line the primary takes the top one. `note` says what
+ * stands between the reader and the act, beside the button it explains.
  */
-export function FinanceSheetFoot({ children }: { children: React.ReactNode }) {
+export function FinanceSheetFoot({
+  note,
+  children,
+}: {
+  note?: React.ReactNode
+  children: React.ReactNode
+}) {
   return (
-    <div className="flex flex-wrap-reverse gap-2 border-t border-line px-5 py-3 *:flex-1 sm:flex-wrap sm:justify-end sm:*:flex-none">
-      {children}
+    <div className="flex flex-col gap-x-6 gap-y-2 border-t border-line px-5 py-3 sm:flex-row sm:items-center">
+      {note}
+      <div className="flex flex-wrap-reverse gap-2 *:flex-1 sm:ml-auto sm:flex-wrap sm:justify-end sm:*:flex-none only:sm:ml-0 only:sm:flex-1">
+        {children}
+      </div>
     </div>
   )
 }

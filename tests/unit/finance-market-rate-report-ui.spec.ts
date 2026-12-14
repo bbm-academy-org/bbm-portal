@@ -200,9 +200,9 @@ afterEach(() => cleanup())
 
 describe('the words (EARS-559/564)', () => {
   it('EARS-564: Переплата carries its sign, months read as words, counts as Russian plurals', () => {
-    expect(formatOverpayment('18400', 'RUB')).toBe('+184,00 ₽')
-    expect(formatOverpayment('-18400', 'RUB')).toBe('−184,00 ₽')
-    expect(formatOverpayment('0', 'USD')).toBe('0,00 $')
+    expect(formatOverpayment('18400', 'RUB')).toBe('+184,00\u00a0₽')
+    expect(formatOverpayment('-18400', 'RUB')).toBe('−184,00\u00a0₽')
+    expect(formatOverpayment('0', 'USD')).toBe('0,00\u00a0$')
     expect(monthLabel('2026-11')).toBe('Ноябрь 2026')
     expect(measuredLabel({ payments: 2, chains: 1 })).toBe('2 платежа · 1 конвертация')
     expect(measuredLabel({ payments: 5, chains: 0 })).toBe('5 платежей')
@@ -340,7 +340,7 @@ describe('the breakdowns (EARS-565)', () => {
     expect(link.getAttribute('href')).toBe('/p/finance/requests?request=1')
     expect(within(sheet).getByText('Конвертация · RUB → USDT → USD')).toBeTruthy()
     expect(sheet.textContent).toContain('13.11.2026')
-    expect(sheet.textContent).toContain('100 000,00 ₽ → 1 050,00 $')
+    expect(sheet.textContent).toMatch(/100\s000,00\s₽ → 1\s050,00\s\$/)
     expect(figures(sheet, '+184,00 ₽').length).toBeGreaterThan(0)
     for (const name of ['Факт', 'Рынок', 'Переплата'])
       expect(within(sheet).getByRole('columnheader', { name })).toBeTruthy()
