@@ -1618,7 +1618,10 @@ or delete path anywhere, and is never stored (EARS-553); correcting a wrong
 Owner walkthrough on a live stand, after the go and the build. The
 walkthrough runs on F2's own surfaces (`/p/finance/requests`,
 `/p/finance/intake`) — where a step wants the F1b balances card or the F3
-register, that dependency is named in the step:
+register, that dependency is named in the step.
+_(Amended 2026-12-14 by spec 736 (#736): `/p/finance/intake` is not built. Its
+list of unposted items is the view «Ждут проведения» of the operations register,
+`/p/finance/operations`, spec 736 EARS-925.)_
 
 1. **Two roles exist and bite.** Sign in as a member with neither role:
    `/p/finance/requests` lets you file a request with an invoice attached and
@@ -1628,6 +1631,10 @@ register, that dependency is named in the step:
    `finance-entry` to a test user (an IdP console act —
    `infra/dev-stand/idp/bootstrap.md` §5a) — the intake list opens, the
    approve actions are still refused (EARS-501).
+   _(Amended 2026-12-14 by spec 736 EARS-925 (#736): the intake half is walked in
+   the register's view «Ждут проведения». Without either finance role the view is
+   not available; with `finance-entry` it opens, and the approve actions are
+   still refused.)_
 2. **Request → approval → books, one act.** File a request «уже оплачено» in
    THB paid from a RUB card (both amounts), receipt attached; as an approver,
    «Одобрить и отметить оплату» — one act, the item shows `posted` with your

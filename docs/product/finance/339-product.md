@@ -225,8 +225,8 @@ the right column of the operations register, vendored in
   values and a reason, or cancel one that never happened; the old entry, the
   reversal and the new one all stay visible and linked. _(owner, 2026-12-14,
   #736: correction only by reversal, with the history visible. A wrong
-  article, project or payee is fixed by the same act — owner, 2026-12-14, answer
-  to question 1 of spec 736. A request's
+  article, project or payee is fixed by the same act — owner, 2026-12-14, his
+  decision on «Исправить» in spec 736, «Decisions taken with the go». A request's
   payment and a reimbursement join with #742, under the owner's rule of
   2026-12-01, #630: a request is never rewritten to fit its payment)_
 
