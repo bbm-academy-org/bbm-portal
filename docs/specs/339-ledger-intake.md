@@ -549,7 +549,8 @@ a declared clause.
   _(Pending the owner's go on #736, spec 736
   (`docs/specs/736-finance-workspace-wave-1.md`): an item may come to have
   several operations, at most one of them in force. A correction keeps the item posted
-  and points it at the new operation; a reversal returns it to the queue or
+  and points it at the new operation, changing the payment facts of a request
+  and never what was requested (EARS-945); a reversal returns it to the queue or
   closes it (EARS-942…944). Until that go this clause stands as written.)_
 - **EARS-506.** IF an intake item has no attached document, THEN the system
   shall refuse to post it through direct entry (#389) or the automated
@@ -1080,7 +1081,9 @@ the corpus's «потерялась в канале» case).
   _(Pending the owner's go on #736, spec 736
   (`docs/specs/736-finance-workspace-wave-1.md`): the guard ignores an operation
   that has been fully reversed (EARS-930), and a correction is checked by
-  EARS-948 instead. Until that go
+  EARS-948 instead; an actual amount that differs from the requested one is
+  recorded beside it, in the same currency too, in the shape #519 brings
+  (EARS-929). Until that go
   this clause stands as written.)_
 - **EARS-544.** WHEN the owner submits «Отметить возврат» on a
   `personal_funds` request with the date, the account the refund left and

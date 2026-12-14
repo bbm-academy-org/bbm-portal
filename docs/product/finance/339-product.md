@@ -222,8 +222,10 @@ The manual-entry surface still needs a Stage-A pick vendored into
   the single act are `agent-proposed`)_
 - **US-30** — As the approver, I correct a posted operation by giving the right
   values and a reason, or cancel one that never happened; the old entry, the
-  reversal and the new one all stay visible and linked. _(owner, 2026-12-14,
-  #736: correction only by reversal, with the history visible. What becomes of
+  reversal and the new one all stay visible and linked, and a request keeps what
+  it asked for. _(owner, 2026-12-14,
+  #736: correction only by reversal, with the history visible; owner, 2026-12-01: a
+  request is never rewritten to fit its payment. What becomes of
   a request whose payment is cancelled, and how a wrong article is fixed, are
   questions 1 and 2 of spec 736, not decided yet)_
 
