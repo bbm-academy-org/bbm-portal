@@ -24,6 +24,7 @@ import type { PlatformTx } from '@/lib/platform/db/transaction'
 
 import { FinanceRefusal } from '../core/errors'
 import { requireAccount, type FinanceAccountView } from '../references'
+import { standingReversalOf } from '../reversal-chain'
 
 export type IntakeAccountFacts = Pick<
   FinanceAccountView,
@@ -173,6 +174,25 @@ export function formatMinorUnits(amount: bigint, currency: string): string {
 }
 
 /**
+ * The debt lives only while the operation that recorded it is in force: a
+ * reversal cancels the liability, so there is nothing left to repay. Null when
+ * the debt stands; otherwise the reason. The caller holds the item's row lock,
+ * which `reverseOperation` also takes, so the answer cannot go stale under it.
+ */
+export async function reversedDebtRefusal(
+  tx: PlatformTx,
+  item: { id: number; source: string; operationId: number | null },
+): Promise<string | null> {
+  if (item.operationId === null) return null
+  const reversalId = await standingReversalOf(tx, item.operationId)
+  if (reversalId === null) return null
+  return (
+    `Расход по ${item.source === 'request' ? 'заявке' : 'позиции'} #${item.id} сторнирован ` +
+    `операцией #${reversalId}: долга перед участником больше нет, возвращать нечего (EARS-528).`
+  )
+}
+
+/**
  * EARS-528 (revised 2026-11-17): every non-`backfill` liability transfer names
  * the posted `personal_funds` item it settles, of the same member, in that
  * item's liability currency and for exactly its liability amount, and no other
@@ -224,6 +244,8 @@ export async function assertIntakeSettlement(
         'возмещением можно только записанный долг (EARS-528, EARS-513).',
     )
   }
+  const reversed = await reversedDebtRefusal(tx, settled)
+  if (reversed !== null) throw new FinanceRefusal(reversed)
   if (settled.memberId !== state.memberId) {
     throw new FinanceRefusal(
       `Позиция #${settled.id} — долг другого участника: возмещение гасит долг того участника, ` +
