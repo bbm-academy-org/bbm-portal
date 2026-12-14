@@ -550,7 +550,7 @@ a declared clause.
   (`docs/specs/736-finance-workspace-wave-1.md`): an item may come to have
   several operations, at most one of them in force. A correction keeps the item posted
   and points it at the new operation, changing the payment facts of a request
-  and never what was requested (EARS-945); a reversal returns it to the queue or
+  and never what was requested (EARS-955); a reversal returns it to the queue or
   closes it (EARS-942…944). Until that go this clause stands as written.)_
 - **EARS-506.** IF an intake item has no attached document, THEN the system
   shall refuse to post it through direct entry (#389) or the automated
