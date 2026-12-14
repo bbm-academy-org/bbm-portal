@@ -190,4 +190,17 @@ describe('/p/finance F1b overview (spec 338 EARS-325)', () => {
     expect(html).toContain('href="/p/finance/reports/market-rate"')
     expect(html.indexOf('Курс против рынка')).toBeLessThan(html.indexOf('>Заявки<'))
   })
+
+  it('#545: «Работа с исполнителями» is the last link of the header row', async () => {
+    const page = await import('@/app/(platform)/p/(workspace)/finance/page')
+    const html = renderToStaticMarkup(await page.default({ searchParams: Promise.resolve({}) }))
+
+    const row = [...html.matchAll(/<a[^>]*href="(\/p\/finance\/[^"]+)"[^>]*>([^<]+)<\/a>/g)]
+    expect(row.map(([, href, label]) => [label, href])).toEqual([
+      ['Бюджет BBM', '/p/finance/reports/budget'],
+      ['Курс против рынка', '/p/finance/reports/market-rate'],
+      ['Заявки', '/p/finance/requests'],
+      ['Работа с исполнителями', '/p/finance/contractor-process'],
+    ])
+  })
 })

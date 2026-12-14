@@ -52,7 +52,8 @@ export default async function FinancePage({
             собираются сделать». One is never read without reaching for the
             other, so the link lives at the title's right edge (#388). */}
         {/* «Курс против рынка» sits beside «Заявки» (spec 339 EARS-564, #559)
-            until F3 (#340) gives the reports their own navigation. */}
+            until F3 (#340) gives the reports their own navigation; the map of
+            the work with contractors (#545) closes the row. */}
         <div className="flex flex-wrap gap-2">
           <Button asChild variant="outline">
             <Link href="/p/finance/reports/budget">Бюджет BBM</Link>
@@ -62,6 +63,9 @@ export default async function FinancePage({
           </Button>
           <Button asChild variant="outline">
             <Link href="/p/finance/requests">Заявки</Link>
+          </Button>
+          <Button asChild variant="outline">
+            <Link href="/p/finance/contractor-process">Работа с исполнителями</Link>
           </Button>
         </div>
       </div>
