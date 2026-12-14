@@ -16,6 +16,7 @@ import { KpiTile } from '@/ui/kpi-tile'
 import { Panel } from '@/ui/panel'
 import { RankedBars } from '@/ui/ranked-bars'
 import { Sparkline } from '@/ui/sparkline'
+import { cn } from '@/ui/utils'
 
 vi.mock('@/ui/fonts/plex', () => ({ PLEX_FONT_VARS: 'plex-latin plex-cyrillic plex-ext' }))
 vi.mock('@/auth', () => ({
@@ -26,6 +27,13 @@ vi.mock('next/navigation', () => ({ usePathname: () => '/p/finance/reports/budge
 afterEach(cleanup)
 
 const readRepo = (path: string) => readFileSync(resolve(__dirname, '../..', path), 'utf8')
+
+describe('cn and the type scale', () => {
+  it('keeps a scale size beside an ink colour, and lets it replace a stock size', () => {
+    expect(cn('text-12 text-ink-3')).toBe('text-12 text-ink-3')
+    expect(cn('text-sm text-muted-foreground', 'text-20 text-ink-1')).toBe('text-20 text-ink-1')
+  })
+})
 
 describe('the language tokens (src/ui/theme.css)', () => {
   const code = readRepo('src/ui/theme.css').replace(/\/\*[\s\S]*?\*\//g, '')
@@ -279,9 +287,7 @@ describe('the finance shell — option A, sidebar navigation', () => {
 
   it('keeps the padded content column for the sections not yet composed in the language', async () => {
     const requests = await import('@/app/(platform)/p/(workspace)/finance/requests/layout')
-    const marketRate =
-      await import('@/app/(platform)/p/(workspace)/finance/reports/market-rate/layout')
-    for (const layout of [requests, marketRate]) {
+    for (const layout of [requests]) {
       const host = document.createElement('div')
       host.innerHTML = renderToStaticMarkup(
         layout.default({ children: h('div', { id: 'section-child' }) }),
@@ -302,7 +308,10 @@ describe('the finance shell — option A, sidebar navigation', () => {
     ]) {
       const host = document.createElement('div')
       host.innerHTML = html
-      expect((host.firstElementChild as HTMLElement).className).toMatch(/\bpx-5\b/)
+      const root = host.firstElementChild as HTMLElement
+      // The loading state draws the page-head strip edge to edge, so each of its bands pads itself.
+      const bands = /\bpx-5\b/.test(root.className) ? [root] : [...root.children]
+      for (const band of bands) expect(band.className).toMatch(/\bpx-5\b/)
     }
   })
 })

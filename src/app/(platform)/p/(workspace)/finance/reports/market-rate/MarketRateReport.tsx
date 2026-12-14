@@ -3,7 +3,6 @@
 import type { HttpError } from '@refinedev/core'
 import { useTable } from '@refinedev/react-table'
 import type { ColumnDef } from '@tanstack/react-table'
-import { XIcon } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import React from 'react'
@@ -14,21 +13,18 @@ import type {
   MarketReportPeriodKey,
   MarketReportRow,
 } from '@/lib/finance/fx/market-report'
-import { Badge } from '@/ui/badge'
+import { Amount, type AmountSize } from '@/ui/amount'
 import { Button } from '@/ui/button'
+import { useIsMobile } from '@/ui/hooks/use-mobile'
+import { KpiChip, KpiTile } from '@/ui/kpi-tile'
+import { Panel } from '@/ui/panel'
 import { DataTable } from '@/ui/refine-ui/data-table/data-table'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/select'
-import {
-  Sheet,
-  SheetClose,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from '@/ui/sheet'
-import { Tabs, TabsList, TabsTrigger } from '@/ui/tabs'
 import { cn } from '@/ui/utils'
 
+import { FinanceSheet, FinanceSheetBody, FinanceSheetHead, LEDGER_TABLE } from '../../FinanceSheet'
+import { PageBody, PageHead } from '../../PageHead'
+import { SegmentedTabs } from '../../SegmentedTabs'
 import { formatDate } from '../../requests/constants'
 import type { DisplayCurrencyCode } from '../../requests/request-board-contract'
 import {
@@ -44,13 +40,14 @@ import {
   headline,
   keepInitialsTogether,
   leftOutNotes,
+  measuredCount,
   measuredLabel,
   monthLabel,
   periodHref,
   requestHref,
   splitMeasuredRows,
   unmeasuredReason,
-  wordingVariant,
+  wordingTone,
 } from './market-rate-view'
 
 /**
@@ -106,23 +103,26 @@ const serverStoredCurrency = () => null
 
 // ── the phone layout ────────────────────────────────────────────────────────
 
-/** Below the kit's mobile breakpoint (768 px) a row is one stacked cell. */
+/**
+ * Below 1024 px a page row is one stacked cell: beside the sidebar a 768 px screen
+ * leaves ~440 px of panel, less than the five columns take.
+ */
 function subscribeNarrow(listener: () => void): () => void {
   if (typeof window.matchMedia !== 'function') return () => {}
-  const query = window.matchMedia('(max-width: 767px)')
+  const query = window.matchMedia('(max-width: 1023px)')
   query.addEventListener('change', listener)
   return () => query.removeEventListener('change', listener)
 }
 
 function readNarrow(): boolean {
-  return typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 767px)').matches
+  return typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 1023px)').matches
 }
 
 // ── cells ────────────────────────────────────────────────────────────────────
 
 function Wording({ percentTenths, wording }: { percentTenths: string | null; wording: string }) {
-  if (percentTenths === null) return <span className="text-muted-foreground">—</span>
-  return <Badge variant={wordingVariant(percentTenths)}>{wording}</Badge>
+  if (percentTenths === null) return DASH
+  return <KpiChip tone={wordingTone(percentTenths)}>{wording}</KpiChip>
 }
 
 /** An amount never breaks between its digits or before its currency sign. */
@@ -130,7 +130,20 @@ function Num({ children }: { children: React.ReactNode }) {
   return <span className="whitespace-nowrap tabular-nums">{children}</span>
 }
 
-const DASH = <span className="text-muted-foreground">—</span>
+const DASH = <span className="text-ink-3">—</span>
+
+/** An amount of a table, in the language's figure (`Amount`), at the table's own size. */
+function Figure({
+  text,
+  size = 's',
+  className,
+}: {
+  text: string
+  size?: AmountSize
+  className?: string
+}) {
+  return <Amount text={text} size={size} className={className} />
+}
 
 function rowTitle(row: MarketReportRow): string {
   return row.kind === 'month' ? monthLabel(row.label) : row.label
@@ -153,10 +166,10 @@ function FactMarketLines({
 }) {
   return (
     <>
-      <p className="text-xs text-muted-foreground">
+      <p className="text-12 text-ink-3">
         Факт <Num>{formatMoney(fact, currency)}</Num>
       </p>
-      <p className="text-xs text-muted-foreground">
+      <p className="text-12 text-ink-3">
         Рынок <Num>{formatMoney(market, currency)}</Num>
       </p>
     </>
@@ -174,23 +187,23 @@ function rowColumns(
   const label: ColumnDef<MarketReportRow> = {
     id: 'label',
     header: firstHeader,
-    footer: () => <span className="font-medium">Итого</span>,
-    size: narrow ? 230 : 280,
+    footer: () => 'Итого',
+    size: narrow ? 160 : 200,
     cell: ({ row: { original: row } }) => {
       const notes = leftOutNotes(row, row.figures[currency].noDisplayRate, currency)
       return (
         <div className="min-w-0 space-y-0.5">
           <Button
             variant="link"
-            className="h-auto max-w-full justify-start truncate p-0 text-left font-medium"
+            className="h-auto max-w-full justify-start truncate border-0 p-0 text-left text-13 font-medium"
             onClick={() => onOpen(row)}
           >
             {rowTitle(row)}
           </Button>
           {row.route !== null ? (
-            <p className="truncate text-xs text-muted-foreground">{row.route}</p>
+            <p className="truncate text-12 text-ink-3">{row.route}</p>
           ) : row.kind === 'chain' ? (
-            <p className="text-xs text-muted-foreground">Конвертация</p>
+            <p className="text-12 text-ink-3">Конвертация</p>
           ) : null}
           {narrow && hasSum(row, row.figures[currency]) ? (
             <FactMarketLines
@@ -199,9 +212,7 @@ function rowColumns(
               currency={currency}
             />
           ) : null}
-          {notes.length > 0 ? (
-            <p className="text-xs text-muted-foreground">{notes.join(' · ')}</p>
-          ) : null}
+          {notes.length > 0 ? <p className="text-12 text-ink-3">{notes.join(' · ')}</p> : null}
           {narrow && hasSum(row, row.figures[currency]) ? (
             <div className="pt-1">
               <Wording percentTenths={row.percentTenths} wording={row.wording} />
@@ -222,14 +233,18 @@ function rowColumns(
       header: () => <Right>{header}</Right>,
       size,
       footer: () => (
-        <Right className="font-medium">
-          {hasSum(total, totals) ? <Num>{format(totals[id], currency)}</Num> : DASH}
+        <Right>
+          {hasSum(total, totals) ? (
+            <Figure text={format(totals[id], currency)} className="font-semibold" />
+          ) : (
+            DASH
+          )}
         </Right>
       ),
       cell: ({ row: { original: row } }) => (
         <Right>
           {hasSum(row, row.figures[currency]) ? (
-            <Num>{format(row.figures[currency][id], currency)}</Num>
+            <Figure text={format(row.figures[currency][id], currency)} />
           ) : (
             DASH
           )}
@@ -237,16 +252,16 @@ function rowColumns(
       ),
     }
   }
-  if (narrow) return [label, money('overpayment', 'Переплата', 120)]
+  if (narrow) return [label, money('overpayment', 'Переплата', 110)]
   return [
     label,
-    money('fact', 'Факт', 140),
-    money('market', 'Рынок', 140),
-    money('overpayment', 'Переплата', 140),
+    money('fact', 'Факт', 120),
+    money('market', 'Рынок', 120),
+    money('overpayment', 'Переплата', 120),
     {
       id: 'percent',
       header: 'Против рынка',
-      size: 180,
+      size: 150,
       footer: () => <Wording percentTenths={total.percentTenths} wording={total.wording} />,
       cell: ({ row: { original: row } }) => (
         <Wording percentTenths={row.percentTenths} wording={row.wording} />
@@ -260,7 +275,10 @@ function itemTitle(item: MarketReportItem): React.ReactNode {
     return <span className="font-medium">Конвертация · {item.route}</span>
   }
   return (
-    <Link href={requestHref(item.id)} className="font-medium underline-offset-4 hover:underline">
+    <Link
+      href={requestHref(item.id)}
+      className="font-medium text-brand underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+    >
       <span className="whitespace-nowrap">{`Заявка №${item.id}`}</span>
       {item.payee === null ? '' : ` · ${keepInitialsTogether(item.payee)}`}
     </Link>
@@ -295,67 +313,108 @@ function itemState(item: MarketReportItem, currency: DisplayCurrencyCode): strin
 }
 
 /**
- * The rows behind a table row, in the details sheet. The sheet is the kit's
- * narrow side panel (the requests details sheet's width), so every width gets
- * the stacked two-column form: what and when on the left, Переплата right.
+ * The rows behind a table row, in the details sheet (EARS-565): what and when,
+ * then Факт, Рынок and Переплата on their own right edges, closed by the row's own
+ * sum. On a phone the two sides ride under the operation as short lines.
  */
 function itemColumns(
   currency: DisplayCurrencyCode,
   precisions: Record<string, number>,
+  narrow: boolean,
+  row: MarketReportRow | null,
 ): ColumnDef<MarketReportItem>[] {
-  return [
-    {
-      id: 'what',
-      // Payments and conversions both: «Операция», not «Платёж» (review of #563).
-      header: 'Операция',
-      size: 200,
-      cell: ({ row: { original: item } }) => {
-        const figures = item.figures[currency]
-        const state = itemState(item, currency)
-        return (
-          <div className="min-w-0 space-y-0.5 whitespace-normal">
-            <div>{itemTitle(item)}</div>
-            <p className="text-xs text-muted-foreground">
-              {formatDate(item.date)} · <ItemAmount item={item} precisions={precisions} />
-            </p>
-            {item.subject === 'payment' ? (
-              <p className="text-xs text-muted-foreground">{item.route}</p>
-            ) : null}
-            {figures !== null && state === null ? (
-              <>
-                <FactMarketLines fact={figures.fact} market={figures.market} currency={currency} />
-                <div className="pt-1">
-                  <Wording percentTenths={item.percentTenths} wording={item.wording} />
-                </div>
-              </>
-            ) : null}
+  const totals =
+    row !== null && row.items.length > 1 && hasSum(row, row.figures[currency])
+      ? row.figures[currency]
+      : null
+  const what: ColumnDef<MarketReportItem> = {
+    id: 'what',
+    // Payments and conversions both: «Операция», not «Платёж» (review of #563).
+    header: 'Операция',
+    footer: totals === null ? undefined : () => 'Итого',
+    size: narrow ? 160 : 260,
+    cell: ({ row: { original: item } }) => {
+      const figures = item.figures[currency]
+      const measured = figures !== null && itemState(item, currency) === null
+      return (
+        <div className="min-w-0 space-y-0.5 whitespace-normal">
+          <div>{itemTitle(item)}</div>
+          <p className="text-12 text-ink-3">
+            {formatDate(item.date)} · <ItemAmount item={item} precisions={precisions} />
+          </p>
+          {item.subject === 'payment' ? <p className="text-12 text-ink-3">{item.route}</p> : null}
+          {narrow && measured ? (
+            <>
+              <FactMarketLines fact={figures.fact} market={figures.market} currency={currency} />
+              <div className="pt-1">
+                <Wording percentTenths={item.percentTenths} wording={item.wording} />
+              </div>
+            </>
+          ) : null}
+        </div>
+      )
+    },
+  }
+  const side = (id: 'fact' | 'market', header: string): ColumnDef<MarketReportItem> => ({
+    id,
+    header: () => <Right>{header}</Right>,
+    footer:
+      totals === null
+        ? undefined
+        : () => (
+            <Right>
+              <Figure text={formatMoney(totals[id], currency)} className="font-semibold" />
+            </Right>
+          ),
+    size: 120,
+    cell: ({ row: { original: item } }) => {
+      const figures = itemState(item, currency) === null ? item.figures[currency] : null
+      return (
+        <Right>
+          {figures === null ? DASH : <Figure text={formatMoney(figures[id], currency)} />}
+        </Right>
+      )
+    },
+  })
+  const result: ColumnDef<MarketReportItem> = {
+    id: 'result',
+    header: () => <Right>Переплата</Right>,
+    footer:
+      totals === null
+        ? undefined
+        : () => (
+            <Right>
+              <Figure
+                text={formatOverpayment(totals.overpayment, currency)}
+                className="font-semibold"
+              />
+            </Right>
+          ),
+    size: narrow ? 100 : 150,
+    cell: ({ row: { original: item } }) => {
+      const state = itemState(item, currency)
+      const figures = item.figures[currency]
+      if (state !== null || figures === null) {
+        return <Right className="text-12 whitespace-normal text-ink-3">{state}</Right>
+      }
+      return (
+        <Right className="space-y-1">
+          <div>
+            <Figure
+              text={formatOverpayment(figures.overpayment, currency)}
+              className="font-medium"
+            />
           </div>
-        )
-      },
+          {narrow ? null : (
+            <div>
+              <Wording percentTenths={item.percentTenths} wording={item.wording} />
+            </div>
+          )}
+        </Right>
+      )
     },
-    {
-      id: 'result',
-      header: () => <Right>Переплата</Right>,
-      size: 120,
-      cell: ({ row: { original: item } }) => {
-        const state = itemState(item, currency)
-        const figures = item.figures[currency]
-        return (
-          <Right
-            className={
-              state === null ? undefined : 'text-xs whitespace-normal text-muted-foreground'
-            }
-          >
-            {state !== null || figures === null ? (
-              state
-            ) : (
-              <Num>{formatOverpayment(figures.overpayment, currency)}</Num>
-            )}
-          </Right>
-        )
-      },
-    },
-  ]
+  }
+  return narrow ? [what, result] : [what, side('fact', 'Факт'), side('market', 'Рынок'), result]
 }
 
 // ── the List block, fed with rows the server already computed ──────────────
@@ -390,12 +449,14 @@ function ReportTable<TRow extends { key: string }>({
     },
   })
   return (
-    <DataTable
-      table={table}
-      paginated={false}
-      emptyTitle={emptyTitle}
-      emptyDescription={emptyDescription}
-    />
+    <div className={LEDGER_TABLE}>
+      <DataTable
+        table={table}
+        paginated={false}
+        emptyTitle={emptyTitle}
+        emptyDescription={emptyDescription}
+      />
+    </div>
   )
 }
 
@@ -408,6 +469,7 @@ function ReportTable<TRow extends { key: string }>({
 function Breakdown({
   id,
   title,
+  sub,
   rows,
   columns,
   currency,
@@ -415,6 +477,7 @@ function Breakdown({
 }: {
   id: string
   title: string
+  sub: string
   rows: MarketReportRow[]
   columns: ColumnDef<MarketReportRow>[]
   currency: DisplayCurrencyCode
@@ -422,10 +485,7 @@ function Breakdown({
 }) {
   const { measured, unmeasured } = splitMeasuredRows(rows, currency)
   return (
-    <section aria-labelledby={id} className="space-y-2">
-      <h2 id={id} className="font-heading text-base font-semibold">
-        {title}
-      </h2>
+    <Panel title={title} titleId={id} sub={sub} bodyClassName="pt-1.5">
       {measured.length === 0 ? null : (
         <ReportTable
           rows={measured}
@@ -435,12 +495,12 @@ function Breakdown({
         />
       )}
       {unmeasured.length === 0 ? null : (
-        <ul className="space-y-1">
+        <ul className={cn('space-y-1', measured.length > 0 && 'mt-1 border-t border-line pt-3')}>
           {unmeasured.map((row) => (
-            <li key={row.key} className="text-sm text-muted-foreground">
+            <li key={row.key} className="text-12 text-ink-3">
               <Button
                 variant="link"
-                className="h-auto p-0 align-baseline font-normal text-muted-foreground"
+                className="h-auto border-0 p-0 align-baseline text-12 font-normal text-ink-2"
                 onClick={() => onOpen(row)}
               >
                 {rowTitle(row)}
@@ -451,7 +511,7 @@ function Breakdown({
           ))}
         </ul>
       )}
-    </section>
+    </Panel>
   )
 }
 
@@ -466,6 +526,8 @@ export function MarketRateReport({ report, period, periods, precisions }: Market
   )
   const currency = parseStoredDisplayCurrency(stored)
   const narrow = React.useSyncExternalStore(subscribeNarrow, readNarrow, () => false)
+  // The sheet covers the sidebar, so it turns to the phone's form only on a phone.
+  const mobile = useIsMobile()
   const [opened, setOpened] = React.useState<MarketReportRow | null>(null)
 
   const total = report.total
@@ -478,163 +540,223 @@ export function MarketRateReport({ report, period, periods, precisions }: Market
   // No manual memo: the React Compiler memoizes these on their real inputs.
   const monthColumns = rowColumns(currency, narrow, 'Месяц', total, setOpened)
   const payeeColumns = rowColumns(currency, narrow, 'Кому и каким маршрутом', total, setOpened)
-  const openedColumns = itemColumns(currency, precisions)
+  const openedColumns = itemColumns(currency, precisions, mobile, opened)
+
+  // A row with nothing measured has no Переплата to name (review of #563).
+  const openedHead =
+    opened !== null && hasSum(opened, opened.figures[currency])
+      ? headline(opened.figures[currency].overpayment, currency)
+      : null
 
   // Nothing in the period at all: one quiet line instead of a dash headline
   // over two empty tables (pre-acceptance UX pass, item 8).
   const isEmpty = report.months.length === 0 && report.payees.length === 0
 
   return (
-    <section aria-labelledby="market-rate-heading" className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1
-            id="market-rate-heading"
-            className="font-heading text-2xl font-semibold tracking-tight"
-          >
-            Курс против рынка
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Во что обошлись платежи в валюте и конвертации против курса ЦБ на дату оплаты.
+    <section aria-labelledby="market-rate-heading">
+      <PageHead
+        title="Курс против рынка"
+        titleId="market-rate-heading"
+        back={{ href: '/p/finance', label: 'Финансы' }}
+        sub="платежи в валюте и конвертации против курса ЦБ на дату оплаты"
+        actions={
+          <>
+            <Select
+              value={period}
+              onValueChange={(next) => {
+                setOpened(null)
+                router.push(periodHref(next))
+              }}
+            >
+              <SelectTrigger size="sm" aria-label="Период" className="min-w-48 bg-panel">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent position="popper" align="end">
+                {periods.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <SegmentedTabs
+              label="Валюта отображения"
+              value={currency}
+              options={CURRENCY_OPTIONS}
+              onChange={(next) => writeStoredCurrency(parseStoredDisplayCurrency(next))}
+            />
+          </>
+        }
+      />
+      <PageBody>
+        {isEmpty ? (
+          <p className="rounded-md border border-dashed border-line-strong px-3.5 py-2.5 text-13 text-ink-3">
+            <span className="font-medium text-ink-1">За период нет валютных платежей</span> —
+            выберите другой, например «Всё время».
           </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Select
-            value={period}
-            onValueChange={(next) => {
-              setOpened(null)
-              router.push(periodHref(next))
-            }}
-          >
-            <SelectTrigger aria-label="Период" className="min-w-48">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {periods.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Tabs
-            value={currency}
-            onValueChange={(next) => writeStoredCurrency(parseStoredDisplayCurrency(next))}
-          >
-            <TabsList aria-label="Валюта отображения">
-              {DISPLAY_CURRENCIES.map((option) => (
-                <TabsTrigger key={option.code} value={option.code}>
-                  {option.symbol}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
-        </div>
-      </div>
-
-      {isEmpty ? (
-        <p className="text-sm">
-          <span className="font-medium">За период нет валютных платежей</span>
-          <span className="text-muted-foreground"> — выберите другой, например «Всё время».</span>
-        </p>
-      ) : (
-        <>
-          <div role="group" aria-label="Итого за период" className="space-y-2">
-            <p className="text-sm text-muted-foreground">
-              {`${totalShown ? head.label : 'Переплата'} · ${periodLabel.toLowerCase()}`}
-            </p>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <span className="font-heading text-4xl font-semibold tracking-tight tabular-nums">
-                {totalShown ? head.amount : '—'}
-              </span>
-              <Wording percentTenths={total.percentTenths} wording={total.wording} />
-              {notes.length === 0 ? null : (
-                // Counted, not summed (EARS-560/564) — beside the headline at
-                // body size, so they are read with it (item 9).
-                <ul
-                  aria-label="Не учтено в сумме"
-                  className="flex flex-wrap gap-x-3 text-sm text-foreground"
-                >
-                  {notes.map((note) => (
-                    <li key={note}>{note}</li>
-                  ))}
-                </ul>
-              )}
-            </div>
-            {currency !== 'RUB' && totalShown ? (
-              // EARS-566: the % is the rouble one, so a sum in $ / € may not share its sign.
-              <p className="text-xs text-muted-foreground">% против рынка считается в рублях</p>
-            ) : null}
-            <p className="text-sm">
-              Факт {totalShown ? <Num>{formatMoney(totals.fact, currency)}</Num> : '—'} · Рынок{' '}
-              {totalShown ? <Num>{formatMoney(totals.market, currency)}</Num> : '—'}
-            </p>
-            <p className="text-sm text-muted-foreground">{measuredLabel(total.measured)}</p>
-          </div>
-
-          <Breakdown
-            id="market-rate-months"
-            title="По месяцам"
-            rows={report.months}
-            columns={monthColumns}
-            currency={currency}
-            onOpen={setOpened}
-          />
-          <Breakdown
-            id="market-rate-payees"
-            title="По получателям и маршрутам"
-            rows={report.payees}
-            columns={payeeColumns}
-            currency={currency}
-            onOpen={setOpened}
-          />
-        </>
-      )}
-
-      {opened !== null ? (
-        <Sheet open onOpenChange={(open) => (open ? undefined : setOpened(null))}>
-          <SheetContent
-            data-bbm-ui
-            side="right"
-            showCloseButton={false}
-            className="gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg"
-          >
-            <SheetHeader className="gap-2 pr-12">
-              <SheetTitle className="font-heading text-xl font-semibold tracking-tight">
-                {rowTitle(opened)}
-              </SheetTitle>
-              <SheetDescription>
-                {[
-                  opened.route ?? (opened.kind === 'chain' ? 'Конвертация' : null),
-                  // A row with nothing measured has no Переплата to name (review of #563).
-                  ...(hasSum(opened, opened.figures[currency])
-                    ? [
-                        `Переплата ${formatOverpayment(opened.figures[currency].overpayment, currency)}`,
-                        opened.wording,
-                      ]
+        ) : (
+          <>
+            <div
+              role="group"
+              aria-label="Итого за период"
+              className="grid grid-cols-12 items-stretch gap-3"
+            >
+              <KpiTile
+                className={TILE}
+                label={`${totalShown ? head.label : 'Переплата'} · ${periodLabel.toLowerCase()}`}
+                value={<TileAmount text={totalShown ? head.amount : null} />}
+                notes={[
+                  ...(total.percentTenths === null
+                    ? []
+                    : [
+                        <Wording
+                          key="wording"
+                          percentTenths={total.percentTenths}
+                          wording={total.wording}
+                        />,
+                      ]),
+                  // EARS-566: the % is the rouble one, so a sum in $ / € may not share its sign.
+                  ...(currency !== 'RUB' && totalShown
+                    ? ['% против рынка считается в рублях']
                     : []),
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </SheetDescription>
-              <SheetClose asChild>
-                <Button variant="ghost" size="icon-sm" className="absolute top-3 right-3">
-                  <XIcon />
-                  <span className="sr-only">Закрыть</span>
-                </Button>
-              </SheetClose>
-            </SheetHeader>
-            <div className="px-4 pb-4">
+                ]}
+              />
+              <KpiTile
+                className={TILE}
+                label="Факт"
+                value={<TileAmount text={totalShown ? formatMoney(totals.fact, currency) : null} />}
+                notes={['списано вместе с комиссиями']}
+              />
+              <KpiTile
+                className={TILE}
+                label="Рынок"
+                value={
+                  <TileAmount text={totalShown ? formatMoney(totals.market, currency) : null} />
+                }
+                notes={['то же по курсу ЦБ на дату оплаты']}
+              />
+              <KpiTile
+                className={TILE}
+                label="Измерено"
+                value={
+                  <>
+                    <TileAmount text={measuredCount(total.measured)} />
+                    <div className="text-12 text-ink-3">{measuredLabel(total.measured)}</div>
+                    {notes.length === 0 ? null : (
+                      // Counted, not summed (EARS-560/564): marked, so they are read with the sums.
+                      <ul aria-label="Не учтено в сумме" className="mt-1 flex flex-wrap gap-1.5">
+                        {notes.map((note) => (
+                          <li key={note} className="flex">
+                            <KpiChip tone="warn">{note}</KpiChip>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </>
+                }
+              />
+            </div>
+
+            {/* From 110rem the two tables fit side by side with every column whole. Neither
+                panel stretches to the other: a one-month period would be a mostly empty card. */}
+            <div className="grid grid-cols-1 items-start gap-3 min-[110rem]:grid-cols-2">
+              <div className="contents min-[110rem]:flex min-[110rem]:min-w-0 min-[110rem]:flex-col min-[110rem]:gap-3">
+                <Breakdown
+                  id="market-rate-months"
+                  title="По месяцам"
+                  sub="месяц открывает свои операции"
+                  rows={report.months}
+                  columns={monthColumns}
+                  currency={currency}
+                  onOpen={setOpened}
+                />
+                <Method />
+              </div>
+              <Breakdown
+                id="market-rate-payees"
+                title="По получателям и маршрутам"
+                sub="строка открывает свои операции"
+                rows={report.payees}
+                columns={payeeColumns}
+                currency={currency}
+                onOpen={setOpened}
+              />
+            </div>
+          </>
+        )}
+      </PageBody>
+
+      <FinanceSheet
+        open={opened !== null}
+        onOpenChange={(open) => (open ? undefined : setOpened(null))}
+        width="records"
+      >
+        {opened === null ? null : (
+          <>
+            <FinanceSheetHead
+              title={rowTitle(opened)}
+              description={
+                opened.route ??
+                (opened.kind === 'chain' ? 'Конвертация' : 'Платежи и конвертации месяца')
+              }
+            >
+              {openedHead !== null ? (
+                <div className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-13 text-ink-2">
+                  <TileAmount text={openedHead.amount} />
+                  <span>{openedHead.label.toLowerCase()}</span>
+                  <Wording percentTenths={opened.percentTenths} wording={opened.wording} />
+                </div>
+              ) : null}
+            </FinanceSheetHead>
+            <FinanceSheetBody className="pt-2">
               <ReportTable
                 rows={opened.items}
                 columns={openedColumns}
                 emptyTitle="Платежей нет"
                 emptyDescription="В этой строке нечего показать."
               />
-            </div>
-          </SheetContent>
-        </Sheet>
-      ) : null}
+            </FinanceSheetBody>
+          </>
+        )}
+      </FinanceSheet>
     </section>
+  )
+}
+
+const TILE = 'col-span-12 sm:col-span-6 xl:col-span-3'
+
+const CURRENCY_OPTIONS = DISPLAY_CURRENCIES.map((option) => ({
+  value: option.code,
+  label: option.symbol,
+}))
+
+/** A tile's figure; «—» when the period has nothing to sum, never a 0 (EARS-560). */
+function TileAmount({ text }: { text: string | null }) {
+  return (
+    <Amount
+      text={text ?? '—'}
+      size="xl"
+      tone={text === null ? 'none' : undefined}
+      className={text === null ? undefined : 'text-ink-1'}
+    />
+  )
+}
+
+/** «Как посчитано» — how the figures are made, said once (the budget report's own device). */
+function Method() {
+  return (
+    <Panel className="max-[110rem]:order-last" title="Как посчитано" titleId="market-rate-method">
+      <div className="grid items-start gap-x-8 gap-y-2 text-12 text-pretty text-ink-3 lg:grid-cols-2">
+        <p>Переплата = факт − рынок. Плюс — обмен вышел дороже курса ЦБ, минус — дешевле.</p>
+        <p>
+          Факт — сколько списано со счёта вместе с комиссией. Рынок — сумма документа, а у
+          конвертации сумма, пришедшая на счёт, по курсу ЦБ на дату оплаты.
+        </p>
+        <p>Процент взвешен по суммам: крупный платёж весит больше мелкого.</p>
+        <p>
+          Операции без курса ЦБ или без внесённого факта посчитаны отдельно и в суммы не входят.
+        </p>
+      </div>
+    </Panel>
   )
 }

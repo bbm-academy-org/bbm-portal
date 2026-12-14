@@ -98,6 +98,12 @@ export function measuredLabel(measured: MarketReportStats['measured']): string {
   return parts.length === 0 ? 'ничего не измерено' : parts.join(' · ')
 }
 
+/** «16 операций» — how many payments and conversions the sums hold; null when none. */
+export function measuredCount(measured: MarketReportStats['measured']): string | null {
+  const count = measured.payments + measured.chains
+  return count === 0 ? null : `${count} ${plural(count, 'операция', 'операции', 'операций')}`
+}
+
 /**
  * EARS-560/564/566: what is counted and NOT summed — «без курса: N»,
  * «факт не внесён: N», the items the display currency has no rate for, and a
@@ -152,9 +158,10 @@ export function splitMeasuredRows(
   return { measured, unmeasured }
 }
 
-/** Which kit badge a direction reads in: worse than the market is the warning. */
-export function wordingVariant(percentTenths: string | null): 'destructive' | 'secondary' {
-  return percentTenths !== null && BigInt(percentTenths) > 0n ? 'destructive' : 'secondary'
+/** Which chip a direction reads in; the words beside it always say the same. */
+export function wordingTone(percentTenths: string): 'bad' | 'good' | 'neutral' {
+  const value = BigInt(percentTenths)
+  return value > 0n ? 'bad' : value < 0n ? 'good' : 'neutral'
 }
 
 /** EARS-565: a payment links to its request on the requests screen. */

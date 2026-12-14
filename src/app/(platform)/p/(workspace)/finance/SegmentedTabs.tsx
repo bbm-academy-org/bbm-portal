@@ -1,0 +1,39 @@
+'use client'
+
+import { Tabs, TabsList, TabsTrigger } from '@/ui/tabs'
+
+/**
+ * The language's segmented control (`.seg` of the vendored ds.css) for a choice
+ * held in the page, not in its URL (that one is `SegmentedNav`): the same filled
+ * accent, on the kit's Tabs, so the roving focus and the arrow keys stay.
+ */
+export function SegmentedTabs<TValue extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string
+  value: TValue
+  options: readonly { value: TValue; label: string }[]
+  onChange: (value: TValue) => void
+}) {
+  return (
+    <Tabs value={value} onValueChange={(next) => onChange(next as TValue)}>
+      <TabsList
+        aria-label={label}
+        className="h-auto gap-px overflow-hidden rounded-md border border-line bg-line p-0"
+      >
+        {options.map((option) => (
+          <TabsTrigger
+            key={option.value}
+            value={option.value}
+            className="h-auto rounded-none border-0 bg-panel px-2.5 py-1 text-13 font-normal text-ink-2 hover:bg-raised hover:text-ink-1 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset data-active:bg-primary data-active:text-primary-foreground data-active:shadow-none dark:data-active:border-0 dark:data-active:bg-primary dark:data-active:text-primary-foreground"
+          >
+            {option.label}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+    </Tabs>
+  )
+}

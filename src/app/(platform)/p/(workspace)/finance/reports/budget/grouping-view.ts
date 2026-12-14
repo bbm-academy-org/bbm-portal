@@ -25,6 +25,7 @@ export function groupingView(
       key: line.key,
       name: line.name,
       value: format(line.value),
+      total: format(line.value, true),
       amount: figureValue(line.value, precision),
       share: line.share,
       provisional: line.provisional,

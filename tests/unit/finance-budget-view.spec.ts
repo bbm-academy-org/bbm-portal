@@ -6,6 +6,7 @@ import {
   differenceText,
   figureText,
   formatMoney,
+  groupLimitText,
   limitText,
   parseLimitAmount,
   segmentLabel,
@@ -65,6 +66,13 @@ describe('budget dashboard display helpers', () => {
     expect(parseLimitAmount('abc', 2)).toBeNull()
     expect(limitText(100050n, 2)).toBe('1000,50')
     expect(limitText(100000000n, 2)).toBe('1000000')
+  })
+
+  it('groups the digits of a typed limit, reads it back unchanged, and leaves other text alone', () => {
+    expect(groupLimitText('5000000')).toBe('5\u00a0000\u00a0000')
+    expect(groupLimitText('1 0000,50')).toBe('10\u00a0000,50')
+    expect(parseLimitAmount(groupLimitText('5000000'), 2)).toBe(500000000n)
+    for (const text of ['', 'abc', '-5000']) expect(groupLimitText(text)).toBe(text)
   })
 
   it('keeps the period and the reporting currency in the URL, each omitted at the value read when absent (EARS-721)', () => {

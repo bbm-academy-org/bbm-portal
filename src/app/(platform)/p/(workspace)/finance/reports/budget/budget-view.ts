@@ -200,6 +200,12 @@ export function parseLimitAmount(text: string, precision: number): bigint | null
 }
 
 /** Minor units back into the form's text, for the edit form's prefill. */
+/** A typed limit with its digit groups; anything that is not a plain amount stays as typed. */
+export function groupLimitText(text: string): string {
+  const match = /^(\d+)([.,]\d*)?$/.exec(text.replace(/\s/g, ''))
+  return match === null ? text : `${groupDigits(match[1]!)}${match[2] ?? ''}`
+}
+
 export function limitText(amount: bigint, precision: number): string {
   const digits = amount.toString().padStart(precision + 1, '0')
   if (precision === 0) return digits

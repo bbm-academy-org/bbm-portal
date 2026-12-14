@@ -37,6 +37,18 @@ async function expectClickableInPlace(target: Locator) {
   expect(hit, 'the switch is covered (the sticky top bar?) — the click would scroll').toBe(true)
 }
 
+/** The overlay's computed face and surface are those of a panel on the page under it. */
+async function expectInPageLanguage(page: Page, overlay: Locator) {
+  const look = (element: Element) => {
+    const style = getComputedStyle(element)
+    return { font: style.fontFamily, surface: style.backgroundColor }
+  }
+  // A panel of the page, read without a role: the open overlay hides the page from the tree.
+  const panel = await page.locator('section:has(> div > #budget-monthly-title)').evaluate(look)
+  expect(panel.font, 'the page itself is set in the language').not.toMatch(/^(-apple|system-ui)/)
+  await expect.poll(() => overlay.evaluate(look)).toEqual(panel)
+}
+
 test.describe('budget dashboard (spec 584)', () => {
   test.skip(!memberUsername || !memberPassword, 'E2E_MEMBER_USERNAME / E2E_MEMBER_PASSWORD unset')
 
@@ -78,7 +90,17 @@ test.describe('budget dashboard (spec 584)', () => {
         }),
       )
       .toBeLessThanOrEqual(0)
+    // #728 — the portalled sheet keeps the language of the page that opened it: its face,
+    // its panel surface (not the page's, not the stock white card) and, closed, the focus.
+    await expectInPageLanguage(page, sheet)
+    await page.evaluate(() => document.documentElement.classList.add('dark'))
+    await expectInPageLanguage(page, sheet)
+    await page.evaluate(() => document.documentElement.classList.remove('dark'))
     await page.keyboard.press('Escape')
+    await expect(sheet).toHaveCount(0)
+    await expect(
+      page.getByTestId('budget-breakdown-rows').getByRole('button').first(),
+    ).toBeFocused()
 
     // EARS-721 — one click on the segmented switch travels in the URL and converts every tier,
     // the page staying where it was scrolled to
