@@ -418,7 +418,7 @@ async function readRegister(
        order by place limit ${address.size}
     ),
     own_entries as (
-      select t.group_key, 'spent' as slot, a.currency, -a.amount as amount
+      select t.group_key, 'spent' as slot, a.currency, -a.amount * t.sign as amount
         from listed t join amounts a on a.operation_id = t.id
        where t.active and t.kind = 'expense'
       union all
@@ -427,7 +427,8 @@ async function readRegister(
                   when l.account_kind = 'equity' then 'contributions'
                   when t.kind = 'expense' then 'fee_within'
                   else 'fee_apart' end,
-             l.currency, case when l.account_kind = 'expense' then l.n else -l.n end
+             l.currency,
+             case when l.account_kind = 'expense' then l.raw else -l.raw end
         from listed t join legs l on l.operation_id = t.id
        where t.active
          and (l.account_kind in ('income', 'equity')

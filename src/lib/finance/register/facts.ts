@@ -5,7 +5,8 @@
  * Nothing here is stored: the kind, the amount and «in force» are read from the
  * postings and the reversal chain each time. A reversal's postings are its
  * original's with the sign turned, so they are read with the sign turned back
- * (`n`) and the pair shows one kind.
+ * (`n`) and the pair shows one kind. `ops.sign` turns them again for a sum: a
+ * reversal is in force alone while its original is dated ahead, and gives back.
  *
  * «In force» is spec 338 EARS-340's rule as `activeOperations`
  * (`../current-money.ts`) states it over the operations dated `today` or earlier:
@@ -91,6 +92,7 @@ export function operationFacts(today: string, root?: number): SQL {
     ),
     ops as materialized (
       select o.id, o.occurred_on, o.source, o.reverses, s.root_id, s.active, s.ahead, k.kind,
+             case when s.depth % 2 = 0 then 1 else -1 end as sign,
              coalesce(o.purpose_id, first.purpose_id) as purpose_id,
              i.counterparty_id, i.note, i.created_by as item_author, w.currencies,
              case when k.kind = 'expense' then k.first_expense end as main_posting,

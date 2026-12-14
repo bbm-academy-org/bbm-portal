@@ -2,7 +2,12 @@
 import { sql } from 'drizzle-orm'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
-import { getBudgetDashboard, listAccounts, type BudgetFigure } from '@/lib/finance'
+import {
+  getBudgetDashboard,
+  listAccounts,
+  reverseOperation,
+  type BudgetFigure,
+} from '@/lib/finance'
 import { getBudgetDisplayReading } from '@/lib/finance/budget/reading'
 import { activeOperations } from '@/lib/finance/current-money'
 import {
@@ -624,4 +629,73 @@ describe('paging', () => {
     expect(past.page).toBe(4)
     expect(past.rows).toHaveLength(25)
   }, 60_000)
+})
+
+describe('reversal chains', () => {
+  it('EARS-907: any chain, dated in any order, counts as the dashboard’s replay counts it', async () => {
+    pinMoscowDay(TODAY)
+    await resetRegisterLedger()
+    const refs = await seedRegisterRefs()
+    // A fixed seed: the same chains on every run.
+    let state = 737
+    const random = (below: number) => {
+      state = (state * 48_271) % 2_147_483_647
+      return state % below
+    }
+    const day = () => `2026-12-${String(10 + random(9)).padStart(2, '0')}`
+    // `amount` is what the operation takes out of the account: a reversal gives it back.
+    const facts: {
+      operationId: number
+      occurredOn: string
+      reverses: number | null
+      amount: bigint
+    }[] = []
+    for (let chain = 0; chain < 30; chain += 1) {
+      let occurredOn = day()
+      let reverses: number | null = null
+      let amount = BigInt(1_000 + random(9_000))
+      let id = await direct(refs, {
+        kind: 'expense',
+        amount,
+        purposeId: refs.hosting,
+        projectId: refs.school,
+        occurredOn,
+      })
+      facts.push({ operationId: id, occurredOn, reverses, amount })
+      for (let length = random(6); length > 0; length -= 1) {
+        reverses = id
+        amount = -amount
+        occurredOn = day()
+        id = (await reverseOperation(APPROVER, id, { occurredOn })).id
+        facts.push({ operationId: id, occurredOn, reverses, amount })
+      }
+    }
+    const verdicts = new Set<boolean>()
+    for (let date = 9; date <= 18; date += 1) {
+      const today = `2026-12-${String(date).padStart(2, '0')}`
+      pinMoscowDay(today)
+      const register = await read(at({}, { size: 200 }))
+      expect(register.rows).toHaveLength(facts.length)
+      const active = activeOperations(facts.filter((fact) => fact.occurredOn <= today))
+      const inForce = register.rows.filter((row) => !row.reversed && !row.ahead)
+      expect(
+        inForce.map((row) => row.operationId).sort((a, b) => a - b),
+        today,
+      ).toEqual(active.map((fact) => fact.operationId).sort((a, b) => a - b))
+      const total = active.reduce((sum, fact) => sum + fact.amount, 0n)
+      expect(register.totals.own.expenses, today).toEqual(
+        total === 0n ? [] : [{ currency: 'RUB', amount: total }],
+      )
+      const spent = dashed((await dashboard()).glass.spent)
+      expect(shown(register.totals.expenses), today).toEqual(spent)
+      const figure = await read(at({}, { size: 200, figure: 'spent', cur: 'RUB' }))
+      expect(shown(figure.totals.figure), today).toEqual(spent)
+      // A reversal in force before its original is a credit the dashboard does not model.
+      const modelled = active.every((fact) => fact.amount > 0n)
+      expect('amount' in spent, today).toBe(modelled)
+      if (modelled) expect({ amount: sumRows(figure.rows) }, today).toEqual(spent)
+      verdicts.add(modelled)
+    }
+    expect(verdicts).toEqual(new Set([true, false]))
+  }, 120_000)
 })
