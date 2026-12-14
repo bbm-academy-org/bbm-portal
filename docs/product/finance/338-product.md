@@ -275,6 +275,15 @@ external vendors and a contingency buffer (prior art §4).
   charged into Doctor School's cost, and changing the share recomputes the
   past. _(owner, 2026-12-10, #701,
   correcting the 2026-12-08 record)_
+- **US-28** — As the owner or the person who enters operations, I keep the
+  accounts, articles, purposes, projects, products, payees and currencies in
+  one place inside the finance section, group the articles, and archive what is
+  no longer used without losing it from past operations. _(owner, 2026-12-14,
+  #736 — the directories; the purposes directory, groups and restoring an
+  archived record are `agent-proposed`)_
+- **US-29** — As the owner, I merge two records of the same payee into one and
+  read all their operations under one name, with no operation changed.
+  _(owner, 2026-12-14, #736)_
 
 ## Flows
 
@@ -388,6 +397,9 @@ per-operation report-rate semantics. _(decisions 13, 18; spec 338 EARS-325)_
 - Every inflow that funds BBM is a dated contribution onto a company account:
   it raises that account's balance, never appears as income, and is never an
   opening balance.
+- An archived record is offered in no form and is still named on every past
+  operation.
+- Merging two payees changes no total; only their two lines become one.
 
 ## Out of scope
 
@@ -401,6 +413,8 @@ per-operation report-rate semantics. _(decisions 13, 18; spec 338 EARS-325)_
   current-holdings total — operations register, period cash flow and P&L,
   project/category/product cuts, drill-down, unit cost, break-even and
   capitalization display — F3.
+  _(2026-12-14, #736: the register comes earlier, as screen 1 of the finance
+  workspace — spec 736.)_
 - Payout, token and waterfall mechanics: the profit-share proportions, the
   royalty cascade and the OPEX-tier fork are holding-level questions with open
   owner forks (prior art §2, §3). The ledger records what happened; it does not

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Дерево статей</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="kit/kit.css">
+<script src="kit/fin.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<section class="panel bbmf stickp">
+<div class="ph"><h2>Статьи</h2></div>
+<div class="pb">
+<sc-if value="{{ ready }}" hint-placeholder-val="{{ true }}"><div class="in f" style="margin-bottom:8px;width:100%"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 21l-4.3-4.3M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16"></path></svg><input type="text" value="{{ find }}" onInput="{{ onFind }}" placeholder="Найти статью" aria-label="Найти статью"></div>
+<div class="nl">
+<button type="button" class="{{ allCls }}" onClick="{{ pickAll }}">Все статьи</button>
+<button type="button" class="{{ noneCls }}" onClick="{{ pickNone }}"><span class="muted el">Без статьи</span></button>
+<div class="hd row"><span class="sp">Расходы</span><sc-if value="{{ sums }}" hint-placeholder-val="{{ true }}"><span>₽ за период</span></sc-if></div>
+<sc-for list="{{ cats }}" as="g" hint-placeholder-count="5"><sc-if value="{{ g.show }}" hint-placeholder-val="{{ true }}"><button type="button" class="{{ g.cls }}" onClick="{{ g.pick }}"><span class="sw" style="{{ g.sw }}"></span><span class="el sp">{{ g.name }}</span><sc-if value="{{ g.hasSum }}" hint-placeholder-val="{{ true }}"><span class="t12 ink2 nw">{{ g.sum }}</span></sc-if></button>
+<sc-if value="{{ sums }}" hint-placeholder-val="{{ true }}"><div class="bar" style="margin:0 8px 4px 26px;height:3px"><b style="{{ g.bar }}"></b></div></sc-if></sc-if>
+<sc-for list="{{ g.subs }}" as="s" hint-placeholder-count="2"><button type="button" class="{{ s.cls }}" onClick="{{ s.pick }}"><span class="el sp">{{ s.name }}</span><sc-if value="{{ s.hasSum }}" hint-placeholder-val="{{ true }}"><span class="t12 muted nw">{{ s.sum }}</span></sc-if></button></sc-for></sc-for>
+<div class="hd row"><span class="sp">Доходы</span><span class="chip later">позже</span></div>
+<div class="off">Статей дохода в первой версии нет</div>
+</div></sc-if>
+</div>
+</section>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"sums":{"editor":"boolean","default":true,"tsType":"boolean","section":"Дерево статей"},"cat":{"editor":null},"onCat":{"editor":null},"$preview":{"width":320,"height":820}}'>
+class Component extends DCLogic {
+  state = { find: '' };
+  componentDidMount() { if (!window.BBMFin) this.t = setInterval(() => { if (window.BBMFin) { clearInterval(this.t); this.forceUpdate(); } }, 60); this.mq = window.matchMedia('(min-width: 1701px)'); this.onMq = () => this.setState({ wide: this.mq.matches }); this.onMq(); this.mq.addEventListener('change', this.onMq); }
+  componentWillUnmount() { clearInterval(this.t); if (this.mq) this.mq.removeEventListener('change', this.onMq); }
+  renderVals() {
+    const B = window.BBMFin; if (!B) return { ready: false };
+    const p = this.props, sums = p.sums ?? true, cat = p.cat ?? '', go = p.onCat || (() => {}), q = (this.state.find || '').trim().toLowerCase();
+    const tot = B.sum(B.OPS, B.isOut);
+    const item = (n, base) => { const v = B.sum(B.OPS, o => o.t !== 'tr' && B.inCat(o, n)); return { name: n, raw: v, sum: B.num(Math.round(v)), hasSum: sums && !!v, cls: base + (cat === n ? ' on' : ''), pick: () => go(n) }; };
+    const cats = B.CATS.map(c => {
+      const g = item(c.g, ''), hit = !q || c.g.toLowerCase().includes(q), subs = c.s.filter(s => hit || s.toLowerCase().includes(q)).map(s => item(s, 'sub'));
+      return { ...g, show: hit || subs.length > 0, sw: 'background:var(' + c.c + ')', bar: 'width:' + Math.max(0, g.raw / tot * 100).toFixed(1) + '%;background:var(' + c.c + ')', subs };
+    });
+    return { ready: true, sums, cats, find: this.state.find || '', onFind: e => this.setState({ find: e.target.value }), allCls: cat ? '' : 'on', noneCls: cat === B.NONE ? 'on' : '', pickAll: () => go(''), pickNone: () => go(B.NONE) };
+  }
+}
+</script>
+</body>
+</html>

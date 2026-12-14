@@ -113,8 +113,9 @@ never booked: the ledger and its balances stay on recorded amounts. The
 logic comes from the owner's personal budgeting app («Мой курс против
 рынка»), which shows only the percentage. Requirements: spec 339 §J.
 
-The manual-entry surface still needs a Stage-A pick vendored into
-`design-source/` before any markup (`.claude/rules/design-process.md`).
+The manual-entry surface: picked by the owner on 2026-12-14 (#736), a form in
+the right column of the operations register, vendored in
+`design-source/finance/operations/`.
 
 ## User stories
 
@@ -214,6 +215,20 @@ The manual-entry surface still needs a Stage-A pick vendored into
   it is booked stays as it was. _(owner, 2026-12-08, #701 — history is
   re-derived; the approver-only gate is the lead's, Q10 in spec 338 §E,
   closed 2026-12-10)_
+- **US-29** — As the person who enters operations, I record an expense, an
+  income, a transfer, a conversion or a contribution from one form; holding both
+  finance roles, I do it in one act. _(owner, 2026-12-14, #735: expense, income,
+  transfer, contribution and the payment of a request; conversion and the single
+  act are `agent-proposed`. Paying a request and repaying a member stay on the
+  requests page until #742)_
+- **US-30** — As the approver, I correct a posted operation by giving the right
+  values and a reason, or cancel one that never happened; the old entry, the
+  reversal and the new one all stay visible and linked. _(owner, 2026-12-14,
+  #736: correction only by reversal, with the history visible. A wrong
+  article, project or payee is fixed by the same act — owner, 2026-12-14, his
+  decision on «Исправить» in spec 736, «Decisions taken with the go». A request's
+  payment and a reimbursement join with #742, under the owner's rule of
+  2026-12-01, #630: a request is never rewritten to fit its payment)_
 
 ## Flows
 
@@ -335,6 +350,8 @@ same path as every other source. No existing source changes.
   paid — the agent's fee included — on record.
 - Every operation in the register names the source that produced it.
 - A wrong operation from any source is corrected by reversal, never by editing.
+- A correction names its reason and its author, and the three entries it leaves
+  point at each other.
 - A posted foreign-currency request shows its market cost, its actual cost and
   the overpayment in roubles and percent; a «Курс против рынка» report shows
   the period's total overpayment and its breakdown, and no ledger balance or
