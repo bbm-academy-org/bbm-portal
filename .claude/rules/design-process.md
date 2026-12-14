@@ -177,7 +177,7 @@ It covers every `/p` surface except `/p/world`, which follows its own ruling in
   `formatMoney` in `budget-view.ts`, `formatDisplayMoney` in `request-queue-model.ts`). KPI row and tiers: `kpi-tile.tsx`, `panel.tsx` and
   [spec 584](../../docs/specs/584-budget-dashboard.md) (the tier table, EARS-733).
 - **The artifact** [«Портал BBM — дизайн-система»](https://claude.ai/artifact/SJW5jjkSjzZj47ERuE7988)
-  mirrors it (approved by the owner as a first iteration 2026-12-14, #745; private to his
+  mirrors it (approved by the owner as a first iteration 2026-12-14, #745; private to the owner's
   account). Where they differ, the code wins and the artifact is re-synced. A harness that
   cannot open it works from the code above.
 - **Re-sync trigger:** a merged PR that changes what the artifact shows — a token value or font;
