@@ -374,6 +374,9 @@ export function createRequestFormSchema(
   })
 }
 
+/** The organisation's reporting currency: what most documents are in. */
+const DEFAULT_CURRENCY = 'RUB'
+
 /** A blank form, or the saved request re-opened for an edit (EARS-524). */
 export function requestFormDefaults(
   references: RequestBoardReferences,
@@ -385,7 +388,9 @@ export function requestFormDefaults(
       // a pre-filled one would be a guess the form invented (EARS-533).
       occurredOn: '',
       amount: '',
-      currency: references.currencies[0]?.code ?? 'RUB',
+      currency: references.currencies.some((row) => row.code === DEFAULT_CURRENCY)
+        ? DEFAULT_CURRENCY
+        : (references.currencies[0]?.code ?? DEFAULT_CURRENCY),
       accountId: '',
       paidAmount: '',
       purposeId: '',

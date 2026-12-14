@@ -22,7 +22,13 @@ import { DataTable } from '@/ui/refine-ui/data-table/data-table'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/select'
 import { cn } from '@/ui/utils'
 
-import { FinanceSheet, FinanceSheetBody, FinanceSheetHead, LEDGER_TABLE } from '../../FinanceSheet'
+import {
+  FinanceSheet,
+  FinanceSheetBody,
+  FinanceSheetHead,
+  LEDGER_TABLE,
+  useLastShown,
+} from '../../FinanceSheet'
 import { PageBody, PageHead } from '../../PageHead'
 import { SegmentedTabs } from '../../SegmentedTabs'
 import { formatDate } from '../../requests/constants'
@@ -539,7 +545,8 @@ export function MarketRateReport({ report, period, periods, precisions }: Market
   const narrow = React.useSyncExternalStore(subscribeNarrow, readNarrow, () => false)
   // The sheet covers the sidebar, so it turns to the phone's form only on a phone.
   const mobile = useIsMobile()
-  const [opened, setOpened] = React.useState<MarketReportRow | null>(null)
+  const [selected, setOpened] = React.useState<MarketReportRow | null>(null)
+  const opened = useLastShown(selected)
 
   const total = report.total
   const totals = total.figures[currency]
@@ -699,7 +706,7 @@ export function MarketRateReport({ report, period, periods, precisions }: Market
       </PageBody>
 
       <FinanceSheet
-        open={opened !== null}
+        open={selected !== null}
         onOpenChange={(open) => (open ? undefined : setOpened(null))}
         width="records"
       >

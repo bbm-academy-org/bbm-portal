@@ -583,13 +583,13 @@ describe('the owner sees the latest request (pre-acceptance UX pass, items 1–2
     expect(screen.queryByRole('status', { name: 'Последняя заявка' })).toBeNull()
   })
 
-  it('the group headings carry the tiers: decide / pay primary, reimburse secondary, drafts archived', () => {
+  it('the group headings carry the tiers: decide / pay / reimburse primary, drafts archived', () => {
     renderScreen()
     const tier = (title: string) =>
       within(group(title)).getByRole('heading', { level: 2 }).getAttribute('data-tier')
     expect(tier('Ждёт решения')).toBe('primary')
     expect(tier('К оплате')).toBe('primary')
-    expect(tier('Вернуть сотруднику')).toBe('secondary')
+    expect(tier('Вернуть сотруднику')).toBe('primary')
     expect(tier('Черновики')).toBe('archived')
     pick('Закрытые')
     expect(tier('Оплачено')).toBe('archived')

@@ -35,12 +35,7 @@ import {
   emptyDocumentNote,
   requestPurposeLabel,
 } from './request-board-model'
-import {
-  formatOriginalMoney,
-  queuePayee,
-  queueRowTitle,
-  type QueueStage,
-} from './request-queue-model'
+import { formatOriginalMoney, queuePayee, type QueueStage } from './request-queue-model'
 import {
   createMarkPaidSchema,
   createReimburseSchema,
@@ -51,6 +46,7 @@ import {
   markPaidDefaults,
   marketBlockView,
   mayAttachDocument,
+  noteHasPaymentDetails,
   receiptRefusal,
   refundAccounts,
   refundAmountAfterSwitch,
@@ -61,6 +57,7 @@ import {
   sheetAmount,
   sheetFee,
   sheetFormOf,
+  sheetHeading,
   sheetMeta,
   sheetTimeline,
   toMarkPaidBody,
@@ -1013,14 +1010,9 @@ function RequestDetails({
   const market = marketBlockView(request, currency, references)
   const timeline = sheetTimeline(request)
   const payee = queuePayee(request)
-  // The SAME identifying line as the queue row (review of #564, UX 4): what the
-  // author wrote — the note's first line — else the purpose. The purpose is then a
-  // fact of its own, and «Комментарий» carries on from the heading: nothing the author
-  // wrote is dropped, and nothing is printed twice.
-  const heading = queueRowTitle(request)
+  // The purpose is a fact of its own wherever it is not the heading already.
+  const { title, note } = sheetHeading(request)
   const purpose = requestPurposeLabel(request)
-  const words = request.note?.trim() ?? ''
-  const note = words.startsWith(heading.title) ? words.slice(heading.title.length).trim() : words
   const noReceipt = lacksReceipt(request)
   const mayAttach = mayAttachDocument(request, permissions)
 
@@ -1069,9 +1061,7 @@ function RequestDetails({
           {request.project.name}
           {request.product === null ? '' : ` · ${request.product.name}`}
         </Fact>
-        {heading.title === purpose || purpose === '—' ? null : (
-          <Fact label="Назначение">{purpose}</Fact>
-        )}
+        {title === purpose || purpose === '—' ? null : <Fact label="Назначение">{purpose}</Fact>}
         {request.sourceRef === null ? null : (
           <Fact label="Источник">
             <RequestSourceLink request={request} />
@@ -1112,9 +1102,11 @@ function RequestDetails({
           ) : how.kind === 'details' ? (
             <Note>
               <p>
-                {how.source === 'note'
-                  ? 'Реквизиты есть в комментарии к заявке.'
-                  : 'Реквизиты — в приложенном документе.'}
+                {how.source === 'document'
+                  ? 'Реквизиты — в приложенном документе.'
+                  : noteHasPaymentDetails(note)
+                    ? 'Реквизиты есть в комментарии к заявке.'
+                    : 'Реквизиты есть в заголовке заявки.'}
               </p>
             </Note>
           ) : (
@@ -1299,7 +1291,7 @@ function RequestDetails({
             ) : null}
           </>
         }
-        title={heading.title}
+        title={title}
       >
         <div className="mt-2">
           <Amount text={amount.main} size="xl" />

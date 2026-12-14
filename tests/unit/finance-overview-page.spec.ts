@@ -426,6 +426,21 @@ describe('/p/finance overview in option A (#703: four KPI tiles, four panels)', 
     expect(ahead).not.toContain('декабрь')
   })
 
+  it('«Платежи впереди» drops a payment there is no whole row for, so its link leaves the tab order', async () => {
+    listExpenseRequestsMock.mockResolvedValue(
+      [1, 2, 3, 4, 5, 6].map((id) => request({ id, purposeId: 7 })),
+    )
+    const host = document.createElement('div')
+    host.innerHTML = await render()
+    const rows = [...host.querySelectorAll('[data-testid="overview-ahead"] li')]
+    expect(rows).toHaveLength(5)
+    rows.forEach((row, index) => {
+      expect(row.className).toMatch(/(^|\s)h-13(\s|$)/) // 3.25rem, what the limits count in
+      const limit = /container\(height<([\d.]+)rem\)\]:hidden/.exec(row.className)?.[1]
+      expect(limit).toBe(index === 0 ? undefined : String((index + 1) * 3.25))
+    })
+  })
+
   it('«Последние операции» shows the latest money movements, a transfer as such', async () => {
     listRegisterMock.mockResolvedValue([
       {

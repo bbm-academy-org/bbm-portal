@@ -100,4 +100,17 @@ describe('budget drill-down amounts', () => {
     }
     expect(cellMarkup(false, true, 'value')).toContain(ROW.own)
   })
+
+  it('EARS-718: on a phone every row carries its own amount too, once any operation is in another currency', () => {
+    const rouble = { ...ROW, own: '1\u00a0000,00\u00a0₽', value: '1\u00a0000,00\u00a0₽' }
+    const printed = (own: boolean) => {
+      const column = operationColumns(false, true, { own }).find((c) => c.id === 'value')
+      const cell = column!.cell as (context: { row: { original: BreakdownRowView } }) => ReactNode
+      return (
+        renderToStaticMarkup(cell({ row: { original: rouble } })).split(rouble.value).length - 1
+      )
+    }
+    expect(printed(true)).toBe(2)
+    expect(printed(false)).toBe(1)
+  })
 })

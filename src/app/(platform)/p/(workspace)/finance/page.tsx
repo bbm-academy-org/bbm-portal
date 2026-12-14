@@ -23,7 +23,7 @@ import { Panel } from '@/ui/panel'
 import { Sparkline } from '@/ui/sparkline'
 import { cn } from '@/ui/utils'
 
-import { AHEAD_BODY, AHEAD_LIST, AHEAD_PANEL } from './overview-layout'
+import { AHEAD_BODY, AHEAD_LIST, AHEAD_PANEL, AHEAD_ROWS } from './overview-layout'
 import { accountRows, monthSpend, paymentsAhead, recentOperations } from './overview-view'
 import { PageBody, PageHead } from './PageHead'
 import { BudgetBreakdown } from './reports/budget/BudgetBreakdown'
@@ -45,7 +45,6 @@ import { formatDate } from './requests/constants'
 export const dynamic = 'force-dynamic'
 
 const ROUTE = '/p/finance'
-const AHEAD_ROWS = 5
 const OPERATION_ROWS = 8
 
 export default async function FinancePage({
@@ -256,10 +255,13 @@ export default async function FinancePage({
               <p className="text-13 text-ink-3">Заявок к оплате и на согласовании нет.</p>
             ) : (
               <ul className={AHEAD_LIST}>
-                {ahead.rows.slice(0, AHEAD_ROWS).map((row) => (
+                {ahead.rows.slice(0, AHEAD_ROWS.length).map((row, index) => (
                   <li
                     key={row.id}
-                    className="flex w-full items-baseline gap-3 border-b border-line py-2 text-13 last:border-b-0"
+                    className={cn(
+                      'flex h-13 items-baseline gap-3 border-b border-line py-1.5 text-13 last:border-b-0',
+                      AHEAD_ROWS[index],
+                    )}
                   >
                     <span className="min-w-0 flex-1">
                       <Link

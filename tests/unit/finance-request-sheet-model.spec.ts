@@ -34,6 +34,7 @@ import {
   sheetActs,
   sheetAmount,
   sheetFee,
+  sheetHeading,
   sheetMeta,
   sheetTimeline,
   toBulkBody,
@@ -205,6 +206,29 @@ describe('the details sheet — acts of the stage (EARS-542)', () => {
       number: 'Заявка №12',
       stage: 'К оплате',
     })
+  })
+})
+
+describe('the details sheet — its heading and the comment under it (EARS-542)', () => {
+  it('takes the first line of the note and leaves the rest to the comment', () => {
+    expect(sheetHeading(item({ note: 'Аренда студии\nноябрь' }))).toEqual({
+      title: 'Аренда студии',
+      note: 'ноябрь',
+    })
+    expect(sheetHeading(item({ note: 'Аренда студии' })).note).toBe('')
+  })
+
+  it('shortens a long first line at a word and keeps the whole note in the comment', () => {
+    const note = `${'монтаж стенда '.repeat(140).trim()}\nвторая строка`
+    const heading = sheetHeading(item({ note }))
+    expect(heading.title.length).toBeLessThanOrEqual(121)
+    expect(heading.title).toMatch(/(монтаж|стенда)…$/)
+    expect(heading.note).toBe(note)
+  })
+
+  it('shortens a long line that has no word to stop at', () => {
+    const note = 'a'.repeat(2000)
+    expect(sheetHeading(item({ note }))).toEqual({ title: `${'a'.repeat(120)}…`, note })
   })
 })
 

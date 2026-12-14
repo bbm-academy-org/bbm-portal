@@ -625,13 +625,11 @@ function QueueGroupTable({
 }
 
 /**
- * The group heading carries the tier in size and ink: the decisions and the
- * payments are the page's work, a debt to a colleague the next thing, the drafts
- * and the closed groups the archive.
+ * The group heading carries the tier in size and ink: what is still to be done is
+ * the page's work, the drafts and the closed groups the archive.
  */
 const TIER_HEADING: Record<QueueTier, string> = {
   primary: 'text-16 font-semibold text-ink-1',
-  secondary: 'text-14 font-semibold text-ink-1',
   archived: 'text-13 font-medium text-ink-2',
 }
 

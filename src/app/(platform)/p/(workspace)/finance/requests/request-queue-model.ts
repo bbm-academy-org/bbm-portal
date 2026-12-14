@@ -49,14 +49,14 @@ export type QueueGroup = {
   act: QueueAct | null
   collapsedByDefault: boolean
   /**
-   * How loud the group's heading is (pre-acceptance UX pass): the decisions and
-   * the payments are the work, a debt to a colleague comes next, the drafts
-   * and the closed groups are the archive. The heading carries it, not a box.
+   * How loud the group's heading is (pre-acceptance UX pass): the decisions, the
+   * payments and the debts to colleagues are the work, the drafts and the closed
+   * groups are the archive. The heading carries it, not a box.
    */
   tier: QueueTier
 }
 
-export type QueueTier = 'primary' | 'secondary' | 'archived'
+export type QueueTier = 'primary' | 'archived'
 
 export const QUEUE_GROUPS: Record<QueueStage, QueueGroup> = {
   decide: {
@@ -81,7 +81,7 @@ export const QUEUE_GROUPS: Record<QueueStage, QueueGroup> = {
     hint: 'человек заплатил сам; компания ему должна',
     act: 'mark-reimbursed',
     collapsedByDefault: false,
-    tier: 'secondary',
+    tier: 'primary',
   },
   draft: {
     stage: 'draft',

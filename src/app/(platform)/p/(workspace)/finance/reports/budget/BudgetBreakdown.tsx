@@ -14,7 +14,13 @@ import { KpiChip } from '@/ui/kpi-tile'
 import { RankedBars } from '@/ui/ranked-bars'
 import { cn } from '@/ui/utils'
 
-import { FinanceSheet, FinanceSheetBody, FinanceSheetHead, LEDGER_TABLE } from '../../FinanceSheet'
+import {
+  FinanceSheet,
+  FinanceSheetBody,
+  FinanceSheetHead,
+  LEDGER_TABLE,
+  useLastShown,
+} from '../../FinanceSheet'
 import { SegmentedTabs } from '../../SegmentedTabs'
 
 /**
@@ -109,6 +115,7 @@ const HATCH = 'repeating-linear-gradient(45deg, var(--chart-11) 0 2px, transpare
 function Breakdown({ groupings, periodCaption }: BreakdownProps) {
   const [tab, setTab] = React.useState<(typeof TABS)[number]['value']>('category')
   const [open, setOpen] = React.useState<BreakdownLineView | null>(null)
+  const shown = useLastShown(open)
   const grouping = groupings[tab]
   const tabLabel = TABS.find((t) => t.value === tab)!.label
   return (
@@ -152,22 +159,22 @@ function Breakdown({ groupings, periodCaption }: BreakdownProps) {
         onOpenChange={(value) => !value && setOpen(null)}
         width="records"
       >
-        {open !== null && (
+        {shown !== null && (
           <>
-            <FinanceSheetHead title={open.name} description={`${tabLabel} · ${periodCaption}`}>
+            <FinanceSheetHead title={shown.name} description={`${tabLabel} · ${periodCaption}`}>
               <div className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-13 text-ink-2">
                 <Amount
-                  text={open.value}
-                  withheld={open.amount === null}
+                  text={shown.value}
+                  withheld={shown.amount === null}
                   size="xl"
-                  className={open.amount === null ? undefined : 'text-ink-1'}
+                  className={shown.amount === null ? undefined : 'text-ink-1'}
                 />
-                {open.share !== null && <span>{open.share}% потраченного</span>}
-                {open.provisional && <ProvisionalMark />}
+                {shown.share !== null && <span>{shown.share}% потраченного</span>}
+                {shown.provisional && <ProvisionalMark />}
               </div>
             </FinanceSheetHead>
             <FinanceSheetBody className="pt-2">
-              <OperationsTable line={open} />
+              <OperationsTable line={shown} />
             </FinanceSheetBody>
           </>
         )}
@@ -192,8 +199,8 @@ function Right({ children, className }: { children: React.ReactNode; className?:
  * the 45rem sheet, ~265 px inside the narrowest (320-px) phone — or the table runs
  * out of the sheet and is clipped. A wider sheet spreads the spare room over the
  * columns. Project and counterparty ride under the purpose as one quiet line rather
- * than as two more columns; on a phone the date and the own amount join them,
- * leaving the purpose and the amount. Amounts wrap rather than truncate: an ellipsis
+ * than as two more columns; on a phone the date joins them and the own amount goes
+ * under the value, on every row as the column has it, leaving the purpose and the amount. Amounts wrap rather than truncate: an ellipsis
  * would hide digits, not a label. `total` closes the amount column (the rows add up
  * to it, EARS-718); null draws no footer. `own: false` drops the own-currency column:
  * operations all made in the reporting currency would print every amount twice.
@@ -237,7 +244,7 @@ export function operationColumns(
     cell: ({ row: { original: row } }) => (
       <Right>
         <div className="font-medium break-words">{row.value}</div>
-        {narrow && !exchange && ownDiffers(row) && (
+        {narrow && !exchange && withOwn && row.own !== '' && (
           <div className="text-12 break-words text-ink-3">{row.own}</div>
         )}
         {row.provisional && (

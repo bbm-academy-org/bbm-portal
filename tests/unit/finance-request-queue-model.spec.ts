@@ -462,10 +462,10 @@ describe('the owner finds the latest request (pre-acceptance UX pass, «не в�
 })
 
 describe('the stage groups read as tiers (pre-acceptance UX pass)', () => {
-  it('decide and pay are the primary work, reimburse secondary, drafts and the closed ones archived', () => {
+  it('everything still to be done is the primary work, drafts and the closed ones archived', () => {
     expect(QUEUE_GROUPS.decide.tier).toBe('primary')
     expect(QUEUE_GROUPS.pay.tier).toBe('primary')
-    expect(QUEUE_GROUPS.reimburse.tier).toBe('secondary')
+    expect(QUEUE_GROUPS.reimburse.tier).toBe('primary')
     for (const stage of ['draft', 'paid', 'refused', 'cancelled'] as const) {
       expect(QUEUE_GROUPS[stage].tier).toBe('archived')
     }

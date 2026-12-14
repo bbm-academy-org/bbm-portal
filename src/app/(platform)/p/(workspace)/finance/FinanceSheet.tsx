@@ -27,6 +27,16 @@ export function useReturnFocus(first?: React.RefObject<HTMLElement | null>) {
   }
 }
 
+/**
+ * The record a sheet is about, kept while the sheet slides away: its screen drops the
+ * selection at once, and without this the exit animation would show an empty panel.
+ */
+export function useLastShown<T>(value: T | null): T | null {
+  const [shown, setShown] = React.useState(value)
+  if (value !== null && value !== shown) setShown(value)
+  return value ?? shown
+}
+
 // The kit's `data-[side=right]:sm:max-w-sm` outranks a bare `sm:max-w-*` (#702), so a
 // width is set on the same variant.
 const WIDTH = {
@@ -73,7 +83,8 @@ export function FinanceSheet({
 /**
  * The title, one quiet line of what it counts, then (`children`) the sheet's own figure.
  * A sheet about ONE record names it above the title instead (`lead`: number and state),
- * and its title, the author's own words of any length, steps down to body size.
+ * and its title, the author's own words, steps down to body size. The head does not
+ * scroll: a text of any length is shortened by the caller and read in full in the body.
  */
 export function FinanceSheetHead({
   title,
