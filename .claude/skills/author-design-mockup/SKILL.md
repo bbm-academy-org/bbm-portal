@@ -52,17 +52,28 @@ cannot hold the real content set is not an option.
 sketch or mockup of **any fidelity** that is enough to choose a direction — a
 described layout, a wireframe, a rendered page. Fidelity is not the bar;
 _distinguishability_ is: two options that differ only in wording are one option.
-Where the owner's own Claude Design project is the medium, hand them the material
-they need to work there (content contract, flows, the open question) — in the
-owner's terms, naming who does what in which app, never as a bare tool-name verb.
+
+A mockup of a `/p` surface **starts from the portal design system**
+([`design-process.md`](../../rules/design-process.md) §3) and keeps its page-layout
+rules. Through the artifact tools, read `project/README.md` (how to draw from it),
+`project/tokens.json` and `project/components/*/README.md`; without them, take the
+same values and units from the code §3 names.
+
+Screen mockups and their variants live on one Design canvas,
+[«Платформа BBM — макеты»](https://claude.ai/artifact/T3eSgv28QCPssccrCdA3c9), one
+page per platform section. Other sessions publish there too: re-read the live version
+right before publishing and leave other sections' pages alone. A harness that cannot
+open it draws the options as local HTML files and shows those. When the owner draws
+himself, hand him the material (content contract, flows, the open question) in his
+own terms, naming who does what in which app.
 
 **4. Ask, and record.** Put the choice to the owner as an explicit question and
 **record the answer in the issue** (a comment — that is the artifact). No pick,
 no markup. A handoff's "already approved" is a hypothesis, not the pick — re-ask
 the live owner (task-cycle stage 1; memory `orient-before-acting`).
 
-**5. Vendor the pick into `design-source/`.** The approved artifact becomes a
-file with a provenance row, per
+**5. Vendor the pick into `design-source/`.** The approved artifact (a canvas page
+included: the canvas keeps changing) becomes a file with a provenance row, per
 [`design-source/README.md`](../../../design-source/README.md), in the same task's
 PR. This is the step that makes the pick survive the session. **Every** unit the
 surface renders that has its own design source gets vendored too.

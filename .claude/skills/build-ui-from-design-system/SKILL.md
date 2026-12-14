@@ -17,8 +17,9 @@ standards; it points at where they live and enforces the order of operations:
   registry of settled, reusable element classes, plus the state of the kit —
   `src/ui` exists since #312; whether the registry has rows yet is that file's
   to say.
-- [`.claude/rules/design-process.md`](../../rules/design-process.md) — the two
-  repo rules this skill enforces.
+- [`.claude/rules/design-process.md`](../../rules/design-process.md) — the repo
+  rules this skill enforces; its §3 owns the `/p` design system: source of truth,
+  the artifact that mirrors it, page layout.
 - [`task-cycle`](../task-cycle/SKILL.md) stages **1b** (Stage A) and **5**
   (Stage B) — the owner's two check-ins. This skill never replaces them.
 
@@ -181,7 +182,9 @@ not something to hand over.
 **7. Record Stage-B in the PR.** The PR body's `Stage-B:` line gets the real
 value for its tier, in one of the shapes the table in
 [`design-process.md`](../../rules/design-process.md) §2 owns. Check it with
-`pnpm lint:stage-b <PR>` before merging.
+`pnpm lint:stage-b <PR>` before merging. A diff that changes a token value or a
+kit unit's look or states also owes the artifact re-sync of §3 there, which
+decides the PR's linkage line.
 
 ## Output
 
