@@ -959,8 +959,8 @@ about them one by one, so none is cited as a decision of his own:
   names expense, income, transfer, contribution and the payment of a request;
 - **one person filing, approving and posting in one act** (EARS-924);
 - a correction belongs to the day of the operation, not of the fix, so a past
-  month can change: there the amount moves from one article to the other and the
-  sum stays (EARS-947);
+  month can change (EARS-947). A corrected article moves the amount from one
+  article to the other and the month's sum stays; a corrected amount changes it;
 - the split of delivery: the approved list puts the payment of a request into
   wave 1's entry screen, and this spec leaves it on the requests page; its
   correction and cancellation wait for #742 and its own spec, after #518/#519
