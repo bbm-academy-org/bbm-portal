@@ -26,6 +26,7 @@ export const FINANCE_SECTIONS = [
   { href: '/p/finance/reports/budget', name: 'Бюджет' },
   { href: '/p/finance/requests', name: 'Заявки' },
   { href: '/p/finance/reports/market-rate', name: 'Курс против рынка' },
+  { href: '/p/finance/contractor-process', name: 'Работа с исполнителями' },
 ] as const
 
 function currentHref(pathname: string): string | null {
