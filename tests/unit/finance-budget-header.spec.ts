@@ -118,7 +118,7 @@ describe('EARS-734: the sober runway', () => {
     expect(view(spend, { income: 500n }).runway.months).toBe(view(spend).runway.months)
   })
 
-  it('EARS-734 case 1: withheld while remaining or committed is withheld', () => {
+  it('EARS-734: case 1, withheld while remaining or committed is withheld', () => {
     const spend = { '2026-05': 100n }
     expect(view(spend, { remaining: withheld('USD') }).runway.case).toBe('withheld')
     const { runway } = view(spend, { committed: withheld('KZT') })
@@ -127,12 +127,12 @@ describe('EARS-734: the sober runway', () => {
     expect(view(spend, { limit: 50n, committed: withheld('KZT') }).runway.case).toBe('withheld')
   })
 
-  it('EARS-734 case 2: an exhausted limit comes before a promised one', () => {
+  it('EARS-734: case 2, an exhausted limit comes before a promised one', () => {
     expect(view({ '2026-05': 1_000n }, { committed: known(10n) }).runway.case).toBe('exhausted')
     expect(view({ '2026-05': 1_200n }).runway.case).toBe('exhausted')
   })
 
-  it('EARS-734 case 3: a limit taken by approved requests has no number', () => {
+  it('EARS-734: case 3, a limit taken by approved requests has no number', () => {
     const spend = { '2026-05': 400n }
     const { runway } = view(spend, { committed: known(600n) })
     expect(runway).toMatchObject({ case: 'committed', months: null, free: known(0n) })
@@ -143,17 +143,17 @@ describe('EARS-734: the sober runway', () => {
     )
   })
 
-  it('EARS-734 case 4: withheld while an averaged month is withheld', () => {
+  it('EARS-734: case 4, withheld while an averaged month is withheld', () => {
     expect(view({ '2026-03': withheld('USD'), '2026-05': 10n }).runway.case).toBe('withheld')
     expect(view({ '2026-05': withheld('USD') }).runway.case).toBe('withheld')
   })
 
-  it('EARS-734 case 5: needs one complete month', () => {
+  it('EARS-734: case 5, needs one complete month', () => {
     const { runway } = view({ '2026-06': 10n }, { startsOn: '2026-06-01' })
     expect(runway).toMatchObject({ case: 'needMonth', n: 0, last: null, divisor: null })
   })
 
-  it('EARS-734 case 6: no spend in the averaged months, or a negative burn', () => {
+  it('EARS-734: case 6, no spend in the averaged months, or a negative burn', () => {
     expect(view({ '2026-01': 10n }).runway.case).toBe('noSpend')
     expect(view({ '2026-01': 100n, '2026-05': -10n }).runway.case).toBe('noSpend')
     // a zero last month still divides by a positive average
@@ -201,7 +201,7 @@ describe('EARS-733: the net result', () => {
   })
 })
 
-describe('EARS-733 item 4: «одобрено к оплате»', () => {
+describe('EARS-733: item 4, «одобрено к оплате»', () => {
   const rate = (currency: string, rateDate: string, valueRub: string): FxRate =>
     ({ currency, rateDate, valueRub, nominal: 1 }) as FxRate
   const series = [
