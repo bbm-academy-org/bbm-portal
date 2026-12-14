@@ -75,7 +75,12 @@ export function Sums({ sums, strong = false }: { sums: readonly SumView[]; stron
         </span>
       ))}
       {sum.own !== null && (
-        <span className="ml-1.5 text-12 tabular-nums">
+        <span
+          className={cn(
+            'ml-1.5 text-12 tabular-nums',
+            strong && '@max-[639px]/ops:group-data-[brief=true]/totals:hidden',
+          )}
+        >
           {sum.text === null ? sum.own : `(${sum.own})`}
         </span>
       )}

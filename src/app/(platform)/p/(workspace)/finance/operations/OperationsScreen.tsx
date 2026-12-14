@@ -1,6 +1,6 @@
 'use client'
 
-import { SearchIcon, XIcon } from 'lucide-react'
+import { SearchIcon, SlidersHorizontalIcon, XIcon } from 'lucide-react'
 import { usePathname, useRouter } from 'next/navigation'
 import {
   startTransition,
@@ -39,7 +39,7 @@ import { FinanceSheet, FinanceSheetBody, FinanceSheetHead, useLastShown } from '
 import { SegmentedTabs } from '../SegmentedTabs'
 
 import { ArticlePanel } from './ArticlePanel'
-import { FilterPicker, type FilterOption } from './FilterPicker'
+import { filterClass, FilterPicker, type FilterOption } from './FilterPicker'
 import { CardSteps, OperationCardBody } from './OperationCardBody'
 import {
   ARTICLE_LINE_LABELS,
@@ -104,6 +104,9 @@ export function OperationsScreen({
   const [address, setAddress] = useOptimistic(served)
   const wide = useThreeColumns()
   const busy = address !== served
+  // A phone folds the filters and the long half of the totals; wider, both always stand.
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const [totalsOpen, setTotalsOpen] = useState(false)
 
   const go = useCallback(
     (next: RegisterAddress, step: 'push' | 'replace' = 'replace') => {
@@ -172,6 +175,13 @@ export function OperationsScreen({
     address.invalid.length > 0 ||
     Object.values(address.filters).some((value) => value !== null)
 
+  // The search and the articles have controls of their own, in sight on a phone.
+  const set = [
+    valueOf('from') ?? valueOf('to'),
+    ...(['kind', 'project', 'account', 'counterparty', 'currency', 'source'] as const).map(valueOf),
+    product,
+  ].filter((value) => value !== null).length
+
   const order = register.groups.flatMap((group) => group.rows.map((row) => row.id))
   const at = opened === null ? -1 : order.indexOf(opened)
   // While another card is on its way, the served one is not the one asked for.
@@ -180,6 +190,10 @@ export function OperationsScreen({
     id: opened,
     card: loading ? null : card,
     loading,
+    outside:
+      card === null || loading || at >= 0
+        ? null
+        : outsideText(register.pages > 1, filtered, figure?.status === 'open'),
     previous: at > 0 ? order[at - 1]! : null,
     next: at >= 0 && at < order.length - 1 ? order[at + 1]! : null,
     onOpen: openCard,
@@ -197,7 +211,13 @@ export function OperationsScreen({
     >
       <ArticlePanel
         panel={register.panel}
-        valued={register.valuesAvailable}
+        withheld={
+          register.state === 'not-found'
+            ? 'фильтр не найден'
+            : register.valuesAvailable
+              ? null
+              : 'суммы не посчитаны'
+        }
         value={article}
         onChange={(value) =>
           filter({
@@ -214,71 +234,89 @@ export function OperationsScreen({
       >
         <div className="flex flex-wrap items-center gap-2 px-4 pt-3 @min-[1240px]/ops:gap-1.5 @min-[1640px]/ops:gap-2">
           <SearchBox value={address.filters.q} onChange={(q) => filter({ q })} />
-          <div className="hidden shrink-0 @min-[1240px]/ops:block">
-            <SegmentedTabs<RegisterKind | 'all'>
-              label="Вид операции"
-              value={address.filters.kind ?? 'all'}
-              options={[{ value: 'all', label: 'Все' }, ...KIND_FILTERS]}
-              onChange={(kind) => filter({ kind: kind === 'all' ? null : kind })}
+          <Button
+            variant="outline"
+            aria-expanded={filtersOpen}
+            aria-label={set === 0 ? 'Фильтры' : `Фильтры: выбрано ${set}`}
+            className={cn(filterClass(set > 0), 'shrink-0 @min-[640px]/ops:hidden')}
+            onClick={() => setFiltersOpen(!filtersOpen)}
+          >
+            <SlidersHorizontalIcon aria-hidden className="text-ink-3" />
+            Фильтры
+            {set > 0 && <span className="font-semibold tabular-nums">{set}</span>}
+          </Button>
+          <div
+            className={cn(
+              'flex w-full flex-wrap gap-2 @min-[640px]/ops:contents',
+              !filtersOpen && '@max-[639px]/ops:hidden',
+            )}
+          >
+            <div className="hidden shrink-0 @min-[1240px]/ops:block">
+              <SegmentedTabs<RegisterKind | 'all'>
+                label="Вид операции"
+                value={address.filters.kind ?? 'all'}
+                options={[{ value: 'all', label: 'Все' }, ...KIND_FILTERS]}
+                onChange={(kind) => filter({ kind: kind === 'all' ? null : kind })}
+              />
+            </div>
+            <div className="@min-[1240px]/ops:hidden">
+              <FilterPicker
+                label="Вид"
+                value={valueOf('kind')}
+                options={KIND_FILTERS}
+                onChange={(kind) => filter({ kind: kind as RegisterKind | null })}
+              />
+            </div>
+            <PeriodPicker
+              period={address.filters}
+              today={register.today}
+              onChange={({ from, to }) => filter({ from, to })}
             />
-          </div>
-          <div className="@min-[1240px]/ops:hidden">
             <FilterPicker
-              label="Вид"
-              value={valueOf('kind')}
-              options={KIND_FILTERS}
-              onChange={(kind) => filter({ kind: kind as RegisterKind | null })}
+              label="Проект"
+              value={valueOf('project')}
+              options={[{ value: 'none', label: 'без проекта' }, ...options.projects]}
+              onChange={(value) => filter({ project: idOrNone(value) })}
             />
+            <FilterPicker
+              label="Счёт"
+              value={valueOf('account')}
+              options={options.accounts}
+              onChange={(value) => filter({ account: idOf(value) })}
+            />
+            <FilterPicker
+              label="Контрагент"
+              value={valueOf('counterparty')}
+              options={[{ value: 'none', label: 'без контрагента' }, ...options.counterparties]}
+              onChange={(value) => filter({ counterparty: idOrNone(value) })}
+            />
+            <FilterPicker
+              label="Валюта"
+              value={valueOf('currency')}
+              options={options.currencies}
+              onChange={(currency) => filter({ currency })}
+            />
+            <FilterPicker
+              label="Источник"
+              value={valueOf('source')}
+              options={SOURCES}
+              onChange={(value) => filter({ source: value as RegisterSource | null })}
+            />
+            {product !== null && (
+              <Button
+                variant="outline"
+                className="h-[30px] min-w-0 shrink rounded-md border-brand bg-brand-soft px-2.5 text-13 font-normal dark:border-brand dark:bg-brand-soft"
+                aria-label="Убрать фильтр по продукту"
+                onClick={() => filter({ product: null })}
+              >
+                <span className="text-ink-3">Продукт</span>
+                <span className="max-w-44 min-w-0 truncate">
+                  {labelOf(options.products, product) ?? product}
+                </span>
+                <XIcon aria-hidden />
+              </Button>
+            )}
           </div>
-          <PeriodPicker
-            period={address.filters}
-            today={register.today}
-            onChange={({ from, to }) => filter({ from, to })}
-          />
-          <FilterPicker
-            label="Проект"
-            value={valueOf('project')}
-            options={[{ value: 'none', label: 'без проекта' }, ...options.projects]}
-            onChange={(value) => filter({ project: idOrNone(value) })}
-          />
-          <FilterPicker
-            label="Счёт"
-            value={valueOf('account')}
-            options={options.accounts}
-            onChange={(value) => filter({ account: idOf(value) })}
-          />
-          <FilterPicker
-            label="Контрагент"
-            value={valueOf('counterparty')}
-            options={[{ value: 'none', label: 'без контрагента' }, ...options.counterparties]}
-            onChange={(value) => filter({ counterparty: idOrNone(value) })}
-          />
-          <FilterPicker
-            label="Валюта"
-            value={valueOf('currency')}
-            options={options.currencies}
-            onChange={(currency) => filter({ currency })}
-          />
-          <FilterPicker
-            label="Источник"
-            value={valueOf('source')}
-            options={SOURCES}
-            onChange={(value) => filter({ source: value as RegisterSource | null })}
-          />
-          {product !== null && (
-            <Button
-              variant="outline"
-              className="h-[30px] min-w-0 shrink rounded-md border-brand bg-brand-soft px-2.5 text-13 font-normal dark:border-brand dark:bg-brand-soft"
-              aria-label="Убрать фильтр по продукту"
-              onClick={() => filter({ product: null })}
-            >
-              <span className="text-ink-3">Продукт</span>
-              <span className="max-w-44 min-w-0 truncate">
-                {labelOf(options.products, product) ?? product}
-              </span>
-              <XIcon aria-hidden />
-            </Button>
-          )}
         </div>
 
         {/* The sums flow round the grouping control: a withheld sum says why, and is long. */}
@@ -287,13 +325,13 @@ export function OperationsScreen({
             {filtered && (
               <Button
                 variant="ghost"
-                className="h-[30px] px-2 text-13 font-normal text-ink-2 max-sm:order-last max-sm:-ml-2"
+                className="h-[30px] px-2 text-13 font-normal text-ink-2 max-sm:order-last max-sm:ml-auto"
                 onClick={clear}
               >
                 Сбросить
               </Button>
             )}
-            <span className="text-13 text-ink-3">Группировка</span>
+            <span className="text-13 text-ink-3 @max-[639px]/ops:sr-only">Группировка</span>
             <SegmentedTabs
               label="Группировка"
               value={address.group}
@@ -305,13 +343,26 @@ export function OperationsScreen({
             <div
               role="group"
               aria-label="Итоги"
-              className="text-13 leading-6 [&>span]:mr-5 [&>span]:inline-block max-sm:[&>span]:block"
+              data-brief={!totalsOpen}
+              className="group/totals text-13 leading-6 [&>span]:mr-5 [&>span]:inline-block max-sm:[&>span]:block"
             >
-              <span className="font-semibold text-ink-1">{register.count}</span>
+              <span className="font-semibold text-ink-1">
+                {register.count}
+                <Button
+                  variant="link"
+                  aria-expanded={totalsOpen}
+                  className="float-right -mr-5 h-6 p-0 text-13 font-normal text-brand @min-[640px]/ops:hidden"
+                  onClick={() => setTotalsOpen(!totalsOpen)}
+                >
+                  {totalsOpen ? 'Короче' : 'Подробнее'}
+                </Button>
+              </span>
               <Sums sums={register.sums} strong />
               {register.ahead !== null && <span className="text-warn">{register.ahead}</span>}
               {figure?.status !== 'open' && (
-                <span className="text-12 text-ink-3">
+                <span
+                  className={cn('text-12 text-ink-3', !totalsOpen && '@max-[639px]/ops:hidden!')}
+                >
                   переводы, обмены и возвраты в итог не входят, только их комиссии
                 </span>
               )}
@@ -329,33 +380,34 @@ export function OperationsScreen({
         {figure?.status === 'open' && (
           <Notice
             title={`Цифра бюджета: ${figure.name}${figureLine === undefined ? '' : ` «${figureLine}»`}`}
+            action={
+              <Button variant="outline" size="sm" onClick={() => filter({})}>
+                Показать все операции периода
+              </Button>
+            }
           >
-            <p>
-              {figure.text ?? `— ${figure.reason}`}. Сторнированные пары и операции с будущей датой
-              сюда не входят.
-            </p>
-            <Button variant="outline" size="sm" onClick={() => filter({})}>
-              Показать все операции периода
-            </Button>
+            {figure.text ?? `— ${figure.reason}`}. Отменённые операции и операции с будущей датой
+            сюда не входят.
           </Notice>
         )}
         {figure?.status === 'unavailable' && (
-          <Notice bad title={`Цифру «${figure.name}» открыть не удалось`}>
-            <p>
-              Расчёт бюджета сейчас не выполняется. Ниже показаны все операции по фильтрам: это
-              более широкий список, чем операции этой цифры, и их сумма с ней не совпадёт.
-            </p>
-            <Button variant="outline" size="sm" onClick={() => router.refresh()}>
-              Попробовать снова
-            </Button>
+          <Notice
+            bad
+            title={`Цифру «${figure.name}» открыть не удалось`}
+            action={
+              <Button variant="outline" size="sm" onClick={() => router.refresh()}>
+                Попробовать снова
+              </Button>
+            }
+          >
+            Расчёт бюджета сейчас не выполняется. Ниже показаны все операции по фильтрам: это более
+            широкий список, чем операции этой цифры, и их сумма с ней не совпадёт.
           </Notice>
         )}
         {!register.valuesAvailable && figure?.status !== 'unavailable' && (
           <Notice bad title="Рублёвые значения не посчитаны">
-            <p>
-              Расчёт бюджета сейчас не выполняется. Операции, фильтры и суммы в валютах верны,
-              сортировка по сумме недоступна.
-            </p>
+            Расчёт бюджета сейчас не выполняется. Операции, фильтры и суммы в валютах верны,
+            сортировка по сумме недоступна.
           </Notice>
         )}
 
@@ -432,7 +484,7 @@ function SearchBox({
     return () => clearTimeout(timer)
   }, [wanted, sent, onChange])
   return (
-    <InputGroup className="h-[30px] w-full rounded-md @min-[640px]/ops:w-56 @min-[1240px]/ops:w-40 @min-[1240px]/ops:shrink-0">
+    <InputGroup className="h-[30px] w-40 min-w-0 flex-1 rounded-md @min-[640px]/ops:w-64 @min-[640px]/ops:flex-none @min-[1240px]/ops:max-w-[260px] @min-[1240px]/ops:flex-[1_0_160px]">
       <InputGroupAddon>
         <SearchIcon aria-hidden />
       </InputGroupAddon>
@@ -440,21 +492,24 @@ function SearchBox({
         type="search"
         value={text}
         aria-label="Поиск по операциям"
-        placeholder="Найти операцию"
-        className="text-13 md:text-13"
+        placeholder="Кому, назначение, проект, номер"
+        className="text-13 text-ellipsis md:text-13"
         onChange={(event) => setText(event.target.value)}
       />
     </InputGroup>
   )
 }
 
+/** As wide as what it says, with its act beside the text. */
 function Notice({
   title,
   bad = false,
+  action,
   children,
 }: {
   title: string
   bad?: boolean
+  action?: React.ReactNode
   children: React.ReactNode
 }) {
   return (
@@ -462,17 +517,27 @@ function Notice({
       <Alert
         role={bad ? 'alert' : 'status'}
         className={cn(
-          'rounded-md',
+          'flex w-fit max-w-full flex-wrap items-center gap-x-6 gap-y-2 rounded-md',
           bad ? 'border-warn/40 bg-warn-bg' : 'border-brand/40 bg-brand-soft',
         )}
       >
-        <AlertTitle className="text-13">{title}</AlertTitle>
-        <AlertDescription className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-13 text-ink-2 [&>p]:mb-0! [&>p]:min-w-0 [&>p]:flex-1 [&>p]:basis-72">
-          {children}
-        </AlertDescription>
+        <div className="min-w-0">
+          <AlertTitle className="text-13">{title}</AlertTitle>
+          <AlertDescription className="max-w-[96ch] text-13 text-ink-2">
+            {children}
+          </AlertDescription>
+        </div>
+        {action}
       </Alert>
     </div>
   )
+}
+
+/** Why the open card has no row beside it. The page knows its own rows and no others. */
+function outsideText(paged: boolean, filtered: boolean, inFigure: boolean): string {
+  const unfit = inFigure ? 'не входит в открытую цифру' : 'не подходит под выбранные фильтры'
+  if (!paged) return `Этой операции нет в списке: она ${unfit}.`
+  return `Этой операции нет на этой странице списка: она на другой странице${filtered ? ` или ${unfit}` : ''}.`
 }
 
 /** The list with no rows: an empty ledger, a filter that names nothing, nothing found (EARS-914). */
@@ -506,8 +571,9 @@ function ListState({
           </Button>
         ))}
       >
-        {register.notFound.map(({ label, value }) => `${label}: «${value}»`).join(', ')}. Поэтому
-        список пуст: без этого фильтра он был бы шире, чем просит ссылка.
+        {register.notFound.map(({ label, value }) => `${label}: «${value}»`).join(', ')}. Возможно,
+        ссылка устарела или в ней ошибка. Чтобы увидеть операции, уберите{' '}
+        {register.notFound.length === 1 ? 'этот фильтр' : 'эти фильтры'}.
       </StateText>
     )
   }
@@ -554,6 +620,8 @@ type CardProps = {
   id: number | null
   card: CardView | null
   loading: boolean
+  /** What the card says when the list beside it has no such row; null where it has. */
+  outside: string | null
   previous: number | null
   next: number | null
   onOpen: (id: number) => void
@@ -569,6 +637,7 @@ function CardColumn({
   id,
   card,
   loading,
+  outside,
   previous,
   next,
   onOpen,
@@ -596,14 +665,19 @@ function CardColumn({
       {card === null ? (
         <CardMissing id={id} loading={loading} />
       ) : (
-        <OperationCardBody card={card} onOpen={onOpen} onCounterparty={onCounterparty} />
+        <OperationCardBody
+          card={card}
+          outside={outside}
+          onOpen={onOpen}
+          onCounterparty={onCounterparty}
+        />
       )}
     </aside>
   )
 }
 
 function CardSheet(props: CardProps) {
-  const { id, loading, previous, next, onOpen, onCounterparty, onClose } = props
+  const { id, loading, outside, previous, next, onOpen, onCounterparty, onClose } = props
   const shownId = useLastShown(id)
   const lastCard = useLastShown(props.card)
   const card = id === null ? lastCard : props.card
@@ -624,7 +698,12 @@ function CardSheet(props: CardProps) {
         {card === null ? (
           <CardMissing id={shownId} loading={loading} />
         ) : (
-          <OperationCardBody card={card} onOpen={onOpen} onCounterparty={onCounterparty} />
+          <OperationCardBody
+            card={card}
+            outside={outside}
+            onOpen={onOpen}
+            onCounterparty={onCounterparty}
+          />
         )}
       </FinanceSheetBody>
     </FinanceSheet>

@@ -88,7 +88,7 @@ export default async function OperationsPage({
             counterparties: named(counterparties),
             currencies: currencies.map(({ code, name }) => ({
               value: code,
-              label: `${code}, ${name}`,
+              label: name,
             })),
           }}
         />

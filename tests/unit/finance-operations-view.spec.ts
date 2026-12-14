@@ -131,6 +131,20 @@ describe('a row of the operations register (spec 736 §A)', () => {
     })
   })
 
+  it('EARS-904: a transfer of one sum in one currency writes the sum once', () => {
+    const accounts = [
+      { accountId: 2, account: 'Карта', currency: 'RUB', amount: 8_000_000n },
+      { accountId: 1, account: 'Основной', currency: 'RUB', amount: -8_000_000n },
+    ]
+    const row = rowOf({ kind: 'transfer', counterparty: null, article: null, accounts })
+    expect(row).toMatchObject({ from: 'Основной', to: 'Карта', amountTo: null })
+    expect(plain(row.amount)).toBe('80 000 ₽')
+    // With a fee the two sides differ, and both are said.
+    const paid = [accounts[0]!, { ...accounts[1]!, amount: -8_049_000n }]
+    const withFee = rowOf({ kind: 'transfer', accounts: paid })
+    expect([withFee.amount, withFee.amountTo].map(plain)).toEqual(['80 490 ₽', '80 000 ₽'])
+  })
+
   it('EARS-904: own funds name the member, and the document stands beside the payment', () => {
     const row = rowOf({
       accounts: [],
@@ -156,9 +170,7 @@ describe('a row of the operations register (spec 736 §A)', () => {
 
   it('EARS-912/920: «—» carries its reason, a value its mark, a transfer its fee', () => {
     expect(rowOf({ value: ahead }).value.reason).toBe('дата впереди')
-    expect(rowOf({ value: unknown(['USD']) }).value.reason).toBe(
-      'неизвестно, сколько рублей стоили USD',
-    )
+    expect(rowOf({ value: unknown(['USD']) }).value.reason).toBe('неизвестна стоимость валюты')
     expect(plain(rowOf({ value: unknown([], ['2026-03-05', '2026-03-06']) }).value.reason)).toBe(
       'нет курса ЦБ на 5 марта 2026 и ещё 1 дату',
     )
@@ -199,13 +211,26 @@ describe('the totals, the groups and the panel (spec 736 §A)', () => {
     ])
     expect([income!.text, income!.reason, income!.own].map(plain)).toEqual([
       null,
-      'неизвестно, сколько рублей стоили USD',
+      'неизвестно, сколько рублей стоили доллары',
       '+50 $',
     ])
-    expect(income!.short).toBe('цена неизвестна')
+    expect(income!.short).toBe('неизвестна стоимость валюты')
     expect(expenses!.short).toBeNull()
     expect(fx).toMatchObject({ label: 'курсовой результат', text: null })
     expect(plain(view.ahead)).toBe('2 впереди, ещё не посчитаны')
+  })
+
+  it('EARS-907: only income is marked as earned; a contribution is not', () => {
+    const own = {
+      ...TOTALS.own,
+      income: [{ currency: 'RUB', amount: 100n }],
+      contributions: [{ currency: 'RUB', amount: 100n }],
+    }
+    const view = registerView(
+      register({ totals: { ...TOTALS, income: known(100n), contributions: known(100n), own } }),
+      'month',
+    )
+    expect(view.sums.filter((sum) => sum.positive).map(({ key }) => key)).toEqual(['income'])
   })
 
   it('EARS-907: a loss on exchange reads as money lost; a zero one is not named', () => {
@@ -272,7 +297,7 @@ describe('the totals, the groups and the panel (spec 736 §A)', () => {
       }),
       'none',
     )
-    expect(view.figure).toMatchObject({ status: 'open', name: 'Потрачено' })
+    expect(view.figure).toMatchObject({ status: 'open', name: 'Потрачено', currency: '$' })
     expect(view.sums.map(({ text }) => plain(text))).toEqual(['123,45 $'])
   })
 
@@ -292,6 +317,8 @@ describe('the totals, the groups and the panel (spec 736 §A)', () => {
     const missing = state({ ...none, notFound: [{ param: 'account', value: '999' }] })
     expect(missing.state).toBe('not-found')
     expect(missing.notFound).toEqual([{ param: 'account', label: 'Счёт', value: '999' }])
+    // Nothing was summed, so the panel gives no zeros in the place of sums.
+    expect([missing.panel.none, missing.panel.fees].map(({ sum }) => sum)).toEqual([null, null])
   })
 })
 

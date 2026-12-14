@@ -53,10 +53,12 @@ export function CardSteps({
  */
 export function OperationCardBody({
   card,
+  outside,
   onOpen,
   onCounterparty,
 }: {
   card: CardView
+  outside: string | null
   onOpen: (id: number) => void
   onCounterparty: (id: number) => void
 }) {
@@ -64,6 +66,7 @@ export function OperationCardBody({
   const counterparty = card.counterparty
   return (
     <div className="flex flex-col gap-3.5 text-13">
+      {outside !== null && <p className="rounded-md bg-raised px-3 py-2 text-ink-2">{outside}</p>}
       <div>
         {card.to !== null && (
           <p className="mb-1 text-ink-2">

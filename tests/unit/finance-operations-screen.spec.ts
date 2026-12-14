@@ -172,6 +172,8 @@ describe('the states of the register (spec 736 EARS-914)', () => {
       groups: [],
     })
     expect(screen.getByText('Фильтр «Счёт»: такого значения нет')).toBeTruthy()
+    expect(screen.getByText(/«999»\. Возможно, ссылка устарела/)).toBeTruthy()
+    expect(screen.getByRole('region', { name: 'Статьи' }).textContent).toContain('фильтр не найден')
     expect(screen.queryByRole('table')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Убрать «Счёт»' }))
     expect(went('replace')).toEqual({ kind: 'expense' })
@@ -265,6 +267,23 @@ describe('the card beside the list (spec 736 EARS-919)', () => {
     expect(screen.getByText('Операция № 404 не найдена.')).toBeTruthy()
   })
 
+  it('EARS-919: a card of an operation the list does not show says so', () => {
+    const note = () => screen.queryByText(/^Этой операции нет/)?.textContent
+    show('op=7&account=3', {}, CARD)
+    expect(note()).toBeUndefined()
+    cleanup()
+    show('op=9&account=3', {}, { ...CARD, id: 9 })
+    expect(note()).toBe('Этой операции нет в списке: она не подходит под выбранные фильтры.')
+    cleanup()
+    show('op=9&account=3', { pages: 2 }, { ...CARD, id: 9 })
+    expect(note()).toBe(
+      'Этой операции нет на этой странице списка: она на другой странице или не подходит под выбранные фильтры.',
+    )
+    cleanup()
+    show('op=9', { pages: 2 }, { ...CARD, id: 9 })
+    expect(note()).toBe('Этой операции нет на этой странице списка: она на другой странице.')
+  })
+
   it('EARS-958: a reversed payment says so, links to the request and to its other half', () => {
     show(
       'op=7',
@@ -305,18 +324,18 @@ describe('the sums and the figure over the list', () => {
       sums: [
         sum('расход', '−200 ₽'),
         sum('доход', null, {
-          reason: 'неизвестно, сколько рублей стоили EUR',
-          short: 'цена неизвестна',
+          reason: 'неизвестно, сколько рублей стоили евро',
+          short: 'неизвестна стоимость валюты',
           own: '+500 €',
         }),
       ],
     })
     const totals = within(screen.getByRole('group', { name: 'Итоги' }))
-    expect(totals.getByText('доход').textContent).toBe('доход — цена неизвестна+500 €')
+    expect(totals.getByText('доход').textContent).toBe('доход — неизвестна стоимость валюты+500 €')
     // The whole reason is one press away, by pointer, key or touch alike.
-    fireEvent.click(totals.getByRole('button', { name: 'цена неизвестна' }))
+    fireEvent.click(totals.getByRole('button', { name: 'неизвестна стоимость валюты' }))
     expect(screen.getByRole('dialog').textContent).toContain(
-      'неизвестно, сколько рублей стоили EUR',
+      'неизвестно, сколько рублей стоили евро',
     )
     expect(totals.getByText('1 впереди, ещё не посчитана')).toBeTruthy()
     expect(totals.getByText(/переводы, обмены и возвраты в итог не входят/)).toBeTruthy()
@@ -324,11 +343,11 @@ describe('the sums and the figure over the list', () => {
 
   it('EARS-910: an open figure is named, says what it leaves out, and a filter leaves it', () => {
     show('figure=spent&cur=RUB&from=2026-12-01', {
-      figure: { status: 'open', name: 'Потрачено', currency: 'RUB', text: '200 ₽', reason: null },
+      figure: { status: 'open', name: 'Потрачено', currency: '₽', text: '200 ₽', reason: null },
     })
     const note = within(screen.getByRole('status'))
     expect(note.getByText('Цифра бюджета: Потрачено')).toBeTruthy()
-    expect(note.getByText(/Сторнированные пары и операции с будущей датой/)).toBeTruthy()
+    expect(note.getByText(/Отменённые операции и операции с будущей датой/)).toBeTruthy()
     fireEvent.click(note.getByRole('button'))
     expect(went('replace')).toEqual({ from: '2026-12-01' })
   })
@@ -338,7 +357,7 @@ describe('the sums and the figure over the list', () => {
       figure: {
         status: 'open',
         name: 'Расходы по строке',
-        currency: 'RUB',
+        currency: '₽',
         text: '1 ₽',
         reason: null,
       },
@@ -372,6 +391,17 @@ describe('the controls write the address (spec 736 EARS-908)', () => {
     fireEvent.click(panel.getByRole('button', { name: /^Сервисы/ }))
     expect(went('replace')).toEqual({ article: '2' })
     expect(panel.getByRole('button', { name: 'Переводы и взносы' })).toBeTruthy()
+  })
+
+  it('EARS-905: a phone folds the filters under one control that counts the set ones', () => {
+    show('q=облако&article=2&from=2026-12-01&to=2026-12-31&account=3')
+    const control = screen.getByRole('button', { name: 'Фильтры: выбрано 2' })
+    expect(control.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(control)
+    expect(control.getAttribute('aria-expanded')).toBe('true')
+    cleanup()
+    show('')
+    expect(screen.getByRole('button', { name: 'Фильтры' })).toBeTruthy()
   })
 
   it('EARS-908: the search writes once the typing pauses, with the filters of that moment', () => {

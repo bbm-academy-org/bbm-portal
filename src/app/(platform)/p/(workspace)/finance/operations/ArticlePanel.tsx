@@ -16,13 +16,13 @@ import { ARTICLE_LINE_LABELS, type PanelLineView, type RegisterView } from './op
  */
 export function ArticlePanel({
   panel,
-  valued,
+  withheld,
   value,
   onChange,
 }: {
   panel: RegisterView['panel']
-  /** False when no rouble value could be computed: said once, not on every line. */
-  valued: boolean
+  /** Why the panel has no sums at all: said once, not on every line. Null where it has them. */
+  withheld: string | null
   value: string | null
   onChange: (value: string | null) => void
 }) {
@@ -36,7 +36,8 @@ export function ArticlePanel({
       : (panel.articles.find((line) => line.value === value)?.name ??
         ARTICLE_LINE_LABELS[value as keyof typeof ARTICLE_LINE_LABELS] ??
         value)
-  const bare = (line: PanelLineView) => (valued ? line : { ...line, reason: null, marks: [] })
+  const bare = (line: PanelLineView) =>
+    withheld === null ? line : { ...line, reason: null, marks: [] }
   const pick = (next: string | null) => {
     setUnfolded(false)
     onChange(next)
@@ -79,7 +80,7 @@ export function ArticlePanel({
           </Line>
           <div className="flex justify-between px-2 pt-2.5 pb-1 text-12 text-ink-3">
             <span>Расходы</span>
-            <span>{valued ? '₽' : 'суммы не посчитаны'}</span>
+            <span>{withheld ?? '₽'}</span>
           </div>
           {articles.map((line) => (
             <Line

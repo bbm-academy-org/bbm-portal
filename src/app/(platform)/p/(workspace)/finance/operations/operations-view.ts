@@ -168,9 +168,26 @@ type Precisions = ReadonlyMap<string, number>
 const money = (amount: bigint, currency: string, precisions: Precisions): string =>
   formatMoney(amount, currency, precisions.get(currency) ?? 2, { cents: true })
 
+/** «₽»: the sign the one money format writes after a figure; a code where it has none. */
+const currencySign = (currency: string): string => formatMoney(0n, currency, 0).slice(2)
+
+const CURRENCY_WORDS: Record<string, string> = {
+  RUB: 'рубли',
+  USD: 'доллары',
+  EUR: 'евро',
+  THB: 'баты',
+}
+const currencyWords = (codes: readonly string[]): string => {
+  const words = codes.map((code) => CURRENCY_WORDS[code] ?? code)
+  return words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} и ${words.at(-1)}`
+}
+
 /** With its direction written out: «+» for money in, «−» for money out. */
 const signed = (amount: bigint, currency: string, precisions: Precisions): string =>
   `${amount > 0n ? '+' : ''}${money(amount, currency, precisions)}`
+
+/** The short name of one reason, the same in a row, a group and the totals. */
+const UNKNOWN_COST = 'неизвестна стоимость валюты'
 
 /** Why a value or a sum is «—», in the reader's words (EARS-920). */
 export function withheldText(why: RegisterWithheld): string {
@@ -193,8 +210,8 @@ export function withheldText(why: RegisterWithheld): string {
         return `нет курса ЦБ на ${longDate(first)}${more}`
       }
       return why.currencies.length === 0
-        ? 'рублёвая цена неизвестна'
-        : `неизвестно, сколько рублей стоили ${why.currencies.join(', ')}`
+        ? UNKNOWN_COST
+        : `неизвестно, сколько рублей стоили ${currencyWords(why.currencies)}`
     }
   }
 }
@@ -202,7 +219,7 @@ export function withheldText(why: RegisterWithheld): string {
 /** The same in two or three words, for a line of sums; the whole reason opens from it. */
 function shortWithheldText(why: RegisterWithheld): string {
   if (why.reason !== 'unknown') return withheldText(why)
-  return why.noRateOn.length > 0 ? 'нет курса ЦБ' : 'цена неизвестна'
+  return why.noRateOn.length > 0 ? 'нет курса ЦБ' : UNKNOWN_COST
 }
 
 const marksOf = (sum: RegisterSum): string[] => [
@@ -217,6 +234,7 @@ export type SumView = {
   text: string | null
   reason: string | null
   short: string | null
+  /** Money earned. A contribution is not: it adds money and earns none. */
   positive: boolean
   marks: string[]
   /** The same sum in the currencies the money moved in. */
@@ -255,7 +273,7 @@ export function sumsView(
     sum: RegisterSum,
     own: RegisterTotals['own']['expenses'],
     direction: 1n | -1n,
-    always = false,
+    { always = false, earned = false } = {},
   ) => {
     const moved = own.filter(({ amount }) => amount !== 0n)
     if (!always && moved.length === 0 && !(sum.status === 'known' && sum.amount !== 0n)) return
@@ -266,7 +284,7 @@ export function sumsView(
       text: sum.status === 'known' ? signed(direction * sum.amount, 'RUB', precisions) : null,
       reason: sum.status === 'known' ? null : withheldText(sum),
       short: sum.status === 'known' ? null : shortWithheldText(sum),
-      positive: direction === 1n && sum.status === 'known' && sum.amount > 0n,
+      positive: earned && sum.status === 'known' && sum.amount > 0n,
       marks: marksOf(sum),
       own:
         moved.length === 0 || (sum.status === 'known' && roublesOnly)
@@ -280,10 +298,12 @@ export function sumsView(
     add('expenses', 'расход', totals.articleExpenses, totals.own.articleExpenses, -1n)
     add('fees', 'комиссии', totals.fees, totals.own.fees, -1n)
   } else {
-    add('expenses', 'расход', totals.expenses, totals.own.expenses, -1n, !options.brief)
+    add('expenses', 'расход', totals.expenses, totals.own.expenses, -1n, {
+      always: !options.brief,
+    })
   }
   add('contributions', 'взносы', totals.contributions, totals.own.contributions, 1n)
-  add('income', 'доход', totals.income, totals.own.income, 1n)
+  add('income', 'доход', totals.income, totals.own.income, 1n, { earned: true })
   const fx = totals.exchangeResult
   if (fx.status === 'known' ? fx.amount !== 0n : fx.reason !== 'unavailable') {
     out.push({
@@ -292,7 +312,7 @@ export function sumsView(
       text: fx.status === 'known' ? signed(-fx.amount, 'RUB', precisions) : null,
       reason: fx.status === 'known' ? null : withheldText(fx),
       short: fx.status === 'known' ? null : shortWithheldText(fx),
-      positive: fx.status === 'known' && fx.amount < 0n,
+      positive: false,
       marks: marksOf(fx),
       own: null,
     })
@@ -355,7 +375,11 @@ function movement(facts: Facts, precisions: Precisions) {
       from: from.account,
       to: to.account,
       amount: money(size(from.amount), from.currency, precisions),
-      amountTo: money(size(to.amount), to.currency, precisions),
+      // One sum in one currency is said once; two where they differ (a fee, an exchange).
+      amountTo:
+        from.currency === to.currency && size(from.amount) === size(to.amount)
+          ? null
+          : money(size(to.amount), to.currency, precisions),
       positive: false,
     }
   }
@@ -426,7 +450,11 @@ function valueView(
   full = false,
 ): ValueView {
   const reason = (sum: RegisterSum & { status: 'withheld' }) =>
-    (full ? undefined : SHORT_REASON[sum.reason]) ?? withheldText(sum)
+    full
+      ? withheldText(sum)
+      : sum.reason === 'unknown' && sum.noRateOn.length === 0
+        ? UNKNOWN_COST
+        : (SHORT_REASON[sum.reason] ?? withheldText(sum))
   const feeText =
     fee === null
       ? null
@@ -540,17 +568,21 @@ export function registerView(register: OperationsRegister, by: RegisterGroup): R
       precisions,
     ),
   })
-  const line = (value: string, name: string, sum: RegisterSum): PanelLineView => ({
-    value,
-    name,
-    // The panel is for comparing articles; the exact sum stands over the table.
-    sum:
-      sum.status === 'known'
-        ? formatMoney(sum.amount, 'RUB', precisions.get('RUB') ?? 2).replace(/\D+$/, '')
-        : null,
-    reason: sum.status === 'known' ? null : withheldText(sum),
-    marks: marksOf(sum),
-  })
+  const line = (value: string, name: string, sum: RegisterSum): PanelLineView =>
+    // A filter that names nothing selects nothing to sum: a zero would read as «no spending».
+    register.notFound.length > 0
+      ? { value, name, sum: null, reason: null, marks: [] }
+      : {
+          value,
+          name,
+          // The panel is for comparing articles; the exact sum stands over the table.
+          sum:
+            sum.status === 'known'
+              ? formatMoney(sum.amount, 'RUB', precisions.get('RUB') ?? 2).replace(/\D+$/, '')
+              : null,
+          reason: sum.status === 'known' ? null : withheldText(sum),
+          marks: marksOf(sum),
+        }
   const notFound = register.notFound.map(({ param, value }) => ({
     param,
     label: PARAM_LABELS[param],
@@ -575,7 +607,7 @@ export function registerView(register: OperationsRegister, by: RegisterGroup): R
           : {
               status: 'open',
               name: FIGURE_LABELS[figure.figure],
-              currency: figure.currency,
+              currency: currencySign(figure.currency),
               text:
                 totals.figure?.status === 'known'
                   ? money(totals.figure.amount, figure.currency, precisions)
@@ -675,7 +707,7 @@ export function cardView(card: OperationCard, precisions: Precisions): CardView 
     facts,
     steps: card.steps.map(
       (step) =>
-        `${money(step.from.amount, step.from.currency, precisions)} → ${money(step.to.amount, step.to.currency, precisions)}, курс ${rateText(step.rate)} ${step.to.currency} за 1 ${step.from.currency}`,
+        `${money(step.from.amount, step.from.currency, precisions)} → ${money(step.to.amount, step.to.currency, precisions)}, курс ${rateText(step.rate)} ${currencySign(step.to.currency)} за 1 ${currencySign(step.from.currency)}`,
     ),
     counterparty: card.counterparty,
     request:

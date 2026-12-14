@@ -271,7 +271,8 @@ Ids take the free block 901–999.
   reversal shows the kind of the operation it reverses.
 - **EARS-904.** The amount shall be what left or reached the account, in that
   account's own currency, fee included; a transfer or a conversion shows both
-  sides. For a payment with a member's own funds it is what the member paid, in
+  sides, and the sum once where both are the same in the same currency. _(lead
+  clarification, 2026-12-15, #737)_ For a payment with a member's own funds it is what the member paid, in
   the currency of the debt. This currency is **the operation's currency** for
   the totals of EARS-907 and for the `currency` filter; a conversion matches
   either of its two. WHERE the document was in another
