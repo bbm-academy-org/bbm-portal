@@ -303,6 +303,10 @@ the two that decide the rest.
 - **US-36** — As a member, a cost nothing could place on a project is shown
   as «не распределено» where it sits, never spread silently. _(owner,
   2026-12-08, #701 — «stays on the project's common node, visibly»)_
+- **US-37** — As a member, I click a figure on the dashboard and land in the
+  register on exactly the operations it is made of, with what each one adds to
+  that figure. _(owner, 2026-12-14, #736, as part of the register; the extra
+  column is `agent-proposed` — question 4 of spec 736)_
 
 ## Flows
 
@@ -344,6 +348,7 @@ screen that could equally mean "not loaded". _(`agent-proposed — UNCONFIRMED`)
 
 - The owner can list every operation of any period and narrow it by project,
   category, account, currency and source.
+- A filtered register opens the same from a copied link.
 - Any aggregate number in a report can be opened down to the operations it is
   made of.
 - The owner can read a P&L for any period for the whole of BBM.

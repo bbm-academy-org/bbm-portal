@@ -326,6 +326,76 @@ const DEFERRALS_BY_ISSUE = {
     reason:
       'spec 338 §E and spec 584 §I — the capitalisation policy, the platform investment split and the platform investment figures, added by the #701 amendment (dashboard v2 methodology, umbrella #700), written before any code like spec 338 §D; the issue builds it with tests named after these ids and drops them from this list.',
   },
+  384: {
+    ids: ['EARS-970', 'EARS-971', 'EARS-972', 'EARS-973', 'EARS-974', 'EARS-975'],
+    reason:
+      'spec 736 §D — the counterparty directory (archive, merge, undo) and the purpose-proposal queue, written before any code; the issue builds it with tests named after these ids and drops them from this list.',
+  },
+  389: {
+    ids: [
+      'EARS-921',
+      'EARS-922',
+      'EARS-923',
+      'EARS-924',
+      'EARS-925',
+      'EARS-926',
+      'EARS-927',
+      'EARS-928',
+      'EARS-929',
+      'EARS-930',
+      'EARS-931',
+      'EARS-941',
+      'EARS-942',
+      'EARS-943',
+      'EARS-944',
+      'EARS-945',
+      'EARS-946',
+      'EARS-947',
+      'EARS-948',
+      'EARS-949',
+      'EARS-950',
+      'EARS-951',
+      'EARS-952',
+    ],
+    reason:
+      'spec 736 §B and §C — operation entry, correction and reversal, written before any code; the issue builds it with tests named after these ids and drops them from this list.',
+  },
+  737: {
+    ids: [
+      'EARS-901',
+      'EARS-902',
+      'EARS-903',
+      'EARS-904',
+      'EARS-905',
+      'EARS-906',
+      'EARS-907',
+      'EARS-908',
+      'EARS-909',
+      'EARS-910',
+      'EARS-911',
+      'EARS-912',
+      'EARS-913',
+      'EARS-914',
+    ],
+    reason:
+      'spec 736 §A — the operations register, its address contract and figure mode, written before any code; the issue builds it with tests named after these ids and drops them from this list.',
+  },
+  738: {
+    ids: [
+      'EARS-961',
+      'EARS-962',
+      'EARS-963',
+      'EARS-964',
+      'EARS-965',
+      'EARS-966',
+      'EARS-967',
+      'EARS-968',
+      'EARS-969',
+      'EARS-976',
+    ],
+    reason:
+      'spec 736 §D — the directories inside the finance section and the article groups, written before any code; the issue builds it with tests named after these ids and drops them from this list.',
+  },
 }
 
 export const BUILTIN_DEFERRALS = Object.fromEntries(

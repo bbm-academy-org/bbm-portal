@@ -414,6 +414,11 @@ months available)`, months with no spend counted as zero, each rounded once
   shall be the operations carrying a result — a reimbursement links to the
   request it settles (spec 339 EARS-528) — with the result signed: a loss
   positive, a gain negative (spec 338 EARS-340 item 5).
+  _(Pending the owner's go on #736, spec 736
+  (`docs/specs/736-finance-workspace-wave-1.md`): the line opens the operations
+  register in figure mode instead of a list on this page — the same operations,
+  in the same order, with the same value column summing exactly to the line
+  (EARS-909/910). Until that go this clause stands as written.)_
 
 ### F. Provisional and withheld
 

@@ -214,6 +214,17 @@ The manual-entry surface still needs a Stage-A pick vendored into
   it is booked stays as it was. _(owner, 2026-12-08, #701 — history is
   re-derived; the approver-only gate is the lead's, Q10 in spec 338 §E,
   closed 2026-12-10)_
+- **US-29** — As the person who enters operations, I record an expense, an
+  income, a transfer, a conversion or a contribution from one form, and pay a
+  request or repay a member from the same place; holding both finance roles, I
+  do it in one act. _(owner, 2026-12-14, #736; the single act is
+  `agent-proposed`)_
+- **US-30** — As the approver, I correct a posted operation by giving the right
+  values and a reason, or cancel one that never happened; the old entry, the
+  reversal and the new one all stay visible and linked. _(owner, 2026-12-14,
+  #736: correction only by reversal, with the history visible. What a corrected
+  payment does to its request, and how a wrong article is fixed, are questions
+  1 and 2 of spec 736, not decided yet)_
 
 ## Flows
 
@@ -335,6 +346,8 @@ same path as every other source. No existing source changes.
   paid — the agent's fee included — on record.
 - Every operation in the register names the source that produced it.
 - A wrong operation from any source is corrected by reversal, never by editing.
+- A correction names its reason and its author, and the three entries it leaves
+  point at each other.
 - A posted foreign-currency request shows its market cost, its actual cost and
   the overpayment in roubles and percent; a «Курс против рынка» report shows
   the period's total overpayment and its breakdown, and no ledger balance or

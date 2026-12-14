@@ -289,6 +289,9 @@ the mark-paid form. Build: #550 (screen), #551 (sheet).
 **`/p/finance/intake` — still pending.** The manual-entry / liability workspace
 has no Stage-A pick yet; it runs at #389
 pickup, before any markup.
+_(Pending the owner's go on #736: this page is not built. Entry opens from the
+operations register, and unposted items are the register's view «Ждут
+проведения» — spec 736 EARS-921/925; the pick is made on #736.)_
 
 ## Data model (lead-level engineering decisions)
 
@@ -526,6 +529,11 @@ a declared clause.
 - **EARS-504.** IF an intake item arrives with a (`source`, `source_ref`)
   pair that already exists, THEN the system shall refuse that item and answer
   with the existing one.
+  _(Pending the owner's go on #736, spec 736
+  (`docs/specs/736-finance-workspace-wave-1.md`): an item closed by a reversal
+  no longer holds its reference for a new `manual` or `request` item; a
+  `backfill` item still does (EARS-944). Until that go this clause stands as
+  written.)_
 - **EARS-505.** WHEN an intake item is posted, the system shall record the
   operation and link it to the item **atomically** — one
   `platformTransaction`, a failure of either leaves neither (Prior-decisions
@@ -538,6 +546,11 @@ a declared clause.
   item's attribution, its mode, lines and work period, never its booked
   node, money or any other field; the change touches no posting
   (EARS-571).)_
+  _(Pending the owner's go on #736, spec 736
+  (`docs/specs/736-finance-workspace-wave-1.md`): an item may come to have
+  several operations, one of them in force. A correction keeps the item posted
+  and points it at the new operation; a reversal returns it to the queue or
+  closes it (EARS-942…944). Until that go this clause stands as written.)_
 - **EARS-506.** IF an intake item has no attached document, THEN the system
   shall refuse to post it through direct entry (#389) or the automated
   verifier (EARS-531 — it has nothing to verify without a document): the
@@ -647,6 +660,11 @@ a declared clause.
   document (the retroactive path — decision 12), that single act shall post
   the operation» — an attached document silently turned «approve» into
   «post». Approving alone now never posts; the one act is explicit._
+  _(Pending the owner's go on #736, spec 736
+  (`docs/specs/736-finance-workspace-wave-1.md`): the same single act is offered
+  for a directly entered item to a person holding both roles; its document
+  requirement stays (EARS-924/925). Until that go this clause stands as
+  written.)_
 
 - **EARS-511.** WHEN an approver approves a pre-spend request, the approval
   shall authorize the spend without posting (EARS-510). WHILE the request is
@@ -770,6 +788,10 @@ a declared clause.
   only way BBM reimburses (through a payment agent, from the company's rouble
   account). The liability side keeps its exact currency and amount; the
   paying side may now be in roubles (EARS-568)._
+  _(Pending the owner's go on #736, spec 736
+  (`docs/specs/736-finance-workspace-wave-1.md`): reversing a reimbursement
+  closes its transfer item, which frees `settles_item` and reopens the debt
+  (EARS-950). Until that go this clause stands as written.)_
 
 - **EARS-568.** WHERE a reimbursement transfer (EARS-528) settles a liability
   in a currency other than its paying company account's — the owner's flow: a
@@ -832,6 +854,10 @@ a declared clause.
   _(Amended 2026-12-09 by §L (#701): a counterparty
   also carries an optional link to one platform member (EARS-569), edited by
   reference administration; the link is what makes a payee the team.)_
+  _(Pending the owner's go on #736, spec 736
+  (`docs/specs/736-finance-workspace-wave-1.md`): merging duplicates comes in,
+  as an alias that rewrites no operation, together with archive and restore
+  (EARS-971…975). Until that go this clause stands as written.)_
 
 - **EARS-526.** WHERE no purpose in the reference fits, the form shall let
   the member file a free-text **purpose proposal** alongside a draft request;
@@ -919,6 +945,12 @@ The retired requirement numbers 517–521 are not reused.
   item stays terminal for every field but its attribution — mode, lines and
   work period — which `finance-approve` alone may change after posting,
   audited and touching no posting (EARS-571).)_
+  _(Pending the owner's go on #736, spec 736
+  (`docs/specs/736-finance-workspace-wave-1.md`): two transitions out of
+  `posted` are added, both only together with a reversal of the operation: to
+  `approved`, and to `refused` marked as closed by the reversal (EARS-943/944);
+  and the one act of EARS-510 also covers `manual` items (EARS-924). Until that
+  go this clause stands as written.)_
 
 ### I. Owner's payment queue (2026-11-17, #547)
 
@@ -1548,6 +1580,11 @@ amended text on 2026-12-10; what stays open is spec 338 → «Open questions
 | counterparty member link (§L)                     | reference administration in the counterparty cabinet (EARS-569)                                                                         | every finance reader                                                                                                                                                                                                                                        | reference administration, audited (EARS-569)                                                                                                     | cleared, never deleted (the counterparty's own rule)                                                                                                                                               |
 | approvals (approve/refuse/confirm-post)           | `finance-approve` only (EARS-501); the posting act also enters the paying account, `occurred_on` and the account-side amount (EARS-533) | queue — approve role                                                                                                                                                                                                                                        | n/a — a decision is not edited; a wrong posting is corrected by reversal                                                                         | n/a                                                                                                                                                                                                |
 
+_(Pending the owner's go on #736, the rows «intake items» and «counterparties»
+change: an item may leave `posted` together with a reversal, the list is the
+register's «Ждут проведения», and counterparties can be merged, archived and
+restored — spec 736 EARS-925, EARS-942…944, EARS-971…975.)_
+
 Deliberately unsupported: editing or deleting anything already posted (the
 ledger's own EARS-313 stands; a posted item's attribution is the one
 read-model field EARS-571 lets the approver change); posting without a document on any path but
@@ -1735,6 +1772,7 @@ missing-fact / missing-rate exclusions and weighted aggregates
 - Reimbursement settlement workflow beyond the liability postings of
   EARS-513 (`339-product.md`).
 - Merging duplicate counterparties — v1 has admin rename only (EARS-532).
+  _(Pending the owner's go on #736: in scope there — spec 736 EARS-972…975.)_
 - Payment execution: F2 records that money moved, it moves nothing.
 - Payload/CMS: untouched by design (EARS-514).
 - The payment calendar — #372; requested-vs-paid amounts, fees, payer and
