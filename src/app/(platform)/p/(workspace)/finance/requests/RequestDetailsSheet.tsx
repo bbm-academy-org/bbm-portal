@@ -41,7 +41,6 @@ import {
   DOCUMENT_UPLOAD_ACCEPT,
   documentUploadRefusal,
   emptyDocumentNote,
-  formatRequestMoney,
   requestPurposeLabel,
 } from './request-board-model'
 import { formatOriginalMoney, queuePayee, queueRowTitle } from './request-queue-model'
@@ -1161,7 +1160,7 @@ export function RequestDetailsSheet({
                 {request.operation.postings.map((posting, index) => (
                   <li key={index} className="tabular-nums">
                     {posting.accountName} ·{' '}
-                    {formatRequestMoney(
+                    {formatOriginalMoney(
                       posting.amount,
                       posting.currency,
                       currencyPrecision(references.currencies, posting.currency),

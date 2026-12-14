@@ -5,13 +5,20 @@ import { useTable } from '@refinedev/react-table'
 import type { Column, ColumnDef } from '@tanstack/react-table'
 import React from 'react'
 
+import { Amount } from '@/ui/amount'
+import { KpiTile } from '@/ui/kpi-tile'
+import { Panel } from '@/ui/panel'
 import { DataTable } from '@/ui/refine-ui/data-table/data-table'
 import { DataTableSorter } from '@/ui/refine-ui/data-table/data-table-sorter'
 
+import { LEDGER_TABLE } from '../FinanceSheet'
 import { LIABILITIES_RESOURCE } from './constants'
 import type { RequestBoardReferences, RequestsSnapshot } from './request-board-contract'
-import { currencyPrecision, formatRequestMoney } from './request-board-model'
+import { currencyPrecision } from './request-board-model'
+import { formatOriginalMoney } from './request-queue-model'
 import { requestAmountTotals } from './request-table-model'
+
+const PAGE_SIZE = 25
 
 type LiabilityRow = RequestsSnapshot['liabilities'][number] & { id: string }
 
@@ -48,6 +55,19 @@ export function LiabilityPanel({
     [liabilities],
   )
 
+  const totalTexts = React.useMemo(
+    () =>
+      totals.map((total) =>
+        formatOriginalMoney(
+          total.amount,
+          total.currency,
+          currencyPrecision(references.currencies, total.currency),
+        ),
+      ),
+    [references.currencies, totals],
+  )
+  const members = new Set(liabilities.map((liability) => liability.memberId)).size
+
   const columns = React.useMemo<ColumnDef<LiabilityRow>[]>(
     () => [
       {
@@ -72,52 +92,73 @@ export function LiabilityPanel({
         size: 200,
         header: () => <div className="w-full text-right">Долг</div>,
         footer: () => (
-          <div className="space-y-0.5 text-right font-medium tabular-nums">
-            {totals.length === 0
+          <div className="text-right">
+            {totalTexts.length === 0
               ? '—'
-              : totals.map((total) => (
-                  <div key={total.currency}>
-                    {formatRequestMoney(
-                      total.amount,
-                      total.currency,
-                      currencyPrecision(references.currencies, total.currency),
-                    )}
+              : totalTexts.map((text) => (
+                  <div key={text}>
+                    <Amount text={text} size="s" className="font-semibold" />
                   </div>
                 ))}
           </div>
         ),
         cell: ({ row }) => (
-          <div className="text-right tabular-nums">
-            {formatRequestMoney(
-              row.original.balance,
-              row.original.currency,
-              currencyPrecision(references.currencies, row.original.currency),
-            )}
+          <div className="text-right">
+            <Amount
+              size="s"
+              text={formatOriginalMoney(
+                row.original.balance,
+                row.original.currency,
+                currencyPrecision(references.currencies, row.original.currency),
+              )}
+            />
           </div>
         ),
       },
     ],
-    [references.currencies, totals],
+    [references.currencies, totalTexts],
   )
 
   const table = useTable<LiabilityRow, HttpError>({
     columns,
-    refineCoreProps: { resource: LIABILITIES_RESOURCE, pagination: { pageSize: 25 } },
+    refineCoreProps: { resource: LIABILITIES_RESOURCE, pagination: { pageSize: PAGE_SIZE } },
   })
 
   return (
-    <section aria-label="Обязательства" className="space-y-3">
-      <div>
-        <h2 className="font-heading text-lg font-semibold tracking-tight">Кому BBM должен</h2>
-        <p className="text-sm text-muted-foreground">
-          Непогашенные траты участников со своих средств, по валютам.
-        </p>
-      </div>
-      <DataTable
-        table={table}
-        emptyTitle="Долгов перед участниками нет"
-        emptyDescription="Все траты со своих средств уже возмещены."
+    <section aria-label="Обязательства" className="grid grid-cols-12 items-start gap-3">
+      <KpiTile
+        className="col-span-12 xl:col-span-3"
+        label="Всего обязательств"
+        value={
+          totalTexts.length === 0 ? (
+            <Amount text="—" size="xl" tone="none" />
+          ) : (
+            totalTexts.map((text) => (
+              <div key={text}>
+                <Amount text={text} size="xl" className="text-ink-1" />
+              </div>
+            ))
+          )
+        }
+        notes={[`участников с долгом: ${members}`]}
       />
+      <Panel
+        className="col-span-12 xl:col-span-9"
+        title="Кому BBM должен"
+        titleId="liabilities-heading"
+        sub="по участникам и валютам"
+        bodyClassName="pt-1.5"
+      >
+        <div className={LEDGER_TABLE}>
+          <DataTable
+            table={table}
+            // A register that fits one page has nothing to page through.
+            paginated={liabilities.length > PAGE_SIZE}
+            emptyTitle="Долгов перед участниками нет"
+            emptyDescription="Все траты со своих средств уже возмещены."
+          />
+        </div>
+      </Panel>
     </section>
   )
 }

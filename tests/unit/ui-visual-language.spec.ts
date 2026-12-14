@@ -285,20 +285,6 @@ describe('the finance shell — option A, sidebar navigation', () => {
     expect(current?.getAttribute('href')).toBe('/p/finance/reports/budget')
   }, 60_000)
 
-  it('keeps the padded content column for the sections not yet composed in the language', async () => {
-    const requests = await import('@/app/(platform)/p/(workspace)/finance/requests/layout')
-    for (const layout of [requests]) {
-      const host = document.createElement('div')
-      host.innerHTML = renderToStaticMarkup(
-        layout.default({ children: h('div', { id: 'section-child' }) }),
-      )
-      const column = host.querySelector('#section-child')!.parentElement!
-      expect(column.className).toMatch(/\bmx-auto\b/)
-      expect(column.className).toMatch(/\bpx-4\b/)
-      expect(column.className).toMatch(/\bpy-10\b/)
-    }
-  }, 60_000)
-
   it('pads the section-wide loading and error states off the sidebar', async () => {
     const loading = await import('@/app/(platform)/p/(workspace)/finance/loading')
     const error = await import('@/app/(platform)/p/(workspace)/finance/error')

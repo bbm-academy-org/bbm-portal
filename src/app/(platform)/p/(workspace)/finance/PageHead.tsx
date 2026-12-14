@@ -56,12 +56,3 @@ export function PageHead({
 export function PageBody({ children }: { children: React.ReactNode }) {
   return <div className="flex flex-col gap-3 px-5 pt-4 pb-8">{children}</div>
 }
-
-/**
- * The centred, padded column a finance section that is not yet composed in the
- * language keeps under the sidebar shell — the container the section had before
- * #703 moved the shell up. Each section drops it when its own composition lands.
- */
-export function SectionColumn({ children }: { children: React.ReactNode }) {
-  return <div className="mx-auto w-full max-w-[1160px] px-4 py-10 sm:px-6">{children}</div>
-}

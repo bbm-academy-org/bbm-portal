@@ -5,12 +5,11 @@ import React from 'react'
 import { toast } from 'sonner'
 
 import { Alert, AlertDescription, AlertTitle } from '@/ui/alert'
-import { Badge } from '@/ui/badge'
 import { Button } from '@/ui/button'
-import { ListView } from '@/ui/refine-ui/views/list-view'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/tabs'
 import { cn } from '@/ui/utils'
 
+import { PageBody, PageHead } from '../PageHead'
+import { SegmentedTabs } from '../SegmentedTabs'
 import {
   DOCUMENTS_ENDPOINT,
   errorMessage,
@@ -52,7 +51,7 @@ import {
   type BulkPreview,
   type ReceiptAct,
 } from './request-sheet-model'
-import { RequestsQueue } from './RequestsQueue'
+import { DisplayCurrencySwitch, RequestsQueue } from './RequestsQueue'
 import { RequestsSkeleton } from './RequestsSkeleton'
 import {
   canToggleRequestsView,
@@ -60,6 +59,15 @@ import {
   requestsLoadingView,
   resolveRequestsView,
 } from './request-table-model'
+
+type PageView = 'table' | 'board' | 'liabilities'
+
+/** What this view shows, under the title — the board's sentence is not told to a reader of the queue. */
+const VIEW_SUB: Record<PageView, string> = {
+  table: 'что ждёт решения, что пора оплатить и кому вернуть деньги',
+  board: 'от подачи до проводки; перенос карточки открывает акт и сам статус не меняет',
+  liabilities: 'непогашенные траты участников со своих средств',
+}
 
 type SnapshotRecord = RequestsSnapshot & { id?: never }
 
@@ -176,15 +184,11 @@ function openingOfDrop(act: 'approve' | 'confirm' | 'refuse'): SheetOpening {
 /**
  * `/p/finance/requests` — the approver board of spec 339 §C, layout D.
  *
- * COMPOSITION (the agent's call; the source is `fidelity: wireframe`, so it
- * fixes this and no look). ONE object dominates: the board. Four columns are
- * the four states an approver can act on, they get the full width, and
- * everything else recedes — the title block names whose money this is, the one
- * primary action sits at its right edge, and the two other views the surface
- * owes («Обязательства» EARS-527, «Мои заявки» EARS-502/509) are TABS beside
- * the board rather than panels competing with it. The columns are deliberately
- * NOT equal-weight boxes: «Ждут» is where a reader's decision lives and carries
- * the live cards, while «Проведены» and «Отклонены» are muted archives.
+ * COMPOSITION (#726, in the language of `design-source/finance/visual-language/`).
+ * The page head carries what governs the whole page: ONE view switch (queue, board,
+ * «Обязательства» EARS-527), the display currency and the one primary action. Below
+ * it the chosen view has the full width. On the board the two live columns are
+ * the work and the two terminal ones are quiet archives.
  *
  * DRAG INITIATES, NEVER DECIDES. `planRequestDrop` turns a drop into the ACT it
  * would open; the act itself happens in the details sheet, where the money, the
@@ -233,6 +237,7 @@ export function RequestsBoardScreen() {
     [invalidate],
   )
 
+  const [showLiabilities, setShowLiabilities] = React.useState(false)
   const [selectedId, setSelectedId] = React.useState<number | null>(null)
   const [opening, setOpening] = React.useState<SheetOpening>(null)
   const [actFailure, setActFailure] = React.useState<string | undefined>(undefined)
@@ -540,17 +545,22 @@ export function RequestsBoardScreen() {
   if (snapshot === null) {
     const refused = (query.error as HttpError | null)?.statusCode === 403
     return (
-      <Alert variant="destructive" role="alert">
-        <AlertTitle>{refused ? 'Заявки недоступны' : 'Доска не открылась'}</AlertTitle>
-        <AlertDescription className="space-y-3">
-          <p>{errorMessage(query.error, 'Не удалось прочитать доску заявок.')}</p>
-          {refused ? null : (
-            <Button variant="outline" onClick={() => void refetch()}>
-              Попробовать снова
-            </Button>
-          )}
-        </AlertDescription>
-      </Alert>
+      <section aria-labelledby="requests-heading">
+        <PageHead title="Заявки" titleId="requests-heading" />
+        <PageBody>
+          <Alert variant="destructive" role="alert">
+            <AlertTitle>{refused ? 'Заявки недоступны' : 'Доска не открылась'}</AlertTitle>
+            <AlertDescription className="space-y-3">
+              <p>{errorMessage(query.error, 'Не удалось прочитать доску заявок.')}</p>
+              {refused ? null : (
+                <Button variant="outline" size="sm" onClick={() => void refetch()}>
+                  Попробовать снова
+                </Button>
+              )}
+            </AlertDescription>
+          </Alert>
+        </PageBody>
+      </section>
     )
   }
 
@@ -562,9 +572,28 @@ export function RequestsBoardScreen() {
   const linkNotice = selectedId === null ? linkedRequestNotice(linked, requests) : null
   const editing = typeof formFor === 'number' ? requests.find((r) => r.id === formFor) : undefined
 
-  /** The chosen view, remembered for THIS browser and nowhere else. */
-  function chooseView(next: string) {
-    writeStoredView(next)
+  /**
+   * The views this reader has. Queue or board is remembered for THIS browser
+   * (decision 35) and only the approve role has the choice; the debt register is
+   * looked up, not lived in, so it is never the view the page reopens on.
+   */
+  const viewOptions: { value: PageView; label: string }[] = canToggleRequestsView(
+    permissions.canApprove,
+  )
+    ? [
+        { value: 'table', label: 'Очередь' },
+        { value: 'board', label: 'Доска' },
+        { value: 'liabilities', label: 'Обязательства' },
+      ]
+    : [
+        { value: 'table', label: 'Заявки' },
+        { value: 'liabilities', label: 'Обязательства' },
+      ]
+  const shown: PageView = showLiabilities ? 'liabilities' : view
+
+  function chooseView(next: PageView) {
+    setShowLiabilities(next === 'liabilities')
+    if (next !== 'liabilities' && next !== view) writeStoredView(next)
   }
 
   /**
@@ -612,126 +641,119 @@ export function RequestsBoardScreen() {
     }
   }
 
-  /** The approve role's view toggle (decision 35) — the board stays as it is. */
-  const viewToggle = canToggleRequestsView(permissions.canApprove) ? (
-    <Tabs value={view} onValueChange={chooseView}>
-      <TabsList aria-label="Вид">
-        <TabsTrigger value="table">Очередь</TabsTrigger>
-        <TabsTrigger value="board">Доска</TabsTrigger>
-      </TabsList>
-    </Tabs>
-  ) : null
-
   return (
-    <ListView>
-      <section aria-labelledby="requests-heading" className="space-y-6">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <h1
-              id="requests-heading"
-              className="font-heading text-2xl font-semibold tracking-tight"
-            >
-              Заявки
-            </h1>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {/* The subtitle says what THIS reader is looking at. «Перенос
-                  карточки» is the board's sentence, and a member who has no
-                  board was being told how to use one (live pass, 2026-09-14). */}
-              {view === 'board'
-                ? 'Расходы BBM от подачи до проводки. Перенос карточки открывает акт — сам по себе статус он не меняет.'
-                : 'Что ждёт вашего решения, что пора оплатить и кому вернуть деньги.'}
+    <>
+      <section aria-labelledby="requests-heading">
+        <PageHead
+          title="Заявки"
+          titleId="requests-heading"
+          sub={VIEW_SUB[shown]}
+          actions={
+            <>
+              <SegmentedTabs
+                label="Вид"
+                value={shown}
+                options={viewOptions}
+                onChange={chooseView}
+              />
+              {shown === 'table' ? <DisplayCurrencySwitch /> : null}
+              <Button
+                size="sm"
+                onClick={() => {
+                  setFormFailure(undefined)
+                  setFormFor('new')
+                }}
+              >
+                Новая заявка
+              </Button>
+            </>
+          }
+        />
+        <PageBody>
+          {linkNotice === null ? null : (
+            <p role="status" className="text-13 text-ink-3">
+              {linkNotice}
             </p>
-          </div>
-          <Button
-            onClick={() => {
-              setFormFailure(undefined)
-              setFormFor('new')
-            }}
-          >
-            Новая заявка
-          </Button>
-        </div>
-
-        <Tabs defaultValue="requests" className="gap-6">
-          <TabsList>
-            <TabsTrigger value="requests">Заявки</TabsTrigger>
-            <TabsTrigger value="liabilities">Обязательства</TabsTrigger>
-          </TabsList>
-
-          <TabsContent value="requests">
-            {linkNotice === null ? null : (
-              <p role="status" className="mb-4 text-sm text-muted-foreground">
-                {linkNotice}
-              </p>
-            )}
-            <section aria-label="Список заявок" className="space-y-4">
-              {view === 'board' ? (
-                <div className="flex min-w-0 items-center justify-between gap-3">
-                  <p className="hidden min-w-0 truncate text-sm text-muted-foreground sm:block">
-                    Доска: четыре состояния машины статусов. Перенос карточки открывает акт.
-                  </p>
-                  {viewToggle}
-                </div>
-              ) : null}
-
-              {view === 'board' ? (
-                requests.length === 0 ? (
-                  <div className="rounded-lg border border-dashed p-10 text-center">
-                    <p className="font-heading text-base font-medium">Заявок пока нет</p>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      Первая заявка появится здесь, как только кто-нибудь её подаст.
-                    </p>
-                  </div>
-                ) : (
-                  // `dragend` fires on the card and BUBBLES, so one handler here
-                  // clears the treatment however the drag ended — dropped on a
-                  // column, dropped outside one, or abandoned with Escape.
-                  <div className="grid gap-3 lg:grid-cols-4" onDragEnd={() => setDragOver(null)}>
-                    {REQUEST_BOARD_COLUMNS.map((column) => {
-                      const cards = groups[column.status]
-                      const archived = column.status === 'posted' || column.status === 'refused'
-                      return (
-                        <section
-                          key={column.status}
-                          aria-label={column.title}
-                          // `preventDefault` on EVERY dragover is what makes the
-                          // column a drop target at all — without it the browser
-                          // never fires `drop`.
-                          onDragOver={(event) => {
-                            event.preventDefault()
-                            if (dragOver !== column.status) setDragOver(column.status)
-                          }}
-                          onDragLeave={(event) => {
-                            // `dragleave` also fires when the pointer crosses onto a
-                            // CHILD of the column; only a leave that really lands
-                            // outside it clears the treatment.
-                            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-                              setDragOver((current) => (current === column.status ? null : current))
-                            }
-                          }}
-                          onDrop={(event) => {
-                            setDragOver(null)
-                            onDrop(column.status)(event)
-                          }}
-                          data-drag-over={dragOver === column.status ? 'true' : undefined}
-                          className={cn(
-                            'flex min-h-40 flex-col gap-2 rounded-xl border p-3 transition-colors',
-                            archived ? 'bg-muted/30' : 'bg-card',
-                            dragOver === column.status ? 'border-ring bg-accent/40' : undefined,
-                          )}
-                        >
-                          <div className="flex items-baseline justify-between gap-2">
-                            <h2
-                              className={cn(
-                                'font-heading text-sm font-semibold',
-                                archived ? 'text-muted-foreground' : 'text-foreground',
-                              )}
-                            >
-                              {column.title}
-                            </h2>
-                            <Badge variant="outline">{cards.length}</Badge>
-                          </div>
-                          <p className="text-xs text-muted-foreground">{column.hint}</p>
+          )}
+          {shown === 'liabilities' ? (
+            <LiabilityPanel liabilities={liabilities} references={references} />
+          ) : (
+            <section aria-label="Список заявок" className="flex min-w-0 flex-col gap-3">
+              {shown === 'table' ? (
+                <RequestsQueue
+                  requests={requests}
+                  references={references}
+                  canApprove={permissions.canApprove}
+                  fx={fx}
+                  onOpen={(request) => openSheet(request.id, null)}
+                  onAct={runQueueAct}
+                  onBulk={(group, rows) => {
+                    setBulkFailure(undefined)
+                    setBulk({ group, rows })
+                  }}
+                />
+              ) : requests.length === 0 ? (
+                <p className="rounded-md border border-dashed border-line-strong px-3.5 py-2.5 text-13 text-ink-3">
+                  <span className="font-medium text-ink-1">Заявок пока нет</span> — первая появится
+                  здесь, как только кто-нибудь её подаст.
+                </p>
+              ) : (
+                // Below `lg` the columns are a snapping strip, the next one peeking in: stacked,
+                // «Отклонены» sat thirty cards down a phone. `dragend` bubbles from the card, so
+                // one handler here clears the treatment however the drag ended.
+                <div
+                  className="-mx-5 flex snap-x snap-mandatory scroll-px-5 items-start gap-3 overflow-x-auto px-5 lg:mx-0 lg:grid lg:grid-cols-4 lg:items-stretch lg:overflow-visible lg:px-0"
+                  onDragEnd={() => setDragOver(null)}
+                >
+                  {REQUEST_BOARD_COLUMNS.map((column) => {
+                    const cards = groups[column.status]
+                    const archived = column.status === 'posted' || column.status === 'refused'
+                    return (
+                      <section
+                        key={column.status}
+                        aria-label={column.title}
+                        // `preventDefault` on EVERY dragover is what makes the
+                        // column a drop target at all — without it the browser
+                        // never fires `drop`.
+                        onDragOver={(event) => {
+                          event.preventDefault()
+                          if (dragOver !== column.status) setDragOver(column.status)
+                        }}
+                        onDragLeave={(event) => {
+                          // `dragleave` also fires when the pointer crosses onto a
+                          // CHILD of the column; only a leave that really lands
+                          // outside it clears the treatment.
+                          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                            setDragOver((current) => (current === column.status ? null : current))
+                          }
+                        }}
+                        onDrop={(event) => {
+                          setDragOver(null)
+                          onDrop(column.status)(event)
+                        }}
+                        data-drag-over={dragOver === column.status ? 'true' : undefined}
+                        className={cn(
+                          'flex w-[84vw] max-w-sm shrink-0 snap-start flex-col rounded-lg border border-line bg-sunken p-3 transition-colors lg:w-auto lg:max-w-none lg:min-w-0',
+                          dragOver === column.status ? 'border-ring bg-brand-soft' : undefined,
+                        )}
+                      >
+                        <div className="flex items-baseline gap-2">
+                          <h2
+                            className={cn(
+                              'text-13 font-semibold',
+                              archived ? 'text-ink-2' : 'text-ink-1',
+                            )}
+                          >
+                            {column.title}
+                          </h2>
+                          <span className="ml-auto text-13 text-ink-2 tabular-nums">
+                            {cards.length}
+                          </span>
+                        </div>
+                        <p className="text-12 text-pretty text-ink-3">{column.hint}</p>
+                        {/* A column of a wide screen holds two cards abreast rather than one
+                            stretched card per line. */}
+                        <div className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(min(100%,14.5rem),1fr))] gap-2">
                           {cards.map((request) => (
                             <RequestCard
                               key={request.id}
@@ -741,33 +763,18 @@ export function RequestsBoardScreen() {
                               onOpen={() => openSheet(request.id, null)}
                             />
                           ))}
-                        </section>
-                      )
-                    })}
-                  </div>
-                )
-              ) : (
-                <RequestsQueue
-                  requests={requests}
-                  references={references}
-                  canApprove={permissions.canApprove}
-                  fx={fx}
-                  toolbarEnd={viewToggle}
-                  onOpen={(request) => openSheet(request.id, null)}
-                  onAct={runQueueAct}
-                  onBulk={(group, rows) => {
-                    setBulkFailure(undefined)
-                    setBulk({ group, rows })
-                  }}
-                />
+                        </div>
+                        {cards.length === 0 ? (
+                          <p className="text-13 text-ink-3">Ничего нет</p>
+                        ) : null}
+                      </section>
+                    )
+                  })}
+                </div>
               )}
             </section>
-          </TabsContent>
-
-          <TabsContent value="liabilities">
-            <LiabilityPanel liabilities={liabilities} references={references} />
-          </TabsContent>
-        </Tabs>
+          )}
+        </PageBody>
       </section>
 
       {formFor !== null ? (
@@ -826,6 +833,6 @@ export function RequestsBoardScreen() {
           }}
         />
       )}
-    </ListView>
+    </>
   )
 }

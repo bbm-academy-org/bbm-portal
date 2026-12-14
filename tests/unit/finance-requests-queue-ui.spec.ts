@@ -304,10 +304,10 @@ describe('the payment queue groups (EARS-536)', () => {
 describe('the three sums (EARS-537)', () => {
   it('EARS-537: shows the decide / pay / reimburse sums with counts, equal to the group totals', () => {
     renderScreen()
-    expect(kpi(/Ждёт решения/).textContent).toMatch(/15\s000,00\s₽/)
+    expect(kpi(/Ждёт решения/).textContent).toMatch(/15\s000,00\s?₽/)
     expect(kpi(/Ждёт решения/).textContent).toMatch(/2 заявки/)
-    expect(kpi(/К оплате/).textContent).toMatch(/3\s000,00\s₽/)
-    expect(kpi(/Вернуть сотрудникам/).textContent).toMatch(/800,00\s₽/)
+    expect(kpi(/К оплате/).textContent).toMatch(/3\s000,00\s?₽/)
+    expect(kpi(/Вернуть сотрудникам/).textContent).toMatch(/800,00\s?₽/)
   })
 
   it('EARS-537: a click on «К оплате» shows only that group; a second click restores all four', () => {
@@ -429,8 +429,8 @@ describe('the display currency (EARS-549/551)', () => {
     const decide = group('Ждёт решения')
     expect(screen.getByRole('tab', { name: '₽', selected: true })).toBeTruthy()
     const usdRow = within(decide).getByText('Подписка в долларах').closest('tr')!
-    expect(usdRow.textContent).toMatch(/8\s000,00\s₽/)
-    expect(usdRow.textContent).toMatch(/100,00\s\$/)
+    expect(usdRow.textContent).toMatch(/8\s000,00\s?₽/)
+    expect(usdRow.textContent).toMatch(/100,00\s?\$/)
     const rubRow = within(decide).getByText('Аренда студии').closest('tr')!
     expect(rubRow.textContent).not.toMatch(/RUB/)
   })
@@ -439,9 +439,9 @@ describe('the display currency (EARS-549/551)', () => {
     refine.custom.data = snapshot({ requests: [item({ id: 1 }), usd] })
     renderScreen()
     pick('$')
-    expect(kpi(/Ждёт решения/).textContent).toMatch(/225,00\s\$/)
+    expect(kpi(/Ждёт решения/).textContent).toMatch(/225,00\s?\$/)
     const usdRow = within(group('Ждёт решения')).getByText('Подписка в долларах').closest('tr')!
-    expect(usdRow.textContent).toMatch(/100,00\s\$/)
+    expect(usdRow.textContent).toMatch(/100,00\s?\$/)
     expect(window.localStorage.getItem(DISPLAY_CURRENCY_STORAGE_KEY)).toBe('USD')
   })
 
@@ -461,7 +461,7 @@ describe('the display currency (EARS-549/551)', () => {
     })
     renderScreen()
     const row = within(group('Ждёт решения')).getByText('Кошелёк в USDC').closest('tr')!
-    expect(row.textContent).toMatch(/300,00 USDC/)
+    expect(row.textContent).toMatch(/300,00\s?USDC/)
     expect(row.textContent).toMatch(/нет курса/)
     expect(kpi(/Ждёт решения/).textContent).toMatch(/без 1 заявки/)
     expect(within(group('Ждёт решения')).getByText(/без 1 заявки/)).toBeTruthy()
@@ -544,8 +544,8 @@ describe('the owner sees the latest request (pre-acceptance UX pass, items 1–2
     })
     renderScreen()
     const latest = screen.getByRole('status', { name: 'Последняя заявка' })
-    expect(latest.textContent).toBe(
-      'Новых за сутки: 1 · Последняя заявка: №2 · Свежая оплата · ООО «Студия-7» · 10 000,00 ₽ · 2 ч назад',
+    expect(latest.textContent!.replace(/\u00a0/g, ' ')).toBe(
+      'Последняя заявкановых за сутки: 1№2 · Свежая оплатаООО «Студия-7» · 10 000,00 ₽ · 2 ч назад',
     )
     fireEvent.click(within(latest).getByRole('button', { name: 'Открыть последнюю заявку №2' }))
     const sheet = await screen.findByRole('dialog')
@@ -558,7 +558,7 @@ describe('the owner sees the latest request (pre-acceptance UX pass, items 1–2
     })
     renderScreen()
     expect(screen.getByRole('status', { name: 'Последняя заявка' }).textContent).toMatch(
-      /^Последняя заявка: №1 · /,
+      /^Последняя заявка№1 · /,
     )
     cleanup()
     refine.custom.data = snapshot({ requests: [item({ id: 5, status: 'draft', stage: 'draft' })] })
@@ -650,7 +650,7 @@ describe('the queue as the owner reads it (review of #562, UX defects)', () => {
     renderScreen()
     pick('$')
     const row = within(group('Ждёт решения')).getByText('Аренда студии').closest('tr')!
-    expect(row.textContent).toMatch(/10\s000,00\s₽/)
+    expect(row.textContent).toMatch(/10\s000,00\s?₽/)
     expect(row.textContent).not.toMatch(/RUB/)
   })
 
@@ -680,7 +680,7 @@ describe('the queue as the owner reads it (review of #562, UX defects)', () => {
       expect(within(decide).getByRole('columnheader', { name: /Сумма/ })).toBeTruthy()
       const row = within(decide).getByText('Аренда студии').closest('tr')!
       expect(row.textContent).toMatch(/М\. Иванова → ООО «Студия-7»/)
-      expect(row.textContent).toMatch(/10\s000,00\s₽/)
+      expect(row.textContent).toMatch(/10\s000,00\s?₽/)
       expect(within(row).getByRole('button', { name: 'Одобрить заявку №1' })).toBeTruthy()
     })
   })
@@ -734,7 +734,7 @@ describe('the details sheet of the queue (EARS-542…548, EARS-563)', () => {
     expect(submit.disabled).toBe(true)
 
     fireEvent.change(within(form).getByLabelText(/Списано фактически, RUB/), {
-      target: { value: '9 384,00' },
+      target: { value: '9 384,00' },
     })
     expect(submit.disabled).toBe(false)
     fireEvent.click(submit)
@@ -958,18 +958,18 @@ describe('the details sheet of the queue (EARS-542…548, EARS-563)', () => {
     pick('Закрытые')
     let sheet = await openSheet(/^Заявка №11:/)
     const block = within(sheet).getByRole('region', { name: 'Курс против рынка' })
-    expect(block.textContent).toMatch(/Рынок9\s200,00\s₽курс ЦБ на 13\.11\.2026/)
+    expect(block.textContent).toMatch(/Рынок9\s200,00\s?₽курс ЦБ на 13\.11\.2026/)
     expect(block.textContent).toMatch(
-      /Факт9\s384,00\s₽со счёта «Банк RUB» · в т\.ч\. комиссия 50,00 ₽/,
+      /Факт9\s384,00\s₽со счёта «Банк RUB» · в т\.ч\. комиссия 50,00\s₽/,
     )
-    expect(block.textContent).toMatch(/Переплата\+184,00\s₽хуже рынка на 2,0%/)
+    expect(block.textContent).toMatch(/Переплата\+184,00\s?₽хуже рынка на 2,0%/)
 
     fireEvent.click(within(sheet).getByRole('button', { name: 'Закрыть' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     pick('$')
     sheet = await openSheet(/^Заявка №11:/)
     const usd = within(sheet).getByRole('region', { name: 'Курс против рынка' })
-    expect(usd.textContent).toMatch(/\+2,00\s\$хуже рынка на 2,0%/)
+    expect(usd.textContent).toMatch(/\+2,00\s?\$хуже рынка на 2,0%/)
   })
 
   it('EARS-563/560: «факт не внесён» reads in the body colour with its hint, not as faint grey', async () => {

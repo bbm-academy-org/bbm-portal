@@ -28,7 +28,7 @@ export function SegmentedTabs<TValue extends string>({
           <TabsTrigger
             key={option.value}
             value={option.value}
-            className="h-auto rounded-none border-0 bg-panel px-2.5 py-1 text-13 font-normal text-ink-2 hover:bg-raised hover:text-ink-1 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset data-active:bg-primary data-active:text-primary-foreground data-active:shadow-none dark:data-active:border-0 dark:data-active:bg-primary dark:data-active:text-primary-foreground"
+            className="h-auto rounded-none border-0 bg-panel px-2.5 py-1 text-13 font-normal text-ink-2 not-data-active:hover:bg-raised not-data-active:hover:text-ink-1 data-active:hover:text-primary-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset data-active:bg-primary data-active:text-primary-foreground data-active:shadow-none dark:data-active:border-0 dark:data-active:bg-primary dark:data-active:text-primary-foreground"
           >
             {option.label}
           </TabsTrigger>
