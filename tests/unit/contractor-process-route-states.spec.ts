@@ -2,8 +2,8 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import ContractorProcessError from '@/app/(platform)/p/finance/contractor-process/error'
-import ContractorProcessLoading from '@/app/(platform)/p/finance/contractor-process/loading'
+import ContractorProcessError from '@/app/(platform)/p/(workspace)/finance/contractor-process/error'
+import ContractorProcessLoading from '@/app/(platform)/p/(workspace)/finance/contractor-process/loading'
 
 /**
  * The route-level states of `/p/finance/contractor-process` (#545). Without its

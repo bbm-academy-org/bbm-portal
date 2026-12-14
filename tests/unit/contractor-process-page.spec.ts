@@ -27,7 +27,7 @@ vi.mock('@/lib/contractor-process', async (importOriginal) => {
 })
 
 async function render() {
-  const page = await import('@/app/(platform)/p/finance/contractor-process/page')
+  const page = await import('@/app/(platform)/p/(workspace)/finance/contractor-process/page')
   return renderToStaticMarkup(await page.default())
 }
 
@@ -39,7 +39,7 @@ const base = {
 
 describe('/p/finance/contractor-process page', () => {
   it('opts out of static/route caching', async () => {
-    const page = await import('@/app/(platform)/p/finance/contractor-process/page')
+    const page = await import('@/app/(platform)/p/(workspace)/finance/contractor-process/page')
     expect(page.dynamic).toBe('force-dynamic')
   })
 
