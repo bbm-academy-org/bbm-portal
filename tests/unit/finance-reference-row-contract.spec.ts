@@ -1,0 +1,301 @@
+import { getTableColumns, type Table } from 'drizzle-orm'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import {
+  FINANCE_ACCOUNT_KINDS,
+  financeAccount,
+} from '@/lib/platform/db/schema/finance/finance-account'
+import { financeCategory } from '@/lib/platform/db/schema/finance/finance-category'
+import { financeCurrency } from '@/lib/platform/db/schema/finance/finance-currency'
+import { financeProduct } from '@/lib/platform/db/schema/finance/finance-product'
+import { financeProject } from '@/lib/platform/db/schema/finance/finance-project'
+import { financePurpose } from '@/lib/platform/db/schema/finance/finance-purpose'
+import { PLATFORM_ADMIN_ROLE } from '@/lib/platform/authGate'
+
+/**
+ * #749: the module reads `select().from(table)`, so a serializer receives the
+ * WHOLE row. The rows below are typed as `$inferSelect` and compared with the
+ * table's own column list, because hand-trimmed rows are what let the audit
+ * columns of #516 reach the strict answer schemas unnoticed.
+ */
+
+const state = vi.hoisted(() => ({ rows: {} as Record<string, unknown> }))
+
+vi.mock('@/auth', () => ({
+  auth: async () => ({ user: { email: 'admin@bbm.local', roles: ['platform-admin'] } }),
+}))
+
+vi.mock('@/lib/finance', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/finance')>()
+  const list = (resource: string) => vi.fn(async () => [state.rows[resource]])
+  const write = (resource: string) => vi.fn(async () => state.rows[resource])
+  return {
+    ...actual,
+    listCurrencies: list('currencies'),
+    listAccounts: list('accounts'),
+    listProjects: list('projects'),
+    listProducts: list('products'),
+    listPurposes: list('purposes'),
+    listCategories: list('categories'),
+    createCurrency: write('currencies'),
+    createAccount: write('accounts'),
+    createProject: write('projects'),
+    createProduct: write('products'),
+    createPurpose: write('purposes'),
+    createCategory: write('categories'),
+    updateReferenceRow: vi.fn(
+      async (_actor: unknown, input: { table: string; retire?: boolean }) => {
+        const resource = Object.entries(actual.financeReferenceContracts).find(
+          ([, contract]) => contract.table === input.table,
+        )![0]
+        const row = state.rows[resource] as Record<string, unknown>
+        return input.retire ? { ...row, retiredAt: RETIRED_AT } : row
+      },
+    ),
+    deleteReferenceRow: vi.fn(async () => undefined),
+  }
+})
+
+const RETIRED_AT = new Date('2026-12-01T09:00:00.000Z')
+const audit = {
+  createdAt: new Date('2026-09-22T10:00:00.000Z'),
+  createdBy: 1,
+  updatedAt: new Date('2026-09-23T10:00:00.000Z'),
+  updatedBy: null,
+}
+
+interface Case {
+  resource: string
+  table: Table
+  id: string
+  row: Record<string, unknown>
+  create: Record<string, unknown>
+  record: Record<string, unknown>
+}
+
+const cases: Case[] = [
+  {
+    resource: 'currencies',
+    table: financeCurrency,
+    id: 'RUB',
+    row: {
+      code: 'RUB',
+      name: 'Рубль',
+      precision: 2,
+      retiredAt: null,
+      ...audit,
+    } satisfies typeof financeCurrency.$inferSelect,
+    create: { code: 'RUB', name: 'Рубль', precision: 2 },
+    record: { id: 'RUB', code: 'RUB', name: 'Рубль', precision: 2, retiredAt: null },
+  },
+  {
+    resource: 'accounts',
+    table: financeAccount,
+    id: '1',
+    row: {
+      id: 1,
+      name: 'Основной банк',
+      kind: 'bank',
+      currency: 'RUB',
+      isSystem: false,
+      retiredAt: null,
+      ...audit,
+    } satisfies typeof financeAccount.$inferSelect,
+    create: { name: 'Основной банк', kind: 'bank', currency: 'RUB' },
+    record: {
+      id: 1,
+      name: 'Основной банк',
+      kind: 'bank',
+      currency: 'RUB',
+      isSystem: false,
+      retiredAt: null,
+    },
+  },
+  {
+    resource: 'projects',
+    table: financeProject,
+    id: '2',
+    row: {
+      id: 2,
+      name: 'BBM Academy',
+      isFund: false,
+      retiredAt: null,
+      ...audit,
+    } satisfies typeof financeProject.$inferSelect,
+    create: { name: 'BBM Academy' },
+    record: { id: 2, name: 'BBM Academy', isFund: false, retiredAt: null },
+  },
+  {
+    resource: 'products',
+    table: financeProduct,
+    id: '3',
+    row: {
+      id: 3,
+      projectId: 2,
+      name: 'Клуб BBM',
+      salePrice: 1500000n,
+      salePriceCurrency: 'RUB',
+      retiredAt: null,
+      ...audit,
+    } satisfies typeof financeProduct.$inferSelect,
+    create: { projectId: 2, name: 'Клуб BBM', salePrice: '1500000', salePriceCurrency: 'RUB' },
+    record: {
+      id: 3,
+      projectId: 2,
+      name: 'Клуб BBM',
+      salePrice: '1500000',
+      salePriceCurrency: 'RUB',
+      retiredAt: null,
+    },
+  },
+  {
+    resource: 'purposes',
+    table: financePurpose,
+    id: '4',
+    row: {
+      id: 4,
+      name: 'Продажи курса',
+      categoryId: 5,
+      productBinding: 'required',
+      retiredAt: null,
+      ...audit,
+    } satisfies typeof financePurpose.$inferSelect,
+    create: { name: 'Продажи курса', categoryId: 5, productBinding: 'required' },
+    record: {
+      id: 4,
+      name: 'Продажи курса',
+      categoryId: 5,
+      productBinding: 'required',
+      retiredAt: null,
+    },
+  },
+  {
+    resource: 'categories',
+    table: financeCategory,
+    id: '5',
+    row: {
+      id: 5,
+      name: 'Маркетинг',
+      allocable: true,
+      retiredAt: null,
+      ...audit,
+    } satisfies typeof financeCategory.$inferSelect,
+    create: { name: 'Маркетинг', allocable: true },
+    record: { id: 5, name: 'Маркетинг', allocable: true, retiredAt: null },
+  },
+]
+
+const loadCollection = () => import('@/app/(platform)/api/p/finance/admin/[resource]/route')
+const loadItem = () => import('@/app/(platform)/api/p/finance/admin/[resource]/[id]/route')
+
+function request(path: string, method = 'GET', body?: unknown) {
+  return new Request(`https://portal.bbm.academy/api/p/finance/admin/${path}`, {
+    method,
+    ...(body === undefined
+      ? {}
+      : { body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }),
+  })
+}
+
+const segment = (params: Record<string, string>) => ({ params: Promise.resolve(params) })
+
+async function answer(response: Response) {
+  return { status: response.status, body: await response.json() }
+}
+
+beforeEach(() => {
+  expect(PLATFORM_ADMIN_ROLE).toBe('platform-admin')
+  state.rows = Object.fromEntries(cases.map(({ resource, row }) => [resource, row]))
+})
+
+describe.each(cases)(
+  'finance reference answers over full database rows: $resource (#749, spec 338 EARS-326)',
+  ({ resource, table, id, row, create, record }) => {
+    it('uses a row carrying every column of the table', () => {
+      expect(Object.keys(row).sort()).toEqual(Object.keys(getTableColumns(table)).sort())
+    })
+
+    it('lists the contract record', async () => {
+      const { GET } = await loadCollection()
+      expect(
+        await answer(await GET(request(`${resource}?page=1&pageSize=100`), segment({ resource }))),
+      ).toEqual({ status: 200, body: { data: [record], total: 1 } })
+    })
+
+    it('shows the contract record', async () => {
+      const { GET } = await loadItem()
+      expect(
+        await answer(await GET(request(`${resource}/${id}`), segment({ resource, id }))),
+      ).toEqual({ status: 200, body: { data: record } })
+    })
+
+    it('answers a create with the contract record', async () => {
+      const { POST } = await loadCollection()
+      expect(
+        await answer(await POST(request(resource, 'POST', create), segment({ resource }))),
+      ).toEqual({ status: 200, body: { data: record } })
+    })
+
+    it('answers an edit with the contract record', async () => {
+      const { PATCH } = await loadItem()
+      expect(
+        await answer(
+          await PATCH(
+            request(`${resource}/${id}`, 'PATCH', { name: record.name }),
+            segment({ resource, id }),
+          ),
+        ),
+      ).toEqual({ status: 200, body: { data: record } })
+    })
+
+    it('answers a retirement with the contract record', async () => {
+      const { PATCH } = await loadItem()
+      expect(
+        await answer(
+          await PATCH(
+            request(`${resource}/${id}`, 'PATCH', { retire: true }),
+            segment({ resource, id }),
+          ),
+        ),
+      ).toEqual({
+        status: 200,
+        body: { data: { ...record, retiredAt: RETIRED_AT.toISOString() } },
+      })
+    })
+
+    it('answers a delete with the contract record', async () => {
+      const { DELETE } = await loadItem()
+      expect(
+        await answer(
+          await DELETE(request(`${resource}/${id}`, 'DELETE'), segment({ resource, id })),
+        ),
+      ).toEqual({ status: 200, body: { data: record } })
+    })
+  },
+)
+
+describe('finance account kinds (#749, spec 338 EARS-305)', () => {
+  it.each(FINANCE_ACCOUNT_KINDS)('lists an account of the stored kind %s', async (kind) => {
+    state.rows.accounts = { ...(state.rows.accounts as object), kind }
+    const { GET } = await loadCollection()
+    const { status, body } = await answer(
+      await GET(request('accounts'), segment({ resource: 'accounts' })),
+    )
+    expect(status).toBe(200)
+    expect(body.data[0].kind).toBe(kind)
+  })
+})
+
+describe('finance reference answers that drift from the contract (#749, spec 311 EARS-436)', () => {
+  it('reports a stored account outside the contract as a server fault, not a bad request', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    state.rows.accounts = { ...(state.rows.accounts as object), kind: 'unknown-kind' }
+    const { GET } = await loadCollection()
+    const { status, body } = await answer(
+      await GET(request('accounts'), segment({ resource: 'accounts' })),
+    )
+    expect(status).toBe(500)
+    expect(body.error.code).toBe('internal')
+    consoleError.mockRestore()
+  })
+})
