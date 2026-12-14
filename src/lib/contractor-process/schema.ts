@@ -1,9 +1,8 @@
 import { z } from 'zod'
 
 /**
- * The data contract of «Как работаем с исполнителями» (#545) — the shape of
- * `processes/contractors.json` in the private repo `bbm-academy-org/path-maps`,
- * and of its public example `content/finance/contractor-process.example.json`.
+ * The data contract of «Работа с исполнителями» (#545) — the shape of
+ * `content/finance/contractor-process.json`.
  *
  * The shape is the approved visual's `DATA` block
  * (`design-source/finance/contractor-process.visual.html`): a swimlane diagram

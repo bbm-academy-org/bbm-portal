@@ -11,10 +11,11 @@ import {
 /**
  * JSON text → a validated process, or the list of reasons it is not one (#545).
  *
- * Pure (no I/O), mirroring `src/lib/path-map/parse.ts`: the page, the tests
- * and the loader share one judgement. Every error is Russian and starts with
- * the path of the field it is about (`steps[2].lane: …`), so a person editing
- * the file in GitHub finds the place without reading the code. Schema errors
+ * Pure (no I/O). Run over the committed file by
+ * `tests/unit/contractor-process-data.spec.ts`, so an edit that breaks it fails
+ * CI. Every error is Russian and starts with the path of the field it is about
+ * (`steps[2].lane: …`), so a person editing the file in GitHub finds the place
+ * without reading the code. Schema errors
  * are reported first and alone; the cross-checks need a well-formed diagram.
  */
 
@@ -161,7 +162,7 @@ export function parseContractorProcess(source: string): ContractorProcessParseRe
     return {
       ok: false,
       errors: [
-        'файл пуст: нужны lanes, stages, steps и edges — пример в content/finance/contractor-process.example.json',
+        'файл пуст: нужны lanes, stages, steps и edges — пример в tests/fixtures/contractor-process/example.json',
       ],
     }
   }

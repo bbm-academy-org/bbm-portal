@@ -4,7 +4,7 @@ import React from 'react'
 import './contractor-process.css'
 
 /**
- * The «Как работаем с исполнителями» surface root (#545): the `.cp-root`
+ * The «Работа с исполнителями» surface root (#545): the `.cp-root`
  * element that carries the approved visual's own palette
  * (`./contractor-process.css`), with the visual's header — title and one-line
  * description — plus a way back to the finance overview the section is
@@ -24,7 +24,7 @@ export function ContractorProcessLayout({
         <Link href="/p/finance" className="cp-back">
           ← Финансы
         </Link>
-        <h1>Как работаем с исполнителями</h1>
+        <h1>Работа с исполнителями</h1>
         <span className="cp-sub">
           от решения привлечь до закрывающих · дорожки по ролям
           {interactive ? ' · нажмите на шаг или дорожку, чтобы увидеть детали и вопросы' : ''}
@@ -37,9 +37,8 @@ export function ContractorProcessLayout({
 
 /**
  * What fills the map's frame before there is a map: the instant before the
- * client measures the text (server render), and the route's `loading.tsx`
- * while the process is read. One element for both, so the frame does not
- * change between them.
+ * client measures the text (server render), and the route's `loading.tsx`.
+ * One element for both, so the frame does not change between them.
  */
 export function ContractorProcessPlaceholder() {
   return (

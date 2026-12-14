@@ -24,7 +24,7 @@ import { ContractorProcessPlaceholder } from './ContractorProcessLayout'
 import { ProcessDiagram, type DiagramHandle } from './ProcessDiagram'
 
 /**
- * «Как работаем с исполнителями» (#545) — the interactive process map, ported
+ * «Работа с исполнителями» (#545) — the interactive process map, ported
  * from the approved visual (`design-source/finance/contractor-process.visual.html`):
  * the legend bar with «Показать автоматизацию» and the two zoom modes, the main
  * diagram, the subprocess under it, and ONE details panel for both — a step's

@@ -7,7 +7,7 @@ import type {
 } from '@/lib/contractor-process'
 
 /**
- * The geometry of «Как работаем с исполнителями» (#545) — a pure port of the
+ * The geometry of «Работа с исполнителями» (#545) — a pure port of the
  * renderer in the approved visual
  * (`design-source/finance/contractor-process.visual.html`, its `drawDiagram`):
  * a «column × lane» grid in SVG user units, steps sized by their wrapped

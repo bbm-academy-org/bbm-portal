@@ -6,7 +6,7 @@ import type { DiagramLayout, LaneLayout, StepLayout } from '../layout'
 import { AUTO_LABEL, OPEN_LABEL } from '../layout'
 
 /**
- * One SVG diagram of «Как работаем с исполнителями» (#545) — the markup the
+ * One SVG diagram of «Работа с исполнителями» (#545) — the markup the
  * approved visual's `drawDiagram` builds with `createElementNS`, as React:
  * lane bands, stage header, dashed stage separators, edges with an arrow
  * marker, edge labels, steps, and the lane labels that stay put on horizontal
