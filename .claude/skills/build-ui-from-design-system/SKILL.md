@@ -171,7 +171,7 @@ scaffold. Module boundaries are machine-checked (`pnpm boundaries`, ADR-002).
 
 **6. Verify it yourself, then show it the way the change tier says.** The
 acceptance protocol — every state driven through Playwright, the full-page
-2 breakpoints × 2 themes × forced `:hover` / `:focus-visible` / `:active`
+breakpoints × themes × forced `:hover` / `:focus-visible` / `:active`
 matrix, the UX sanity pass, the artifacts under `docs/evidence/<issue>/`, and
 the showing the PR's change tier puts in front of the owner (`Change-tier:`,
 [`.claude/rules/change-tiers.md`](../../rules/change-tiers.md)) — lives in ONE
@@ -182,9 +182,8 @@ not something to hand over.
 **7. Record Stage-B in the PR.** The PR body's `Stage-B:` line gets the real
 value for its tier, in one of the shapes the table in
 [`design-process.md`](../../rules/design-process.md) §2 owns. Check it with
-`pnpm lint:stage-b <PR>` before merging. A diff that changes a token value or a
-kit unit's look or states also owes the artifact re-sync of §3 there, which
-decides the PR's linkage line.
+`pnpm lint:stage-b <PR>` before merging. A diff that hits the re-sync trigger of
+§3 there also owes the artifact re-sync, which decides the PR's linkage line.
 
 ## Output
 

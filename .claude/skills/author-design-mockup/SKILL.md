@@ -53,7 +53,7 @@ sketch or mockup of **any fidelity** that is enough to choose a direction — a
 described layout, a wireframe, a rendered page. Fidelity is not the bar;
 _distinguishability_ is: two options that differ only in wording are one option.
 
-A mockup of a `/p` surface **starts from the portal design system**
+A mockup of a surface under the `/p` design system **starts from the portal design system**
 ([`design-process.md`](../../rules/design-process.md) §3) and keeps its page-layout
 rules. Through the artifact tools, read `project/README.md` (how to draw from it),
 `project/tokens.json` and `project/components/*/README.md`; without them, take the
@@ -65,7 +65,7 @@ page per platform section. Other sessions publish there too: re-read the live ve
 right before publishing and leave other sections' pages alone. A harness that cannot
 open it draws the options as local HTML files and shows those. When the owner draws
 himself, hand him the material (content contract, flows, the open question) in his
-own terms, naming who does what in which app.
+own terms, naming who does what in which app, never as a bare tool-name verb.
 
 **4. Ask, and record.** Put the choice to the owner as an explicit question and
 **record the answer in the issue** (a comment — that is the artifact). No pick,

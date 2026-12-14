@@ -11,8 +11,7 @@ paths:
 
 # Design process — build from `design-source/`, record Stage-B
 
-Canon: task-cycle stages 1b (Stage A) and 5 (Stage B). §3 names the design system
-every `/p` surface is drawn and built from.
+Canon: task-cycle stages 1b (Stage A) and 5 (Stage B). §3 owns the `/p` design system.
 
 ## 1. The design of a surface is a file in `design-source/` — or a standard system named there
 
@@ -155,10 +154,8 @@ it: `batched at #<gate>` defers the acceptance and `N/A … lead-certified` says
 there is no surface, so neither stands in front of an invitation to a stand.
 Why it exists rather than the prose rule alone: 2026-09-15, the owner's rejection
 of PR #470's live stand — the owner was the first reader of the screen, and
-nothing distinguished a lead that had run the pass from one that had not.
-
-**The check:** the same `pnpm lint:stage-b <PR>`, same BLOCK severity, same
-register row ([`docs/ci-guardrails.md`](../../docs/ci-guardrails.md) §5).
+nothing distinguished a lead that had run the pass from one that had not. The check
+is the same `pnpm lint:stage-b <PR>`, same BLOCK severity, same register row.
 
 **The sibling check — the agent's half of the same diff.** `pnpm lint:ux-record <PR>`
 (`tools/lint/ux-record-lint.mjs`) reads the same UI diff for the `UX-record:` block
@@ -169,18 +166,27 @@ step 4 and are not restated here. Severity: WARN, same register row family
 
 ## 3. The `/p` design system — the code, mirrored by one approved artifact
 
-- **The code is the source of truth:** [`src/ui/theme.css`](../../src/ui/theme.css),
-  [`src/ui/`](../../src/ui/README.md) and the whitelist registry. The artifact
-  [«Портал BBM — дизайн-система»](https://claude.ai/artifact/SJW5jjkSjzZj47ERuE7988)
-  (approved by the owner as a first iteration 2026-12-14, #745; private to his account) mirrors it: tokens,
-  component cards, guidelines. Where they differ, the code wins and the artifact is re-synced.
-- **Re-sync trigger:** a merged PR that changes a token value in `theme.css`, or the look or
-  states of a kit unit in `src/ui/`. Only the changed tokens and cards and the recorded commit
-  are updated, never a full rebuild, and before the PR's issue is closed — so that PR links
-  `Part of #N` and the issue is closed by hand after the re-sync.
-- **A harness that cannot open the artifact works from the code** and loses nothing. If it owes
-  a re-sync, it leaves the issue open with a comment naming the changed tokens and cards.
+It covers every `/p` surface except `/p/world`, which follows its own ruling in
+[`design-source/world/README.md`](../../design-source/world/README.md).
+
+- **The code is the source of truth.** Tokens: the `[data-bbm-language]` blocks of
+  [`theme.css`](../../src/ui/theme.css), light and dark; its `:root` / `.dark` blocks are the
+  stock theme, the look of sections not yet moved (#725) and never a source for a new `/p` design.
+  Units: [`src/ui/`](../../src/ui/README.md) and the whitelist registry. One money format:
+  [`amount.tsx`](../../src/ui/amount.tsx), fed by the surface's formatter (finance:
+  `formatMoney` in `budget-view.ts`, `formatDisplayMoney` in `request-queue-model.ts`). KPI row and tiers: `kpi-tile.tsx`, `panel.tsx` and
+  [spec 584](../../docs/specs/584-budget-dashboard.md) (the tier table, EARS-733).
+- **The artifact** [«Портал BBM — дизайн-система»](https://claude.ai/artifact/SJW5jjkSjzZj47ERuE7988)
+  mirrors it (approved by the owner as a first iteration 2026-12-14, #745; private to his
+  account). Where they differ, the code wins and the artifact is re-synced. A harness that
+  cannot open it works from the code above.
+- **Re-sync trigger:** a merged PR that changes what the artifact shows — a token value or font;
+  a kit unit's look or states, or a unit added or removed; a shared finance chart or shell part
+  that has a card; the layout rules below. Only the affected entries and the recorded commit are
+  updated, never a full rebuild, and before the PR's issue is closed: that PR links
+  `Part of #N`, and the issue is closed by hand after the re-sync. A harness that cannot
+  re-sync leaves the issue open with a comment naming the affected entries.
 - **The «BBM Academy Design System» artifact is the public website's**, never a source for `/p`.
-- **Layout of every `/p` page** (owner, 2026-12-11 and 2026-12-14): full-width and fluid, no
-  centred column; composed for a 2560 px viewport first; no mostly empty cards; no text under
-  11 px. A shipped page is brought to this when a task next reshapes it.
+- **Page layout** (owner, 2026-12-11 and 2026-12-14): full-width and fluid, no centred column;
+  2560 px is the primary viewport to compose for and to check; no mostly empty cards; no text
+  under 11 px. A shipped page is brought to this when a task next reshapes it.
