@@ -73,11 +73,12 @@ describe('«Платежи впереди» beside «Деньги сейчас»
     expect(AHEAD_PANEL).not.toMatch(/(^|\s)\[contain:size\]/)
   })
 
-  it('shows only whole payments: the overflow wraps into a clipped column', () => {
+  it('measures its own height from xl, so the rows can drop out where there is no whole room', () => {
     expect(classes(AHEAD_BODY)).toEqual(expect.arrayContaining(['flex', 'flex-col', 'min-h-0']))
     expect(classes(AHEAD_LIST)).toEqual(
-      expect.arrayContaining(['flex', 'flex-col', 'flex-wrap', 'overflow-hidden', 'flex-1']),
+      expect.arrayContaining(['xl:flex-1', 'xl:min-h-0', 'xl:[container-type:size]']),
     )
+    expect(classes(AHEAD_LIST)).not.toContain('flex-wrap')
   })
 })
 
