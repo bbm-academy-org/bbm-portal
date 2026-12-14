@@ -134,6 +134,9 @@ export async function withRegisterValues<T>(
     const giveUp = failed || attempt >= SNAPSHOT_ATTEMPTS
     const outcome = await platformReadTransaction(
       async (tx): Promise<{ done: T } | { stale: string }> => {
+        // Compiling the register's statement costs seconds and running it milliseconds;
+        // the planner, which cannot estimate the recursive chain, would compile it.
+        await tx.execute(sql`set local jit = off`)
         const fingerprint = await valuationFingerprint(tx)
         const valuation = heldValuation(fingerprint, today)
         if (valuation === null && !giveUp) return { stale: fingerprint }

@@ -8,7 +8,7 @@
  *
  * The run is kept in this process's memory and reused only while the FINGERPRINT
  * of everything it read is unchanged. The fingerprint is computed by the database
- * from the content itself, on every request and inside the snapshot the rows are
+ * from the rows themselves, on every request and inside the snapshot the page is
  * read from, so a change made by any process — another server, a migration, the
  * rate sync — is seen at once. A counter or a newest id would not do: two
  * transactions may commit in the opposite order to the ids they took.
@@ -58,25 +58,31 @@ type ValueEntry = {
 
 const KIND = { expense: 'e', exchangeResult: 'x', income: 'i', contribution: 'c' } as const
 
-/** A content hash of all the replay reads: the ledger, the items, the budget, the rates, the precisions. */
+/**
+ * The tables the replay reads, each by the column that names a row. `xmin` is the
+ * transaction that wrote the row as it stands, so a row added, changed or deleted
+ * by anyone, whichever commits first, changes the hash of its table. Hashing the
+ * rows' content instead costs three times as much and finds nothing more.
+ */
+const FINGERPRINTED = [
+  ['finance_operation', 'id'],
+  ['finance_posting', 'id'],
+  ['finance_conversion_step', 'id'],
+  ['finance_account', 'id'],
+  ['finance_intake_item', 'id', 'where operation_id is not null'],
+  ['finance_budget', 'id'],
+  ['finance_fx_rate', 'id'],
+  ['finance_currency', 'hashtext(code)'],
+] as const
+
+/** What the ledger, the budget, the rates and the precisions are in this snapshot. */
 export async function valuationFingerprint(tx: PlatformTx): Promise<string> {
-  const part = (columns: string, from: string) =>
+  const parts = FINGERPRINTED.map(([table, key, only = '']) =>
     sql.raw(
-      `(select count(*) || ':' || coalesce(sum(hashtextextended(row(${columns})::text, 0)), 0) from core.${from})`,
-    )
-  const parts = [
-    part('id, occurred_on, reverses', 'finance_operation'),
-    part(
-      'id, operation_id, account_id, amount, currency, project_id, member_id, category_id, conversion_step_id',
-      'finance_posting',
+      `(select count(*) || ':' || coalesce(bit_xor(hashint8extended((${key}::bigint << 32) | xmin::text::bigint, 0)), 0)
+          from core.${table} ${only})`,
     ),
-    part('id, operation_id, step_no, from_currency, to_currency', 'finance_conversion_step'),
-    part('id, kind, is_system', 'finance_account'),
-    part('id, operation_id, settles_item_id', 'finance_intake_item where operation_id is not null'),
-    part('id, project_id, currency, limit_amount, starts_on, retired_at', 'finance_budget'),
-    part('source, currency, rate_date, nominal, value_rub', 'finance_fx_rate'),
-    part('code, precision', 'finance_currency'),
-  ]
+  )
   const result = await tx.execute(
     sql`select concat_ws('|', ${sql.join(parts, sql`, `)}) as fingerprint`,
   )
