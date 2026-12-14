@@ -651,6 +651,37 @@ function displayFigure(amount: DisplayAmount): BudgetFigure {
   }
 }
 
+/** An item of the reading, or the part of a debt still owed, as §G converts it. */
+export type BudgetFlowItem = {
+  operationId: number
+  occurredOn: string
+  currency: string
+  quantity: bigint
+  value: BudgetFigure
+  kind?: BudgetItem['kind']
+}
+
+/** EARS-728/729 — one flow item in the display currency; the register shows the same value (spec 736). */
+export function budgetItemIn(
+  item: BudgetFlowItem,
+  display: Pick<BudgetDisplayInput, 'currency' | 'operationSteps' | 'precisions' | 'fallback'>,
+): BudgetFigure {
+  return displayFigure(
+    convertOwnAmount({
+      currency: item.currency,
+      // An unknown exchange result has no own amount, so no own chain (EARS-720).
+      amount:
+        item.kind === 'exchangeResult' && item.value.status === 'withheld' ? null : item.quantity,
+      valueB: item.value,
+      occurredOn: item.occurredOn,
+      steps: display.operationSteps.get(item.operationId) ?? [],
+      display: display.currency,
+      precisions: display.precisions,
+      fallback: display.fallback,
+    }),
+  )
+}
+
 const sumOf = (figures: readonly BudgetFigure[]) => figures.reduce(add, ZERO)
 
 /** The shown difference of two sides, or null where either is withheld or it rounds to zero. */
@@ -682,28 +713,7 @@ export function buildBudgetDashboard(input: BudgetDashboardInput): BudgetDashboa
   }
 
   const D = display.currency
-  const convert = (item: {
-    operationId: number
-    occurredOn: string
-    currency: string
-    quantity: bigint
-    value: BudgetFigure
-    kind?: BudgetItem['kind']
-  }): BudgetFigure =>
-    displayFigure(
-      convertOwnAmount({
-        currency: item.currency,
-        // An unknown exchange result has no own amount, so no own chain (EARS-720).
-        amount:
-          item.kind === 'exchangeResult' && item.value.status === 'withheld' ? null : item.quantity,
-        valueB: item.value,
-        occurredOn: item.occurredOn,
-        steps: display.operationSteps.get(item.operationId) ?? [],
-        display: D,
-        precisions: display.precisions,
-        fallback: display.fallback,
-      }),
-    )
+  const convert = (item: BudgetFlowItem): BudgetFigure => budgetItemIn(item, display)
   const items: BudgetItem[] = reading.items.map((item) => ({ ...item, value: convert(item) }))
   const stock = (figure: BudgetFigure): BudgetFigure => {
     if (figure.status === 'withheld') return figure
