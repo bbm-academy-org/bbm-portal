@@ -1,7 +1,7 @@
 ---
 status: In dev
 issue: 584
-updated: 2026-12-09
+updated: 2026-12-14
 ---
 
 # Finance — BBM budget dashboard: burn, runway, waterline — spec (issue #584)
@@ -149,21 +149,24 @@ handlers under `/p/finance/api/budget`, and one header link beside «Курс п
 ## Composition (agent's decision, recorded)
 
 The screen answers three questions in this order, and the order is the
-hierarchy: **how much is left** (dominant), **where the cash stands**, **how fast
-it goes and where it went**.
+hierarchy: **what was put in and what is left of it** (the first row), **how deep
+the loss is and when the limit ends** (the dominant pair), **how fast it goes and
+where it went**.
 
 | Tier              | Block                                                                                                                                                                                                                                                                        | Chart form (input to #585)                                                                                                                                                                                                                                                     |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Header            | Title «Бюджет BBM», the budget's name, currency and start date, the moment computed; the one-click segmented reporting-currency switch, governing every tier (EARS-721), with one pointer to the methodology block (EARS-722 item 5); the limit action for `finance-approve` | —                                                                                                                                                                                                                                                                              |
-| 1 — dominant      | **The glass**: limit, spent, remaining, share used; beside it **runway** in months with the gross burn it divides by, and the net burn as the cash view; follows the switch (EARS-722)                                                                                       | **F1** fill gauge / bullet bar with an overflow state (spent past the limit); **F2** KPI tile                                                                                                                                                                                  |
-| 2 — money         | **Contributed vs spent**: contributed, spent, owed to members, cash at cost, income; the reconciliation line; follows the switch (EARS-722)                                                                                                                                  | **F2** KPI tiles in one row + a one-line equation                                                                                                                                                                                                                              |
-| 3 — dynamics      | **Monthly burn** (gross and net per month, the trailing average) and **the waterline** (cumulative net result, cumulative contributions, the −limit reference level); the period selector sits on this tier and governs tiers 3 and 4                                        | **F3** monthly columns, two series, negative values allowed, with a line overlay; **F4** cumulative line with a zero baseline, a negative region, a second step series and a reference level                                                                                   |
+| 1 — first row     | Five figures in the order of EARS-733: investment with contributed beside it, income (even at zero), spent with the share used and «paid out», debts with «одобрено к оплате» beside them, account balances at cost; follows the switch (EARS-722)                           | **F2** KPI tiles in one row                                                                                                                                                                                                                                                    |
+| 2 — dominant pair | **Net result** since the budget started, shown as a loss, over **the waterline** (cumulative net result, cumulative contributions, the −limit reference level); beside it **the runway** in months with **the glass** and the figures the number is computed from (EARS-734) | **F4** cumulative line with a zero baseline, a negative region, a second step series and a reference level; **F1** fill gauge with an overflow state (spent past the limit)                                                                                                    |
+| 3 — dynamics      | **Monthly burn** (gross and net per month, net in the loss colour with the word «убыток», the trailing averages); the period selector sits on this tier and governs tiers 3 and 4                                                                                            | **F3** monthly columns, two series, negative values allowed, with a line overlay                                                                                                                                                                                               |
 | 4 — where it went | **Breakdown** with three tabs — project · category · counterparty — each with the exchange-result line; a line opens its operations                                                                                                                                          | **F5** treemap (part-to-whole) in the categorical `--chart-*` colours, with the ranked horizontal bar rows (label, value, share) beneath it as its accessible companion — owner pick 2026-11-25 on #585; the drill-down is the whitelist's settled data-table block in a sheet |
 
 Grouping rationale: tiers 1–2 are cumulative since the budget started and do
-not move with the period selector; tiers 3–4 are period readings, so the
+not move with the period selector — the waterline among them, because it is the
+picture of the net result it sits under; tiers 3–4 are period readings, so the
 selector is placed on tier 3, not in the header, where it would read as
-governing the glass. The currency switch sits in the header because it
+governing the glass. The reconciliation line of EARS-709 is methodology and
+stands at the top of the «Как посчитано» block (EARS-722 item 5). The currency switch sits in the header because it
 converts every figure on the page (EARS-722). The limit form opens in a sheet from the header, beside the
 figure it governs (EARS-339), and is the kit's settled Form block; its outcome
 is the kit's Feedback row. Each of F1–F5 also needs its withheld and
@@ -171,18 +174,18 @@ provisional rendering (EARS-719/720); how any of it looks is #585's whitelist
 row and the owner's Stage-A pick — this spec fixes forms and data only, and
 names no colour, font or library.
 
-_(Amended 2026-12-09 by §I (#701): above tier 1
-the header gains the project selector (EARS-730) and a first row of five
-figures — investment, income, spent, debts, account balances — with the net
-result as a loss (EARS-733); tier 1 then reads the selected node. The order
-of the tiers below is unchanged; the visual direction is the redesign's
-Stage-A pick under #700.)_
+_(Amended 2026-12-14 (#704): tiers 1–2 are the owner's pick of variant «Б» of
+the header draft, recorded on #704. The first row and the dominant pair replace
+the former glass tier and money tier, and the waterline leaves the period
+selector. The project selector (EARS-730) is #706's; until it lands the header
+reads the root.)_
 
-**Design-source:** the covering provenance row for this route,
-`src/app/(platform)/p/(workspace)/finance/reports/budget/**`, is `finance/BudgetDashboard.html`
-at `fidelity: visual` — the owner's Stage-A pick, Антон, 2026-11-25, recorded on
-#585 — with its research and the proposed `--chart-*` token block in
-`finance/BudgetDashboard.research.md`. It is more specific than the
+**Design-source:** the covering provenance rows for this route,
+`src/app/(platform)/p/(workspace)/finance/reports/budget/**`, are
+`finance/budget-header.dc.html` — variant «Б», the composition of the whole
+page, at `fidelity: visual`, the owner's Stage-A pick on #704 — and
+`finance/visual-language/option-a.html`, the visual language it is drawn in
+(#703). `finance/BudgetDashboard.html` is the superseded #585 pick. They are more specific than the
 `finance/Overview.dc.html` wireframe row for `src/app/(platform)/p/(workspace)/finance/**`, so
 #586 owes no separate design-fidelity record.
 
@@ -190,25 +193,27 @@ at `fidelity: visual` — the owner's Stage-A pick, Антон, 2026-11-25, reco
 
 Every value below is produced by the finance module's budget read model (#593
 plus the grouping of EARS-702) and only rendered by the route. «Window» is
-`[starts_on, today]` for tiers 1–2 and the selected period clipped to it for
-tiers 3–4 (EARS-715).
+`[starts_on, today]` for tiers 1–2, the waterline included, and the selected
+period clipped to it for tiers 3–4 (EARS-715).
 
-| Widget                         | Figure                                                                                            | Source             |
-| ------------------------------ | ------------------------------------------------------------------------------------------------- | ------------------ |
-| Limit                          | the unretired budget's amount in `B`                                                              | EARS-338           |
-| Spent                          | Σ expense values + exchange results, window since `starts_on`                                     | EARS-341           |
-| Remaining                      | limit − spent, negative allowed                                                                   | EARS-342           |
-| Share used                     | spent ÷ limit, as a percentage                                                                    | EARS-706           |
-| Runway                         | remaining ÷ trailing average **gross** burn                                                       | EARS-707, EARS-712 |
-| Net burn (cash view)           | trailing average net burn, shown beside the runway, not divided into it                           | EARS-712           |
-| Contributed / income           | windowed `equity` / `income` credits at cost                                                      | EARS-343           |
-| Owed to members / cash at cost | all-time balances at cost                                                                         | EARS-343           |
-| Reconciliation                 | contributed + income = spent + cash at cost − owed                                                | EARS-344, EARS-709 |
-| Monthly gross / net burn       | EARS-341 items and income bucketed by `occurred_on` month                                         | EARS-710           |
-| Trailing averages              | mean gross and mean net burn of the last ≤ 3 complete months                                      | EARS-712           |
-| Waterline                      | running Σ (income − gross) per month end; running Σ contributed                                   | EARS-713           |
-| Breakdown lines                | EARS-341 part (a) values grouped by project / category / counterparty, + one exchange-result line | EARS-345, EARS-716 |
-| Drill-down rows                | the operations behind one line, each with its value                                               | EARS-718           |
+| Widget                         | Figure                                                                                                      | Source             |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------- | ------------------ |
+| Limit                          | the unretired budget's amount in `B`                                                                        | EARS-338           |
+| Spent                          | Σ expense values + exchange results, window since `starts_on`                                               | EARS-341           |
+| Remaining                      | limit − spent, negative allowed                                                                             | EARS-342           |
+| Share used                     | spent ÷ limit, as a percentage                                                                              | EARS-706           |
+| Committed «одобрено к оплате»  | Σ approved and not yet posted `expense` items, converted to `B` as the payment queue does                   | EARS-733 item 4    |
+| Net result                     | income − spent                                                                                              | EARS-733           |
+| Runway                         | (remaining − committed) ÷ the higher of the last complete month's gross burn and the exact trailing average | EARS-734, EARS-712 |
+| Net burn (cash view)           | trailing average net burn, shown beside the runway, not divided into it                                     | EARS-712           |
+| Contributed / income           | windowed `equity` / `income` credits at cost                                                                | EARS-343           |
+| Owed to members / cash at cost | all-time balances at cost                                                                                   | EARS-343           |
+| Reconciliation                 | contributed + income = spent + cash at cost − owed                                                          | EARS-344, EARS-709 |
+| Monthly gross / net burn       | EARS-341 items and income bucketed by `occurred_on` month                                                   | EARS-710           |
+| Trailing averages              | mean gross and mean net burn of the last ≤ 3 complete months                                                | EARS-712           |
+| Waterline                      | running Σ (income − gross) per month end; running Σ contributed                                             | EARS-713           |
+| Breakdown lines                | EARS-341 part (a) values grouped by project / category / counterparty, + one exchange-result line           | EARS-345, EARS-716 |
+| Drill-down rows                | the operations behind one line, each with its value                                                         | EARS-718           |
 
 ## Requirements
 
@@ -296,7 +301,7 @@ decimal, rounded half away from zero.
 
 ### C. Contributed vs spent (cash)
 
-- **EARS-708.** The money tier shall show contributed, income (even while
+- **EARS-708.** The first row (EARS-733) shall show contributed, income (even while
   zero), owed to members and cash at cost exactly as EARS-343 defines them,
   beside spent; cash at cost shall carry the label «по себестоимости» and owed
   to members its provisional mark per EARS-343. WHERE a line needs «paid out»,
@@ -307,8 +312,9 @@ decimal, rounded half away from zero.
   members is an all-time balance while spent is windowed, so with a later
   `starts_on` the two would not reconcile.
 - **EARS-709.** WHERE the budget's `starts_on` is on or before BBM's first
-  operation, the tier shall show the EARS-344 relation as an equation with both
-  sides' values, equal. WHERE `starts_on` is later, the tier shall show the
+  operation, the page shall show the EARS-344 relation as an equation with both
+  sides' values, equal, at the top of the «Как посчитано» block. WHERE
+  `starts_on` is later, the page shall show the
   same figures with the sentence that operations before `starts_on` are outside
   the glass and the figures therefore do not add up — and shall show no
   equation.
@@ -337,8 +343,9 @@ months available)`, months with no spend counted as zero, each rounded once
   half away from zero to minor units of the shown currency. They are shown
   beside the runway and on the chart as levels over the `N` months they
   average, and follow the switch as the months do (EARS-722 item 1); the
-  runway itself divides by the `B` averages (EARS-707).
-- **EARS-713.** The waterline shall show, at the end of each month of
+  runway itself divides by the `B` burn of EARS-734.
+- **EARS-713.** The waterline shall stand under the net result (EARS-733) as its
+  picture and shall show, at the end of each month of
   EARS-710 and at today, the **cumulative net result** — Σ (income − gross
   burn) from `starts_on` through that point, which lies below zero while income
   is zero — and, on the same axis, **cumulative contributed** — the EARS-343
@@ -349,7 +356,7 @@ months available)`, months with no spend counted as zero, each rounded once
   the waterline crossing −limit coincides with the glass running empty only
   while cumulative income is zero, and the chart shall say so in those words
   whenever cumulative income is not zero (the **income note**). In every display currency the final
-  points shall equal income − spent and contributed of tiers 1–2, all being
+  points shall equal the net result and contributed of the header, all being
   sums of the same converted items (EARS-722 item 1). WHILE the display
   currency is not `B`, the level −limit is the converted limit, a stock
   figure (EARS-722 item 2), while the waterline is a flow at the operations'
@@ -371,12 +378,13 @@ months available)`, months with no spend counted as zero, each rounded once
   «Всё время», which is the default. The choice shall travel in the page URL as
   `period`, an unknown value falling back to the default, and the selected
   period shall be clipped to `[starts_on, today]`. It shall govern the monthly
-  burn chart, the waterline's visible range — whose values stay cumulative
-  from `starts_on` and never reset at the period start — and the breakdown; it
-  shall not change the glass, the money tier, the trailing averages or the
-  runway, and those blocks shall say «с \<starts_on\>». An operation dated
+  burn chart and the breakdown; it shall not change the first row, the net
+  result, the waterline — which always runs from the month of `starts_on`
+  through today — the glass, the trailing averages or the runway. The header
+  shall say «с \<starts_on\>» for all of them, and the net result's panel shall
+  be titled «Результат с начала бюджета». An operation dated
   after today is planned, not spent: every figure of the dashboard — spent,
-  remaining, the money tier, the months, the averages, the runway, the
+  remaining, the first row, the months, the averages, the runway, the
   waterline and the breakdown — shall be read as of today and leave it out.
 
 ### E. Where the money went
@@ -448,7 +456,7 @@ months available)`, months with no spend counted as zero, each rounded once
   THEN its widget shall show no number, name the causing currencies in
   ascending code order, and never show a partial sum; every figure derived from
   it shall be withheld the same way — remaining, share used and runway from a
-  withheld spent (EARS-707's order); a withheld month, and the cumulative net
+  withheld spent (EARS-734's order); a withheld month, and the cumulative net
   result from that month on; the trailing averages and runway when any
   averaged month is withheld; a breakdown line and the grouping's total; and,
   WHILE contributed is withheld, the cumulative-contributed series from the
@@ -488,7 +496,7 @@ view in shape up to the differences between the operations' own rates.
 - **EARS-722.** The computation stays in `B`, and the switch converts what is
   shown, at read time; no converted value shall be stored. WHILE `D` is `B`,
   nothing is converted.
-  1. **Flow figures** — spent, contributed and income (tiers 1–2), the monthly
+  1. **Flow figures** — spent, contributed, income and the net result (tiers 1–2), the monthly
      gross and net burn and the trailing averages wherever they are shown
      (EARS-707, EARS-710, EARS-712), the waterline's two series (EARS-713), the
      breakdown lines (EARS-716, EARS-717), the drill-down rows (EARS-718) and
@@ -506,7 +514,8 @@ view in shape up to the differences between the operations' own rates.
      shown total. An expense's own-currency amount in a drill-down row is
      shown as recorded.
   2. **Stock figures** — the limit, remaining, owed to members and cash at
-     cost — shall each be taken in `B` and converted once from `B` to `D` at
+     cost, and with them committed and what is left after it (remaining −
+     committed, computed in `B` first; EARS-733, EARS-734) — shall each be taken in `B` and converted once from `B` to `D` at
      the **latest Bank of Russia rate**. That rate is found by spec 339
      EARS-558's rule applied to today: the stored rate of today or the
      nearest previous one at most 14 days older, through RUB, with USDT and
@@ -518,7 +527,7 @@ view in shape up to the differences between the operations' own rates.
      converted limit. IF no rate qualifies, THEN every stock figure in `D`
      shall be withheld with «нет курса ЦБ на \<today\>», and the flow figures
      are unaffected.
-  3. **Ratios and states** — the share used, the runway with its EARS-707
+  3. **Ratios and states** — the share used, the runway with its EARS-734
      case, the glass's state (EARS-706), the number of open debts in the
      glass's provisional part and which figures carry «предварительно»
      (EARS-719), and the moment the glass runs empty (EARS-713) — shall be computed in `B` and be the same in every display
@@ -533,7 +542,7 @@ view in shape up to the differences between the operations' own rates.
        \<date\>, расходы — по курсу операций; точно — в \<B\>», where
        `<difference>` = limit − (spent + remaining), all three as shown in
        `D`, with its sign;
-     - the EARS-344 equation (EARS-709): the money tier shall show both
+     - the EARS-344 equation (EARS-709): the block «Как посчитано» shall show both
        sides' values with «≠» in place of «=», and the methodology block (item 5) the same kind of line, where
        `<difference>` = (contributed + income) − (spent + cash at cost − owed
        to members), as shown in `D`, with its sign;
@@ -725,8 +734,11 @@ node and what its header shows. The header's direction is the owner's own
 at the 2026-12-03 meeting — make it alarming: spend with no income against
 the investment, debts and balances, the net result in red, a runway less
 optimistic. The owner's answers of 2026-12-09/10 on the PR are folded in,
-and the owner gave the go on the amended text on 2026-12-10; Q7 and Q8 stay the lead's readings until the owner decides them on the #704
-header draft (spec 338 → «Open questions — §E»)._
+and the owner gave the go on the amended text on 2026-12-10. The header's
+composition is the owner's pick of variant «Б» of the #704 draft (2026-12-14);
+Q7 and Q8 are built as that draft shows them — lead reading of the owner's
+pick, confirmed at the live-stand acceptance (spec 338 → «Open questions —
+§E»)._
 
 - **EARS-730.** The header shall offer a **project selector** listing the
   root «Фонд BBM» and every node that carries an unretired budget (spec 338
@@ -739,7 +751,7 @@ header draft (spec 338 → «Open questions — §E»)._
   runway, the monthly burn, the waterline and the breakdown shall read that
   node's budget and the spec 338 EARS-352 figures of its subtree — spent
   being the part (a) values attributed into it, windowed by that budget's
-  own `starts_on`; the money tier (EARS-708/709) exists only at the root.
+  own `starts_on`; contributed, «paid out» and the reconciliation (EARS-708/709) exist only at the root.
   The header row's debts and account balances (EARS-733) stay figures of
   BBM as a whole and shall be labelled «по всему BBM» on a non-root node.
 - **EARS-732.** The glass of a node whose limit is carved into budgets
@@ -760,21 +772,30 @@ header draft (spec 338 → «Open questions — §E»)._
      counted, its debt being already in «owed to members» — each converted
      to `B` exactly as the payment queue converts it (spec 339 EARS-550);
      IF any such item has no Bank of Russia rate there, THEN the sum is
-     withheld, naming the currency (EARS-720);
+     withheld, naming the currency (EARS-720). An approved item someone has
+     already paid and nobody has posted counts too: it is approved and not yet
+     in spent. In another display currency the sum is a stock figure (EARS-722
+     item 2), converted at the latest rate as the limit and the debts are;
   5. **Account balances** — cash at cost labelled «по себестоимости»,
      opening to the per-account rows of the `/p/finance` balances card.
 
   Below it the **net result** — income − spent — shall be shown as a loss,
-  «убыток», in the loss colour while it is negative. Every figure follows
+  «убыток», in the loss colour while it is negative, with the waterline
+  (EARS-713) beneath it; WHILE it is zero or positive it carries neither the
+  word nor the colour. In the monthly chart net burn shall be drawn in the loss
+  colour and named «убыток» in words, never by colour alone; a month whose
+  income covers its spend is not a loss and shall not be drawn as one. In the
+  currency switch the net result is a flow figure (EARS-722 item 1). Every figure follows
   the currency switch as tier 1 does (EARS-722) and carries the provisional
   and withheld marks of §F. _(owner, meeting 2026-12-03: the five figures
-  and the net result as a loss in red; lead reading, decided by the owner on
-  the #704 header draft — Q8 in spec 338 §E: what «debts» is, and «одобрено
-  к оплате» beside it)_
+  and the net result as a loss in red. Lead reading of the owner's pick,
+  confirmed at the live-stand acceptance — Q8 in spec 338 §E: what «debts» is,
+  and «одобрено к оплате» beside it)_
 
 - **EARS-734.** Runway shall be (remaining − **committed**) ÷ **burn**, in
   months, one decimal, rounded toward zero, labelled «≈ N мес. при текущем
-  темпе», where **committed** is the approved and not yet posted `expense`
+  темпе» only where there is a number — every other case shows its own words
+  alone — where **committed** is the approved and not yet posted `expense`
   items (EARS-733 item 4) attributed into the selected node's subtree — by
   their own split, a «по часам» item counting on its booked node (spec 339
   EARS-570) — converted as in EARS-733 item 4, and **burn** is the higher of
@@ -801,9 +822,9 @@ header draft (spec 338 → «Open questions — §E»)._
 
   This supersedes EARS-707's numerator, divisor and case list; EARS-707's
   rounding, provisional mark, independence from the period selector and
-  net-burn cash view stand. _(owner: a less optimistic runway; lead
-  reading, decided by the owner on the #704 header draft — Q7 in spec 338
-  §E: this rule)_
+  net-burn cash view stand. _(owner: a less optimistic runway. Lead reading of
+  the owner's pick, confirmed at the live-stand acceptance — Q7 in spec 338 §E:
+  this rule)_
 
 - **EARS-735.** The breakdown's project grouping shall show one line per
   child of the selected node with its subtree's attributed parts, plus one
@@ -918,18 +939,18 @@ ledger is written into the repo or the PR.
    (EARS-706, EARS-708, EARS-709).
 4. **Overrun.** Edit the limit below spent: remaining goes negative, the glass
    shows the overflow, runway reads «лимит исчерпан»; restore the limit
-   (EARS-725, EARS-706, EARS-707).
+   (EARS-725, EARS-706, EARS-734).
 5. **Burn and runway.** The monthly columns show gross and net per month, the
    current month marked incomplete; the trailing averages name their N months;
-   runway equals remaining × N ÷ the months' gross burn, checked by hand from
-   the chart's values; the net burn is shown beside it as the cash view
-   (EARS-710, EARS-711, EARS-712, EARS-707).
-6. **Waterline.** The cumulative net result runs below zero, the contributions
+   net burn is drawn in the loss colour and named «убыток»; the runway is
+   checked as scenario 14 says; the net burn is shown beside it as the cash view
+   (EARS-710, EARS-711, EARS-712, EARS-733, EARS-734).
+6. **Waterline.** Under the net result the cumulative net result runs below zero, the contributions
    line sits on the same axis, the −limit reference level is marked, and the
-   last points match tiers 1–2 (EARS-713).
+   last points match the net result and contributed (EARS-713).
 7. **Period.** Switch to «Последние 12 месяцев» and to «Этот месяц»: the URL
-   carries the period, the burn and breakdown narrow; the glass, money tier and
-   runway do not move and say «с \<starts_on\>» (EARS-715, EARS-714's note
+   carries the period, the burn and breakdown narrow; the first row, the net
+   result with its waterline, the glass and the runway do not move (EARS-715, EARS-714's note
    visible).
 8. **Where it went.** By project, by category, by counterparty: each grouping's
    lines plus «курсовой результат» add up to the period's spent; open the
@@ -1001,12 +1022,12 @@ On synthetic ledgers built from spec 338's §D fixtures (no real amounts):
 
 - months and lines summing exactly to spent in `B` (EARS-702, EARS-710,
   EARS-716, EARS-718); a refund's reversal moving its month (EARS-714);
-- **a ledger with income > 0**: runway divides remaining by gross burn and is
+- **a ledger with income > 0**: runway divides by gross burn and is
   unchanged by income, net burn is lower than gross, the waterline's final
   point is income − spent, and the −limit note of EARS-713 appears
   (EARS-707, EARS-710, EARS-712, EARS-713);
 - the complete-month rule at a mid-month `starts_on` (its first month marked
-  incomplete), N = 0…3, and every case of EARS-707 in its stated order,
+  incomplete), N = 0…3, and every case of EARS-734 in its stated order,
   including overlapping ones (EARS-707, EARS-711, EARS-712);
 - the empty window and the empty-ledger prefill (EARS-705, EARS-724);
 - withholding propagation from a foreign-currency contribution — the
@@ -1022,7 +1043,7 @@ On synthetic ledgers built from spec 338's §D fixtures (no real amounts):
   Russia rate under EARS-558's rule, each labelled. Remaining is
   convert(remaining in `B`), never converted limit − converted spent, and a
   repaid rouble member debt is zero in every currency. The share used,
-  runway, EARS-707's case and the glass's state equal their `B` readings
+  runway, EARS-734's case and the glass's state equal their `B` readings
   byte for byte. The limit ≠ spent + remaining line and the equation's
   difference line carry the signed differences of EARS-722 item 4, appear
   only when the difference does not round to zero, and disappear when a
