@@ -12,8 +12,15 @@ The dev server's own badge is hidden in the frames.
 | `budget-390-light.png`, `budget-390-dark.png`   | A phone: the investment tile takes the full width, the other four stand in pairs.                                      |
 | `zero-income-1440-light.png` (component render) | Income at zero with the word «дохода нет». The stand's seed has income, so this state is not on the stand.             |
 
-`zero-income.ts` made the last frame: it renders the shipped `BudgetHeader` and `WaterlineSvg` with synthetic figures
-inside the stand page, so the styles and the width are the page's and the numbers are not anyone's data.
+`zero-income.ts` made the last frame: it feeds synthetic operations to the shipped `buildBudgetDashboard`, renders the
+shipped `BudgetHeader` and `WaterlineSvg` from the result inside the stand page, and shoots it. The styles and the width
+are the page's; every figure, the runway included, is the shipped function's.
 
-The figures on the stand reconcile by hand: 2 000 000 − 4 010 050 = −2 010 050 ₽ (net result);
-5 000 000 − 4 010 050 = 989 950 ₽ left, − 291 040 approved = 698 910 ₽ free, ÷ 495 167 ₽ a month ≈ 1,4 months.
+The rows of the runway panel give its headline by hand:
+
+- the stand, where the trailing average is the higher burn: 5 000 000 − 4 010 050 = 989 950 ₽ left, − 291 040 approved =
+  698 910 ₽ free, ÷ 495 167 ₽ (average of three months) = 1,41, shown as 1,4;
+- the zero-income frame, where the last month is the higher burn: 1 800 000 − 200 000 = 1 600 000 ₽ free, ÷ 650 000 ₽
+  (November) = 2,46, rounded down to 2,4.
+
+The net result on the stand: 2 000 000 − 4 010 050 = −2 010 050 ₽.

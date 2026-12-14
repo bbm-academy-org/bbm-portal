@@ -391,7 +391,7 @@ function Method({ view }: { view: View }) {
         )}
         {dashboard.runway.n > 0 && (
           <MethodLine testId="budget-method-runway">
-            Запас хода = (остаток лимита − одобрено к оплате{' '}
+            «Лимит закончится через» = (остаток лимита − одобрено к оплате{' '}
             {view.money(dashboard.runway.committed)}) ÷ больший из двух расходов: последний полный
             месяц
             {dashboard.runway.last !== null &&
@@ -399,8 +399,8 @@ function Method({ view }: { view: View }) {
             или среднее за {monthsText(dashboard.runway.n)} (
             {monthRange(dashboard.runway.averagedMonths)}, {view.money(dashboard.runway.avgGross)}).
             Чистый расход — {view.money(dashboard.runway.avgNet)}
-            {PER_MONTH} Доход в запас хода не входит. Одобрено к оплате — одобренные заявки на
-            расход, которые ещё не проведены.
+            {PER_MONTH} Доход в расчёт не входит. Одобрено к оплате — одобренные заявки на расход,
+            которые ещё не проведены.
           </MethodLine>
         )}
         <MethodLine>Деньги на счетах — по себестоимости.</MethodLine>

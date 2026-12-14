@@ -152,7 +152,10 @@ function Runway({ screen }: { screen: BudgetScreen }) {
     { label: 'Уже одобрено к оплате', figure: negated(runway.committed) },
     { label: 'Свободно', figure: runway.free },
   ]
-  if (runway.last !== null)
+  // The burn the number was divided by, so the rows give the headline by hand.
+  if (runway.divisor === 'average' && runway.avgGross !== null)
+    rows.push({ label: `Средний расход за ${monthsText(runway.n)}`, figure: runway.avgGross })
+  else if (runway.last !== null)
     rows.push({ label: `Расход за ${monthName(runway.last.month)}`, figure: runway.last.gross })
   return (
     <Panel
@@ -272,9 +275,10 @@ function runwayWords(runwayCase: BudgetScreen['dashboard']['runway']['case'], n:
 function burnSentence({ dashboard, money }: BudgetScreen): string {
   const { runway } = dashboard
   const last =
-    runway.last === null ? '' : `${monthName(runway.last.month)} ${money(runway.last.gross)}`
-  const average = `среднее за ${monthsText(runway.n)} ${money(runway.avgGross)}`
+    runway.last === null ? '' : `${monthName(runway.last.month)}, ${money(runway.last.gross)}`
+  const average = `среднее за ${monthsText(runway.n)}, ${money(runway.avgGross)}`
   const net = `Чистый расход, после дохода, в среднем ${money(runway.avgNet)}${PER_MONTH}; в расчёт он не входит.`
-  const lead = runway.case === 'value' ? 'Делим на больший расход' : 'Расход'
-  return `${lead}: ${last}, ${average}. ${net}`
+  if (runway.divisor === null) return `Расход: ${last}; ${average}. ${net}`
+  const other = runway.divisor === 'last' ? average : last
+  return `Делим на больший из двух расходов; второй — ${other}. ${net}`
 }

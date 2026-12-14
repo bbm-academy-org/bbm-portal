@@ -196,9 +196,26 @@ describe('EARS-734: the runway panel', () => {
     expect(panel).toMatch(/Уже одобрено к оплате−200 000 ₽/)
     expect(panel).toMatch(/Свободно1 600 000 ₽/)
     expect(panel).toMatch(/Расход за ноябрь800 000 ₽/)
-    expect(panel).toContain('ноябрь 800 000 ₽')
-    expect(panel).toContain('среднее за 3 мес. 650 000 ₽')
+    expect(panel).not.toContain('Средний расход')
+    expect(panel).toContain('второй — среднее за 3 мес., 650 000 ₽')
     expect(panel).toContain('в расчёт он не входит')
+  })
+
+  it('EARS-734: names the trailing average as the burn when that is what it divided by', () => {
+    const panel = at(
+      render({
+        runway: {
+          divisor: 'average',
+          months: '2,4',
+          avgGross: rub(650_000),
+          last: { month: '2026-11', gross: rub(300_000) },
+        },
+      }),
+      'budget-runway',
+    )
+    expect(panel).toMatch(/Средний расход за 3 мес\.650 000 ₽/)
+    expect(panel).not.toContain('Расход за ноябрь')
+    expect(panel).toContain('второй — ноябрь, 300 000 ₽')
   })
 
   it.each([

@@ -81,6 +81,10 @@ test.describe('budget dashboard (spec 584)', () => {
     await expect(page.getByTestId('budget-net-result')).toContainText('Результат с начала бюджета')
     await expect(page.getByTestId('budget-runway')).toContainText('Уже одобрено к оплате')
     await expect(page.getByTestId('budget-runway')).toContainText('Свободно')
+    // EARS-734 — the burn it divided by is a row, the other one is named under it
+    await expect(page.getByTestId('budget-runway')).toContainText(
+      /(Средний расход за|Расход за).*Делим на больший из двух расходов; второй —/s,
+    )
     await expect(page.getByTestId('budget-monthly').locator('svg:visible')).toBeVisible()
     await expect(page.getByTestId('budget-waterline').locator('svg:visible')).toBeVisible()
     await expect(page.getByTestId('budget-method')).toContainText('точно, без пересчёта')
