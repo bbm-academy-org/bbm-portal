@@ -106,8 +106,9 @@ export type CurrentMoneyValuation = {
   /**
    * Each account in the reporting currency at the same recorded cost the total
    * uses (#703, the overview's accounts table); null when its currency has no
-   * recorded path. Rounded per account, so two accounts of one foreign currency
-   * may differ from the total by a minimal unit — the total is the exact one.
+   * recorded path. Rounded per account, so the accounts of one foreign currency
+   * may miss the total, by more the more of them there are (spec 338 EARS-369
+   * gives the bound) — the total is the exact one.
    */
   valued: { accountId: number; amount: bigint | null }[]
 }

@@ -40,6 +40,8 @@ describe('accountRows — the accounts table', () => {
       })[0]!.share
     expect(share(12_49n, 100_00n)).toBe(12)
     expect(share(12_50n, 100_00n)).toBe(13)
+    // A half goes up, not away from zero.
+    expect(share(-12_50n, 100_00n)).toBe(-12)
     expect(share(0n, 100_00n)).toBe(0)
     // Nothing to be a share of.
     expect(share(0n, 0n)).toBeNull()

@@ -4,6 +4,8 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { deriveExpenseRequestStage } from '@/lib/finance/intake/request-queue'
+
 const currentMoneyOverviewMock = vi.hoisted(() => vi.fn())
 const getLiveBudgetMock = vi.hoisted(() => vi.fn())
 const getBudgetDashboardMock = vi.hoisted(() => vi.fn())
@@ -338,7 +340,7 @@ describe('/p/finance overview in option A (#703: four KPI tiles, four panels)', 
     expect(tile(html, 'overview-month')).toContain('300 000')
     expect(tile(html, 'overview-month')).toContain('в ноябре 700 000 ₽')
 
-    // Only approved, unpaid requests are «к оплате»; the one awaiting a decision is counted apart.
+    // Only stage `pay` is «к оплате»; the request awaiting a decision is counted apart.
     expect(tile(html, 'overview-due')).toContain('К оплате')
     expect(tile(html, 'overview-due')).toContain('35 000')
     expect(tile(html, 'overview-due')).toContain('2 заявки · 1 на согласовании')
@@ -355,9 +357,28 @@ describe('/p/finance overview in option A (#703: four KPI tiles, four panels)', 
     const html = await render()
 
     expect(tile(html, 'overview-due')).toContain('10 000')
-    // The count is of every approved, unpaid request; the note says how many the sum leaves out.
+    // The count is of every request in stage `pay`; the note says how many the sum leaves out.
     expect(tile(html, 'overview-due')).toContain('3 заявки · 0 на согласовании')
     expect(tile(html, 'overview-due')).toContain('без 2 заявок в другой валюте')
+  })
+
+  it('EARS-371: «К оплате» goes by stage: a submitted request already paid from a company account is in it, one paid from personal funds is in neither count', async () => {
+    const stageOf = (personalFunds: boolean) =>
+      deriveExpenseRequestStage({
+        status: 'submitted',
+        alreadyPaid: true,
+        personalFunds,
+        settled: false,
+      })
+    listExpenseRequestsMock.mockResolvedValue([
+      request({ id: 1, amount: 1_000_000n }),
+      request({ id: 2, stage: stageOf(false), amount: 2_500_000n, decidedAt: null }),
+      request({ id: 3, stage: stageOf(true), amount: 9_900_000n, decidedAt: null }),
+    ])
+    const html = await render()
+
+    expect(tile(html, 'overview-due')).toContain('35 000')
+    expect(tile(html, 'overview-due')).toContain('2 заявки · 0 на согласовании')
   })
 
   it('without a budget the limit and month tiles say so; no figure is invented', async () => {
@@ -383,6 +404,43 @@ describe('/p/finance overview in option A (#703: four KPI tiles, four panels)', 
     expect(accounts).toContain('600 000₽')
     expect(accounts).toContain('30%')
     expect(accounts).toContain('70%')
+  })
+
+  // The default ledger with these rouble balances instead, in kopecks.
+  const accountsText = async (balances: bigint[]) => {
+    currentMoneyOverviewMock.mockResolvedValue({
+      accounts: balances.map((balance, index) => ({
+        accountId: index + 1,
+        name: `Банк ${index + 1}`,
+        kind: 'bank',
+        currency: 'RUB',
+        balance,
+      })),
+      reportingCurrency: 'RUB',
+      status: 'complete',
+      total: balances.reduce((sum, balance) => sum + balance, 0n),
+      missingCurrencies: [],
+      availableReportingCurrencies: ['RUB'],
+      valued: balances.map((amount, index) => ({ accountId: index + 1, amount })),
+    })
+    return tile(await render(), 'overview-accounts')!
+  }
+
+  it('EARS-369: shows whole units, each figure rounded on its own, so the rows may miss the total', async () => {
+    const text = await accountsText([50n, 50n])
+    expect(text).toContain('Банк 11₽1₽50%')
+    expect(text).toContain('Банк 21₽1₽50%')
+    expect(text).toContain('Итого1₽100%')
+  })
+
+  it('EARS-370: «Итого» says 100% whatever the shares add up to, a negative total included', async () => {
+    const thirds = await accountsText([100_00n, 100_00n, 100_00n])
+    expect(thirds.match(/33%/g)).toHaveLength(3)
+    expect(thirds).toContain('Итого300₽100%')
+
+    const overdrawn = await accountsText([-100_00n])
+    expect(overdrawn).toContain('Банк 1−100₽−100₽—')
+    expect(overdrawn).toContain('Итого−100₽100%')
   })
 
   it('lays every row of both tables on the table’s own columns (subgrid), so a column edge never moves between rows', async () => {
