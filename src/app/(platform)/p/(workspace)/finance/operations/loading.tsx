@@ -12,7 +12,7 @@ export default function OperationsLoading() {
         sub={<Skeleton className="mt-1 h-3 w-56 bg-sunken" />}
       />
       <PageBody>
-        <div className="grid items-start gap-3 xl:grid-cols-[264px_minmax(0,1fr)] min-[1700px]:grid-cols-[300px_minmax(0,1fr)]">
+        <div className="grid items-start gap-3 xl:grid-cols-[264px_minmax(0,1fr)] min-[106.25rem]:grid-cols-[300px_minmax(0,1fr)]">
           <div className="rounded-lg border border-line bg-panel px-4 py-3">
             <Skeleton className="h-4 w-20 bg-hover" />
             <div className="mt-4 hidden space-y-4 xl:block">

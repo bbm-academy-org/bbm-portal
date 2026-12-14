@@ -65,7 +65,7 @@ export function ArticlePanel({
             value={find}
             aria-label="Найти статью"
             placeholder="Найти статью"
-            className="text-13"
+            className="text-13 md:text-13"
             onChange={(event) => setFind(event.target.value)}
           />
         </InputGroup>
@@ -128,7 +128,7 @@ function Line({
       aria-pressed={current}
       onClick={onClick}
       className={cn(
-        'h-auto w-full justify-start px-2 py-[5px] text-left text-13 font-normal whitespace-normal text-ink-2 hover:bg-raised',
+        'h-auto w-full justify-start border-0 px-2 py-[5px] text-left text-13 font-normal whitespace-normal text-ink-2 hover:bg-raised',
         current && 'bg-brand-soft font-medium text-ink-1 hover:bg-brand-soft',
       )}
     >

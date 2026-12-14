@@ -2,7 +2,7 @@
 
 import { getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table'
 import { ArrowDownIcon, ArrowUpIcon, PaperclipIcon } from 'lucide-react'
-import { useMemo } from 'react'
+import { createContext, useContext, useMemo } from 'react'
 
 import type { RegisterSort } from '@/lib/finance/register/address'
 import { Amount } from '@/ui/amount'
@@ -66,12 +66,18 @@ const MID_COLUMN = 'hidden @min-[640px]/ops:table-cell'
 
 const Dash = () => <span className="text-ink-3">—</span>
 
-function Value({ row }: { row: RowView }) {
+/** `inFigure`: under the amount, with no column head of its own, a figure's part is named. */
+function Value({ row, inFigure = false }: { row: RowView; inFigure?: boolean }) {
   const { value } = row
   if (value.text === null && value.reason === null && value.fee === null) return null
   return (
     <span className="block whitespace-normal">
-      {value.text !== null && <Amount text={value.text} size="s" className="text-ink-2" />}
+      {value.text !== null && (
+        <>
+          {inFigure && <span className="text-11 text-ink-3">в цифре </span>}
+          <Amount text={value.text} size="s" className="text-ink-2" />
+        </>
+      )}
       {value.reason !== null && (
         <span className="block text-11 text-pretty text-ink-3">— {value.reason}</span>
       )}
@@ -114,15 +120,18 @@ type SortState = {
   onChange: (sort: RegisterSort) => void
 }
 
-function SortHead({
-  by,
-  sort,
-  children,
-}: {
-  by: 'date' | 'amount'
-  sort: SortState
-  children: React.ReactNode
-}) {
+/**
+ * The sorting reaches the heads past the column definitions: a new definition is a new
+ * component to TanStack, and remounting the cells would drop the focus of the open row.
+ */
+const SortContext = createContext<SortState>({
+  value: 'date-desc',
+  amountBlocked: null,
+  onChange: () => undefined,
+})
+
+function SortHead({ by, children }: { by: 'date' | 'amount'; children: React.ReactNode }) {
+  const sort = useContext(SortContext)
   const active = sort.value.startsWith(by)
   const ascending = sort.value.endsWith('asc')
   const blocked = by === 'amount' ? sort.amountBlocked : null
@@ -142,25 +151,23 @@ function SortHead({
       )}
       onClick={() => sort.onChange(next)}
     >
+      {/* On the side away from the digits, so the head stands over their right edge. */}
+      {by === 'amount' && active && <Arrow aria-hidden className="size-3" />}
       {children}
-      <Arrow aria-hidden className={cn('size-3', !active && 'opacity-0')} />
+      {by === 'date' && active && <Arrow aria-hidden className="size-3" />}
     </Button>
   )
 }
 
 const RIGHT = 'text-right [&>div]:justify-end'
 
-export function operationColumns(valueHead: string, sort: SortState): ColumnDef<RowView>[] {
+export function operationColumns(valueHead: string, inFigure: boolean): ColumnDef<RowView>[] {
   return [
     {
       id: 'date',
       size: 72,
       meta: { className: cn(MID_COLUMN, 'w-[88px]! @min-[1240px]/ops:w-[72px]!') },
-      header: () => (
-        <SortHead by="date" sort={sort}>
-          Дата
-        </SortHead>
-      ),
+      header: () => <SortHead by="date">Дата</SortHead>,
       cell: ({ row: { original: row } }) => (
         <>
           <span className="block truncate text-ink-2">{row.date}</span>
@@ -177,9 +184,7 @@ export function operationColumns(valueHead: string, sort: SortState): ColumnDef<
       header: () => (
         <>
           <span className={PHONE_ONLY}>
-            <SortHead by="date" sort={sort}>
-              Дата
-            </SortHead>
+            <SortHead by="date">Дата</SortHead>
           </span>
           <span className={FROM_MID}>Кому / от кого</span>
         </>
@@ -192,7 +197,8 @@ export function operationColumns(valueHead: string, sort: SortState): ColumnDef<
               data-op={row.id}
               aria-label={`Операция № ${row.id}: ${row.who}`}
               className={cn(
-                'block h-auto min-w-0 max-w-full justify-start truncate rounded-sm p-0 text-left text-13 font-normal text-ink-1',
+                'block h-auto min-w-0 max-w-full justify-start truncate rounded-sm border-0 p-0 text-left text-13 font-normal text-ink-1',
+                row.unnamed && 'text-ink-2',
                 row.struck && 'text-ink-3 line-through',
               )}
             >
@@ -201,7 +207,7 @@ export function operationColumns(valueHead: string, sort: SortState): ColumnDef<
             <Marks marks={row.marks} />
           </span>
           <span className={cn('truncate text-12 text-ink-3', PHONE_ONLY, 'block')}>
-            {row.date} · {row.purpose ?? row.from}
+            {row.date} · {row.purpose ?? (row.to === null ? row.from : `${row.from} → ${row.to}`)}
           </span>
         </>
       ),
@@ -218,7 +224,7 @@ export function operationColumns(valueHead: string, sort: SortState): ColumnDef<
       ),
       cell: ({ row: { original: row } }) => (
         <>
-          <span className={cn('truncate', WIDE_ONLY)} title={row.purpose ?? undefined}>
+          <span className={cn('truncate text-ink-2', WIDE_ONLY)} title={row.purpose ?? undefined}>
             {row.purpose ?? <Dash />}
           </span>
           <span className={cn('block truncate', BELOW_WIDE)}>
@@ -272,11 +278,7 @@ export function operationColumns(valueHead: string, sort: SortState): ColumnDef<
       meta: {
         className: cn(RIGHT, 'w-[40%]! @min-[640px]/ops:w-[132px]! @min-[1240px]/ops:w-[160px]!'),
       },
-      header: () => (
-        <SortHead by="amount" sort={sort}>
-          Сумма
-        </SortHead>
-      ),
+      header: () => <SortHead by="amount">Сумма</SortHead>,
       cell: ({ row: { original: row } }) => (
         <span className="block whitespace-normal">
           <Amount
@@ -299,7 +301,7 @@ export function operationColumns(valueHead: string, sort: SortState): ColumnDef<
             <span className="block text-11 text-ink-3">по документу {row.document}</span>
           )}
           <span className={BELOW_WIDE}>
-            <Value row={row} />
+            <Value row={row} inFigure={inFigure} />
           </span>
         </span>
       ),
@@ -333,7 +335,7 @@ export function operationColumns(valueHead: string, sort: SortState): ColumnDef<
 
 /** The List block inside the register's panel: no frame, 13 px cells, the mockup's 34 px row. */
 const REGISTER_TABLE = cn(
-  '[&>div>div]:rounded-none [&>div>div]:border-0 [&_table]:text-13',
+  '[&>section>div>div]:rounded-none [&>section>div>div]:border-0 [&_table]:text-13',
   '[&_th]:h-8 [&_th]:text-12 [&_th]:font-normal [&_th]:text-ink-3 [&_td]:py-[7px] [&_td]:align-top',
   '[&_:is(th,td):first-child]:pl-4 [&_:is(th,td):last-child]:pr-4',
   // Below the wide layout the last columns are away: the amount ends the row.
@@ -401,40 +403,45 @@ function GroupTable({
 export function OperationsTable({
   groups,
   valueHead,
+  inFigure,
   sort,
   open,
   onOpen,
 }: {
   groups: readonly GroupView[]
   valueHead: string
+  /** Figure mode: the value column is the figure's (EARS-909). */
+  inFigure: boolean
   sort: SortState
   open: number | null
   onOpen: (id: number) => void
 }) {
-  const columns = useMemo(() => operationColumns(valueHead, sort), [valueHead, sort])
+  const columns = useMemo(() => operationColumns(valueHead, inFigure), [valueHead, inFigure])
   return (
-    <div className={REGISTER_TABLE}>
-      {groups.map((group, index) => (
-        <section
-          key={group.key}
-          aria-label={group.title ?? 'Операции'}
-          className={cn(index > 0 && '[&_thead]:collapse')}
-        >
-          {group.title !== null && (
-            <div className="sticky top-12 z-10 flex flex-wrap items-baseline gap-x-5 gap-y-0.5 border-y border-line bg-raised px-4 py-2 md:top-0">
-              <h3 className="text-13 font-semibold text-ink-1">{group.title}</h3>
-              <span className="text-13 text-ink-3">
-                {group.count}
-                {group.ahead !== null && `, ${group.ahead}`}
-              </span>
-              <span className="flex flex-wrap items-baseline gap-x-5 gap-y-0.5 sm:ml-auto sm:justify-end">
-                <Sums sums={group.sums} />
-              </span>
-            </div>
-          )}
-          <GroupTable group={group} columns={columns} open={open} onOpen={onOpen} />
-        </section>
-      ))}
-    </div>
+    <SortContext value={sort}>
+      <div className={REGISTER_TABLE}>
+        {groups.map((group, index) => (
+          <section
+            key={group.key}
+            aria-label={group.title ?? 'Операции'}
+            className={cn(index > 0 && '[&_thead]:collapse')}
+          >
+            {group.title !== null && (
+              <div className="sticky top-12 z-10 flex flex-wrap items-baseline gap-x-5 gap-y-0.5 border-y border-line bg-raised px-4 py-2 md:top-0">
+                <h3 className="text-13 font-semibold text-ink-1">{group.title}</h3>
+                <span className="text-13 text-ink-3">
+                  {group.count}
+                  {group.ahead !== null && `, ${group.ahead}`}
+                </span>
+                <span className="flex flex-wrap items-baseline gap-x-5 gap-y-0.5 sm:ml-auto sm:justify-end">
+                  <Sums sums={group.sums} />
+                </span>
+              </div>
+            )}
+            <GroupTable group={group} columns={columns} open={open} onOpen={onOpen} />
+          </section>
+        ))}
+      </div>
+    </SortContext>
   )
 }

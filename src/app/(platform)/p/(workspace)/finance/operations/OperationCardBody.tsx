@@ -11,7 +11,7 @@ import { plural, type CardView } from './operations-view'
 import { Marks } from './OperationsTable'
 
 const BLOCK = 'border-t border-line pt-3.5'
-const LINK = 'h-auto justify-start p-0 text-13 font-normal whitespace-normal text-brand'
+const LINK = 'h-auto justify-start border-0 p-0 text-13 font-normal whitespace-normal text-brand'
 
 /** The neighbours of the open operation on this page of the list. */
 export function CardSteps({

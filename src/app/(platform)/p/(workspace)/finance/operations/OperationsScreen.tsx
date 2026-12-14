@@ -61,7 +61,7 @@ export type RegisterOptions = Record<
 >
 
 /** Room for the third column (EARS-919). Null on the server: the CSS decides there. */
-const THREE_COLUMNS = '(min-width: 1700px)'
+const THREE_COLUMNS = '(min-width: 106.25rem)'
 function useThreeColumns(): boolean | null {
   return useSyncExternalStore<boolean | null>(
     (changed) => {
@@ -174,8 +174,8 @@ export function OperationsScreen({
       className={cn(
         'grid items-start gap-3 xl:grid-cols-[264px_minmax(0,1fr)]',
         opened === null
-          ? 'min-[1700px]:grid-cols-[300px_minmax(0,1fr)]'
-          : 'min-[1700px]:grid-cols-[300px_minmax(0,1fr)_440px] min-[2200px]:grid-cols-[300px_minmax(0,1fr)_480px]',
+          ? 'min-[106.25rem]:grid-cols-[300px_minmax(0,1fr)]'
+          : 'min-[106.25rem]:grid-cols-[300px_minmax(0,1fr)_440px] min-[137.5rem]:grid-cols-[300px_minmax(0,1fr)_480px]',
       )}
     >
       <ArticlePanel
@@ -270,34 +270,10 @@ export function OperationsScreen({
           )}
         </div>
 
-        <div className="flex flex-wrap items-start gap-x-6 gap-y-2 px-4 pt-3 pb-3">
-          {register.state === 'rows' && (
-            <div
-              role="group"
-              aria-label="Итоги"
-              className="flex min-w-0 flex-1 basis-80 flex-wrap items-baseline gap-x-5 gap-y-1"
-            >
-              <span className="text-13 font-semibold text-ink-1">{register.count}</span>
-              <Sums sums={register.sums} strong />
-              {register.ahead !== null && (
-                <span className="text-13 text-warn">{register.ahead}</span>
-              )}
-              {figure?.status !== 'open' && (
-                <span className="text-12 text-ink-3">
-                  переводы, обмены и возвраты в итог не входят, только их комиссии
-                </span>
-              )}
-              {register.account !== null && (
-                <span className="basis-full text-13 text-ink-2 tabular-nums">
-                  Счёт «{register.account.name}»: пришло {register.account.in}, ушло{' '}
-                  {register.account.out}, движение{' '}
-                  <b className="font-semibold text-ink-1">{register.account.net}</b>
-                </span>
-              )}
-            </div>
-          )}
-          <div className="flex items-center gap-2 sm:ml-auto">
-            <span className="hidden text-13 text-ink-3 sm:inline">Группировка</span>
+        {/* The sums flow round the grouping control: a withheld sum says why, and is long. */}
+        <div className="flow-root px-4 pt-3 pb-3">
+          <div className="mb-2 flex items-center gap-2 sm:float-right sm:mb-0 sm:ml-6">
+            <span className="text-13 text-ink-3">Группировка</span>
             <SegmentedTabs
               label="Группировка"
               value={address.group}
@@ -305,6 +281,29 @@ export function OperationsScreen({
               onChange={(group) => go(withRegisterView(address, { group }))}
             />
           </div>
+          {register.state === 'rows' && (
+            <div
+              role="group"
+              aria-label="Итоги"
+              className="text-13 leading-6 [&>span]:mr-5 max-sm:[&>span]:block"
+            >
+              <span className="font-semibold text-ink-1">{register.count}</span>
+              <Sums sums={register.sums} strong />
+              {register.ahead !== null && <span className="text-warn">{register.ahead}</span>}
+              {figure?.status !== 'open' && (
+                <span className="text-12 text-ink-3">
+                  переводы, обмены и возвраты в итог не входят, только их комиссии
+                </span>
+              )}
+              {register.account !== null && (
+                <p className="text-ink-2 tabular-nums">
+                  Счёт «{register.account.name}»: пришло {register.account.in}, ушло{' '}
+                  {register.account.out}, движение{' '}
+                  <b className="font-semibold text-ink-1">{register.account.net}</b>
+                </p>
+              )}
+            </div>
+          )}
         </div>
 
         {figure?.status === 'open' && (
@@ -345,6 +344,7 @@ export function OperationsScreen({
               valueHead={
                 figure?.status === 'open' ? `${figure.name}, ${figure.currency}` : 'В рублях'
               }
+              inFigure={figure?.status === 'open'}
               sort={sort}
               open={opened}
               onOpen={openCard}
@@ -410,7 +410,7 @@ function SearchBox({
     return () => clearTimeout(timer)
   }, [wanted, sent, onChange])
   return (
-    <InputGroup className="h-[30px] w-full rounded-md @min-[640px]/ops:w-56">
+    <InputGroup className="h-[30px] w-full rounded-md @min-[640px]/ops:w-56 @min-[1240px]/ops:w-40">
       <InputGroupAddon>
         <SearchIcon aria-hidden />
       </InputGroupAddon>
@@ -418,8 +418,8 @@ function SearchBox({
         type="search"
         value={text}
         aria-label="Поиск по операциям"
-        placeholder="Кому, назначение, номер"
-        className="text-13"
+        placeholder="Найти операцию"
+        className="text-13 md:text-13"
         onChange={(event) => setText(event.target.value)}
       />
     </InputGroup>
@@ -445,7 +445,7 @@ function Notice({
         )}
       >
         <AlertTitle className="text-13">{title}</AlertTitle>
-        <AlertDescription className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-13 text-ink-2 [&>p]:min-w-0 [&>p]:flex-1 [&>p]:basis-72">
+        <AlertDescription className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-13 text-ink-2 [&>p]:mb-0! [&>p]:min-w-0 [&>p]:flex-1 [&>p]:basis-72">
           {children}
         </AlertDescription>
       </Alert>
@@ -539,6 +539,10 @@ type CardProps = {
   onClose: () => void
 }
 
+/** The lead names the kind; with nobody to name, the title says what it was for. */
+const titleOf = (card: CardView): string =>
+  card.unnamed ? (card.purpose ?? `Операция № ${card.id}`) : card.who
+
 function CardColumn({
   id,
   card,
@@ -553,13 +557,13 @@ function CardColumn({
     <aside
       aria-label="Карточка операции"
       aria-busy={loading}
-      className="sticky top-3 hidden max-h-[calc(100vh-24px)] overflow-y-auto rounded-lg border border-line bg-panel px-4 pt-3 pb-4 min-[1700px]:block"
+      className="sticky top-3 hidden max-h-[calc(100vh-24px)] overflow-y-auto rounded-lg border border-line bg-panel px-4 pt-3 pb-4 min-[106.25rem]:block"
     >
       <div className="mb-3 flex items-start gap-1">
         <div className="min-w-0 flex-1">
           <p className="text-12 text-ink-3">{card?.lead ?? `Операция № ${id}`}</p>
           {card !== null && (
-            <h2 className="text-16 font-semibold break-words text-ink-1">{card.who}</h2>
+            <h2 className="text-16 font-semibold break-words text-ink-1">{titleOf(card)}</h2>
           )}
         </div>
         <CardSteps previous={previous} next={next} onOpen={onOpen} />
@@ -584,7 +588,7 @@ function CardSheet(props: CardProps) {
   return (
     <FinanceSheet open={id !== null} onOpenChange={(open) => !open && onClose()} width="details">
       <FinanceSheetHead
-        title={card?.who ?? `Операция № ${shownId}`}
+        title={card === null ? `Операция № ${shownId}` : titleOf(card)}
         lead={
           <>
             <span>{card?.lead ?? 'Карточка операции'}</span>
