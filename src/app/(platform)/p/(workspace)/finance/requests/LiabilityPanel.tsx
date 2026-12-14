@@ -10,7 +10,6 @@ import { KpiTile } from '@/ui/kpi-tile'
 import { Panel } from '@/ui/panel'
 import { DataTable } from '@/ui/refine-ui/data-table/data-table'
 import { DataTableSorter } from '@/ui/refine-ui/data-table/data-table-sorter'
-import { cn } from '@/ui/utils'
 
 import { LEDGER_TABLE } from '../FinanceSheet'
 import { LIABILITIES_RESOURCE } from './constants'
@@ -157,14 +156,14 @@ export function LiabilityPanel({
         notes={[`участников с долгом: ${members}`]}
       />
       <Panel
-        className="col-span-12 xl:col-span-9"
+        // The card is as narrow as its two short columns; a wider one is mostly empty.
+        className="col-span-12 xl:col-span-5 2xl:col-span-4 min-[137.5rem]:col-span-3"
         title="Кому BBM должен"
         titleId="liabilities-heading"
         sub="по участникам и валютам"
         bodyClassName="pt-1.5"
       >
-        {/* Two short columns: across the whole panel a name and its debt are too far apart to read as one line. */}
-        <div className={cn(LEDGER_TABLE, 'max-w-[28rem]')}>
+        <div className={LEDGER_TABLE}>
           <DataTable
             table={table}
             // A register that fits one page has nothing to page through.

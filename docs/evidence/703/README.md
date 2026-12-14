@@ -72,7 +72,7 @@ Same stand, seed and member, plus one member record for the test account (the bu
 prefixes are the acceptance seed's own titles. 0 px horizontal overflow and no text under 11 px in any frame.
 
 - `sweep-requests-{queue,board}-{390,1280,1440,1920,2560}-light.png`, `sweep-requests-{queue,board}-{1440,2560}-dark.png`,
-  `sweep-requests-liabilities-{1440,2560}-light.png` — the three views of «Заявки», full page.
+  `sweep-requests-liabilities-{1440,1920,2560}-light.png` — the three views of «Заявки», full page.
 - `overlay-request-<name>-{390,1440,2560}-light.png`, `overlay-request-<name>-1440-dark.png` — the viewport with a sheet
   open: `details` (a request awaiting a decision), `form` («Новая заявка», empty), `form-errors` (a refused submit: a sum
   with three decimals, an account in another currency without its sum; nothing was filed), `bulk` (the plan of «Отметить
@@ -87,6 +87,8 @@ other frames predate the two requests, so their totals differ by that sum.
 
 - `overlay-operations-mixed-390-light.png` — a «Куда ушли деньги» row in `$`: on a phone each operation's own amount is
   the second line under its value.
+- `sweep-requests-liabilities-{1440,1920,2560}-light.png` — re-shot after the merge: the debts card is as narrow as its
+  two columns, beside the total.
 
 After the merge of `main`, which brought the contractor process map (#545) into the finance shell:
 
