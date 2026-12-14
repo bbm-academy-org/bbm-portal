@@ -275,22 +275,20 @@ hundred-block, **EARS-301…** (spec 311 holds 401–499).
   postings mirror the original's with negated amounts and identical dimensions;
   both operations shall remain visible, and their sum shall be zero in every
   cut.
-  _(Pending the owner's go on #736, spec 736
-  (`docs/specs/736-finance-workspace-wave-1.md`): a reversal carries the date of
+  _(Amended 2026-12-14 by spec 736
+  (`docs/specs/736-finance-workspace-wave-1.md`, owner's go the same day, #736): a reversal carries the date of
   the operation it reverses, also for a currency conversion, so the sum is zero
   in every period too; whether a reversal is allowed while later operations
   exist is decided by the check of EARS-948, not by their mere presence
   (EARS-947/948); the payment of a request and a reimbursement are refused
-  outright until #742 (EARS-956). Until that go this clause stands as
-  written.)_
+  outright until #742 (EARS-956).)_
 - **EARS-315.** IF an operation has already been reversed, THEN the system
   shall refuse a second reversal of it; a reversal operation itself shall be
   reversible (undoing a mistaken reversal).
-  _(Pending the owner's go on #736, spec 736
-  (`docs/specs/736-finance-workspace-wave-1.md`): reversing a reversal is
+  _(Amended 2026-12-14 by spec 736
+  (`docs/specs/736-finance-workspace-wave-1.md`, owner's go the same day, #736): reversing a reversal is
   refused for an operation that came from an intake item, because the item
-  behind it has moved on (EARS-951). Reversal also asks for a reason (EARS-941).
-  Until that go this clause stands as written.)_
+  behind it has moved on (EARS-951). Reversal also asks for a reason (EARS-941).)_
 - **EARS-316.** Every posting shall be traceable to its source: the operation
   carries one of `request` / `bank_import` / `hours` / `manual` / `backfill` /
   `reversal` (decision 3); backfilled operations carry the `backdated` flag
@@ -359,12 +357,11 @@ hundred-block, **EARS-301…** (spec 311 holds 401–499).
   the clause and `src/lib/finance/conversions.ts` cannot drift; the F1a
   limitation that the pool is per currency PAIR is named in that module's
   header.)_
-  _(Pending the owner's go on #736, spec 736
-  (`docs/specs/736-finance-workspace-wave-1.md`): a corrected operation keeps its
+  _(Amended 2026-12-14 by spec 736
+  (`docs/specs/736-finance-workspace-wave-1.md`, owner's go the same day, #736): a corrected operation keeps its
   place in the day, and the pair's prior steps are read in that order
   (EARS-947); a correction that leaves the exchange unchanged copies the
-  recorded result (EARS-946). Until that go
-  this clause stands as written.)_
+  recorded result (EARS-946).)_
 - **EARS-329.** IF an operation carries no conversion step (a payment or
   transfer in one currency), THEN the system shall post no FX result: the
   ledger holds no rate source for it (decision 18 records only actual
@@ -387,11 +384,10 @@ hundred-block, **EARS-301…** (spec 311 holds 401–499).
   reference resources, registered in the composition root (spec 311
   EARS-401/402), so they mount at `/p/admin/finance/<resource>` with no edit to
   the shell (EARS-409).
-  _(Pending the owner's go on #736, spec 736
-  (`docs/specs/736-finance-workspace-wave-1.md`): the `admin` section is removed
+  _(Amended 2026-12-14 by spec 736
+  (`docs/specs/736-finance-workspace-wave-1.md`, owner's go the same day, #736): the `admin` section is removed
   and the references move to `/p/finance/directories/<name>`, with the old
-  addresses redirecting (EARS-961/962). Until that go this clause stands as
-  written.)_
+  addresses redirecting (EARS-961/962).)_
 - **EARS-325.** WHEN any signed-in platform member opens `/p/finance`, the page
   shall render the cash card of the vendored
   `design-source/finance/Overview.dc.html`: every money account with
@@ -507,11 +503,10 @@ hundred-block, **EARS-301…** (spec 311 holds 401–499).
   equally an **authenticated** session carrying neither role, which spec 311
   answers with a bare 403 (EARS-418). F1 exposes no public finance surface.
 
-  _(Pending the owner's go on #736, spec 736
-  (`docs/specs/736-finance-workspace-wave-1.md`): within one day a corrected
+  _(Amended 2026-12-14 by spec 736
+  (`docs/specs/736-finance-workspace-wave-1.md`, owner's go the same day, #736): within one day a corrected
   operation is replayed in the place of the one it corrects, not by its own
-  `operation_id` (EARS-947). Until that go
-  this clause stands as written.)_
+  `operation_id` (EARS-947).)_
 
 - **EARS-369.** The system shall show beside each money account's native balance
   its value in the selected reporting currency, taken at the same recorded cost
@@ -565,11 +560,10 @@ hundred-block, **EARS-301…** (spec 311 holds 401–499).
   and shall validate against the module's zod schemas (EARS-436); a refusal
   (EARS-303/304/308/311/312/313/320) shall reach the admin as the module's
   readable message, never a raw constraint error (EARS-473 shape).
-  _(Pending the owner's go on #736, spec 736
-  (`docs/specs/736-finance-workspace-wave-1.md`): the same rules hold for the
+  _(Amended 2026-12-14 by spec 736
+  (`docs/specs/736-finance-workspace-wave-1.md`, owner's go the same day, #736): the same rules hold for the
   directories at their new address; archiving gains a restore, and a company
-  account with a non-zero balance cannot be archived (EARS-963/964). Until that
-  go this clause stands as written.)_
+  account with a non-zero balance cannot be archived (EARS-963/964).)_
 - **EARS-330.** Every reference edit under `/p/admin/finance/*` shall be
   refused by the module's own handlers for a session that does not carry
   `platform-admin`, however the URL or API was reached; read access is
@@ -600,10 +594,10 @@ hundred-block, **EARS-301…** (spec 311 holds 401–499).
   declares in `financeAdminSection.additionalClaims`, so `/p/admin/finance/*`
   and `/api/p/finance/admin/*` admit the same two roles however the URL is
   reached. The audit trail per spec 201 is unchanged.)_
-  _(Pending the owner's go on #736, spec 736
-  (`docs/specs/736-finance-workspace-wave-1.md`): the same two roles edit the
+  _(Amended 2026-12-14 by spec 736
+  (`docs/specs/736-finance-workspace-wave-1.md`, owner's go the same day, #736): the same two roles edit the
   references under `/p/finance/directories/*`; the API addresses do not change
-  (EARS-961/962). Until that go this clause stands as written.)_
+  (EARS-961/962).)_
 - **EARS-331.** The `product_binding` shall be master data, never a
   per-operation judgement: WHEN an operation is recorded, the system shall take
   the binding from the named purpose and shall accept from the operator only
@@ -625,12 +619,12 @@ hundred-block, **EARS-301…** (spec 311 holds 401–499).
   nothing. Likewise a posted item's attribution (EARS-356, spec 339
   EARS-571) may change after posting because it is a read model, not a
   posting dimension; the ledger's only correction stays reversal.)_
-  _(Pending the owner's go on #736, spec 736
-  (`docs/specs/736-finance-workspace-wave-1.md`): the rule is kept. A wrong
+  _(Amended 2026-12-14 by spec 736
+  (`docs/specs/736-finance-workspace-wave-1.md`, owner's go the same day, #736): the rule is kept. A wrong
   purpose on a posted operation is corrected by a reversal and a new operation
-  in one act (EARS-946, owner question 1 there), and articles gain groups, which
-  are a reading and are never posted to (EARS-965/966). Until that go this
-  clause stands as written.)_
+  in one act, leaving three linked rows (EARS-942/946/949; owner's answer,
+  2026-12-14, which settles #651), and articles gain groups, which
+  are a reading and are never posted to (EARS-965/966).)_
 - **EARS-333.** The module's public API shall expose, as a query, the postings
   recorded against a purpose with `product_binding = optional` that carry no
   product — the exception list by which the taxonomy converges from use; its
@@ -824,9 +818,9 @@ research answers.
      `fx_result` postings and the non-step `conversion` postings that balance
      them are skipped — they cancel per currency (EARS-328), and the replay
      derives its own exchange result.
-     _(Pending the owner's go on #736, spec 736 EARS-947: within one day a
+     _(Amended 2026-12-14 by spec 736 EARS-947 (#736): within one day a
      corrected operation takes the place of the one it corrects, not the place
-     of its own `operation_id`. Until that go this item stands as written.)_
+     of its own `operation_id`.)_
   2. **State.** For every currency `X ≠ B`: a **holding pool** (quantity, cost in
      `B`) mirroring the `X` balance of all company money accounts, and, per
      member, an **owed pool** mirroring that member's `X` balance of the
@@ -1695,7 +1689,7 @@ migrations.
 | purposes — payout (§E)          | the payout attribute is set at creation like the binding (EARS-353)           | yes                                   | the payout attribute (reference administration, audited)                      | — (the purpose's own rule)                                             |
 | counterparties — member (§E)    | member link set at creation or later (EARS-354, spec 339 EARS-569)            | yes                                   | the member link                                                               | — (the counterparty's own rule, spec 339)                              |
 
-_(Pending the owner's go on #736: these references move to
+_(Amended 2026-12-14 by spec 736 (#736): these references move to
 `/p/finance/directories/*`, categories gain groups, and every archived record
 can be restored — spec 736 EARS-961…967.)_
 
@@ -2103,6 +2097,10 @@ every fixture whose figures are numeric also asserts EARS-344's identity.
   touch no posting: the «Команда» / «Подрядчики» class of a payout, read from
   the payee counterparty's member link (EARS-355), and a value's attribution, which an
   approver may correct on a posted item (EARS-356, spec 339 EARS-571).)_
+  _(Amended 2026-12-14 by spec 736 (#736), settling #651: it stays out. A wrong
+  purpose, project or counterparty on a posted operation is put right by a
+  reversal and a new operation in one act, for an operation without a request
+  (EARS-942/945/946 there); for the payment of a request, with #742.)_
 - Any allocation, absorption or ABC run: F1 posts none by design (EARS-334) and
   F3 computes such views as overlays. _(Amended 2026-12-09 by §E (#701): the
   attribution overlay of EARS-356…362 — own split, hours rule — and the
@@ -2129,9 +2127,9 @@ every fixture whose figures are numeric also asserts EARS-344's identity.
   #581: the budget figures — «spent», «remaining», «contributed», «owed to
   members», «cash at cost» — are DEFINED here, in EARS-340…345, because they are
   readings of ledger facts this spec owns; the surface that renders them is
-  #584's dashboard spec, and the rest of F3 stays #340's.)_ _(Pending the
-  owner's go on #736: the operations register leaves F3 too; it is spec 736 §A,
-  built by #737.)_ Reconciliation remains **F4
+  #584's dashboard spec, and the rest of F3 stays #340's.)_ _(Amended
+  2026-12-14 by spec 736 (#736): the operations register leaves F3 too; it is
+  spec 736 §A, built by #737.)_ Reconciliation remains **F4
   (#341)**; scenarios remain **F5 (#342)**.
 - Obligations (decision 14): the `liability` account kind exists in the enum so
   F2's accruals and reimbursements have a home, but no obligation flow ships in

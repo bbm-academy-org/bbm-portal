@@ -1,5 +1,5 @@
 ---
-status: Draft
+status: In dev
 issue: 736
 updated: 2026-12-14
 ---
@@ -13,18 +13,19 @@ updated: 2026-12-14
   proposals). Paying, reimbursing, correcting and cancelling what has a request
   is **not specified here**: #742 gets a spec of its own («Boundary» in
   «Requirements», «Removed ids»).
-- **Owner approval so far:** the eight-screen set and the wave order, Anton,
-  2026-12-14, recorded on #735/#736. That approves **what** is built, not this
-  text: the go on this spec is **not given yet**, and two questions inside it
-  are with the owner («Open questions»). The layout of the register and of the
-  entry form is picked, 2026-12-14 («Design gate»).
+- **Owner's go: given, Anton, 2026-12-14**, in chat, on this spec and the layout
+  of the directories together, with the answers to the two questions it carried
+  («Decisions taken with the go»); recorded on #736. The eight-screen set and the
+  wave order were approved earlier the same day (#735). All three layouts are
+  picked («Design gate»).
 - **Product source:** `docs/product/finance/340-product.md` US-1, US-12, US-27,
   US-37; `docs/product/finance/339-product.md` US-12, US-16, US-25, US-29,
   US-30; `docs/product/finance/338-product.md` US-28, US-29.
-- **Amends, once the go is given:** spec 338 (EARS-314, 315, 324, 325, 326,
+- **Amends, in force since 2026-12-14:** spec 338 (EARS-314, 315, 324, 325, 326,
   328, 330, 332, 340), spec 339 (EARS-504, 505, 510, 516, 524, 527, 532, 543),
-  spec 584 (EARS-716, 718). Each of those clauses carries a note pointing here
-  and stays in force as written until the go.
+  spec 584 (EARS-716, 718). Each of those clauses carries a note pointing here;
+  where the two differ, this spec applies, and the code follows with the issue
+  that builds it.
 
 ## Why
 
@@ -65,11 +66,10 @@ they get one spec.
   #518/#519's, closing a difference #739's, and the correction of a request's
   payment #742's.
 
-**Assumption, not a ruling.** An operation may exist without a request; when
-there is a request, the operation is linked to it. This was stated to the owner
-with the plan on 2026-12-14 and he did not object. It has not been asked as a
-question of its own, #630 touches the same ground, and the go on this spec is
-where it is confirmed. §B depends on it.
+**An operation may exist without a request;** when there is a request, the
+operation is linked to it. §B depends on it. This was stated to the owner with
+the plan on 2026-12-14 and accepted with the go on this spec; it was not asked as
+a question of its own. #630 touches the same ground.
 
 **Platform-primitive cross-check.**
 
@@ -130,21 +130,35 @@ said: «Groupings must be there in any case and switch in real time».
 _Opening grouped by month is a reading of the screenshot he sent, not something
 he said._
 
-**Directories: shown, not picked.** No markup for §D starts before a pick is
-recorded on #736.
+**Directories: picked by the owner, 2026-12-14**, with the go, as shown on the
+canvas; recorded on #736 and vendored beside the others as
+`fin-directories.dc.html`. The frame draws **one** directory, counterparties: the
+search with «Действующие / Архив / Все», the table, and the record in a column on
+the right, where renaming, merging and archiving happen. The other six —
+accounts, articles, purposes, projects, products, currencies — follow it by
+analogy, as the common shape of EARS-961. Not drawn, and composed by the
+build inside that shape: the way from one directory to another, the two levels
+of articles (EARS-965), the queue of proposed purposes (EARS-970), undoing a
+merge (EARS-975) and the fields of the other six.
 
 Where the mockup and this spec disagree on data or behavior, **the spec wins**:
 
-| The mockup draws                                                              | This spec                                                                                          |
-| ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| rouble values at one fixed rate                                               | the budget dashboard's own values (EARS-912)                                                       |
-| no own-currency totals, no «—» with a reason                                  | both (EARS-907, 912, 920)                                                                          |
-| «Ждут документа»                                                              | «Ждут проведения» (EARS-925)                                                                       |
-| a reversal on the day it was made                                             | on the day of the operation it reverses (EARS-947)                                                 |
-| «другая сумма», requested beside paid, and corrections on a request's payment | not in wave 1: #518/#519 and #742 (EARS-956)                                                       |
-| «Оплата заявки, позже» among the kinds of entry                               | not offered (EARS-959)                                                                             |
-| currency exchange inside «Перевод»                                            | a kind of its own (EARS-903, 921)                                                                  |
-| a navigation without «Работа с исполнителями»; a dark screen                  | the navigation as shipped plus the new items; the portal's own theme rule, dark is no default here |
+| The mockup draws                                                              | This spec                                                                                                                                      |
+| ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| rouble values at one fixed rate                                               | the budget dashboard's own values (EARS-912)                                                                                                   |
+| no own-currency totals, no «—» with a reason                                  | both (EARS-907, 912, 920)                                                                                                                      |
+| «Ждут документа»                                                              | «Ждут проведения» (EARS-925)                                                                                                                   |
+| a reversal on the day it was made                                             | on the day of the operation it reverses (EARS-947)                                                                                             |
+| «другая сумма», requested beside paid, and corrections on a request's payment | not in wave 1: #518/#519 and #742 (EARS-956)                                                                                                   |
+| «Оплата заявки, позже» among the kinds of entry                               | not offered (EARS-959)                                                                                                                         |
+| currency exchange inside «Перевод»                                            | a kind of its own (EARS-903, 921)                                                                                                              |
+| a navigation without «Работа с исполнителями»; a dark screen                  | the navigation as shipped plus the new items; the portal's own theme rule, dark is no default here                                             |
+| «Прежнее имя»: an old name kept on every rename, shown and searched by        | not stored: a rename replaces the name everywhere and the audit keeps the old one; the record names the records merged into it (EARS-971, 975) |
+| a merged duplicate «уйдёт в архив»                                            | it is not archived: it stands for the survivor, and the merge can be undone (EARS-972, 975)                                                    |
+| «Похоже на одного контрагента»: a duplicate suggested by the system           | not in wave 1: the person picks the two records (EARS-972)                                                                                     |
+| «Участник портала» and the mark «участник»                                    | not with #384: built by #707 (EARS-974, 978)                                                                                                   |
+| «Оплачено» in roubles at one fixed rate                                       | only operations in force, at the values of the register (EARS-907, 912, 920)                                                                   |
+| no read-only view of a directory                                              | every member reads; only `platform-admin` and `finance-entry` see the acts (EARS-961)                                                          |
 
 ## Data model (lead-level engineering decisions)
 
@@ -441,8 +455,8 @@ Ids take the free block 901–999.
   what each is waiting for. They are not operations yet: they are in no total
   and no other reader's list. No separate `/p/finance/intake` page is built.
 - **EARS-926.** The income form shall ask for no article, and an income shall
-  be listed under «Без статьи». _(**proposed - owner decision pending**,
-  question 2)_
+  be listed under «Без статьи». _(owner, 2026-12-14:
+  articles for income come with #340)_
 - **EARS-927.** The form shall send a key generated when it is opened, unique in
   the ledger's intake. WHEN the same key arrives again — a double click, a
   retry after a lost answer — the system shall record nothing and answer with
@@ -517,8 +531,8 @@ became untrue.** The clauses below state its parts.
   Otherwise the exchange result of the corrected operation shall be computed
   from the operations that stand before its place. What is copied is taken from
   the operation being corrected, not from the item behind it. An unchanged
-  value archived since shall not block the correction. _(correcting a label through this act:
-  **proposed - owner decision pending**, question 1; settles #651 if accepted)_
+  value archived since shall not block the correction. _(correcting an article, project or
+  payee through this act: owner, 2026-12-14; settles #651)_
 - **EARS-947.** **Dates and places.** A reversal shall carry the date of the
   operation it reverses, whatever its kind and however much later it is made.
   The replacement shall carry the corrected date and stand among the operations
@@ -698,7 +712,7 @@ test against a real database.
   the shipped `replayBudget` and `evaluateCurrentMoney` on synthetic facts: the
   totals hold when the replacement keeps its place. The database path is still
   to be proven by #389. If it cannot be made to hold, #389 stops and returns to
-  the owner with question 1 reopened; it does not ship a version that
+  the owner with his answer 1 reopened; it does not ship a version that
   recomputes.)_
 - **For EARS-947.** Totals by month, on the register and on the dashboard, after
   correcting a March payment in June: March holds the corrected value once, June
@@ -874,7 +888,7 @@ exchange amount whose later resale already has a recorded exchange result
 (#666); the kind of an operation and who paid it. **With no way inside wave 1:**
 anything about a request's payment or a reimbursement, and so the currency or
 amount of a debt already reimbursed (EARS-956, until #742); giving an article to
-a recorded income (question 2).
+a recorded income (#340).
 
 ## Removed ids
 
@@ -888,49 +902,48 @@ not reused.
 - Paying a request or reimbursing a member from the new form, an expense entered
   directly as paid by a member, the correction and cancellation of these, and what
   becomes of the request — #742, with its own spec.
-- The layout of the directories — shown on #736, not picked; the pick comes
-  before any markup of #738 or #384.
 - Requested versus paid, the account owner, agent payouts — #518, #519.
 - The project tree, codes and node budgets — #705, #706; the cost split — #708;
   «Команда» / «Подрядчики» and the member link — #707.
 - Posting an earlier foreign-currency operation into the past — #666.
 - Repaying a debt outside a request — #630.
-- Reports, including articles for income — #340 (question 2).
+- Reports, including articles for income — #340.
 - Reconciling requests with payments — #739; planned payments — #372; plan
   versus actual by article — #740; the overview's read path — #420.
 - Export, bulk edits, bank statements.
 
-## Open questions
+## Decisions taken with the go
 
-Two questions are with the owner. The recommended option is written into the
-clauses named below so that the spec reads whole, but **neither is
-decided**. Each row says what a different answer would change.
+Anton, in chat, 2026-12-14, answering a numbered list of five with «Go, and yes
+to all the questions». Three of the five concern this spec:
 
-| #   | Question                                                                | Written in as                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Status                            | Another answer changes                                                                                                                                                                                                                                                                                              |
-| --- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | How is a wrong article, project or payee on a recorded operation fixed? | by the same «Исправить». Each fix leaves **three linked rows** — the old one, its reversal, the right one — on the day of the operation, not of the fix; the totals of any period count only the right one, so in a past month the amount moves from one article to the other and the sum stays. This covers operations without a request; for a request's payment no fix exists until #742. Alternatives: a label laid over the old entry, one row; not possible at all | proposed - owner decision pending | a label: EARS-945, 946, 949 and 953, the proof for EARS-946, scenario 7, and spec 338 EARS-313 and 332. Not possible: purpose, project, product and counterparty leave EARS-945, and EARS-946, 953 and scenario 7 change with them. EARS-947/948 stay either way, because money corrections need them. Decides #651 |
-| 2   | Does income get articles now?                                           | no, they come with the reports (#340). Income entered before that has no article: it counts in every total, stands under «Без статьи», and **cannot be given one in wave 1**; #340 has to bring a way to assign it. Alternative: now, so that the first income already has its article                                                                                                                                                                                   | proposed - owner decision pending | EARS-926, «Без статьи» in EARS-905, EARS-945 for an income, EARS-965, the CRUD table; and not the form alone: articles and purposes must tell income from expense, the module must accept a purpose on income, which it refuses today, and spec 338 EARS-327 and migration 2 change with it                         |
+| Asked                                                           | Answer and what it settles                                                                                                                                                                                                                                                                                                                                                                                 |
+| --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Go on the spec and the layout of the directories?               | Yes. This text is the frozen scope; §D may be built to the picked frame                                                                                                                                                                                                                                                                                                                                    |
+| A wrong article, project or payee is fixed through «Исправить»? | Yes. Each fix leaves **three linked rows** — the old one, its reversal, the right one — on the day of the operation, not of the fix; the totals of any period count only the right one, so in a past month the amount moves from one article to the other and the sum stays (EARS-945, 946, 949). This covers operations without a request; for a request's payment no fix exists until #742. Settles #651 |
+| Articles for income later, with #340?                           | Yes (EARS-926). The consequence is below                                                                                                                                                                                                                                                                                                                                                                   |
 
-Question 3, whether the register shows amounts converted into one currency, was
-**answered by the owner's pick on 2026-12-14**: the rouble column is on
-(EARS-912). Which value it shows was not asked: it is the dashboard's, so that
-two screens never give two numbers for one operation.
+The other two were about other issues (#743, #746).
 
-**Consequence of question 2 as proposed.** Income recorded before #340 has no
-article. It is counted in full in every total, is listed under «Без статьи», and
-stands in the first P&L as one unnamed line. **Wave 1 offers no way to give it
-an article afterwards**: «Исправить» changes a purpose, and the module refuses a
-purpose on income. #340 would have to bring both the articles and a way to
-assign them to income already recorded; until it does, the line stays unnamed.
-Waiting is recommended because no income is being entered today. If income is
-expected to start before #340, the answer should be «now».
+The former question 3, whether the register shows amounts converted into one
+currency, was answered by the owner's layout pick earlier that day: the rouble
+column is on (EARS-912).
 
-To be confirmed at the go, not asked as questions and **not recorded as the
-owner's decisions**:
+**Income before #340 has no article.** It is counted in full in every total, is
+listed under «Без статьи», and stands in the first P&L as one unnamed line.
+**Wave 1 offers no way to give it an article afterwards**: «Исправить» changes a
+purpose, and the module refuses a purpose on income. #340 has to bring both the
+articles and a way to assign them to income already recorded; until it does, the
+line stays unnamed. No income is being entered today; if it is expected to start
+before #340, this is raised with the owner again.
+
+**Accepted with the go, not asked separately.** These points were proposed by the
+agents. They are in force as part of the approved spec; the owner was not asked
+about them one by one, so none is cited as a decision of his own:
 
 - an operation may exist without a request («Prior decisions»);
-- the **purposes** directory (EARS-961): the approved list in #738 does not name
-  it;
+- the **purposes** directory (EARS-961): the list of screens in #735 does not
+  name it;
 - **conversion** among the kinds of entry (EARS-921): the approved list in #735
   names expense, income, transfer, contribution and the payment of a request;
 - **one person filing, approving and posting in one act** (EARS-924);
