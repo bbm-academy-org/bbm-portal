@@ -52,16 +52,18 @@ let fund: number
 beforeEach(async () => {
   await truncateFinanceTables()
   await seedMember(ADMIN.email, 'Admin Person')
+  // Not in the order of the names: ids follow this order, so an answer left in the
+  // order of ids is seen as wrong (EARS-1130).
   for (const [slug, name] of [
-    ['anna', 'Анна'],
-    ['boris', 'Борис'],
-    ['vera', 'Вера'],
-    ['gleb', 'Глеб'],
-    ['dina', 'Дина'],
-    ['egor', 'Егор'],
-    ['zhanna', 'Жанна'],
-    ['igor', 'Игорь'],
     ['kira', 'Кира'],
+    ['egor', 'Егор'],
+    ['boris', 'Борис'],
+    ['igor', 'Игорь'],
+    ['dina', 'Дина'],
+    ['gleb', 'Глеб'],
+    ['anna', 'Анна'],
+    ['zhanna', 'Жанна'],
+    ['vera', 'Вера'],
   ]) {
     await seedMember(email(slug), name)
   }
@@ -415,6 +417,91 @@ describe('the supervised command (spec 748 §D)', () => {
     for (const name of ['Анна', 'Борис', 'Глеб', 'Егор', 'Кира']) expect(bbm).toContain(name)
     for (const name of ['Вера', 'Дина', 'Жанна', 'Игорь']) expect(bbm).not.toContain(name)
     expect(await auditEventsFor(db, mark, 'finance_participation')).toEqual([])
+  })
+
+  it('EARS-1125: the list keeps a retired project, whose roles still vote', async () => {
+    await change([add('anna', 'author', '2027-01-01')])
+    await retireReferenceRow(ADMIN, 'project', x)
+    const text = await listReport(DAY)
+    const block = text.split('\n\n').find((part) => part.startsWith('Проект X'))
+    expect(block).toContain('Проект X (выведен из обращения)')
+    expect(block).toContain(`Анна <${email('anna')}> — Автор`)
+    expect(block).toContain(`Голосуют ${DAY}: Анна (Автор)`)
+  })
+
+  it('EARS-1104: a role that is already recorded is pointed out, and still accepted', async () => {
+    const anna = add('anna', 'author', '2027-01-01')
+    const [{ participation }] = await change([anna])
+    const mark = `такая же роль уже записана: №${participation.id}`
+
+    const dry = await runParticipationFile(
+      file(
+        anna,
+        { ...anna, to: '2027-12-31' },
+        add('boris', 'investor', '2027-01-01'),
+        add('boris', 'investor', '2027-01-01'),
+      ),
+      { apply: false },
+    )
+    const lineOf = (number: number) =>
+      dry.split('\n').find((row) => row.includes(`строка ${number}:`))
+    expect(lineOf(2)).toContain(mark)
+    expect(lineOf(3)).not.toContain('такая же роль')
+    expect(lineOf(4)).not.toContain('такая же роль')
+    // A dry run's numbers are rolled back, so the twin in the file is named by its line.
+    expect(lineOf(5)).toContain('такая же роль уже есть в строке 4')
+    expect(await rowCount()).toBe(1)
+
+    expect(await runParticipationFile(file(anna), { apply: true })).toContain(mark)
+    expect(await rowCount()).toBe(2)
+    expect(await names(x, DAY)).toEqual(['Анна'])
+
+    // A cancelled twin is no twin: entering it again is how a mistake is corrected.
+    await change(
+      (await listParticipations()).map(({ id }) => ({
+        act: 'cancel',
+        number: id,
+        reason: 'ошибка',
+      })),
+    )
+    expect(await runParticipationFile(file(anna), { apply: false })).not.toContain('такая же роль')
+  })
+
+  it('EARS-1126: a number or a day the database cannot hold refuses its line, and nothing is written', async () => {
+    const anna = add('anna', 'author', '2027-01-01')
+    for (const [line, named] of [
+      [{ act: 'cancel', number: 99999999999, reason: 'ошибка' }, 'number'],
+      [{ act: 'end', number: 2147483648, lastDay: '2027-02-01' }, 'number'],
+      [{ act: 'end', number: 1, lastDay: '0000-01-01' }, 'lastDay'],
+      [add('boris', 'author', '0000-01-01'), 'from'],
+      [add('boris', 'author', '0227-01-01'), 'from'],
+      [add('boris', 'author', '2027-02-30'), 'from'],
+      [add('boris', 'author', '2027-01-01', '9999-12-31'), 'to'],
+    ] as const) {
+      const refusal = await refusalOf(runParticipationFile(file(anna, line), { apply: true }))
+      expect(refusal.message).toContain('строка 3')
+      expect(refusal.message).toContain(`«${named}»`)
+      expect(await rowCount()).toBe(0)
+    }
+    // The largest number the column holds is an ordinary unknown record.
+    const unknown = await refusalOf(
+      runParticipationFile(file({ act: 'cancel', number: 2147483647, reason: 'ошибка' }), {
+        apply: true,
+      }),
+    )
+    expect(unknown.message).toContain('Записи №2147483647 нет')
+  })
+
+  it('EARS-1126: a change written into the first line refuses the whole file', async () => {
+    const text = [
+      { decidedBy: ADMIN.email, ...add('anna', 'author', '2027-01-01') },
+      add('boris', 'author', '2027-01-01'),
+    ]
+      .map((line) => JSON.stringify(line))
+      .join('\n')
+    const refusal = await refusalOf(runParticipationFile(text, { apply: true }))
+    expect(refusal.message).toContain('строка 1')
+    expect(await rowCount()).toBe(0)
   })
 
   it('EARS-1126: without --apply the changes are described and nothing is written', async () => {

@@ -160,7 +160,8 @@ pnpm platform:finance:participation --list                              # roles,
 ```
 
 The file holds one JSON object per line. The first line names the active member on
-whose word the changes are made, every other line is one change (invented people):
+whose word the changes are made and holds nothing else, every other line is one change
+(invented people):
 
 ```json
 {"decidedBy": "anna@example.test"}
@@ -175,6 +176,12 @@ whose word the changes are made, every other line is one change (invented people
 - `project` is the exact name in the directory, `number` is the one `--list` shows.
 - All changes are made or none: a refusal names its line. A dry run is the same
   transaction rolled back, so it refuses what the real run would.
+- **Running a file again adds its roles again.** The second copy gives no second vote,
+  but ending only one copy leaves the vote in place. If you are not sure that an
+  `--apply` went through, look at `--list` before you run the file again; an extra copy
+  is cancelled. The command points out a role that is already recorded with the same
+  days («такая же роль уже записана: №…») and does not refuse it. It says nothing about
+  a role that has been ended or cancelled since: the file would give that role again.
 - **A real file is never committed**: it holds addresses and the repository is public.
   The command reads only `*.participation.jsonl`, the name `.gitignore` covers. Its
   output holds names and addresses too, so it does not go into an issue or a PR.

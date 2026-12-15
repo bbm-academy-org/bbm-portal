@@ -11,7 +11,7 @@
  * Reading takes no actor, like the reference lists: every signed-in member may
  * read it and the surface holds the sign-in gate (EARS-1121).
  */
-import { asc, eq } from 'drizzle-orm'
+import { and, asc, eq, isNull } from 'drizzle-orm'
 import { z } from 'zod'
 
 import { findMemberByEmail, getMembersByIds, type MemberDb } from '@/lib/member'
@@ -54,6 +54,11 @@ export type ParticipationView = {
 export type ParticipationOutcome = {
   act: 'add' | 'end' | 'cancel'
   participation: ParticipationView
+  /**
+   * The number of a record an «add» repeats in full — the same member, project,
+   * role and days. Accepted all the same (EARS-1104); it is here to be shown.
+   */
+  sameAs: number | null
 }
 
 /** One change of a batch was refused; `changeIndex` says which (EARS-1126). */
@@ -70,14 +75,25 @@ export class FinanceParticipationRefusal extends FinanceRefusal {
 // ── the shape of a change ────────────────────────────────────────────────────
 
 const words = (message: string) => z.string({ error: message }).trim().min(1, message)
-const day = (field: string) =>
-  z.iso.date({
-    error: `«${field}» — существующий календарный день в виде ГГГГ-ММ-ДД (EARS-1103).`,
-  })
+
+/** Far wider than any real role; a year outside it is a slip of the keyboard. */
+const EARLIEST_DAY = '2000-01-01'
+const LATEST_DAY = '2100-12-31'
+const day = (field: string) => {
+  const error = `«${field}» — существующий календарный день в виде ГГГГ-ММ-ДД, с ${EARLIEST_DAY} по ${LATEST_DAY} (EARS-1103).`
+  return z.iso
+    .date({ error })
+    .refine((value) => value >= EARLIEST_DAY && value <= LATEST_DAY, { error })
+}
+
+/** The largest value of the `integer` the record number is kept in. */
+const MAX_RECORD_NUMBER = 2_147_483_647
+const NUMBER_ERROR = '«number» — номер записи из --list (EARS-1125).'
 const number = z
-  .number({ error: '«number» — номер записи из --list (EARS-1125).' })
-  .int('«number» — номер записи из --list (EARS-1125).')
-  .positive('«number» — номер записи из --list (EARS-1125).')
+  .number({ error: NUMBER_ERROR })
+  .int(NUMBER_ERROR)
+  .positive(NUMBER_ERROR)
+  .max(MAX_RECORD_NUMBER, NUMBER_ERROR)
 
 const kindList = FINANCE_PARTICIPATION_KINDS.map(
   (kind) => `${kind} («${FINANCE_PARTICIPATION_LABELS[kind]}»)`,
@@ -181,20 +197,21 @@ async function applyChange(
   tx: PlatformTx,
   change: ParticipationChange,
 ): Promise<ParticipationOutcome> {
-  const id =
+  const { id, sameAs } =
     change.act === 'add'
       ? await add(tx, change)
-      : change.act === 'end'
-        ? await end(tx, change)
-        : await cancel(tx, change)
+      : {
+          id: change.act === 'end' ? await end(tx, change) : await cancel(tx, change),
+          sameAs: null,
+        }
   const [participation] = await readViews(tx, { id })
-  return { act: change.act, participation }
+  return { act: change.act, participation, sameAs }
 }
 
 async function add(
   tx: PlatformTx,
   change: Extract<ParticipationChange, { act: 'add' }>,
-): Promise<number> {
+): Promise<{ id: number; sameAs: number | null }> {
   const member = await findMemberByEmail(change.member, { db: tx })
   if (member === null) {
     throw new FinanceRefusal(
@@ -209,6 +226,23 @@ async function add(
   }
   const endsOn = change.to ?? null
   if (endsOn !== null) assertPeriodOrdered(change.from, endsOn)
+  const [same] = await tx
+    .select({ id: financeParticipation.id })
+    .from(financeParticipation)
+    .where(
+      and(
+        eq(financeParticipation.memberId, member.id),
+        eq(financeParticipation.projectId, project.id),
+        eq(financeParticipation.kind, change.role),
+        eq(financeParticipation.startsOn, change.from),
+        endsOn === null
+          ? isNull(financeParticipation.endsOn)
+          : eq(financeParticipation.endsOn, endsOn),
+        isNull(financeParticipation.cancelledAt),
+      ),
+    )
+    .orderBy(asc(financeParticipation.id))
+    .limit(1)
   const [row] = await tx
     .insert(financeParticipation)
     .values({
@@ -220,7 +254,7 @@ async function add(
       basis: change.basis,
     })
     .returning({ id: financeParticipation.id })
-  return row.id
+  return { id: row.id, sameAs: same?.id ?? null }
 }
 
 async function end(

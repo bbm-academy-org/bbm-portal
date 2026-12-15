@@ -23,7 +23,8 @@
  *
  * `role` is investor | author | co_author | contractor; `to` may be left out —
  * until further notice. The whole file is one transaction: one refusal names its
- * line and nothing is written (EARS-1126).
+ * line and nothing is written (EARS-1126). Running a file again adds its roles
+ * again: look at `--list` first. A role that is already recorded is pointed out.
  *
  * The command cannot check the `platform-admin` role of that member — it lives in
  * the identity provider — so it ASSERTS it, and whoever runs it answers for that
@@ -111,6 +112,14 @@ export function parseParticipationFile(text: string): ParticipationFile {
         '{"decidedBy": "<адрес входа>"} (EARS-1127)',
     )
   }
+  // A change put into this line would otherwise be dropped without a word.
+  const extra = Object.keys(head.change as object).filter((key) => key !== 'decidedBy')
+  if (extra.length > 0) {
+    throw new ParticipationFileRefusal(
+      `строка ${head.line}: в первой строке только decidedBy, а в ней ещё ${extra.join(', ')}; ` +
+        'каждое изменение пишется своей строкой (EARS-1126). Ничего не записано.',
+    )
+  }
   if (changes.length === 0) {
     throw new ParticipationFileRefusal('в файле нет ни одного изменения (EARS-1125)')
   }
@@ -129,11 +138,21 @@ export async function runParticipationFile(
       file.changes.map(({ change }) => change),
       { source: SOURCE, apply: options.apply },
     )
+    const describeTwin = ({ sameAs }: ParticipationOutcome): string => {
+      if (sameAs === null) return ''
+      const twin = outcomes.findIndex(
+        ({ act, participation }) => act === 'add' && participation.id === sameAs,
+      )
+      return twin === -1
+        ? ` — ВНИМАНИЕ: такая же роль уже записана: №${sameAs}`
+        : ` — ВНИМАНИЕ: такая же роль уже есть в строке ${file.changes[twin].line}`
+    }
     return [
       `По слову: ${file.decidedBy}`,
       ...outcomes.map(
         (outcome, index) =>
-          `  строка ${file.changes[index].line}: ${describeOutcome(outcome, options.apply)}`,
+          `  строка ${file.changes[index].line}: ${describeOutcome(outcome, options.apply)}` +
+          describeTwin(outcome),
       ),
       options.apply
         ? `Записано изменений: ${outcomes.length}.`

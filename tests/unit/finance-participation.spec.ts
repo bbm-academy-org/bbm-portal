@@ -94,6 +94,18 @@ describe('the command (spec 748 §D)', () => {
     expect(() => parseParticipationFile('{"decidedBy":"a@example.test"}')).toThrow()
   })
 
+  it('EARS-1126: the first line holds decidedBy and nothing else; its real number is named', () => {
+    const change = '{"act":"add"}'
+    expect(() =>
+      parseParticipationFile(
+        `{"decidedBy":"a@example.test","act":"cancel","number":7,"reason":"r"}\n${change}`,
+      ),
+    ).toThrow(/строка 1: .*act, number, reason/)
+    expect(() =>
+      parseParticipationFile(`\n\n{"decidedBy":"a@example.test","note":"x"}\n${change}`),
+    ).toThrow(/строка 3: .*note/)
+  })
+
   it('EARS-1128: the command reads only a file name git ignores', () => {
     expect(() => assertPrivateFileName('C:/x/roles.participation.jsonl')).not.toThrow()
     for (const name of ['roles.json', 'roles.jsonl', 'participation.jsonl.txt']) {
