@@ -217,6 +217,10 @@ function SortHead({ by, children }: { by: 'date' | 'amount'; children: React.Rea
 
 const RIGHT = 'text-right [&>div]:justify-end'
 
+/**
+ * The sizes add up to 1364 px. The wide layout starts at 1240, so between the two the text
+ * columns are narrower by the 124 px missing; else the last column would be cut off.
+ */
 export function operationColumns(valueHead: string, figure: string | null): ColumnDef<RowView>[] {
   return [
     {
@@ -235,7 +239,7 @@ export function operationColumns(valueHead: string, figure: string | null): Colu
       id: 'who',
       size: 230,
       meta: {
-        className: 'w-[60%]! @min-[640px]/ops:w-[200px]! @min-[1240px]/ops:w-[230px]!',
+        className: 'w-[60%]! @min-[640px]/ops:w-[200px]! @min-[1364px]/ops:w-[230px]!',
       },
       header: () => (
         <>
@@ -286,7 +290,12 @@ export function operationColumns(valueHead: string, figure: string | null): Colu
     {
       id: 'purpose',
       size: 170,
-      meta: { className: cn(MID_COLUMN, 'w-[150px]! @min-[1240px]/ops:w-[170px]!') },
+      meta: {
+        className: cn(
+          MID_COLUMN,
+          'w-[150px]! @min-[1240px]/ops:w-[140px]! @min-[1364px]/ops:w-[170px]!',
+        ),
+      },
       header: () => (
         <>
           <span className={WIDE_ONLY}>Назначение</span>
@@ -308,14 +317,14 @@ export function operationColumns(valueHead: string, figure: string | null): Colu
     {
       id: 'article',
       size: 150,
-      meta: { className: WIDE_COLUMN },
+      meta: { className: cn(WIDE_COLUMN, 'w-[136px]! @min-[1364px]/ops:w-[150px]!') },
       header: () => 'Статья',
       cell: ({ row: { original: row } }) => <Article row={row} />,
     },
     {
       id: 'project',
       size: 130,
-      meta: { className: WIDE_COLUMN },
+      meta: { className: cn(WIDE_COLUMN, 'w-[110px]! @min-[1364px]/ops:w-[130px]!') },
       header: () => 'Проект',
       cell: ({ row: { original: row } }) =>
         row.project === null ? (
@@ -329,7 +338,12 @@ export function operationColumns(valueHead: string, figure: string | null): Colu
     {
       id: 'account',
       size: 190,
-      meta: { className: cn(MID_COLUMN, 'w-[150px]! @min-[1240px]/ops:w-[190px]!') },
+      meta: {
+        className: cn(
+          MID_COLUMN,
+          'w-[150px]! @min-[1240px]/ops:w-[160px]! @min-[1364px]/ops:w-[190px]!',
+        ),
+      },
       header: () => (
         <>
           <span className={WIDE_ONLY}>Счёт</span>

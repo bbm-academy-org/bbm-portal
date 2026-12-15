@@ -99,6 +99,23 @@ test.describe('the operations register (spec 736 §A, #737)', () => {
       }
     })
 
+    test('EARS-902: the narrowest lists with every column still show the last one whole', async ({
+      page,
+    }) => {
+      await page.goto(PATH)
+      for (const width of [1820, 1920, 2560]) {
+        await page.setViewportSize({ width, height: 1000 })
+        await expect(page.getByRole('columnheader', { name: 'Источник' }).first()).toBeVisible()
+        const cut = await rows(page)
+          .first()
+          .evaluate((row) => {
+            const table = row.closest('table')!
+            return table.offsetWidth - table.parentElement!.clientWidth
+          })
+        expect(cut, `the table is cut at ${width}`).toBeLessThanOrEqual(0)
+      }
+    })
+
     test('EARS-919: on a narrow window the card opens over the list and gives the focus back', async ({
       page,
     }) => {
