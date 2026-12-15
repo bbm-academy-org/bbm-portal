@@ -56,7 +56,8 @@ it up, and votes only if they are also a holder.
 - **US-10** — As a holder, I get my vote from my role on the project: investors, authors
   and co-authors vote, a contractor does not, and nobody types in or edits a list of
   voters. _(owner: who votes and that it follows from roles per project and period;
-  that the list is taken when the vote opens and then stays fixed is `agent-proposed`)_
+  that no list is kept by hand is inferred from it, and that the list is taken when the vote opens and then stays
+  fixed is `agent-proposed`)_
 - **US-11** — As a holder, I can rely on it that nobody changes an agreed amount
   alone, whatever their role. _(`agent-proposed`, question 4 on #746)_
 - **US-12** — As a member who is not a holder, I read the budget and the discussion
@@ -80,8 +81,12 @@ that passed are in force as soon as the round has its result.
 take it from the reserve, with a reason. Until it is agreed, both old amounts stand.
 
 **Too few answers.** The deadline passes and too few voted yes. The board says how
-many votes were missing. The author may ask once more; nothing has come into force by
-silence.
+many votes were missing. The author may ask once more, or says that there will be no repeat;
+nothing has come into force by silence. If no article was agreed, the author corrects the
+draft and starts over, or closes the budget without a vote.
+
+**A change that is not agreed.** It ends there: the old amounts stay, the money it asked
+for is free again, and it may be proposed anew.
 
 ## Product acceptance criteria
 
@@ -96,6 +101,10 @@ silence.
 - A holder can object to one article and agree with the rest.
 - An objection without a reason is not accepted.
 - An article with an unanswered objection does not come into force.
+- Once a holder has said that a reply does not settle the objection, only that holder can
+  lift it in that vote.
+- A budget with no agreed article can be corrected and put to the vote anew, or closed
+  without a vote.
 - An article without more than half of all voters in favour does not come into force.
 - An agreed article stays in force while a change to it is being voted on.
 - The voters of a budget are the investors, authors and co-authors of its project on the

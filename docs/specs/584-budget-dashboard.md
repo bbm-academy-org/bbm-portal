@@ -741,6 +741,9 @@ header draft (spec 338 → «Open questions — §E»)._
   retired or unbudgeted node falling back to the root, which is the
   default. It shall govern every tier; the currency switch and the period
   selector keep their own scope (EARS-715, EARS-722).
+  _(Pending the owner's go on #746, spec 746: a node whose voted budget has begun and
+  has something in force is listed too, also after that budget has closed (EARS-1051).
+  Until that go this clause stands as written.)_
 - **EARS-731.** WHEN a node other than the root is selected, the glass, the
   runway, the monthly burn, the waterline and the breakdown shall read that
   node's budget and the spec 338 EARS-352 figures of its subtree — spent
@@ -748,6 +751,9 @@ header draft (spec 338 → «Open questions — §E»)._
   own `starts_on`; the money tier (EARS-708/709) exists only at the root.
   The header row's debts and account balances (EARS-733) stay figures of
   BBM as a whole and shall be labelled «по всему BBM» on a non-root node.
+  _(Pending the owner's go on #746, spec 746: the spent of a voted budget is windowed
+  by its first **and** last day, not by `starts_on` alone (EARS-1051). Until that go
+  this clause stands as written.)_
 - **EARS-732.** The glass of a node whose limit is carved into budgets
   below it shall show, beside its own figures, the part of its limit carved
   out and the part not carved — the latter shown negative WHEN the
@@ -872,9 +878,10 @@ own budget, the currency fixed to the root budget's on a non-root node
 form's readable messages (EARS-727): a budget on a node while the root has
 none, and closing the root's budget or changing its currency while a node
 budget is in force, naming those nodes.
-_(Pending the owner's go on #746, spec 746: on a node with an open voted budget
-this form is refused, and the node's limit is the sum of the articles in force
-(EARS-1035, EARS-1051). Until that go this paragraph stands as written.)_
+_(Pending the owner's go on #746, spec 746: on a node with a voted budget that is
+neither closed nor deleted this form is refused; from that budget's first day the node's
+limit is the sum of the articles in force (EARS-1035, EARS-1051).
+Until that go this paragraph stands as written.)_
 
 **Coexistence with #630.** WHEN #630 changes what «owed to members» is
 (party balances, an advance as its own line), EARS-733 item 4 shall read

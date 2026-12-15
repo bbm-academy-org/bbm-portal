@@ -95,8 +95,8 @@ change who votes are left out.
 [Effectivity](https://martinfowler.com/eaaDev/Effectivity.html), an object with the
 period in which it applies and an open end while it lasts. Not taken: a second period
 for "when we learned it", because the edit audit already says when each change was
-recorded; and an exclusion constraint on ranges in the database, because an overlap
-cannot give a person a second vote (EARS-1130). No constraint is inherited from a
+recorded; and a ban on overlapping periods, because an overlap cannot give a person a
+second vote (EARS-1104, 1130). No constraint is inherited from a
 donor spec.
 
 ## Current behavior → replacement delta
@@ -143,10 +143,8 @@ donor spec.
 - **EARS-1103.** Days shall be Moscow calendar days, and both the first and the last
   day belong to the period. IF the last day is before the first, THEN the system
   shall refuse it. A first day in the past or in the future is allowed.
-- **EARS-1104.** IF a participation would share a day with another one of the same
-  member, project and role that is not cancelled, THEN the system shall refuse it
-  and name the existing period. A period that begins the day after another ends is
-  allowed.
+- **EARS-1104.** Two participations of the same member, project and role may share days.
+  The system shall accept them and list both: they give one vote (EARS-1130).
 - **EARS-1105.** A role shall be assigned on a project and holds for the whole of it.
   The system shall refuse an assignment on the fund row «Фонд BBM». There are no
   subprojects yet; whether a role can be given on one is settled by the issue that
@@ -164,8 +162,8 @@ Three acts exist: add, end and cancel.
   earlier one stays readable with its dates.
 - **EARS-1112.** A participation entered wrongly, in any of its parts, shall be
   **cancelled** with a reason and entered again. It stays in the history, is marked as
-  cancelled, counts nowhere and does not block a new period. A cancellation is not
-  undone. Nothing else in a participation can be edited, and none is ever deleted.
+  cancelled, counts nowhere. A cancellation is not undone. Nothing else in a
+  participation can be edited, and none is ever deleted.
 - **EARS-1113.** The system shall list the participations of a project, the ended and
   the cancelled included, each with its basis, who entered it and when, and who changed
   it last and when.
@@ -184,13 +182,13 @@ Three acts exist: add, end and cancel.
 
 - **EARS-1125.** A supervised command, `pnpm platform:finance:participation <file>`,
   shall add, end and cancel participations from a file. It names people by their
-  sign-in address and projects by name, and follows sections A and B. With `--list` it
-  shall print what is recorded and who may vote on each project on a given day, today
-  by default, and change nothing.
+  sign-in address and projects by name; what is ended or cancelled it names by the number
+  `--list` shows. IF a name fits no project or more than one, THEN it shall refuse the
+  line and say so. It follows sections A and B. With `--list` it shall print what is
+  recorded and who may vote on each project today, and change nothing.
 - **EARS-1126.** Without `--apply` the command shall write nothing. It shall print
-  each change and, for every project it touches, who may vote today before and after.
-  With `--apply` it shall make all changes of the file or none: one refusal names its
-  line and leaves everything as it was.
+  each change it would make. With `--apply` it shall make all changes of the file or
+  none: one refusal names its line and leaves everything as it was.
 - **EARS-1127.** The command shall require the member on whose word the change is
   made, a basis for every role added and a reason for every cancellation. The edit
   audit shall record that member as the author and the command as the way in. IF that
@@ -220,9 +218,9 @@ Three acts exist: add, end and cancel.
 - **EARS-1133.** IF the question is asked about the fund row «Фонд BBM», THEN the
   system shall refuse to answer and say that no rule exists for BBM as a whole
   (question 1 below).
-- **EARS-1134.** The answer is for opening a vote. A vote that is already open keeps
-  the list it took (spec 746 EARS-1041), so nothing done later to a role or a member
-  shall alter it.
+- **EARS-1134.** The answer is for opening a vote. A budget proposal keeps the list it
+  took when its first round opened, in a repeat round too (spec 746 EARS-1041), so
+  nothing done later to a role or a member shall alter it.
 
 **Examples.** All people are invented; today is 2027-03-10.
 
@@ -240,17 +238,18 @@ Three acts exist: add, end and cancel.
 
 ## Edge cases
 
-| Case                                                      | What happens                                                        | Clause     |
-| --------------------------------------------------------- | ------------------------------------------------------------------- | ---------- |
-| the same role with a gap between two periods              | two participations; no vote in the gap                              | 1104, 1130 |
-| a role is entered a month late                            | the true first day is entered; the audit shows when it was recorded | 1103, 1113 |
-| the new period would overlap an open one                  | refused, naming it; end the open one first                          | 1104       |
-| a date, a role, a person or a project was entered wrongly | cancel, enter again                                                 | 1112       |
-| a member is deactivated with an open role                 | no vote opened from then on includes them                           | 1132       |
-| the member comes back                                     | a role still in force gives the vote again                          | 1132       |
-| a role changes while a vote is open                       | the open vote keeps its list; the next one takes the new one        | 1134       |
-| the project has only contractors                          | an empty list; spec 746 does not open the vote                      | 1132       |
-| a person invests in BBM as a whole, not in one project    | cannot be recorded yet                                              | 1105, 1133 |
+| Case                                                      | What happens                                                                           | Clause     |
+| --------------------------------------------------------- | -------------------------------------------------------------------------------------- | ---------- |
+| the same role with a gap between two periods              | two participations; no vote in the gap                                                 | 1103, 1130 |
+| a role is entered a month late                            | the true first day is entered; the audit shows when it was recorded                    | 1103, 1113 |
+| the same role is entered twice over the same days         | accepted, one vote; the extra one is cancelled, since ending only one leaves the vote  | 1104, 1112 |
+| two projects have the same name                           | the line is refused; one of them is renamed first                                      | 1125       |
+| a date, a role, a person or a project was entered wrongly | cancel, enter again                                                                    | 1112       |
+| a member is deactivated with an open role                 | no proposal opened from then on includes them                                          | 1132       |
+| the member comes back                                     | a role still in force gives the vote again                                             | 1132       |
+| a role changes while a proposal is open                   | the proposal keeps its list, also in a repeat round; the next proposal takes a new one | 1134       |
+| the project has only contractors                          | an empty list; spec 746 does not open the vote                                         | 1132       |
+| a person invests in BBM as a whole, not in one project    | cannot be recorded yet                                                                 | 1105, 1133 |
 
 ## CRUD check (task-cycle stage 1a)
 
@@ -271,9 +270,6 @@ Three acts exist: add, end and cancel.
   written by hand), `project_id` (FK to `finance_project`, `RESTRICT`), `kind` with a
   CHECK of the four values, `starts_on` and nullable `ends_on` as dates, `basis`,
   `cancelled_at`, `cancel_reason`, and `auditColumns()`. A CHECK holds EARS-1103.
-  EARS-1104 is checked in the code, in the transaction that writes: one supervised
-  command is the only writer, and an overlap that slipped through would still give one
-  vote.
 - The capture trigger records every column by value except `basis` and
   `cancel_reason`, whose free text may carry personal details: for these the audit
   says only that they changed.
@@ -293,25 +289,28 @@ On the acceptance stand with invented people. There is no screen yet: the agent 
 the command and shows Anton what it prints. He sees the same people on the budget
 board when #747 is built.
 
-1. **Assign** (EARS-1101, 1102, 1125–1127). A file with the people of the examples above
-   is run without `--apply`: it prints the changes and the voters of the project before
-   and after, and `--list` still shows nothing. With `--apply` the list shows them, each
-   with its basis, author and time.
+1. **Assign** (EARS-1101, 1102, 1125–1127). A file with the people of the examples
+   above is run without `--apply`: it prints the changes, and `--list` still shows
+   nothing. With `--apply` the list shows them, each with its basis, author and time.
 2. **Who votes** (EARS-1103, 1130–1133). Zhanna's role is cancelled and Igor is
-   deactivated. For 2027-03-10 the answer is Anna, Boris, Gleb and Egor, each once. For
-   2027-03-11 Gleb is gone and Dina is there. For «Фонд BBM» the question is refused in
-   words.
+   deactivated. `--list` shows who may vote today, each once. The tests ask for the days
+   of the examples: for 2027-03-10 the answer is Anna, Boris, Gleb and Egor, for
+   2027-03-11 Gleb is gone and Dina is there, and for «Фонд BBM» the question is refused
+   in words.
 3. **Change over time** (EARS-1104, 1110, 1113). Egor's investor role ends on 2027-04-30
    and he becomes a co-author the next day: both periods are in the list. A second
-   co-author period over the same days is refused, naming the first.
+   co-author period over the same days is accepted and listed, and Egor still has one
+   vote.
 4. **A mistake** (EARS-1112). A role entered on the wrong project is cancelled with a
    reason: it gives no vote, and the list still shows it as cancelled.
 5. **All or nothing** (EARS-1105, 1126). A file with two good lines and one on «Фонд BBM»
-   changes nothing and names the bad line.
+   changes nothing and names the bad line. So does one with a project name that two
+   projects share.
 6. **No side effects** (EARS-1106, 1120). A person made an investor gets no new section
    or button on the portal.
 7. **Open vote** (EARS-1121, 1134), shown with #747: a role ended during a vote does not
-   change that vote's list; the next vote has the new one.
+   change that proposal's list, also in its repeat round; the next proposal has the new
+   one.
 
 ## Out of scope
 

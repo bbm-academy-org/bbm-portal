@@ -1323,7 +1323,8 @@ question below asks what this research answers.
   _(Pending the owner's go on #746, spec 746
   (`docs/specs/746-budget-approval.md`): «at most one unretired budget per node»
   holds for directly set limits only (EARS-1002), and a project's voted budget
-  replaces the limit set directly on that node (EARS-1051). In the carving a
+  replaces the limit set directly on that node from its first day
+  (EARS-1051). In the carving a
   voted project budget counts with its limit until its last day and with what
   was spent in its period after it (EARS-1052). Until that go this clause stands
   as written.)_
