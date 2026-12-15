@@ -238,6 +238,32 @@ const DEFERRALS_BY_ISSUE = {
     reason:
       'spec 746 (budget approval: the draft board, rounds and ballots, the pass rule, changes and versions, access, one plan and one limit) is a Draft written before any code. #747 builds it with tests named after these ids and drops them from this list.',
   },
+  748: {
+    ids: [
+      'EARS-1101',
+      'EARS-1102',
+      'EARS-1103',
+      'EARS-1104',
+      'EARS-1105',
+      'EARS-1106',
+      'EARS-1110',
+      'EARS-1112',
+      'EARS-1113',
+      'EARS-1120',
+      'EARS-1121',
+      'EARS-1125',
+      'EARS-1126',
+      'EARS-1127',
+      'EARS-1128',
+      'EARS-1130',
+      'EARS-1131',
+      'EARS-1132',
+      'EARS-1133',
+      'EARS-1134',
+    ],
+    reason:
+      'spec 748 (participation roles: the assignment, its history, who may assign, the supervised command, who may vote on a project on a day) is a Draft written before any code. #748 builds it with tests named after these ids and drops them from this list.',
+  },
   586: {
     ids: [
       'EARS-701',

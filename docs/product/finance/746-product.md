@@ -15,7 +15,12 @@ numbers and the states are in `docs/specs/746-budget-approval.md`; this page say
 what each person gets.
 
 **Provenance.** _(owner)_ marks what Anton said in chat on 2026-12-14 and, about
-the layout, on 2026-12-15, recorded on #746. Everything else is **`agent-proposed — UNCONFIRMED`**.
+the layout and about who votes, on 2026-12-15, recorded on #746 and #748. Everything
+else is **`agent-proposed — UNCONFIRMED`**.
+
+**Holder** here means an investor, author or co-author of the project
+(`docs/specs/748-participation-roles.md`). The author **of a budget** is whoever draws
+it up, and votes only if they are also a holder.
 
 ## User stories
 
@@ -48,9 +53,10 @@ the layout, on 2026-12-15, recorded on #746. Everything else is **`agent-propose
   question 6)_
 - **US-9** — As any member, I compare two versions of a budget by article, with the
   votes and objections behind each. _(`agent-proposed`)_
-- **US-10** — As a portal administrator, I keep the list of a budget's voters, and
-  contractors are not on it. _(owner: holders vote, contractors do not; the list is
-  `agent-proposed`, question 2 on #746)_
+- **US-10** — As a holder, I get my vote from my role on the project: investors, authors
+  and co-authors vote, a contractor does not, and nobody types in or edits a list of
+  voters. _(owner: who votes and that it follows from roles per project and period;
+  that the list is taken when the vote opens and then stays fixed is `agent-proposed`)_
 - **US-11** — As a holder, I can rely on it that nobody changes an agreed amount
   alone, whatever their role. _(`agent-proposed`, question 4 on #746)_
 - **US-12** — As a member who is not a holder, I read the budget and the discussion
@@ -64,7 +70,8 @@ the layout, on 2026-12-15, recorded on #746. Everything else is **`agent-propose
 
 **From a draft to a budget.** The author sets the total, and all of it is not
 distributed yet. The author moves it to articles, takes from one to give to another,
-puts what is left into the reserve and opens a vote for seven days. Most
+puts what is left into the reserve, sees who will vote and opens a vote for seven days.
+Most
 holders agree with everything. One objects to an article; the author answers; the
 holder accepts the answer or asks for another vote on that article. The articles
 that passed are in force as soon as the round has its result.
@@ -91,6 +98,9 @@ silence.
 - An article with an unanswered objection does not come into force.
 - An article without more than half of all voters in favour does not come into force.
 - An agreed article stays in force while a change to it is being voted on.
+- The voters of a budget are the investors, authors and co-authors of its project on the
+  day the vote opens; a person with several roles has one vote.
+- A role that changes during a vote does not change that vote.
 - A member who is not a voter cannot vote.
 - Nobody can change an agreed amount outside a vote.
 - Any member can compare two versions of a budget.
@@ -98,19 +108,27 @@ silence.
 
 ## Out of scope
 
-Roles of participation (#748), plan against actual by month (#740), votes by size of
+Keeping the participation roles (#748) and the screen for them (#760), plan against actual by month (#740), votes by size of
 share, anonymous votes, blocking payments, messages outside the portal.
 
 ## Design pick (Stage A)
 
 **Picked** (Anton, 2026-12-15): option B, the ribbon with draggable edges, as the
 base; option A's table of all articles below it; a treemap of the distribution as an
-extra view. The combined board awaits his look. Its composition is in the spec,
-«Design gate».
+extra view. **The combined board is accepted** (Anton, 2026-12-15: «Да, принято», "Yes,
+accepted"): its layout and look, not the text of the spec. It is vendored in
+`design-source/finance/budget-approval/`; its composition is in the spec, «Design gate».
 
 ## Open questions
 
-Questions 2–5 on #746: who votes on the first budget, whether votes weigh the same,
-what happens to one person editing a limit, whether roles are built at the same time.
-Question 6, in the spec: whether a vote may raise a budget's total or only move money
-inside it. Question 1 is answered: a majority, and every objection answered (Anton, 2026-12-14).
+Answered by Anton: question 1, a majority and every objection answered (2026-12-14);
+question 2, voters come from roles on the project (2026-12-15); question 5, the role data
+and assignments now, their screen later (2026-12-15).
+
+Open, with the recommendations in the spec:
+
+- question 3: whether votes weigh the same;
+- question 4: what happens to one person editing a limit;
+- question 6: whether a vote may raise a budget's total or only move money inside it;
+- question 7: who votes on a budget of BBM as a whole;
+- question 8: whether a contractor who is also an investor on the same project votes.

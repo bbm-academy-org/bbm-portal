@@ -1,0 +1,357 @@
+---
+status: Draft
+issue: 748
+updated: 2026-12-15
+---
+
+# Participation roles: who is an investor, author, co-author or contractor on a project, and when — spec (issue #748)
+
+- **Issues:** #748 (this spec and its build), under epic #115. It blocks #747:
+  budget voting takes its voters from here (spec 746, EARS-1041).
+- **Owner approval so far:** the statement below. The go on this text is **not
+  given**. Nothing is built from a `Draft`.
+- **Split the owner allowed:** the data and the assignments now, the screen for
+  assigning later (#760).
+
+## Why
+
+The holders of a project's budget vote on it, and the portal does not know who they
+are. This spec records who takes part in which project, as what and in which period,
+and answers one question for the vote: who may vote on project X on day D.
+
+## What the owner said
+
+Anton, in chat, 2026-12-15:
+
+> Для каждого участника bbm предусмотрена своя роль. Он либо инвестор, либо автор,
+> либо соавтор, либо исполнитель. Причем эти роли, они могут меняться от проекта к
+> проекту и от временного промежутка к временному промежутку. То есть можно сначала
+> быть, допустим, автором, потом стать исполнителем, потом стать там на одном
+> проекте инвестором и так далее. И можно их совмещать, например, инвестор плюс
+> соавтор. Это нормально, и инвестор плюс автор это нормально. И, соответственно,
+> исполнитель в каждом проекте, он не имеет права голоса. Все остальные инвесторы,
+> авторы и соавторы, они имеют право голоса. Нужно эту штуку добавить тоже на
+> портал. Можем это сделать параллельно, можем сделать потом, но, может быть, просто
+> сейчас такую вот присвоение роли насчет модели данных добавить, и соответствие
+> каждого участника этой роли, и для каждого проекта, и в каждый промежуток времени
+> в отдельный, а потом сделаем уже экран, который будет это позволять сделать. Но
+> это можно сделать позже, пока там одной отметки достаточно, и просто сделать,
+> чтобы голоса проходили для именно вот этих членов команды.
+
+Translation: "Every BBM member has a role: investor, author, co-author or
+contractor. These roles can change from project to project and from one period of
+time to another. You can first be, say, an author, then become a contractor, then
+an investor on one project, and so on. And they can be combined, for example
+investor plus co-author. That is normal, and investor plus author is normal. And a
+contractor on each project has no right to vote. All the others, investors, authors
+and co-authors, have the right to vote. This has to be added to the portal too. We
+can do it in parallel or later, but perhaps just add the role assignment to the data
+model now, and the match of every member to a role, for every project and for every
+separate period, and then make the screen that will allow doing this. That can be
+done later; for now a single mark is enough there, and simply make the votes go
+through for exactly these team members."
+
+**Requirements taken from it:**
+
+1. A member holds a role on a project for a period.
+2. There are four roles: «Инвестор», «Автор», «Соавтор», «Исполнитель».
+3. Several at once are allowed, and they change over time.
+4. Investor, author and co-author give a vote on the project's budget; contractor
+   gives none.
+5. The model and the assignments come first, so that the votes are right; the screen
+   comes later.
+
+Everything else here is `agent-proposed`. «Пока там одной отметки достаточно» sets its
+size: the smallest model that gives the vote to the right people. Rules that do not
+change who votes are left out.
+
+## Prior decisions
+
+- **ADR-002 §Decision 3** — a module owns its data and is reached through its public
+  API. Placement: «Where it lives».
+- **ADR-004 §3, §6, A2** — the table comes through the platform migration pipeline,
+  sits in its module's schema directory, carries audit columns, and its link to
+  `core.member` is written by hand in the migration.
+- **Spec 124 EARS-2, EARS-8** — people are rows of `core.member`, reached through
+  `@/lib/member`.
+- **Spec 338 EARS-304, EARS-346** — a project is a row of `finance_project`; the fund
+  row «Фонд BBM» stands for BBM as a whole and is not a project.
+- **Spec 311 EARS-417** — sign-in roles come from the identity provider and only
+  they grant access. Nothing here adds or changes one.
+- **Owner decision 32 on #115** — every signed-in member may read finance data.
+
+**Platform-primitive cross-check.**
+
+- Who changed what and when: the universal edit audit (spec 201, `core.audit_event`)
+  and the row's audit columns. No journal of its own.
+- People and projects: the existing registries. No copy of either.
+- Permissions: the claims of the identity provider. A participation role is data and
+  is never turned into a claim.
+- Entering data by a supervised command: the pattern of
+  `pnpm platform:member:seed` (a file that is never committed, one transaction, a dry
+  run, writes through the module's API).
+
+**Donor & benchmark pass:** done. Taken:
+[Effectivity](https://martinfowler.com/eaaDev/Effectivity.html), an object with the
+period in which it applies and an open end while it lasts. Not taken: a second period
+for "when we learned it", because the edit audit already says when each change was
+recorded; and an exclusion constraint on ranges in the database, because an overlap
+cannot give a person a second vote (EARS-1130). No constraint is inherited from a
+donor spec.
+
+## Current behavior → replacement delta
+
+| Today                                                                                                          | After #748                                                             |
+| -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `core.member.role` is free text, one per person, with no project and no dates                                  | unchanged: it stays a job title and is never read as a participation   |
+| sign-in roles (`platform-user`, `platform-admin`, `finance-entry`, `finance-approve`) say what a person may do | unchanged                                                              |
+| `/p/hours` records how much of an accrual a person leaves in the project                                       | unchanged: it is self-declared each month and makes nobody an investor |
+| «Команда» / «Подрядчики» on the dashboard comes from the payee's link to a member (#707)                       | unchanged: it groups payouts, see «Words used here»                    |
+| nobody can ask the portal who holds a project                                                                  | one function answers, for any project and any day                      |
+
+## Words used here
+
+- **Participation** («участие») — the fact that a member takes part in a project in
+  one of four roles during a period. The code says `participation`, and its role is
+  its `kind`: `investor`, `author`, `co_author`, `contractor`. The word "role" alone
+  is avoided in code, because it already means a sign-in permission and a job title.
+  "Participant" is avoided too: it is the hours module's word.
+- **Role** in this text — one of the four, as the owner calls them. On screen they are
+  always his words: «Инвестор», «Автор», «Соавтор», «Исполнитель».
+- **«Автор»** — an author of the **project**. Whoever draws up a budget is always
+  «автор бюджета», in full (spec 746). The two are independent: either may exist
+  without the other.
+- **«Исполнитель»** — a contractor **on a project**. It is not «Подрядчики» of #707:
+  a member of the team may be «Исполнитель» on a project, and their payouts still
+  count as «Команда».
+- **Voting role** — investor, author or co-author.
+- **In force on day D** — not cancelled, begun on D or earlier, and either without a
+  last day or with a last day on D or later.
+
+## Requirements
+
+### A. The assignment
+
+- **EARS-1101.** The finance module shall keep participations. Each one names one
+  member, one project, one of the four roles, a first day, a last day or none, and a
+  **basis**: in words, who decided it and when. A missing last day means "until
+  further notice".
+- **EARS-1102.** A member may hold several roles on one project at the same time,
+  each as its own participation with its own period, and different roles on different
+  projects. No combination is refused, «Исполнитель» together with a voting role
+  included.
+- **EARS-1103.** Days shall be Moscow calendar days, and both the first and the last
+  day belong to the period. IF the last day is before the first, THEN the system
+  shall refuse it. A first day in the past or in the future is allowed.
+- **EARS-1104.** IF a participation would share a day with another one of the same
+  member, project and role that is not cancelled, THEN the system shall refuse it
+  and name the existing period. A period that begins the day after another ends is
+  allowed.
+- **EARS-1105.** A role shall be assigned on a project and holds for the whole of it.
+  The system shall refuse an assignment on the fund row «Фонд BBM». There are no
+  subprojects yet; whether a role can be given on one is settled by the issue that
+  adds them (#705).
+- **EARS-1106.** A participation shall say nothing about money: no share, no amount
+  invested, no weight of a vote. It shall grant no permission on the portal, and no
+  sign-in role shall create or imply a participation.
+
+### B. Changes and history
+
+Three acts exist: add, end and cancel.
+
+- **EARS-1110.** A role ends by setting the last day of a participation that has none.
+  A change from one role to another is an ended participation and a new one, so the
+  earlier one stays readable with its dates.
+- **EARS-1112.** A participation entered wrongly, in any of its parts, shall be
+  **cancelled** with a reason and entered again. It stays in the history, is marked as
+  cancelled, counts nowhere and does not block a new period. A cancellation is not
+  undone. Nothing else in a participation can be edited, and none is ever deleted.
+- **EARS-1113.** The system shall list the participations of a project, the ended and
+  the cancelled included, each with its basis, who entered it and when, and who changed
+  it last and when.
+
+### C. Who may assign and who may see
+
+- **EARS-1120.** Only a `platform-admin` may decide that a role is added, ended or
+  cancelled. `finance-approve` and `finance-entry` may not: whoever sets limits or
+  enters money does not choose who votes on it. Until the screen exists, no web
+  address shall accept such a change; the command of section D is the only way in.
+- **EARS-1121.** Who holds which role on which project is finance data: wherever the
+  portal shows it, every signed-in member may read it, and no public page or public
+  address shall show it. The first place is the budget board of #747.
+
+### D. Entering assignments until the screen exists
+
+- **EARS-1125.** A supervised command, `pnpm platform:finance:participation <file>`,
+  shall add, end and cancel participations from a file. It names people by their
+  sign-in address and projects by name, and follows sections A and B. With `--list` it
+  shall print what is recorded and who may vote on each project on a given day, today
+  by default, and change nothing.
+- **EARS-1126.** Without `--apply` the command shall write nothing. It shall print
+  each change and, for every project it touches, who may vote today before and after.
+  With `--apply` it shall make all changes of the file or none: one refusal names its
+  line and leaves everything as it was.
+- **EARS-1127.** The command shall require the member on whose word the change is
+  made, a basis for every role added and a reason for every cancellation. The edit
+  audit shall record that member as the author and the command as the way in. IF that
+  person is not an active member, THEN the command shall refuse. It cannot check the
+  `platform-admin` role, which lives in the identity provider; whoever runs it answers
+  for that.
+- **EARS-1128.** The file holds real names' addresses, so it shall never be
+  committed: the repository is public. Tests, stands and documents use invented
+  people only.
+
+### E. What the vote asks
+
+- **EARS-1130.** The finance module shall answer **who may vote on project X on day
+  D**: every active member with at least one voting role on X in force on D, each
+  once however many roles they hold, with the list of those roles, ordered by name.
+  One person is one voter (question 3 of spec 746 decides whether votes weigh the
+  same).
+- **EARS-1131.** «Исполнитель» alone gives no vote. Held together with a voting role
+  on the same project it takes nothing away: the person votes through the other role
+  (question 2 below).
+- **EARS-1132.** The day shall always be given by the caller, as a Moscow calendar
+  day. A member who is inactive when the question is asked is left out, whatever their
+  participations say; deactivating a member or retiring a project changes no
+  participation. IF nobody
+  has a voting role, THEN the answer shall be an empty list, not an error and not a
+  substitute such as administrators.
+- **EARS-1133.** IF the question is asked about the fund row «Фонд BBM», THEN the
+  system shall refuse to answer and say that no rule exists for BBM as a whole
+  (question 1 below).
+- **EARS-1134.** The answer is for opening a vote. A vote that is already open keeps
+  the list it took (spec 746 EARS-1041), so nothing done later to a role or a member
+  shall alter it.
+
+**Examples.** All people are invented; today is 2027-03-10.
+
+| Person | Participations on project X                                 | Votes on 2027-03-10 | Why                              |
+| ------ | ----------------------------------------------------------- | ------------------- | -------------------------------- |
+| Anna   | co-author from 2027-01-01                                   | yes                 | an open period                   |
+| Boris  | investor from 2027-01-01; author 2027-01-01 to 2027-06-30   | yes, one vote       | two roles, one person            |
+| Vera   | author 2027-01-01 to 2027-02-28; contractor from 2027-03-01 | no                  | the voting role has ended        |
+| Gleb   | investor 2027-01-01 to 2027-03-10                           | yes                 | the last day belongs to the role |
+| Dina   | co-author from 2027-03-11                                   | no                  | begins tomorrow                  |
+| Egor   | contractor from 2027-01-01; investor from 2027-02-01        | yes, one vote       | through the investor role        |
+| Zhanna | author from 2027-01-01, cancelled                           | no                  | entered by mistake               |
+| Igor   | author from 2027-01-01, no longer an active member          | no                  | inactive                         |
+| Kira   | none on X; author on project Y from 2027-01-01              | no                  | roles do not cross projects      |
+
+## Edge cases
+
+| Case                                                      | What happens                                                        | Clause     |
+| --------------------------------------------------------- | ------------------------------------------------------------------- | ---------- |
+| the same role with a gap between two periods              | two participations; no vote in the gap                              | 1104, 1130 |
+| a role is entered a month late                            | the true first day is entered; the audit shows when it was recorded | 1103, 1113 |
+| the new period would overlap an open one                  | refused, naming it; end the open one first                          | 1104       |
+| a date, a role, a person or a project was entered wrongly | cancel, enter again                                                 | 1112       |
+| a member is deactivated with an open role                 | no vote opened from then on includes them                           | 1132       |
+| the member comes back                                     | a role still in force gives the vote again                          | 1132       |
+| a role changes while a vote is open                       | the open vote keeps its list; the next one takes the new one        | 1134       |
+| the project has only contractors                          | an empty list; spec 746 does not open the vote                      | 1132       |
+| a person invests in BBM as a whole, not in one project    | cannot be recorded yet                                              | 1105, 1133 |
+
+## CRUD check (task-cycle stage 1a)
+
+| Object        | Create                          | Read                   | Update             | Delete                                |
+| ------------- | ------------------------------- | ---------------------- | ------------------ | ------------------------------------- |
+| participation | on the word of `platform-admin` | every signed-in member | the last day, once | **no**: cancelled with a reason, kept |
+
+## Where it lives and the data model (lead-level engineering decisions)
+
+- **Owner: the finance module**, `src/lib/finance/participation/`, behind
+  `@/lib/finance`. A participation joins a member to a project; projects are finance
+  rows, and `member` may not import finance
+  (`member-must-not-import-finance`). A module of its own would read projects from
+  finance while finance reads voters from it, a circle. It moves out when a second
+  module needs it or when the circles and membership module starts (spec 338 §E,
+  «Dated membership»).
+- **Table** `core.finance_participation`: `member_id` (FK to `core.member`, `RESTRICT`,
+  written by hand), `project_id` (FK to `finance_project`, `RESTRICT`), `kind` with a
+  CHECK of the four values, `starts_on` and nullable `ends_on` as dates, `basis`,
+  `cancelled_at`, `cancel_reason`, and `auditColumns()`. A CHECK holds EARS-1103.
+  EARS-1104 is checked in the code, in the transaction that writes: one supervised
+  command is the only writer, and an overlap that slipped through would still give one
+  vote.
+- The capture trigger records every column by value except `basis` and
+  `cancel_reason`, whose free text may carry personal details: for these the audit
+  says only that they changed.
+- **One additive migration**, in #748, before the one of #747. Only one migration may
+  be in flight in the repository, so the build checks the open PRs first.
+- The role rule of EARS-1130…1133 is one function with the project and the day as
+  arguments; it can run inside the caller's transaction, so that a vote and its list
+  are taken together.
+- **Why a command and not something cheaper.** Writing the rows by hand in the
+  database costs less to build, but leaves no author in the audit and checks no rule
+  beyond the constraints. A list committed to the repository would publish who
+  invests in what.
+
+## Acceptance scenarios
+
+On the acceptance stand with invented people. There is no screen yet: the agent runs
+the command and shows Anton what it prints. He sees the same people on the budget
+board when #747 is built.
+
+1. **Assign** (EARS-1101, 1102, 1125–1127). A file with the people of the examples above
+   is run without `--apply`: it prints the changes and the voters of the project before
+   and after, and `--list` still shows nothing. With `--apply` the list shows them, each
+   with its basis, author and time.
+2. **Who votes** (EARS-1103, 1130–1133). Zhanna's role is cancelled and Igor is
+   deactivated. For 2027-03-10 the answer is Anna, Boris, Gleb and Egor, each once. For
+   2027-03-11 Gleb is gone and Dina is there. For «Фонд BBM» the question is refused in
+   words.
+3. **Change over time** (EARS-1104, 1110, 1113). Egor's investor role ends on 2027-04-30
+   and he becomes a co-author the next day: both periods are in the list. A second
+   co-author period over the same days is refused, naming the first.
+4. **A mistake** (EARS-1112). A role entered on the wrong project is cancelled with a
+   reason: it gives no vote, and the list still shows it as cancelled.
+5. **All or nothing** (EARS-1105, 1126). A file with two good lines and one on «Фонд BBM»
+   changes nothing and names the bad line.
+6. **No side effects** (EARS-1106, 1120). A person made an investor gets no new section
+   or button on the portal.
+7. **Open vote** (EARS-1121, 1134), shown with #747: a role ended during a vote does not
+   change that vote's list; the next vote has the new one.
+
+## Out of scope
+
+- **The screen for assigning roles**, later by the owner's word — #760. It gets its
+  own layout pick and uses the same rules and rights.
+- Drafting and voting itself — spec 746, #747.
+- The size of a share, the amount invested, profit distribution, votes by weight.
+- Grouping payouts into «Команда» and «Подрядчики» — #707.
+- Contracts with contractors and the legal standing of a role.
+- Sign-in roles; telling people that their role changed.
+
+## Open questions
+
+Both come from what the owner's words leave open. Both are
+`proposed - owner decision pending`.
+
+1. **Who votes on a budget of BBM as a whole**, where no single project applies?
+   - (a) everyone with a voting role on at least one project that day;
+   - (b) only people given a role on BBM as a whole, as a separate assignment;
+   - (c) investors only.
+
+   Recommended: **(a)**. It needs no second list and follows "all the others have the
+   right to vote"; its price is that an author of one small project votes on money of
+   all of BBM. Until the answer, such a question is refused (EARS-1133) and a vote on
+   such a budget does not open. Under (b) EARS-1105 admits the fund row.
+
+2. **Does a person who is a contractor and an investor on the same project vote?**
+   Recommended and written in: **yes**, through the investor role (EARS-1131). The
+   owner said that roles combine and named the contractor as the one role without a
+   vote; he did not name this pair. If no: «Исполнитель» on the project takes the
+   vote away while it lasts, and one sentence of EARS-1131 changes.
+
+**To confirm at the go, not recorded as the owner's decisions:**
+
+- only `platform-admin` assigns (EARS-1120);
+- every signed-in member sees who is an investor, author, co-author or contractor
+  (EARS-1121);
+- a role is given on a whole project, not on a part of it (EARS-1105);
+- a person who is no longer an active member does not vote, whatever their roles
+  (EARS-1132).
+
+**Needed from the owner before the first real vote:** the list itself, that is who
+has which role on which project and since when.
