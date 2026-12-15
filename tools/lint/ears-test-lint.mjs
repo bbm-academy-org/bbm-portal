@@ -203,6 +203,8 @@ const DEFERRALS_BY_ISSUE = {
       'EARS-1010',
       'EARS-1011',
       'EARS-1012',
+      'EARS-1013',
+      'EARS-1014',
       'EARS-1015',
       'EARS-1016',
       'EARS-1017',

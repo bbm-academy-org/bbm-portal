@@ -2,7 +2,7 @@
 status: Draft
 epic: finance (#115) — see ./brief.md
 surface: user-facing
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # Budget approval: drafting a budget and approving it by its holders (#746)
@@ -14,15 +14,19 @@ and comes into force only when the people who hold it have agreed. The rules, th
 numbers and the states are in `docs/specs/746-budget-approval.md`; this page says
 what each person gets.
 
-**Provenance.** _(owner)_ marks what Anton said in chat on 2026-12-14, recorded on
-#746. Everything else is **`agent-proposed — UNCONFIRMED`**.
+**Provenance.** _(owner)_ marks what Anton said in chat on 2026-12-14 and, about
+the layout, on 2026-12-15, recorded on #746. Everything else is **`agent-proposed — UNCONFIRMED`**.
 
 ## User stories
 
-- **US-1** — As the author of a budget, I set each article with a slider, an exact
-  amount or a percentage, right on the board, and always see how much is not
-  distributed yet. _(owner: simple controls on the board, percentages or amounts;
-  the remainder is `agent-proposed`)_
+- **US-1** — As the author of a budget, I distribute a fixed total: to give money to
+  an article I take it from another one or from what is not distributed yet, and I
+  always see both sides. I do it by dragging an edge of the ribbon, or with a slider,
+  an exact amount or a percentage in the table below. A treemap beside them shows what
+  most of the money is for. _(owner: simple controls on the board, percentages or
+  amounts; the ribbon as the base because giving to one article takes from another,
+  the table below, the treemap as an extra view. What the table takes the difference
+  from is `agent-proposed`)_
 - **US-2** — As the author, I put the draft to the vote with a deadline, and from
   then on its amounts cannot change under the voters. _(`agent-proposed`)_
 - **US-3** — As a holder, I agree with the whole budget in one act, or with all of
@@ -38,8 +42,10 @@ what each person gets.
 - **US-7** — As the author or a holder, I ask to change one article later, and the
   last agreed amount stays in force until the change is agreed. _(owner: an article
   can be re-agreed; the amount staying in force is `agent-proposed`)_
-- **US-8** — As the author or a holder, I move money between articles as one change,
-  which passes or fails as one. _(`agent-proposed`)_
+- **US-8** — As the author or a holder, I propose to move money from a named article,
+  or from what is not distributed, to another one; everything in one proposal passes
+  or fails together. _(`agent-proposed`; whether a vote may also raise the total is
+  question 6)_
 - **US-9** — As any member, I compare two versions of a budget by article, with the
   votes and objections behind each. _(`agent-proposed`)_
 - **US-10** — As a portal administrator, I keep the list of a budget's voters, and
@@ -56,8 +62,9 @@ what each person gets.
 
 ## Flows
 
-**From a draft to a budget.** The author sets the total, distributes it over
-articles, puts what is left into the reserve and opens a vote for seven days. Most
+**From a draft to a budget.** The author sets the total, and all of it is not
+distributed yet. The author moves it to articles, takes from one to give to another,
+puts what is left into the reserve and opens a vote for seven days. Most
 holders agree with everything. One objects to an article; the author answers; the
 holder accepts the answer or asks for another vote on that article. The articles
 that passed are in force as soon as the round has its result.
@@ -72,7 +79,12 @@ silence.
 ## Product acceptance criteria
 
 - The author can set an article by slider, by amount and by percentage.
-- The author sees the undistributed amount at all times.
+- Distributing never changes the total: what one article gains, a named article or the
+  undistributed money loses.
+- The author sees before a move what it takes from and what both sides become.
+- The author sees the undistributed amount at all times, and it is never below zero.
+- The ribbon, the table and the treemap show the same amounts, and an article selected
+  in one is selected in all.
 - A holder can agree with the whole budget in one act.
 - A holder can object to one article and agree with the rest.
 - An objection without a reason is not accepted.
@@ -91,10 +103,14 @@ share, anonymous votes, blocking payments, messages outside the portal.
 
 ## Design pick (Stage A)
 
-_Not picked yet: three layouts go to the owner on #746._
+**Picked** (Anton, 2026-12-15): option B, the ribbon with draggable edges, as the
+base; option A's table of all articles below it; a treemap of the distribution as an
+extra view. The combined board awaits his look. Its composition is in the spec,
+«Design gate».
 
 ## Open questions
 
 Questions 2–5 on #746: who votes on the first budget, whether votes weigh the same,
 what happens to one person editing a limit, whether roles are built at the same time.
-Question 1 is answered: a majority, and every objection answered (Anton, 2026-12-14).
+Question 6, in the spec: whether a vote may raise a budget's total or only move money
+inside it. Question 1 is answered: a majority, and every objection answered (Anton, 2026-12-14).
