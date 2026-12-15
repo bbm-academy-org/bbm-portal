@@ -214,13 +214,24 @@ function decodedSegments(pathname: string): string[] {
     .filter((segment) => segment !== '')
 }
 
+/**
+ * Far more layers than any router removes. The bound keeps a long `%252525…` from
+ * costing a decoding pass per layer on every host, before anybody is signed in.
+ */
+const MAX_DECODE_PASSES = 5
+
 function decodeFully(segment: string): string {
-  try {
-    const decoded = decodeURIComponent(segment)
-    return decoded === segment ? segment : decodeFully(decoded)
-  } catch {
-    return segment
+  let current = segment
+  for (let pass = 0; pass < MAX_DECODE_PASSES; pass += 1) {
+    try {
+      const decoded = decodeURIComponent(current)
+      if (decoded === current) break
+      current = decoded
+    } catch {
+      break
+    }
   }
+  return current
 }
 
 /**

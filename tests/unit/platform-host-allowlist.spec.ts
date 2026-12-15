@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   evaluateRequest,
   isCmsSurfaceHost,
@@ -413,6 +413,15 @@ describe('unreleased paths — the release switch of the budget vote (#765, lift
   it.each([...UNRELEASED_PATH_PREFIXES])('development: %s is open', (path) => {
     expect(evaluateRequest('localhost:3000', path, 'development')).toBe('pass')
     expect(evaluateRequest('localhost:3000', `${path}/12`, 'development')).toBe('pass')
+  })
+
+  it('decodes a bounded number of layers, so a long address costs no pass per layer', () => {
+    const decode = vi.spyOn(globalThis, 'decodeURIComponent')
+    evaluateRequest(PORTAL, `/p/%${'25'.repeat(4000)}62`, 'production')
+    const calls = decode.mock.calls.length
+    decode.mockRestore()
+    expect(calls).toBeGreaterThan(0)
+    expect(calls).toBeLessThan(100)
   })
 
   it('fails closed: only the development mode opens them', () => {

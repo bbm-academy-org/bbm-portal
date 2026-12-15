@@ -878,7 +878,9 @@ async function referenceUsage(
                    + (select count(*) from core.finance_account where currency = ${row.code})
                    + (select count(*) from core.finance_product where sale_price_currency = ${row.code})
                    + (select count(*) from core.finance_conversion_step
-                        where from_currency = ${row.code} or to_currency = ${row.code}) as count`,
+                        where from_currency = ${row.code} or to_currency = ${row.code})
+                   + (select count(*) from core.finance_budget where currency = ${row.code})
+                   + (select count(*) from core.finance_budget_proposal where currency = ${row.code}) as count`,
         ),
       }
     }
@@ -900,7 +902,9 @@ async function referenceUsage(
           tx,
           sql`select (select count(*) from core.finance_posting where project_id = ${row.id})
                    + (select count(*) from core.finance_product where project_id = ${row.id})
-                   + (select count(*) from core.finance_participation where project_id = ${row.id}) as count`,
+                   + (select count(*) from core.finance_participation where project_id = ${row.id})
+                   + (select count(*) from core.finance_budget where project_id = ${row.id})
+                   + (select count(*) from core.finance_budget_round where project_id = ${row.id}) as count`,
         ),
       }
     }
@@ -931,7 +935,10 @@ async function referenceUsage(
         references: await countWhere(
           tx,
           sql`select (select count(*) from core.finance_posting where category_id = ${row.id})
-                   + (select count(*) from core.finance_purpose where category_id = ${row.id}) as count`,
+                   + (select count(*) from core.finance_purpose where category_id = ${row.id})
+                   + (select count(*) from core.finance_budget_line where category_id = ${row.id})
+                   + (select count(*) from core.finance_budget_move
+                        where source_category_id = ${row.id} or target_category_id = ${row.id}) as count`,
         ),
       }
     }
