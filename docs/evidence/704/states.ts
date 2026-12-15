@@ -63,6 +63,13 @@ const BOOKS = {
     owed: 100,
     committed: 100,
   },
+  // One large income in July, losses now: red, over a result above zero (EARS-747).
+  windfall: {
+    spend: [400, 500, 500, 550, 450, 600, 900, 100],
+    income: [0, 0, 5_500, 0, 0, 0, 0, 0],
+    owed: 300,
+    committed: 200,
+  },
   // The budget started this month: no full month, so no verdict (EARS-746).
   none: {
     startsOn: '2026-12-01',
