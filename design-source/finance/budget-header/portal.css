@@ -4720,6 +4720,50 @@
 .bh-run>p{grid-column:1/-1;margin-top:10px}
 }
 @container bh (max-width:79.99rem){.bh-hide-narrow{display:none}}
+/* Состояние. Роли разделены: solid — заливка, line — линия и граница, text — текст, tint — подложка, on — значок на заливке. Токенов ниже в системе пока нет, это предложение */
+[data-bbm-language]{--warn-solid:#f9a80a;--warn-line:#c97000;--warn-tint:#fff0c9;--on-warn-solid:#14181e;--pos-solid:#12894a;--pos-tint:#daf2e3;--on-pos-solid:#ffffff;--cash:#17756b;--cash-bg:color-mix(in srgb,var(--p-2) 12%,transparent);--bh-ahead:color-mix(in srgb,var(--ink-1) 3%,transparent);--st-solid:var(--neg);--st-line:var(--neg);--st-fig:var(--neg);--st-on:var(--bg-panel);--st-area:.2;--st-ahead:.08;--st-bg:color-mix(in srgb,var(--neg) 14%,var(--bg-panel))}
+[data-bbm-language][data-theme="dark"]{--warn-solid:#ffb425;--warn-line:#ffb425;--warn-tint:#3a2d0c;--on-warn-solid:#0e1115;--pos-solid:#4bd183;--pos-tint:#1c3a2b;--on-pos-solid:#0e1115;--cash:#45bcae;--st-bg:color-mix(in srgb,var(--neg) 17%,var(--bg-panel))}
+[data-bbm-language][data-state="level"]{--st-solid:var(--warn-solid);--st-line:var(--warn-line);--st-fig:var(--ink-1);--st-on:var(--on-warn-solid);--st-bg:var(--warn-tint);--st-area:.42;--st-ahead:.24}
+[data-bbm-language][data-state="level"][data-theme="dark"]{--st-area:.24;--st-ahead:.12}
+[data-bbm-language][data-state="plus"]{--st-solid:var(--pos-solid);--st-line:var(--pos-solid);--st-fig:var(--pos);--st-on:var(--on-pos-solid);--st-bg:var(--pos-tint)}
+.bh-i{width:1em;height:1em;flex:none;display:block}
+/* вид денег: бледно и всегда одинаково */
+.bh-k{--k:var(--ink-2);--kb:transparent;--kf:var(--k);--kq:5%}
+.bh-k-invest{--k:var(--brand);--kb:var(--brand-soft)}.bh-k-income{--k:var(--pos);--kb:color-mix(in srgb,var(--pos-solid) 18%,transparent);--kf:var(--pos-solid);--kq:9%}.bh-k-spend{--k:var(--neg);--kb:var(--bad-bg)}.bh-k-debt{--k:var(--ink-1);--kb:var(--warn-solid);--kf:var(--warn-solid);--kq:13%}
+.bh-k-debt .bh-kic{color:var(--on-warn-solid)}.bh-k-cash{--k:var(--cash);--kb:var(--cash-bg)}
+[data-bbm-language] .bh-k{background:color-mix(in srgb,var(--kf) var(--kq),var(--bg-panel));border-color:color-mix(in srgb,var(--kf) calc(var(--kq) + 17%),var(--line))}
+[data-bbm-language] .bh-k-zero{background:var(--bg-panel);border:1px dashed var(--ink-3)}
+[data-bbm-language] .bh-k [data-headline]{color:var(--k)}
+[data-bbm-language] .bh-k-zero [data-headline]{color:var(--ink-1)}
+[data-bbm-language] .bh-k [data-headline]>span{color:inherit}
+[data-bbm-language] .bh-k .text-ink-3{color:var(--ink-2)}
+.bh-kic{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:6px;font-size:14px;color:var(--k);background:var(--kb)}
+.bh-k-zero .bh-kic{background:var(--bg-sunken)}
+/* состояние */
+.bh-badge{display:inline-flex;align-items:center;gap:5px;border-radius:99px;padding:2px 9px;font-size:12px;line-height:18px;font-weight:600;color:var(--st-fig);background:var(--bg-panel);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--st-line) 55%,transparent);white-space:nowrap}
+.bh-badge .bh-i,.bh-zone .bh-i{color:var(--st-line)}
+[data-bbm-language] .bh-net,[data-bbm-language] .bh-net>span,[data-bbm-language] .bh-run-v{color:var(--st-fig)}
+[data-bbm-language][data-state="plus"] .bh-run-v{color:var(--ink-1)}
+.bh-fill{background:var(--st-solid);border-top:2px solid var(--st-line)}[data-state="plus"] .bh-fill{background:var(--series-1);border-top-color:var(--series-1)}
+.bh-zone{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--st-fig)}
+.bh-hero{margin-bottom:12px}
+/* Вывод словами */
+.bh-verdict{display:grid;border-radius:10px;overflow:hidden;background:var(--st-bg);border:1px solid color-mix(in srgb,var(--st-line) 45%,var(--line))}
+.bh-vic{display:flex;align-items:center;justify-content:center;font-size:30px;padding:10px;color:var(--st-on);background:var(--st-solid)}
+.bh-vmain{padding:14px 20px;min-width:0;display:flex;flex-direction:column;gap:4px}
+.bh-vword{font-size:13px;font-weight:600;color:var(--ink-1)}
+.bh-vh{font-size:22px;line-height:1.25;font-weight:600;letter-spacing:-.015em;color:var(--ink-1);text-wrap:balance}
+.bh-vact{padding:14px 20px;border-top:1px solid color-mix(in srgb,var(--st-line) 30%,transparent)}
+.bh-levs{display:grid;gap:10px;margin-top:8px}
+@container bh (min-width:80rem){
+.bh-verdict{grid-template-columns:76px minmax(0,1fr) minmax(0,auto)}
+.bh-vic{font-size:38px}.bh-vh{font-size:28px}
+.bh-vact{border-top:0;border-left:1px solid color-mix(in srgb,var(--st-line) 30%,transparent)}
+}
+@container bh (min-width:120rem){.bh-vh{font-size:32px}.bh-vact .bh-levs{grid-auto-flow:column;gap:40px}}
+@container bh (max-width:30rem){.bh-badge{padding:2px 7px 2px 6px;gap:3px}}
+
+[data-bbm-language] .bh-k-zero .bg-warn-bg{background:var(--warn-tint);color:var(--ink-1)}
 
 /* Ширина — настройка макета: раскладка слушает ширину .bh-frame, а не окна */
 .bh-frame{container:bh/inline-size;flex:none;background:var(--bg-page)}

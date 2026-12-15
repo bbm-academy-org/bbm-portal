@@ -185,8 +185,9 @@ the owner's pick of «Вывод словами»; the rest of variant «Б» st
 
 **Design-source:** the covering provenance rows for this route,
 `src/app/(platform)/p/(workspace)/finance/reports/budget/**`, are
-`finance/budget-header.dc.html` — variant «Б», the composition of the whole
-page, at `fidelity: visual`, the owner's Stage-A pick on #704 — and
+`finance/budget-header.dc.html` — the composition of the whole page in its
+three verdict states, at `fidelity: visual`, approved by the owner on
+2026-12-15 (#704) — and
 `finance/visual-language/option-a.html`, the visual language it is drawn in
 (#703). `finance/BudgetDashboard.html` is the superseded #585 pick. They are more specific than the
 `finance/Overview.dc.html` wireframe row for `src/app/(platform)/p/(workspace)/finance/**`, so
