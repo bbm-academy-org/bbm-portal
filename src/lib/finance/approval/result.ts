@@ -179,7 +179,7 @@ type Answer = {
   voteId: number
   answer: FinanceVoteAnswer
   firstReplyAt: number | null
-  /** The objector has said «Ответ не снимает возражение» in this round (EARS-1027). */
+  /** «Ответ не снимает возражение» was said to THIS objection, whatever its wording (EARS-1027). */
   rejected: boolean
 }
 type Ballots = Map<number, Answer>
@@ -235,6 +235,7 @@ function apply(ballots: Ballots, act: Act, clock: Clock): void {
       voteId: vote.id,
       answer: vote.answer,
       // A reworded objection needs a reply of its own; a rejection said before it stays.
+      // One raised after any other answer, or after a withdrawal, is a new objection.
       firstReplyAt: null,
       rejected:
         vote.answer === 'objection' && standing?.answer === 'objection' && standing.rejected,

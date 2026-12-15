@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 
 import { eq, sql } from 'drizzle-orm'
 import type { Client } from 'pg'
-import { afterAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeEach, describe, expect, expectTypeOf, it } from 'vitest'
 
 import {
   createBudget,
@@ -26,7 +26,7 @@ import {
   DEFAULT_APPROVAL_SETTINGS,
   type ApprovalSettingName,
 } from '@/lib/finance/approval/settings'
-import { closePlatformDb, getPlatformDb } from '@/lib/platform/db/client'
+import { closePlatformDb, getPlatformDb, type PlatformDb } from '@/lib/platform/db/client'
 import { financeApprovalSettings } from '@/lib/platform/db/schema/finance/finance-approval-settings'
 import { financeBudget } from '@/lib/platform/db/schema/finance/finance-budget'
 import {
@@ -630,6 +630,9 @@ describe('the stored facts give the result (spec 746 EARS-1031)', () => {
   })
 
   it('reads inside the transaction of the caller', async () => {
+    // Checked by the type checker: a plain connection would read a torn set of facts.
+    type Given = NonNullable<NonNullable<Parameters<typeof loadBudgetFacts>[1]>['db']>
+    expectTypeOf<PlatformDb>().not.toExtend<Given>()
     const project = (await createProject(ADMIN, { name: 'Курс' })).id
     const budget = await votedBudget(project)
     await fixtureWrite(async (tx) => {

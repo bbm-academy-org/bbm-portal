@@ -4,11 +4,12 @@
  *
  * It only reads and renames: no rule of the vote is applied here. Pass the
  * caller's transaction in `db`, so a writer asks about the rows it holds locked;
- * without one the facts are read from one snapshot.
+ * without one the facts are read from one snapshot. The type refuses a plain
+ * connection: its queries would see different moments, and a vote read without
+ * its line would drop out of the count.
  */
 import { asc, eq, inArray } from 'drizzle-orm'
 
-import type { PlatformDb } from '@/lib/platform/db/client'
 import { financeBudget } from '@/lib/platform/db/schema/finance/finance-budget'
 import {
   financeBudgetLine,
@@ -33,8 +34,6 @@ import {
 } from './result'
 import { DEFAULT_APPROVAL_SETTINGS } from './settings'
 
-type FactsDb = PlatformDb | PlatformTx
-
 /** The key of a line among the items of its round. */
 export function lineKey(categoryId: number | null): string {
   return categoryId === null ? RESERVE_LINE : String(categoryId)
@@ -43,14 +42,14 @@ export function lineKey(categoryId: number | null): string {
 /** The facts of one voted budget; null when there is none with this id, a direct limit included. */
 export async function loadBudgetFacts(
   budgetId: number,
-  options: { db?: FactsDb } = {},
+  options: { db?: PlatformTx } = {},
 ): Promise<BudgetFacts | null> {
   return options.db === undefined
     ? platformReadTransaction((tx) => readBudgetFacts(tx, budgetId))
     : readBudgetFacts(options.db, budgetId)
 }
 
-async function readBudgetFacts(db: FactsDb, budgetId: number): Promise<BudgetFacts | null> {
+async function readBudgetFacts(db: PlatformTx, budgetId: number): Promise<BudgetFacts | null> {
   const [budget] = await db.select().from(financeBudget).where(eq(financeBudget.id, budgetId))
   if (budget === undefined || budget.mode !== 'voted') return null
   if (budget.endsOn === null) throw new Error(`Voted budget #${budgetId} has no last day.`)
@@ -68,7 +67,7 @@ async function readBudgetFacts(db: FactsDb, budgetId: number): Promise<BudgetFac
 }
 
 async function readProposals(
-  db: FactsDb,
+  db: PlatformTx,
   proposals: readonly FinanceBudgetProposalRow[],
   budgetLastDay: string,
 ): Promise<ProposalFacts[]> {

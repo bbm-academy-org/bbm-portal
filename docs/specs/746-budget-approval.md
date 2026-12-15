@@ -412,8 +412,12 @@ unnecessary. Not taken: share-weighted votes, tolerance thresholds, silence as c
      возражение» is not offered there, because all the voters decide.
 
   Once the objector has said «Ответ не снимает возражение» to any reply, a later reply
-  followed by silence does not answer the objection in that round: only the objector's
-  own act under item 1 does (`agent-proposed`). The author replies and the objector
+  followed by silence does not answer that objection: only the objector's own act under
+  item 1 does (`agent-proposed`). A rejection belongs to one objection. Rewording a
+  standing objection does not end it, so the rejection stays. WHEN the objector has lifted
+  the objection or given another answer, and objects again within the voting term, that is
+  a **new objection**: the author replies to it, and the time to react and the right to
+  reject start afresh (`agent-proposed`). The author replies and the objector
   judges the reply; neither the author nor an administrator can mark an objection as
   answered. A reply is never edited; a further one may be added and does not restart the
   time to react.
@@ -485,6 +489,7 @@ figures are invented.
 | 11  | 7   | 5   | 1   | 0   | 1   | 4      | reply 1 rejected, then «Снимаю возражение» after reply 2 | accepted                                                           |
 | 12  | 7   | 5   | 1   | 0   | 1   | 4      | a change proposal, the reply rejected                    | not accepted, final: the change may be proposed again              |
 | 13  | 2   | 1   | 0   | 0   | 1   | 2      | —                                                        | not accepted: of two voters both have to say yes                   |
+| 14  | 7   | 5   | 1   | 0   | 1   | 4      | rejected, lifted, objected anew, reply met with silence  | accepted                                                           |
 
 A whole budget: total 1,200,000, seven voters, four yes votes needed.
 
@@ -884,6 +889,7 @@ for #772: before the first voted budget no project has a limit for its selector 
 | a budget is approved before its period begins                                     | it becomes the project's limit on its first day; until then the limit of the budget before it, or none                                                                                                               | 1051             |
 | a voted budget has closed and no other follows                                    | its limit stays on the dashboard until the next voted budget begins                                                                                                                                                  | 1051             |
 | a budget in force is closed before its period begins                              | it never begins: it takes up no day and never becomes the project's limit                                                                                                                                            | 1040, 1051       |
+| the objector rejects a reply, lifts the objection and later objects again         | a new objection: it needs a reply of its own, and the time to react and the right to reject start afresh                                                                                                             | 1027             |
 | an objection arrives in the last minute                                           | the answering stage gives the author the time to reply, three days by default                                                                                                                                        | 1028             |
 | the author never replies                                                          | not accepted, however many said yes                                                                                                                                                                                  | 1025             |
 | the author replies on the last day                                                | the objector still has the whole time to react, two days by default                                                                                                                                                  | 1027             |
@@ -982,8 +988,10 @@ column adds its own additive migration under the same rule.
   and the capture trigger.
 - Votes, replies and reactions are only ever added: a changed answer is a new vote, the last
   one counts (EARS-1020), and the earlier ones stay readable (EARS-1039). An objection worded
-  anew needs a reply of its own, while «Ответ не снимает возражение» said before it in the
-  same round stays in force (`agent-proposed`).
+  anew while it stands needs a reply of its own, and «Ответ не снимает возражение» said
+  before stays in force; an objection raised after another answer or a withdrawal is a new
+  one and starts without a rejection (EARS-1027). Acts of one moment count in this order:
+  votes, replies, reactions, and within each as they were recorded (`agent-proposed`).
 - `finance_approval_settings`: one row, held to one by a CHECK on its key, with
   `voting_days`, `min_voting_days`, `reply_days`, `reaction_days`, `min_voters`, audit
   columns and the capture trigger, which records all five by value. CHECKs hold the ranges of
