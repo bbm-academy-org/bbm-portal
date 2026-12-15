@@ -1,5 +1,5 @@
 ---
-status: Draft
+status: In dev
 issue: 748
 updated: 2026-12-15
 ---
@@ -8,8 +8,8 @@ updated: 2026-12-15
 
 - **Issues:** #748 (this spec and its build), under epic #115. It blocks #747:
   budget voting takes its voters from here (spec 746, EARS-1041).
-- **Owner approval so far:** the statement and the two answers below. The go on this
-  text is **not given**. Nothing is built from a `Draft`.
+- **Owner's go: given, Anton, 2026-12-15**, in chat, on this spec and spec 746 together;
+  his words are below, recorded on #746.
 - **Split the owner allowed:** the data and the assignments now, the screen for
   assigning later (#760).
 
@@ -70,6 +70,17 @@ on #748):
   one project, as offered to him (EARS-1133).
 - **Does a contractor who is also an investor, author or co-author on the same project
   vote:** «Голосует» ("Votes"), with one vote (EARS-1131).
+
+**The go** (Anton, in chat, 2026-12-15; recorded on #746). He was shown the whole Russian
+text of the voting rules, which says who votes, and seven points of spec 746. He was told
+that "yes" starts the participation roles first and then the vote itself. He answered:
+
+> Согласен, но все числовые значения должны быть настраиваемыми. Напримео кол-во дней для
+> голосования - просто давай сделаем соответствующую настройку.
+
+("Agreed, but all the numeric values must be configurable. For example the number of days
+for voting: let's just make a setting for it.") This spec has no number to set: the times
+and the smallest number of voters are settings of spec 746 (EARS-1047).
 
 Everything else here is `agent-proposed`. «Пока там одной отметки достаточно» sets its
 size: the smallest model that gives the vote to the right people. Rules that do not
@@ -341,7 +352,9 @@ board when #747 is built.
 
 None: both are answered («What the owner said»).
 
-**To confirm at the go, not recorded as the owner's decisions,** the most important first:
+**Agent decisions, not shown to the owner one by one.** He gave the go on both specs as a
+whole; he was not asked about each of these, and he may change any of them. The most
+important come first:
 
 1. Only `platform-admin` assigns roles, and so decides who votes (EARS-1120).
 2. A person who invests in BBM as a whole votes on its limit only with a voting role on

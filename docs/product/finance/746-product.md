@@ -16,8 +16,9 @@ numbers and the states are in `docs/specs/746-budget-approval.md`; this page say
 what each person gets.
 
 **Provenance.** _(owner)_ marks what Anton said in chat on 2026-12-14 and, about
-the layout and about who votes, on 2026-12-15, recorded on #746 and #748. Everything
-else is **`agent-proposed — UNCONFIRMED`**.
+the layout and about who votes, on 2026-12-15, recorded on #746 and #748. On 2026-12-15 he gave the go on both specs, with one added requirement: the numbers are
+settings (US-16). Everything not marked _(owner)_ is **`agent-proposed`**: covered by that go
+as a whole, not confirmed item by item.
 
 **Holder** here means an investor, author or co-author of the project, and for BBM as a
 whole of at least one project (`docs/specs/748-participation-roles.md`). The author **of a budget** is whoever draws
@@ -62,7 +63,8 @@ it up, and votes only if they are also a holder.
   fixed is `agent-proposed`)_
 - **US-11** — As a holder, I can rely on it that nobody changes an agreed amount
   alone, whatever their role: one person prepares a change, and it stays a draft until the
-  team approves it. _(owner; that a vote needs at least two voters is `agent-proposed`)_
+  team approves it. _(owner; that a vote needs at least two voters was proposed by the agents and shown to him
+  before the go)_
 - **US-12** — As a member who is not a holder, I read the budget and the discussion
   but have no vote. _(owner: contractors do not vote; open reading is decision 32
   on #115)_
@@ -76,14 +78,19 @@ it up, and votes only if they are also a holder.
   who prepares is `agent-proposed`)_
 - **US-15** — As any member, I read the rules of approval in plain Russian on the budget
   dashboard, and reach them by a link wherever a budget is drafted or voted
-  on. _(owner: the rules are written out on the dashboard; the wording and the place are
+  on. _(owner: the rules are written out on the dashboard; the place is `agent-proposed`)_
+- **US-16** — As a portal administrator, I set how long a vote lasts, how long an author has
+  to reply and an objector to react, the shortest vote and the smallest number of voters,
+  never below two. A vote that is already open keeps the numbers it started with, and the
+  rules on the dashboard show the new ones. _(owner: the numeric values are configurable;
+  which ones, their ranges, who sets them and the open vote keeping its own are
   `agent-proposed`)_
 
 ## Flows
 
 **From a draft to a budget.** The author sets the total, and all of it is not
 distributed yet. The author moves it to articles, takes from one to give to another,
-puts what is left into the reserve, sees who will vote and opens a vote for seven days.
+puts what is left into the reserve, sees who will vote and opens a vote, for seven days unless the setting or the author says otherwise.
 Most
 holders agree with everything. One objects to an article; the author answers; the
 holder accepts the answer or asks for another vote on that article. The articles
@@ -126,14 +133,17 @@ for is free again, and it may be proposed anew.
 - The voters of a budget are the investors, authors and co-authors of its project on the
   day the vote opens, and for BBM as a whole those of any project; a person with several
   roles, a contractor's included, has one vote.
-- A vote does not open with fewer than two voters.
+- A vote does not open with fewer voters than the setting asks for, which is never below two.
 - A role that changes during a vote does not change that vote.
 - A member who is not a voter cannot vote.
 - Nobody can change an agreed amount, or set or change any limit, outside a vote.
 - A change of the overall limit alters its amount only.
 - The day the vote is released the limit in force stays the same.
-- The rules of approval stand open on the dashboard, and their numbers are those the vote
-  uses.
+- The rules of approval stand open on the dashboard, and their numbers are the settings in
+  force.
+- An administrator changes the times and the smallest number of voters on the portal; nobody
+  else can, and every change is in the audit.
+- A change of the settings does not touch a vote already open.
 - Any member can compare two versions of a budget.
 - The agreed total of a project is the limit its dashboard shows.
 
@@ -156,5 +166,5 @@ None. Anton answered question 1, a majority and every objection answered (2026-1
 questions 2 to 8 on 2026-12-15: voters come from roles on the project; votes are equal; one
 person's change is a draft until the team approves it; the role data now and their screen
 later; a vote may raise a budget's total; everyone with a vote on any project votes for BBM
-as a whole; a contractor who also holds a voting role votes. What he has not been asked is
-in the spec, «To confirm at the go».
+as a whole; a contractor who also holds a voting role votes. The go on the specs is of the same day. What he was not asked one by one is in the spec,
+«Agent decisions, not shown to the owner one by one».

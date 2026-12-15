@@ -231,17 +231,19 @@ const DEFERRALS_BY_ISSUE = {
       'EARS-1044',
       'EARS-1045',
       'EARS-1046',
+      'EARS-1047',
+      'EARS-1048',
       'EARS-1053',
       'EARS-1054',
       'EARS-1055',
     ],
     reason:
-      'spec 746 (budget approval: the draft board, rounds and ballots, the pass rule, changes and versions, access, the rules on the page, spending beyond the plan, the overall limit under the vote) is a Draft written before any code. #747 builds these clauses with tests named after these ids and drops them from this list. EARS-1050 is keyed to #740, EARS-1051 and EARS-1052 to #706.',
+      'spec 746 (budget approval: the draft board, rounds and ballots, the pass rule, changes and versions, access, the rules on the page, the settings of the vote, spending beyond the plan, the overall limit under the vote) was written before any code. #747 builds these clauses with tests named after these ids and drops them from this list. EARS-1050 is keyed to #740, EARS-1051 and EARS-1052 to #706.',
   },
   740: {
     ids: ['EARS-1050'],
     reason:
-      'spec 746 §F — the approved budget is the plan the plan-against-actual screen reads; a Draft written before any code. #740 builds that screen after #747, with a test named after this id, and drops it from this list.',
+      'spec 746 §F — the approved budget is the plan the plan-against-actual screen reads; written before any code. #740 builds that screen after #747, with a test named after this id, and drops it from this list.',
   },
   748: {
     ids: [
@@ -267,7 +269,7 @@ const DEFERRALS_BY_ISSUE = {
       'EARS-1134',
     ],
     reason:
-      'spec 748 (participation roles: the assignment, its history, who may assign, the supervised command, who may vote on a project on a day) is a Draft written before any code. #748 builds it with tests named after these ids and drops them from this list.',
+      'spec 748 (participation roles: the assignment, its history, who may assign, the supervised command, who may vote on a project on a day) was written before any code. #748 builds it with tests named after these ids and drops them from this list.',
   },
   586: {
     ids: [
