@@ -179,6 +179,12 @@ describe('the register over a ledger with every kind of operation', () => {
       accounts: [{ accountId: refs.rub, amount: -5_000n }],
       debt: { member: { name: 'Plain Member' }, amount: 5_000n },
     })
+    const contributions = [...rows.values()].filter(({ kind }) => kind === 'contribution')
+    expect(contributions.length).toBeGreaterThan(0)
+    for (const one of contributions) {
+      expect(one).toMatchObject({ contributor: { name: 'Plain Member' }, counterparty: null })
+    }
+    expect(row(ops.banner).contributor).toBeNull()
     expect(row(ops.cancelled.id)).toMatchObject({
       reversedBy: ops.cancelled.reversal,
       reversed: true,
@@ -733,6 +739,7 @@ describe('paging', () => {
           if (group !== 'none') {
             expect(register.groups).toHaveLength(1)
             expect(register.groups[0].operations).toBe(175)
+            expect(register.groups[0].before).toBe((page - 1) * 50)
             expect(shown(register.groups[0].expenses)).toEqual({ amount: 17_500n })
           }
         }
@@ -827,6 +834,59 @@ describe('reversal chains', () => {
     expect(totals.expenses.status).toBe('withheld')
   })
 
+  it('EARS-907: the account line leaves out a reversed pair and keeps what is dated ahead', async () => {
+    pinMoscowDay(TODAY)
+    await resetRegisterLedger()
+    const refs = await seedRegisterRefs()
+    const EARLIER = '2026-02-10'
+    const spend = (amount: bigint, occurredOn = EARLIER) =>
+      direct(refs, {
+        kind: 'expense',
+        amount,
+        occurredOn,
+        purposeId: refs.hosting,
+        projectId: refs.school,
+      })
+    await spend(10_000n)
+    await reverseOperation(APPROVER, await spend(4_000n), { occurredOn: TODAY })
+    await reverseOperation(APPROVER, await spend(3_000n), { occurredOn: NEXT_WEEK })
+    await reverseOperation(APPROVER, await spend(2_000n, NEXT_WEEK), { occurredOn: TODAY })
+
+    const line = async (filters: Partial<RegisterFilters> = {}) => {
+      const { account, totals } = await read(at({ account: refs.rub, ...filters }))
+      const { in: cameIn, out, net } = account!
+      return { in: cameIn, out, net, spent: totals.own.expenses[0]?.amount }
+    }
+    // With no other filter the net is the balance, whichever of a pair comes first.
+    const balance = await getPlatformDb().execute(sql`
+      select sum(amount)::text as balance from core.finance_posting where account_id = ${refs.rub}`)
+    expect((balance.rows as { balance: string }[])[0]?.balance).toBe('-10000')
+    expect(await line()).toEqual({ in: 5_000n, out: 15_000n, net: -10_000n, spent: 11_000n })
+    // A filter that hides the reversal does not bring back the operation it reversed.
+    expect(await line({ to: EARLIER })).toEqual({
+      in: 0n,
+      out: 13_000n,
+      net: -13_000n,
+      spent: 13_000n,
+    })
+    expect(await line({ source: 'manual' })).toEqual({
+      in: 0n,
+      out: 15_000n,
+      net: -15_000n,
+      spent: 13_000n,
+    })
+    // Up to today the line and the expenses beside it say the same.
+    expect(await line({ to: TODAY })).toEqual({
+      in: 2_000n,
+      out: 13_000n,
+      net: -11_000n,
+      spent: 11_000n,
+    })
+    // On the day the last of them comes, every pair is out of the line.
+    pinMoscowDay(NEXT_WEEK)
+    expect(await line()).toEqual({ in: 0n, out: 10_000n, net: -10_000n, spent: 10_000n })
+  })
+
   it('EARS-907: any chain, dated in any order, counts as the dashboard’s replay counts it', async () => {
     pinMoscowDay(TODAY)
     await resetRegisterLedger()
@@ -881,6 +941,9 @@ describe('reversal chains', () => {
       expect(register.totals.own.expenses, today).toEqual(
         total === 0n ? [] : [{ currency: 'RUB', amount: total }],
       )
+      // The balance does not depend on the day, nor does the account line alone.
+      const { account } = await read(at({ account: refs.rub }))
+      expect(account!.net, today).toBe(-facts.reduce((sum, fact) => sum + fact.amount, 0n))
       const spent = dashed((await dashboard()).glass.spent)
       expect(shown(register.totals.expenses), today).toEqual(spent)
       const figure = await read(at({}, { size: 200, figure: 'spent', cur: 'RUB' }))

@@ -260,7 +260,13 @@ Ids take the free block 901–999.
   with its article, counterparty, project (and product where there is one),
   account, amount, source, and the marks «сторно» / «сторнирована» / «без чека».
   A transfer, a conversion and a reimbursement are one row each, reading
-  «откуда → куда».
+  «откуда → куда». Each kind shall wear a mark of its own, a colour with an icon, the
+  same in the row, in the open card and in the kind filter where it has room; the
+  kind stays readable without the colour, as a word or as the mark's accessible name.
+  No mark shall take the red of a reversed operation or the amber of one dated
+  ahead. _(owner's remark, Anton, in chat, 2026-12-15, #737: «добавить цветовую
+  индикацию типов операций, чтобы сразу можно было считать, где расход, где доход,
+  где перевод и т. д.»; the colours and icons are the agent's choice)_
 - **EARS-903.** The kind shall be read from the operation's postings and never
   stored, by the first rule that fits: a contribution credits the contributions
   account; a reimbursement debits the debt to a member; a **transfer** moves
@@ -271,7 +277,8 @@ Ids take the free block 901–999.
   reversal shows the kind of the operation it reverses.
 - **EARS-904.** The amount shall be what left or reached the account, in that
   account's own currency, fee included; a transfer or a conversion shows both
-  sides. For a payment with a member's own funds it is what the member paid, in
+  sides, and the sum once where both are the same in the same currency. _(lead
+  clarification, 2026-12-15, #737)_ For a payment with a member's own funds it is what the member paid, in
   the currency of the debt. This currency is **the operation's currency** for
   the totals of EARS-907 and for the `currency` filter; a conversion matches
   either of its two. WHERE the document was in another
@@ -286,7 +293,10 @@ Ids take the free block 901–999.
   though the ledger keeps it on the fund (spec 338 EARS-345): a foreign-currency
   payment of one project is not also the fund's, and an exchange, a transfer or a
   reimbursement without a fee has no project. The row, the filter, the text search
-  and every sum read it the same way. The article panel shall offer the groups with
+  and every sum read it the same way. A reversal answers the counterparty filter
+  with the payee of the operation it reverses, so that the two rows of a pair are
+  found together. _(lead clarification, 2026-12-15, #737: a reversal has no payee of
+  its own)_ The article panel shall offer the groups with
   their articles and, after them, three lines for the operations that carry no
   article: **«Без статьи»** — expenses without one; **«Доходы»** — every income,
   until articles for income exist (EARS-926); **«Переводы и взносы»** —
@@ -309,7 +319,11 @@ Ids take the free block 901–999.
   its own, as «курсовой результат», when it is not zero **or not known**
   (EARS-920): for the same period and filters inside the budget's window,
   expenses plus it equal the dashboard's «Потрачено», and where either is
-  withheld, so is «Потрачено».
+  withheld, so is «Потрачено». WHILE a project filter is set, «курсовой результат»
+  is that of the operations listed, although the ledger keeps the result itself on
+  the fund and not on their project (EARS-905); a filter by project therefore gives
+  the sum of its rows, not a line of the dashboard. _(lead clarification, 2026-12-15,
+  #737)_
   **Only operations in force and dated today or earlier (Moscow) shall count**.
   An operation dated ahead is listed with the mark «впереди» and enters no total
   per kind, in roubles or in its own currency, until its day, because the
@@ -327,7 +341,12 @@ Ids take the free block 901–999.
   WHERE an account filter is set, the register shall also show money in, money
   out and the net movement of that account in its own currency; with no other
   filter set, the net movement equals the account's balance, which includes
-  operations dated ahead, and so does this line.
+  operations dated ahead, and so does this line. It leaves out a reversed operation
+  and its reversal, as the totals above do: a reversal corrects the books and moves
+  no money, so a filter that hides one of the pair shall not turn the other into a
+  movement. A pair is out once both are dated today or earlier; WHILE either is
+  dated ahead, both stay and cancel out in the net movement. _(lead clarification,
+  2026-12-15, #737)_
 - **EARS-908.** Filters, sorting, grouping, page, page size and the open card
   shall live in the address, so that a reload or a copied link gives the same view. The
   contract other screens link into is:
@@ -1054,7 +1073,16 @@ these either:
   операциям» (EARS-917, 918);
 - income stands under «Доходы» and not under «Без статьи», everywhere (EARS-905,
   916, 926);
-- an unknown exchange result is shown as withheld (EARS-907, 920).
+- an unknown exchange result is shown as withheld (EARS-907, 920);
+- a transfer or an exchange whose two sides are the same sum in the same currency
+  writes it once (EARS-904; 2026-12-15, #737);
+- a reversal answers the counterparty filter with the payee of the operation it
+  reverses (EARS-905; 2026-12-15, #737);
+- under a project filter, «курсовой результат» is that of the operations listed, not
+  a line of the dashboard (EARS-907; 2026-12-15, #737);
+- an account's money in, money out and net movement leave out a reversed operation
+  and its reversal once both are dated today or earlier, and keep what is dated ahead
+  (EARS-907; 2026-12-15, #737).
 
 **Left out by the agents, the owner's answer pending.** Two features drawn on the
 directories frame he picked are not in wave 1: (a) former names kept and

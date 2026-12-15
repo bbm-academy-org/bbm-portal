@@ -78,7 +78,12 @@ export type RegisterFigureMode =
   | { status: 'unavailable'; figure: RegisterFigure; currency: string | null }
 
 /** `key`: `YYYY-MM`, or an article id as text, `none`, `income`, `internal`. */
-export type RegisterGroupHeader = { key: string; name: string | null } & RegisterTotals
+export type RegisterGroupHeader = {
+  key: string
+  name: string | null
+  /** How many of its operations stand on the pages before this one. */
+  before: number
+} & RegisterTotals
 
 export type RegisterRow = RowFacts & {
   /** The group the row stands in; '' when the list is not grouped. */
@@ -119,7 +124,7 @@ export type OperationsRegister = {
   groups: RegisterGroupHeader[]
   totals: RegisterTotals
   panel: RegisterPanel
-  /** With an account filter: its movement, operations dated ahead and reversed ones included. */
+  /** With an account filter: its movement, operations dated ahead included and reversed pairs not. */
   account: (NamedRef & { currency: string; in: bigint; out: bigint; net: bigint }) | null
   precisions: ReadonlyMap<string, number>
 }
@@ -415,7 +420,8 @@ async function readRegister(
        group by t.id
     ),
     numbered as (
-      select t.*, count(*) over () as listed_count, row_number() over (order by ${order}) as place
+      select t.*, count(*) over () as listed_count, row_number() over (order by ${order}) as place,
+             row_number() over (partition by t.group_key order by ${order}) as group_place
         from (
           select listed.*,
                  ${figure === null ? sql`coalesce(listed.roubles, worth.a)` : sql`worth.a`} as sort_value
@@ -448,7 +454,7 @@ async function readRegister(
                   and l.id is distinct from t.main_posting))
     )
     select 'row' as part, place, jsonb_build_object(
-             'id', p.id, 'key', p.group_key, 'active', p.active, 'ahead', p.ahead, 'kind', p.kind,
+             'id', p.id, 'key', p.group_key, 'place', p.group_place, 'active', p.active, 'ahead', p.ahead, 'kind', p.kind,
              'roubles', p.currencies = array['RUB'],
              'sums', (select ${SUMS} from entries where o = p.id)) as body
       from paged p
@@ -480,6 +486,8 @@ async function readRegister(
       from (select sum(l.raw) as net
               from legs l join listed t on t.id = l.operation_id
              where l.money and l.account_id = ${filters.account}::int
+               -- EARS-907: out once reversed, like the totals; dated ahead it is in the balance.
+               and (t.active or t.ahead)
              group by l.operation_id) moves
     union all
     select 'ledger', 0, jsonb_build_object('any', exists (select 1 from core.finance_operation))
@@ -600,6 +608,7 @@ async function readRegister(
         : [...new Set(rows.map((row) => row.groupKey))].map((key) => ({
             key,
             name: names.get(key) ?? null,
+            before: Number(bodies.find((body) => String(body.key) === key)!.place) - 1,
             ...totalsOf(key),
           })),
     totals,

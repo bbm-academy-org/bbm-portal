@@ -1,8 +1,7 @@
 'use client'
 
-import type { HttpError, BaseRecord } from '@refinedev/core'
-import type { UseTableReturnType } from '@refinedev/react-table'
-import type { Column } from '@tanstack/react-table'
+import type { BaseRecord } from '@refinedev/core'
+import type { Column, Row, Table as ReactTable } from '@tanstack/react-table'
 import { flexRender } from '@tanstack/react-table'
 import { Loader2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
@@ -19,8 +18,25 @@ import {
 import { DataTablePagination } from '@/ui/refine-ui/data-table/data-table-pagination'
 import { cn } from '@/ui/utils'
 
+/**
+ * What the block reads of a table. Refine's `useTable` returns it; a register whose
+ * page, sorting and filters are the SERVER's (the address is its state, #737) builds it
+ * from TanStack's `useReactTable` without a data provider that would fetch nothing.
+ */
+export type DataTableSource<TData extends BaseRecord> = {
+  reactTable: ReactTable<TData>
+  refineCore: {
+    tableQuery: { isLoading: boolean; data?: { data: TData[]; total: number } }
+    currentPage: number
+    setCurrentPage: (page: number) => void
+    pageCount: number
+    pageSize: number
+    setPageSize: (size: number) => void
+  }
+}
+
 type DataTableProps<TData extends BaseRecord> = {
-  table: UseTableReturnType<TData, HttpError>
+  table: DataTableSource<TData>
   /** The empty state's headline. Defaults to the kit's ru-RU wording. */
   emptyTitle?: string
   /** The empty state's second line — say what to do next, not only that it is empty. */
@@ -31,13 +47,20 @@ type DataTableProps<TData extends BaseRecord> = {
    * block does not draw it. Default `true`: every other register is paged.
    */
   paginated?: boolean
+  /** Attributes of a body row: a row that opens its record, or is the open one (#737). */
+  rowProps?: (row: Row<TData>) => React.ComponentProps<'tr'>
 }
+
+/** `columnDef.meta.className` — set on the head and every cell of that column. */
+const columnClass = <TData,>(column: Column<TData>): string | undefined =>
+  (column.columnDef.meta as { className?: string } | undefined)?.className
 
 export function DataTable<TData extends BaseRecord>({
   table,
   emptyTitle = 'Записей пока нет',
   emptyDescription = 'Здесь появятся строки, как только они будут созданы.',
   paginated = true,
+  rowProps,
 }: DataTableProps<TData>) {
   const {
     reactTable: { getHeaderGroups, getFooterGroups, getRowModel, getAllColumns },
@@ -123,6 +146,7 @@ export function DataTable<TData extends BaseRecord>({
                   return (
                     <TableHead
                       key={header.id}
+                      className={columnClass(header.column)}
                       style={{
                         ...getCommonStyles({
                           column: header.column,
@@ -189,11 +213,13 @@ export function DataTable<TData extends BaseRecord>({
                   <TableRow
                     key={row.original?.id ?? row.id}
                     data-state={row.getIsSelected() && 'selected'}
+                    {...rowProps?.(row)}
                   >
                     {row.getVisibleCells().map((cell) => {
                       return (
                         <TableCell
                           key={cell.id}
+                          className={columnClass(cell.column)}
                           style={{
                             ...getCommonStyles({
                               column: cell.column,

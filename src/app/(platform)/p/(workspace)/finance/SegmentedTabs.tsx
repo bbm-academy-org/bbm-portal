@@ -15,7 +15,8 @@ export function SegmentedTabs<TValue extends string>({
 }: {
   label: string
   value: TValue
-  options: readonly { value: TValue; label: string }[]
+  /** `icon`: a small mark before the word, decorative. */
+  options: readonly { value: TValue; label: string; icon?: React.ReactNode }[]
   onChange: (value: TValue) => void
 }) {
   return (
@@ -30,6 +31,15 @@ export function SegmentedTabs<TValue extends string>({
             value={option.value}
             className="h-auto rounded-none border-0 bg-panel px-2.5 py-1 text-13 font-normal text-ink-2 not-data-active:hover:bg-raised not-data-active:hover:text-ink-1 data-active:hover:text-primary-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset data-active:bg-primary data-active:text-primary-foreground data-active:shadow-none dark:data-active:border-0 dark:data-active:bg-primary dark:data-active:text-primary-foreground"
           >
+            {option.icon !== undefined && (
+              // On the accent fill a mark of the same hue would be lost without its outline.
+              <span
+                data-tab-icon
+                className="flex rounded-sm in-data-[state=active]:ring-1 in-data-[state=active]:ring-primary-foreground"
+              >
+                {option.icon}
+              </span>
+            )}
             {option.label}
           </TabsTrigger>
         ))}
