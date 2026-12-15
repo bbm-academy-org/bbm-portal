@@ -592,6 +592,7 @@ describe('the person dimension (EARS-322)', () => {
     // that column (NOT NULL, RESTRICT, predating #516), everyone else carries
     // the audit column. The budget record (#593, spec 338 EARS-338) carries
     // only the audit pair: a budget is not an act recorded to a person's name.
+    // A participation (#748) names the member who holds the role, so RESTRICT.
     expect(
       constraints.map((row) => `${row.table_name}.${row.column_name} → ${row.delete_rule}`).sort(),
     ).toEqual([
@@ -622,6 +623,9 @@ describe('the person dimension (EARS-322)', () => {
       'finance_intake_item.updated_by → SET NULL',
       'finance_operation.created_by → SET NULL',
       'finance_operation.updated_by → SET NULL',
+      'finance_participation.created_by → SET NULL',
+      'finance_participation.member_id → RESTRICT',
+      'finance_participation.updated_by → SET NULL',
       'finance_posting.created_by → SET NULL',
       'finance_posting.member_id → RESTRICT',
       'finance_posting.updated_by → SET NULL',

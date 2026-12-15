@@ -53,6 +53,10 @@ export const AUDIT_TABLE_ALLOWLIST = {
 export const AUDIT_COLUMN_EXCLUSIONS = {
   'member_alias.value': 'ПДн — ст. 5 ч. 5 152-ФЗ',
   'member_alias.note': 'ПДн — ст. 5 ч. 5 152-ФЗ',
+  'finance_participation.basis':
+    'free text that may carry personal details — the journal says only that it changed (spec 748)',
+  'finance_participation.cancel_reason':
+    'free text that may carry personal details — the journal says only that it changed (spec 748)',
   // The two WRITE-side audit columns of `auditColumns()` (#516), excluded on
   // EVERY audited table through the `*.` form rather than 21 identical rows.
   // Both are row bookkeeping the capture function drops from the diff entirely
@@ -223,6 +227,17 @@ const DOMAIN_VALUE_WHITELIST = {
     'currency',
     'starts_on',
     'retired_at',
+  ],
+  // Participation roles (spec 748, #748): who holds which role, when, and the
+  // moment of a cancellation. The two free-text columns are excluded above.
+  finance_participation: [
+    'id',
+    'member_id',
+    'project_id',
+    'kind',
+    'starts_on',
+    'ends_on',
+    'cancelled_at',
   ],
   // The vote module (#575, migration `0020_vote`). Non-anonymous by design — the
   // facilitator shows who voted for what — so the voter and the answer are

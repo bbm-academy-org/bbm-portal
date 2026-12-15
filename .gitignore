@@ -83,6 +83,10 @@ next-env.d.ts
 # committed.
 /data
 
+# The input files of `pnpm platform:finance:participation` (spec 748 EARS-1128):
+# real people's addresses; the command reads no other file name.
+*.participation.jsonl
+
 # Playwright
 node_modules/
 /test-results/
