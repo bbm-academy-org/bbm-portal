@@ -171,11 +171,7 @@ export function MonthlyBurnChart(props: { columns: MonthlyColumn[]; averages: Av
   )
 }
 
-export function WaterlineChart(props: {
-  points: WaterPoint[]
-  limit: number
-  labels: { net: string; contributed: string; limit: string }
-}) {
+export function WaterlineChart(props: WaterlineProps) {
   return (
     <ChartBox
       testId="budget-waterline"
@@ -258,7 +254,7 @@ export function MonthlyBurnSvg({
           patternTransform="rotate(45)"
           patternUnits="userSpaceOnUse"
         >
-          <line x1="0" y1="0" x2="0" y2="6" stroke="var(--chart-1)" strokeWidth="2.5" />
+          <line x1="0" y1="0" x2="0" y2="6" stroke="var(--chart-4)" strokeWidth="2.5" />
         </pattern>
       </defs>
       {ticks.map((t) => (
@@ -282,7 +278,7 @@ export function MonthlyBurnSvg({
             {c.gross !== null && (
               <path
                 d={column(cx - bw - 1, c.gross, y, bw)}
-                fill={c.partial ? `url(#${hatchId})` : 'var(--chart-1)'}
+                fill={c.partial ? `url(#${hatchId})` : 'var(--chart-4)'}
               />
             )}
             {c.net !== null && c.net !== 0 && (
@@ -318,7 +314,8 @@ export function MonthlyBurnSvg({
             x2={PAD_L + band * (averages.to + 1) - 4}
             y1={y(averages.gross)}
             y2={y(averages.gross)}
-            stroke="var(--chart-4)"
+            data-level="gross"
+            stroke="var(--ink-2)"
             strokeWidth="2"
             strokeLinecap="round"
           />
@@ -373,36 +370,78 @@ export type WaterPoint = {
   partial: boolean
 }
 
+/** The line from today at the present pace (EARS-745), in the chart's units. */
+export type WaterProjection = {
+  /** Distance from today in months, at most 3. */
+  monthsAhead: number
+  value: number
+  valueText: string
+  /** «середина фев.» where the line ends at the end of the limit; null where it does not. */
+  endMark: string | null
+  /** Names of the three months after the current one. */
+  monthLabels: string[]
+}
+
+type WaterlineProps = {
+  points: WaterPoint[]
+  limit: number
+  /** Says in words what the picture shows. */
+  label: string
+  labels: { net: string; contributed: string; limit: string }
+  projection: WaterProjection | null
+  /** Amber is too light to be a line on its own: it runs inside a darker casing. */
+  cased?: boolean
+}
+
+/** Half the width of «лимит закончится» and of «сегодня», with air. */
+const END_HALF = 54
+const TODAY_HALF = 26
+/** Room the current figure needs to the right of its point. */
+const NET_ROOM = 104
+/** Under this plot width (a phone) the marks keep their one main line. */
+const WIDE_PLOT = 300
+
 export function WaterlineSvg({
   points,
   limit,
+  label,
   labels,
+  projection,
+  cased = false,
   width: W,
   height: H = CHART_MIN_HEIGHT,
   frame,
-}: {
-  points: WaterPoint[]
-  limit: number
-  labels: { net: string; contributed: string; limit: string }
+}: WaterlineProps & {
   width: number
   height?: number
   frame?: Frame
 }) {
-  const padT = 16
-  const padB = 26
+  const padT = 14
+  const padB = 34
   const iw = W - PAD_L - PAD_R
   const ih = H - padT - padB
+  const bottom = padT + ih
+  const right = PAD_L + iw
   const nets = points.map((p) => p.net ?? 0)
   const contribs = points.map((p) => p.contributed ?? 0)
-  const lo = Math.min(-limit * 1.08, ...nets)
-  const hi = Math.max(1, ...contribs) * 1.1
-  const ticks = niceTicks(lo, hi, 6)
+  const ahead = projection === null ? [] : [projection.value]
+  const ticks = niceTicks(
+    Math.min(-limit, ...nets, ...ahead),
+    Math.max(1, ...contribs, ...nets, ...ahead) * 1.1,
+    6,
+  )
   const y0 = ticks[0]!
   const y1 = ticks[ticks.length - 1]!
   const y = (v: number) => padT + ih - ((v - y0) / (y1 - y0)) * ih
-  const n = Math.max(points.length, 1)
-  const x = (i: number) => PAD_L + (iw * (i + 0.5)) / n
-  const step = labelStep(iw / n)
+  const axis = [
+    ...points.map((p) => ({ key: p.key, text: `${p.label}${p.partial ? '*' : ''}` })),
+    ...(projection?.monthLabels ?? []).map((text) => ({ key: `ahead-${text}`, text })),
+  ]
+  const n = Math.max(axis.length, 1)
+  const band = iw / n
+  const x = (i: number) => PAD_L + band * (i + 0.5)
+  const step = labelStep(band)
+  const today = points.length - 1
 
   // A withheld point breaks the line: the net series stops where it is unknown.
   const known = points.findIndex((p) => p.net === null)
@@ -415,112 +454,265 @@ export function WaterlineSvg({
   contribPoints.forEach((p, i) => {
     stepPath += i === 0 ? `M${x(0)},${y(p.contributed!)}` : ` H${x(i)} V${y(p.contributed!)}`
   })
-  const lastNet = netPoints.at(-1)
+  const netPath = netPoints.map(([px, py], i) => `${i ? 'L' : 'M'}${px},${py}`).join(' ')
   const area =
     netPoints.length > 0
       ? `M${x(0)},${y(0)} ` +
         netPoints.map(([px, py]) => `L${px},${py}`).join(' ') +
-        ` L${lastNet![0]},${y(0)} Z`
+        ` L${netPoints.at(-1)![0]},${y(0)} Z`
       : ''
   const last = points.at(-1)
+  const line =
+    projection === null || last?.net == null
+      ? null
+      : {
+          ...projection,
+          x1: x(today),
+          y1: y(last.net),
+          x2: x(today) + band * projection.monthsAhead,
+          y2: y(projection.value),
+        }
+  const marksEnd = line !== null && line.endMark !== null
+  const distance = line === null ? 0 : line.x2 - line.x1
+
+  // «сегодня» and «лимит закончится» stand over their own lines; where these are
+  // too close, one steps to the left of today and the other to the right of it.
+  const apart = !marksEnd || distance >= END_HALF + TODAY_HALF
+  const endCentred = distance >= END_HALF + 5
+
+  // The current figure stands by its point where the marks leave it room; the
+  // headline above says it anyway.
+  const netRoom = line === null ? 0 : marksEnd ? distance : band * line.monthLabels.length
+  const netLabel =
+    line === null || iw < WIDE_PLOT
+      ? null
+      : netRoom >= NET_ROOM
+        ? {
+            x: line.x1 + 12,
+            y: line.y2 < line.y1 ? line.y1 + 18 : line.y1 - 6,
+            anchor: 'start' as const,
+          }
+        : line.y1 + 22 < y(-limit)
+          ? { x: line.x1 - 10, y: line.y1 + 18, anchor: 'end' as const }
+          : null
+
+  // On a phone «лимит закончится» runs over the side tags' column: they start under it.
+  const endReach =
+    line === null || !marksEnd ? 0 : (endCentred ? line.x2 : line.x1 + 5 + END_HALF) + END_HALF
+  const tagsFrom = endReach > right + 12 ? (iw >= WIDE_PLOT ? 56 : 42) : 14
+
   const tags = [
     last?.contributed != null
-      ? { y: y(last.contributed), k: 'взносы', v: labels.contributed }
+      ? { y: y(last.contributed), k: 'взносы', v: labels.contributed, state: false }
       : null,
-    last?.net != null ? { y: y(last.net), k: 'доход − расход', v: labels.net } : null,
-    { y: y(-limit), k: '−лимит', v: labels.limit },
-  ].filter((tag): tag is { y: number; k: string; v: string } => tag !== null)
+    line === null && last?.net != null
+      ? { y: y(last.net), k: 'доход − расход', v: labels.net, state: true }
+      : null,
+    line !== null && !marksEnd
+      ? { y: y(line.value), k: 'через 3 мес.', v: line.valueText, state: true }
+      : null,
+    { y: y(-limit), k: '−лимит', v: labels.limit, state: false },
+  ].filter((tag) => tag !== null)
   stackLabels(
     tags.map((tag) => tag.y),
     TAG_GAP,
+    { min: tagsFrom, max: H - 14 },
   ).forEach((ty, i) => (tags[i]!.y = ty))
+
+  const stateInk = { fill: 'var(--state-ink)' }
+  const strokes = cased
+    ? [
+        { stroke: 'var(--state-line)', width: 5 },
+        { stroke: 'var(--state-solid)', width: 2.5 },
+      ]
+    : [{ stroke: 'var(--state-line)', width: 3 }]
   return (
-    <svg
-      viewBox={`0 0 ${W} ${H}`}
-      width={W}
-      height={H}
-      {...frame}
-      role="img"
-      aria-label="Ватерлиния: накопленный чистый результат, накопленные взносы и уровень минус лимит"
-    >
+    <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} {...frame} role="img" aria-label={label}>
+      {line !== null && (
+        <rect
+          x={line.x1}
+          y={padT}
+          width={right - line.x1}
+          height={ih}
+          fill="var(--ink-1)"
+          opacity={0.03}
+        />
+      )}
       {ticks.map((t) => (
         <g key={t}>
           <line
             x1={PAD_L}
-            x2={PAD_L + iw}
+            x2={right}
             y1={y(t)}
             y2={y(t)}
             stroke={t === 0 ? 'var(--muted-foreground)' : 'var(--border)'}
-            strokeWidth={t === 0 ? 1.5 : 1}
           />
           <text x={PAD_L - 8} y={y(t) + 4} textAnchor="end" className={tickClass}>
             {compactNumber(t)}
           </text>
         </g>
       ))}
-      {points.map((p, i) =>
-        labelled(i, points.length, step) ? (
-          <text key={p.key} x={x(i)} y={padT + ih + 18} textAnchor="middle" className={tickClass}>
-            {p.label}
-            {p.partial ? '*' : ''}
+      {axis.map((month, i) =>
+        // Counted from the current month, so it always keeps its name.
+        (i - today) % step === 0 ? (
+          <text key={month.key} x={x(i)} y={bottom + 24} textAnchor="middle" className={tickClass}>
+            {month.text}
           </text>
         ) : null,
       )}
       <line
+        data-level="limit"
         x1={PAD_L}
-        x2={PAD_L + iw}
+        x2={right}
         y1={y(-limit)}
         y2={y(-limit)}
-        stroke="var(--destructive)"
+        stroke="var(--ink-2)"
         strokeWidth="1.5"
         strokeDasharray="6 4"
       />
-      {area !== '' && <path d={area} fill="var(--chart-1)" opacity={0.1} />}
-      {netPoints.length > 0 && (
+      {area !== '' && (
+        <path d={area} fill="var(--state-solid)" style={{ opacity: 'var(--state-area)' }} />
+      )}
+      {line !== null && (
         <path
-          d={netPoints.map(([px, py], i) => `${i ? 'L' : 'M'}${px},${py}`).join(' ')}
-          fill="none"
-          stroke="var(--chart-1)"
-          strokeWidth="2"
-          strokeLinejoin="round"
-          strokeLinecap="round"
+          d={`M${line.x1},${y(0)} L${line.x1},${line.y1} L${line.x2},${line.y2} L${line.x2},${y(0)} Z`}
+          fill="var(--state-solid)"
+          style={{ opacity: 'var(--state-ahead)' }}
         />
       )}
       {stepPath !== '' && (
         <path
+          data-series="contributed"
           d={stepPath}
           fill="none"
-          stroke="var(--chart-3)"
+          stroke="var(--chart-1)"
           strokeWidth="2"
           strokeLinejoin="round"
         />
       )}
-      {last?.net != null && (
+      {last?.contributed != null && (
         <circle
-          cx={x(n - 1)}
-          cy={y(last.net)}
-          r="4.5"
+          cx={x(today)}
+          cy={y(last.contributed)}
+          r="4"
           fill="var(--chart-1)"
           stroke="var(--card)"
           strokeWidth="2"
         />
       )}
-      {last?.contributed != null && (
+      {netPath !== '' &&
+        strokes.map(({ stroke, width }) => (
+          <path
+            key={width}
+            data-series="net-result"
+            d={netPath}
+            fill="none"
+            stroke={stroke}
+            strokeWidth={width}
+            strokeLinejoin="round"
+          />
+        ))}
+      {line !== null && (
+        <g>
+          {strokes.map(({ stroke, width }) => (
+            <line
+              key={width}
+              data-series="projection"
+              x1={line.x1}
+              y1={line.y1}
+              x2={line.x2}
+              y2={line.y2}
+              stroke={stroke}
+              strokeWidth={width}
+              strokeDasharray="3 6"
+              strokeLinecap="round"
+            />
+          ))}
+          <line x1={line.x1} x2={line.x1} y1={32} y2={bottom} stroke="var(--line-strong)" />
+          <text
+            x={apart ? line.x1 : line.x1 - 5}
+            y={26}
+            textAnchor={apart ? 'middle' : 'end'}
+            className={tickClass}
+          >
+            сегодня
+          </text>
+        </g>
+      )}
+      {last?.net != null && (
         <circle
-          cx={x(n - 1)}
-          cy={y(last.contributed)}
-          r="4.5"
-          fill="var(--chart-3)"
-          stroke="var(--card)"
+          cx={x(today)}
+          cy={y(last.net)}
+          r="5.5"
+          fill={cased ? 'var(--state-solid)' : 'var(--state-line)'}
+          stroke={cased ? 'var(--state-line)' : 'var(--card)'}
           strokeWidth="2"
         />
       )}
+      {line !== null && marksEnd && (
+        <g data-mark="limit-end">
+          <line
+            x1={line.x2}
+            x2={line.x2}
+            y1={46}
+            y2={bottom}
+            stroke="var(--state-line)"
+            strokeWidth="1.5"
+          />
+          <text
+            x={endCentred ? line.x2 : line.x1 + 5}
+            y={26}
+            textAnchor={endCentred ? 'middle' : 'start'}
+            className="text-12 font-semibold"
+            style={stateInk}
+          >
+            лимит закончится
+          </text>
+          {iw >= WIDE_PLOT && (
+            <text
+              x={endCentred ? line.x2 : line.x1 + 5}
+              y={40}
+              textAnchor={endCentred ? 'middle' : 'start'}
+              className="text-11"
+              style={stateInk}
+            >
+              {line.endMark}
+            </text>
+          )}
+        </g>
+      )}
+      {line !== null && (
+        <circle
+          cx={line.x2}
+          cy={line.y2}
+          r={marksEnd ? 6 : 4.5}
+          fill="var(--card)"
+          stroke="var(--state-line)"
+          strokeWidth={marksEnd ? 3 : 2.5}
+        />
+      )}
+      {netLabel !== null && (
+        <text
+          x={netLabel.x}
+          y={netLabel.y}
+          textAnchor={netLabel.anchor}
+          className="text-12 font-semibold"
+          style={stateInk}
+        >
+          {labels.net}
+        </text>
+      )}
       {tags.map((tag) => (
         <g key={tag.k}>
-          <text x={PAD_L + iw + 12} y={tag.y - 2} className={labelClass}>
+          <text x={right + 12} y={tag.y - 2} className={labelClass}>
             {tag.k}
           </text>
-          <text x={PAD_L + iw + 12} y={tag.y + 12} className={strongClass}>
+          <text
+            x={right + 12}
+            y={tag.y + 12}
+            className={strongClass}
+            style={tag.state ? stateInk : undefined}
+          >
             {tag.v}
           </text>
         </g>

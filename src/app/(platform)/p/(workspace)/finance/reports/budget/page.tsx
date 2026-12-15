@@ -45,7 +45,7 @@ import {
 /**
  * `/p/finance/reports/budget` «Бюджет BBM» — spec 584 (issue #586), in the `/p`
  * visual language of #703: option A of `design-source/finance/visual-language/`
- * recomposed by #704 (`design-source/finance/budget-header.dc.html`, variant «Б»):
+ * recomposed by #704 (`design-source/finance/budget-header.dc.html`):
  * the header (`BudgetHeader`), then the period switch over the monthly burn and
  * the ranked «Куда ушли деньги». Every number is the finance module's
  * (`getBudgetDashboard`, one §D replay per read, EARS-702); this route only
@@ -502,7 +502,7 @@ function MonthlyBurn({ screen }: { screen: BudgetScreen }) {
     >
       <Legend
         items={[
-          { swatch: 'bg-chart-1', label: 'валовый расход' },
+          { swatch: 'bg-chart-4', label: 'валовый расход' },
           {
             swatch: 'border-2 border-neg bg-neg/35',
             label: 'чистый расход — убыток (после дохода)',
@@ -513,7 +513,7 @@ function MonthlyBurn({ screen }: { screen: BudgetScreen }) {
           ...(averages === null
             ? []
             : [
-                { line: 'border-chart-4', label: `среднее валового за ${monthsText(runway.n)}` },
+                { line: 'border-ink-2', label: `среднее валового за ${monthsText(runway.n)}` },
                 {
                   line: cn('border-dashed', averages.net > 0 ? 'border-neg' : 'border-pos'),
                   label: 'среднее чистого',

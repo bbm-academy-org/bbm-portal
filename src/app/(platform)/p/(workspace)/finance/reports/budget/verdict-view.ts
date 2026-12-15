@@ -5,7 +5,14 @@
  */
 import type { BudgetFigure, KnownVerdict, LimitEnd, VerdictState } from '@/lib/finance'
 
-import { type BudgetScreen, formatMoney, monthGenitive, monthName, monthsText } from './budget-view'
+import {
+  type BudgetScreen,
+  formatMoney,
+  monthGenitive,
+  monthName,
+  monthShort,
+  monthsText,
+} from './budget-view'
 
 export type VerdictRun = { text: string; strong?: true }
 
@@ -13,7 +20,8 @@ export type VerdictView = {
   tone: VerdictState | 'none'
   /** The state's name beside its icon; the colour never stands alone. */
   word: string
-  trend: 'down' | 'up' | 'flat'
+  /** `easing` is a loss that shrinks: still down, and bending. */
+  trend: 'down' | 'up' | 'flat' | 'easing'
   /** The word beside the net result; null without a verdict or where it would contradict the sign. */
   resultBadge: string | null
   headline: string
@@ -26,10 +34,13 @@ export type VerdictView = {
   fixes: { label: string; value: string; note: string }[]
   /** «в середине февраля 2027» and its equivalents, for the runway panel. */
   end: string | null
+  /** «середина фев.» — the same end, short enough for the chart's mark. */
+  endMark: string | null
   /** «меньше 3 месяцев» — the runway panel's line beside its icon. */
   runwayBand: string | null
 }
 
+const PART = { start: 'начало', middle: 'середина', end: 'конец' } as const
 const PART_IN = { start: 'в начале', middle: 'в середине', end: 'в конце' } as const
 const PART_UNTIL = { start: 'до начала', middle: 'до середины', end: 'до конца' } as const
 const BAND = {
@@ -80,6 +91,7 @@ export function verdictView(screen: BudgetScreen): VerdictView {
     fixTitle: null,
     fixes: [],
     end: null,
+    endMark: null,
     runwayBand: null,
   }
 }
@@ -103,13 +115,14 @@ function knownView(screen: BudgetScreen, verdict: KnownVerdict): VerdictView {
     tone: state,
     word,
     resultBadge: state === 'calm' && stillNegative ? null : word,
-    trend: loses && state === 'red' ? 'down' : direction === 'even' ? 'flat' : 'up',
+    trend: loses ? (state === 'red' ? 'down' : 'easing') : direction === 'even' ? 'flat' : 'up',
     headline: headlineOf(verdict, pace),
     sentence: spaced(sentenceOf(screen, verdict)),
     basis: basisOf(verdict),
     provisional: verdict.provisional,
     ...fixesOf(screen, verdict),
     end: endIn(verdict.limitEnd),
+    endMark: endMark(verdict.limitEnd),
     runwayBand: BAND[verdict.runwayBand],
   }
 }
@@ -131,7 +144,8 @@ function sentenceOf(screen: BudgetScreen, verdict: KnownVerdict): VerdictRun[] {
     const noIncome = verdict.income.status === 'known' && verdict.income.amount === 0n
     if (state === 'amber') runs.push({ text: change }, { text: 'Но бюджет ещё в минусе.' })
     runs.push(...endSentence(limitEnd, state === 'red' ? 'Если ничего не менять, лимит' : 'Лимит'))
-    if (state === 'red') runs.push(...(noIncome ? [{ text: 'Дохода нет.' }] : []), { text: change })
+    if (state === 'red')
+      runs.push(...(noIncome ? [{ text: noIncomeText(screen, verdict) }] : []), { text: change })
     if (causes.includes('lossTrendUnknown'))
       runs.push({ text: 'Сокращается ли убыток, будет видно после трёх полных месяцев.' })
     return runs
@@ -155,6 +169,14 @@ function sentenceOf(screen: BudgetScreen, verdict: KnownVerdict): VerdictRun[] {
   return runs
 }
 
+/** The pace sees only the averaged months: earlier income does not make «нет» true. */
+function noIncomeText({ dashboard }: BudgetScreen, { averagedMonths }: KnownVerdict): string {
+  const { income } = dashboard.money
+  return income.status === 'known' && income.amount === 0n
+    ? 'Дохода нет.'
+    : `Дохода за ${monthsText(averagedMonths.length)} не было.`
+}
+
 function changeText(screen: BudgetScreen, { monthOnMonth }: KnownVerdict): string {
   if (monthOnMonth === null) return 'Сравнить не с чем: полный месяц пока один.'
   const { month, previous, direction } = monthOnMonth
@@ -176,6 +198,12 @@ function endIn(end: LimitEnd): string | null {
     case 'never':
       return null
   }
+}
+
+function endMark(end: LimitEnd): string | null {
+  if (end.kind !== 'date') return null
+  const month = monthShort(end.date)
+  return `${PART[end.part]} ${month}${month === monthName(end.date) ? '' : '.'}`
 }
 
 function endSentence(end: LimitEnd, subject: string): VerdictRun[] {

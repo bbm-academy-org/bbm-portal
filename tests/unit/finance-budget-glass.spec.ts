@@ -33,12 +33,13 @@ import {
   SIDE_TRACK,
 } from '@/app/(platform)/p/(workspace)/finance/reports/budget/dynamics-layout'
 
-function render(remainPct: number | null, over = false) {
+function render(remainPct: number | null, over = false, calm = false) {
   const html = renderToStaticMarkup(
     createElement(BudgetGlass, {
       headline: createElement('span', null, 'headline'),
       remainPct,
       over,
+      calm,
       meterValueText: 'план 5, факт 4',
       plan: createElement('span', null, 'P'),
       fact: createElement('span', null, 'F'),
@@ -87,6 +88,18 @@ describe('BudgetGlass composition', () => {
   })
 })
 
+describe('EARS-747: the colour of the glass', () => {
+  const fill = (calm: boolean) =>
+    render(60, false, calm).querySelector('[data-testid="budget-glass-fill"]')!.className
+
+  it('EARS-747: is blue while the state is calm and the state’s own otherwise', () => {
+    expect(fill(true)).toContain('bg-series-1')
+    expect(fill(true)).not.toContain('state')
+    expect(fill(false)).toContain('bg-state-solid')
+    expect(fill(false)).not.toContain('series-1')
+  })
+})
+
 describe('BudgetGlass legend levels', () => {
   it('splits the legend at the fill line: plan and fact share the spent part, rest starts at the fill', () => {
     expect(glassZones(19.8)).toEqual({ plan: 40.1, fact: 40.1, rest: 19.8 })
@@ -117,7 +130,7 @@ describe('BudgetGlass legend levels', () => {
     }
     const tickOf = (i: number) => groups[i]!.querySelector('[data-testid="budget-glass-tick"]')!
     expect(tickOf(0).className).toContain('border-dashed') // the rim is dashed
-    expect(tickOf(2).className).toContain('border-series-1') // the fill line
+    expect(tickOf(2).className).toContain('border-line-strong') // the fill line, whatever its colour
   })
 })
 
@@ -162,6 +175,8 @@ describe('charts drawn at the size of their card (fix round 6)', () => {
           createElement(WaterlineSvg, {
             points: months(12).map((m) => ({ ...m, contributed: m.gross })),
             limit: 1000,
+            label: 'Накопленный результат',
+            projection: null,
             labels: { net: '1', contributed: '2', limit: '3' },
             width,
             height,

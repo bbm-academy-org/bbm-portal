@@ -40,7 +40,7 @@ function render(gross: number, net: number) {
     Number(doc.querySelector(`line${selector}`)!.getAttribute('y1'))
   return {
     textY,
-    grossLine: lineY('[stroke="var(--chart-4)"]'),
+    grossLine: lineY('[data-level="gross"]'),
     netLine: lineY('[data-level="net"]'),
   }
 }

@@ -53,7 +53,11 @@ const PLUS: KnownVerdict = {
   fix: { ...NO_FIX, margin: rub(500_000) },
 }
 
-function words(verdict: BudgetVerdict, netResult: BudgetFigure = rub(0)) {
+function words(
+  verdict: BudgetVerdict,
+  netResult: BudgetFigure = rub(0),
+  incomeSinceStart: BudgetFigure = rub(0),
+) {
   const view = verdictView(
     budgetScreen({
       currency: 'RUB',
@@ -62,6 +66,7 @@ function words(verdict: BudgetVerdict, netResult: BudgetFigure = rub(0)) {
       precisions: new Map([['RUB', 2]]),
       verdict,
       netResult,
+      money: { income: incomeSinceStart },
     } as unknown as BudgetDashboardView),
   )
   const plain = (text: string) => text.replace(/\u00a0/g, ' ')
@@ -93,6 +98,14 @@ describe('EARS-742: the verdict in words', () => {
       runwayBand: 'меньше 3 месяцев',
     })
     expect(view.sentence.filter((run) => run.strong)).toHaveLength(1)
+  })
+
+  it('EARS-742: income before the averaged months is not denied', () => {
+    const { text } = words(LOSS, rub(-3_000_000), rub(100_000))
+    expect(text).toContain('Дохода за 3 мес. не было.')
+    expect(text).not.toContain('Дохода нет.')
+    // and a loss with income in the averaged months says neither
+    expect(words({ ...LOSS, income: rub(100_000) }).text).not.toContain('Дохода')
   })
 
   it('EARS-742: a budget in the black names its margin and asks for nothing', () => {

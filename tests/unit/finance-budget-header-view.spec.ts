@@ -1,6 +1,6 @@
 /**
  * The budget dashboard's header on screen (spec 584 §I, issue #704; the picked
- * frame is `design-source/finance/budget-header.dc.html`, variant «Б»): the five
+ * frame is `design-source/finance/budget-header.dc.html`): the verdict band, the five
  * figures in their order, the net result as a loss, the runway with what it is
  * computed from, and every state the frame does not draw. Synthetic amounts only.
  */
@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest'
 import { MonthlyBurnSvg } from '@/app/(platform)/p/(workspace)/finance/reports/budget/BudgetCharts'
 import { BudgetHeader } from '@/app/(platform)/p/(workspace)/finance/reports/budget/BudgetHeader'
 import { budgetScreen } from '@/app/(platform)/p/(workspace)/finance/reports/budget/budget-view'
-import type { BudgetDashboardView, BudgetFigure } from '@/lib/finance'
+import type { BudgetDashboardView, BudgetFigure, BudgetVerdict, KnownVerdict } from '@/lib/finance'
 
 const rub = (roubles: number): BudgetFigure => ({
   status: 'known',
@@ -19,7 +19,64 @@ const rub = (roubles: number): BudgetFigure => ({
 })
 const withheld = (code: string): BudgetFigure => ({ status: 'withheld', currencies: [code] })
 
+/** The verdict that belongs to the figures below: 800 000 ₽ a month, 2,0 months left. */
+const LOSS = {
+  status: 'known',
+  state: 'red',
+  direction: 'loses',
+  causes: ['runwayUnder3', 'lossNotShrinking'],
+  provisional: false,
+  pace: rub(-800_000),
+  spend: rub(800_000),
+  spendBasis: 'last',
+  income: rub(0),
+  averagedMonths: ['2026-09', '2026-10', '2026-11'],
+  monthOnMonth: {
+    month: '2026-11',
+    previous: '2026-10',
+    direction: 'worse',
+    amount: rub(-200_000),
+  },
+  coveredSince: null,
+  runwayBand: 'under3',
+  limitEnd: { kind: 'date', date: '2027-02-14', part: 'middle' },
+  fix: {
+    income: { from: rub(800_000), now: rub(0) },
+    spend: { upTo: rub(266_666), now: rub(800_000) },
+    limit: null,
+    margin: null,
+  },
+  projection: { monthsAhead: 2, date: '2027-02-14', value: rub(-6_000_000), reachesLimitEnd: true },
+} satisfies KnownVerdict
+const AMBER: KnownVerdict = {
+  ...LOSS,
+  state: 'amber',
+  causes: ['lossShrinking'],
+  monthOnMonth: { ...LOSS.monthOnMonth, direction: 'better', amount: rub(200_000) },
+  runwayBand: 'under6',
+}
+const CALM: KnownVerdict = {
+  ...LOSS,
+  state: 'calm',
+  direction: 'earns',
+  causes: [],
+  pace: rub(500_000),
+  income: rub(1_300_000),
+  coveredSince: '2026-11',
+  runwayBand: 'enough',
+  limitEnd: { kind: 'date', date: '2027-09-14', part: 'middle' },
+  fix: { income: null, spend: null, limit: null, margin: rub(500_000) },
+  projection: { monthsAhead: 3, date: '2027-03-14', value: rub(1_900_000), reachesLimitEnd: false },
+}
+const NONE: BudgetVerdict = {
+  status: 'none',
+  reason: { kind: 'needMonth' },
+  limitBlock: null,
+}
+
 type Overrides = {
+  verdict?: BudgetVerdict
+  display?: { currency: string; converted: boolean }
   glass?: Record<string, unknown>
   runway?: Record<string, unknown>
   money?: Record<string, unknown>
@@ -46,8 +103,12 @@ function dashboard(over: Overrides = {}): BudgetDashboardView {
     currency: 'RUB',
     startsOn: '2026-05-01',
     today: '2026-12-14',
-    display: { currency: 'RUB', converted: false },
-    precisions: new Map([['RUB', 2]]),
+    display: over.display ?? { currency: 'RUB', converted: false },
+    verdict: over.verdict ?? LOSS,
+    precisions: new Map([
+      ['RUB', 2],
+      ['USD', 2],
+    ]),
     months: [month('2026-10', 600_000), month('2026-11', 800_000), month('2026-12', 1, 'current')],
     waterline: [
       point('2026-10', -3_300_000),
@@ -161,23 +222,30 @@ describe('EARS-733: the first row', () => {
 })
 
 describe('EARS-733: the net result', () => {
-  it('EARS-733: is a loss in words and in the loss colour while negative', () => {
+  it('EARS-733: is a loss in words, with its minus and in the colour of a losing state', () => {
     const host = render()
     const panel = host.querySelector('[data-testid="budget-net-result"]')!
     expect(text(panel)).toContain('Результат с начала бюджета')
     expect(text(panel)).toContain('убыток')
     expect(text(panel)).toContain('доход 0 ₽ − потрачено 4 200 000 ₽')
-    expect(panel.querySelector('[data-headline]')!.className).toContain('text-neg')
+    expect(panel.querySelector('[data-headline]')!.textContent).toMatch(/^−/)
+    expect(panel.querySelector('[data-headline]')!.className).toContain('text-state-ink')
+    expect(panel.getAttribute('data-verdict')).toBe('red')
   })
 
-  it('EARS-733: carries neither the word nor the colour at zero or above', () => {
-    for (const roubles of [0, 70_000]) {
-      const panel = render({ netResult: rub(roubles) }).querySelector(
+  it('EARS-733: carries neither the word nor the colour of a loss once the state is calm', () => {
+    for (const [roubles, figure] of [
+      [0, '0 ₽'],
+      [70_000, '+70 000 ₽'],
+    ] as const) {
+      const panel = render({ netResult: rub(roubles), verdict: CALM }).querySelector(
         '[data-testid="budget-net-result"]',
       )!
       expect(text(panel)).not.toContain('убыток')
-      expect(panel.querySelector('[data-headline]')!.className).not.toContain('text-neg')
-      expect(panel.className).not.toContain('border-neg')
+      expect(text(panel)).toContain('плюс')
+      expect(text(panel.querySelector('[data-headline]'))).toBe(figure)
+      expect(panel.getAttribute('data-verdict')).toBe('calm')
+      expect(panel.innerHTML).not.toMatch(/--neg|text-neg|border-neg/)
     }
   })
 
@@ -185,6 +253,183 @@ describe('EARS-733: the net result', () => {
     // only December is in the period of this dashboard
     const chart = at(render(), 'budget-waterline')
     for (const month of ['окт', 'ноя', 'дек']) expect(chart).toContain(month)
+  })
+})
+
+describe('EARS-742: the verdict band', () => {
+  const band = (verdict: BudgetVerdict) =>
+    render({ verdict }).querySelector('[data-testid="budget-verdict"]')!
+
+  it('EARS-742: opens the header, before the first row', () => {
+    const host = render()
+    expect([...host.children].slice(0, 2).map((e) => e.getAttribute('data-testid'))).toEqual([
+      'budget-verdict',
+      'budget-money',
+    ])
+  })
+
+  it('EARS-742: gives the icon, the word, the headline, the end, the basis and the fixes', () => {
+    const red = band(LOSS)
+    expect(red.querySelector('svg')!.getAttribute('aria-hidden')).not.toBeNull()
+    expect(text(red.querySelector('#budget-verdict-word'))).toBe('убыток')
+    expect(text(red.querySelector('h2'))).toBe('Бюджет теряет 800 000 ₽ в месяц')
+    expect(text(red.querySelector('b'))).toBe('в середине февраля 2027. ')
+    expect(text(red)).toContain('Темп — средний доход за 3 мес. минус больший из расходов')
+    expect(text(red.querySelector('h3'))).toBe('Что это исправит')
+    expect([...red.querySelectorAll('dl > div')].map(text)).toEqual([
+      'Доход от 800 000 ₽ в месяцсейчас 0 ₽ · убыток перестанет расти',
+      'Расход до 266 666 ₽ в месяцсейчас 800 000 ₽ · лимита хватит на полгода',
+    ])
+  })
+
+  it('EARS-742: is a region named by its state and its headline', () => {
+    const red = band(LOSS)
+    expect(red.tagName).toBe('SECTION')
+    expect(red.getAttribute('aria-labelledby')).toBe('budget-verdict-word budget-verdict-title')
+  })
+
+  it.each([
+    ['red', LOSS, 'убыток', 'Бюджет теряет'],
+    ['amber', AMBER, 'выравниваемся', 'Убыток сокращается'],
+    ['calm', CALM, 'плюс', 'Бюджет зарабатывает'],
+    ['none', NONE, 'нет вывода', 'Вывода пока нет'],
+  ])('EARS-744: state %s has its own word, headline and icon', (tone, verdict, word, title) => {
+    const own = band(verdict)
+    expect(own.getAttribute('data-verdict')).toBe(tone)
+    expect(text(own.querySelector('#budget-verdict-word'))).toBe(word)
+    expect(text(own.querySelector('h2'))).toContain(title)
+    const others = [LOSS, AMBER, CALM, NONE].filter((other) => other !== verdict)
+    const icon = own.querySelector('svg')!.innerHTML
+    for (const other of others) expect(band(other).querySelector('svg')!.innerHTML).not.toBe(icon)
+  })
+
+  it('EARS-746: without a verdict shows no fix, no badge and no projection', () => {
+    const host = render({
+      verdict: NONE,
+      runway: { case: 'needMonth', months: null, divisor: null, n: 0, last: null },
+    })
+    expect(host.querySelector('[data-testid="budget-verdict"] h3')).toBeNull()
+    expect(text(host.querySelector('[data-testid="budget-verdict"]'))).not.toContain('Темп')
+    for (const id of ['budget-net-result', 'budget-runway'])
+      expect(host.querySelector(`[data-testid="${id}"]`)!.getAttribute('data-verdict')).toBe('none')
+    expect(at(host, 'budget-net-result')).toMatch(/^Результат с начала бюджета−4 200 000 ₽/)
+    expect(host.querySelector('[data-series="projection"]')).toBeNull()
+  })
+
+  it('EARS-746: a provisional figure marks the band and keeps the verdict', () => {
+    const marked = band({ ...LOSS, provisional: true })
+    expect(text(marked)).toContain('убытокпредварительноБюджет теряет 800 000 ₽ в месяц')
+    expect(text(band(LOSS))).not.toContain('предварительно')
+  })
+
+  it('EARS-746: another display currency changes the amounts and no word, state or date', () => {
+    const inCurrency = (currency: string) =>
+      render({ display: { currency, converted: currency !== 'RUB' } }).querySelector(
+        '[data-testid="budget-verdict"]',
+      )!
+    const usd = inCurrency('USD')
+    expect(text(usd)).toContain('Бюджет теряет 800 000 $ в месяц')
+    expect(text(usd)).not.toContain('₽')
+    const bare = (element: Element) => text(element).replace(/\d[\d ]* [₽$]/g, '#')
+    expect(bare(usd)).toBe(bare(inCurrency('RUB')))
+    expect(usd.getAttribute('data-verdict')).toBe('red')
+  })
+})
+
+describe('EARS-745: the projection', () => {
+  const chart = (over?: Overrides) => {
+    const svg = render(over).querySelector('[data-testid="budget-waterline"] svg')!
+    const line = svg.querySelector('[data-series="projection"]')
+    const num = (element: Element | null, name: string) => Number(element!.getAttribute(name))
+    return { svg, line, num }
+  }
+
+  it('EARS-745: is one dashed line from today to the end of the limit, which it marks', () => {
+    const { svg, line, num } = chart()
+    expect(svg.querySelectorAll('[data-series="projection"]')).toHaveLength(1)
+    expect(line!.getAttribute('stroke-dasharray')).not.toBeNull()
+    const limit = svg.querySelector('[data-level="limit"]')
+    // no income: spent grows by exactly the remaining limit
+    expect(num(line, 'y2')).toBeCloseTo(num(limit, 'y1'))
+    const mark = svg.querySelector('[data-mark="limit-end"]')!
+    expect(num(mark.querySelector('line'), 'x1')).toBe(num(line, 'x2'))
+    expect(text(mark)).toBe('лимит закончитсясередина фев.')
+    expect(svg.getAttribute('aria-label')).toContain('лимит закончится в середине февраля 2027')
+    expect(text(svg)).toContain('сегодня')
+    expect(at(render(), 'budget-net-result')).toContain('если темп не изменится')
+  })
+
+  it('EARS-745: ends three months ahead, with its value and no mark, where the limit lasts longer', () => {
+    const { svg, line, num } = chart({ verdict: CALM })
+    // three past months and three ahead share the axis evenly
+    const month = num(svg.querySelector('[data-level="limit"]'), 'x2') - 64
+    expect(num(line, 'x2') - num(line, 'x1')).toBeCloseTo(month / 2)
+    expect(svg.querySelector('[data-mark="limit-end"]')).toBeNull()
+    expect(text(svg)).toContain('через 3 мес.≈ +1,9 млн')
+    for (const label of ['янв', 'фев', 'мар']) expect(text(svg)).toContain(label)
+    expect(svg.getAttribute('aria-label')).toContain('лимит за это время не закончится')
+  })
+
+  it('EARS-745: is absent where there is nothing to project', () => {
+    const host = render({ verdict: { ...LOSS, projection: null } })
+    expect(host.querySelector('[data-series="projection"]')).toBeNull()
+    expect(at(host, 'budget-net-result')).not.toContain('если темп не изменится')
+    expect(at(host, 'budget-waterline')).not.toContain('янв')
+  })
+})
+
+describe('EARS-747: what each colour means', () => {
+  const tiles = (over?: Overrides) =>
+    [...render(over).querySelector('[data-testid="budget-money"]')!.children].map(
+      (tile) => tile.querySelector('[class*="--tile:"]') ?? tile,
+    )
+  const colour = (tile: Element) => /--tile:var\((--[a-z-]+)\)/.exec(tile.className)?.[1] ?? null
+
+  it('EARS-747: the five tiles carry their own colour, each with an icon', () => {
+    const row = tiles({ money: { income: rub(50_000) } })
+    expect(row.map(colour)).toEqual(['--brand', '--pos-solid', '--neg', '--warn-solid', '--cash'])
+    for (const tile of row) expect(tile.querySelector('[aria-hidden] svg')).not.toBeNull()
+  })
+
+  it('EARS-747: zero income is neutral, dashed and said in words', () => {
+    const income = tiles()[1]!
+    expect(colour(income)).toBeNull()
+    expect(income.className).toContain('border-dashed')
+    expect(income.innerHTML).not.toContain('text-pos')
+    expect(text(income)).toContain('дохода нет')
+  })
+
+  it('EARS-747: the line, the area, the projection and the badge follow the state', () => {
+    for (const [tone, verdict] of [
+      ['red', LOSS],
+      ['amber', AMBER],
+      ['calm', CALM],
+    ] as const) {
+      const panel = render({
+        verdict,
+        netResult: rub(tone === 'calm' ? 400_000 : -4_200_000),
+      }).querySelector('[data-testid="budget-net-result"]')!
+      expect(panel.getAttribute('data-verdict')).toBe(tone)
+      for (const series of ['net-result', 'projection'])
+        expect(panel.querySelector(`[data-series="${series}"]`)!.getAttribute('stroke')).toBe(
+          'var(--state-line)',
+        )
+      expect(panel.querySelector('path[fill="var(--state-solid)"]')).not.toBeNull()
+      expect(panel.querySelector('[class*="border-state-line"] svg')).not.toBeNull()
+    }
+  })
+
+  it('EARS-747: the glass is blue while calm and the state’s colour otherwise', () => {
+    const fill = (verdict: BudgetVerdict) =>
+      render({ verdict }).querySelector('[data-testid="budget-glass-fill"]')!.className
+    expect(fill(CALM)).toContain('bg-series-1')
+    for (const verdict of [LOSS, AMBER, NONE]) expect(fill(verdict)).toContain('bg-state-solid')
+  })
+
+  it('EARS-747: leaves the badge out while calm and still negative', () => {
+    const panel = at(render({ verdict: CALM }), 'budget-net-result')
+    expect(panel).not.toContain('плюс')
+    expect(panel).toContain('−4 200 000 ₽')
   })
 })
 
@@ -197,8 +442,9 @@ describe('EARS-734: the runway panel', () => {
     expect(panel).toMatch(/Свободно1 600 000 ₽/)
     expect(panel).toMatch(/Расход за ноябрь800 000 ₽/)
     expect(panel).not.toContain('Средний расход')
-    expect(panel).toContain('второй — среднее за 3 мес., 650 000 ₽')
-    expect(panel).toContain('в расчёт он не входит')
+    expect(panel).toContain(
+      'Свободный остаток делим на больший расход: ноябрь 800 000 ₽ или среднее за 3 мес. 650 000 ₽. Доход лимит не пополняет.',
+    )
   })
 
   it('EARS-734: names the trailing average as the burn when that is what it divided by', () => {
@@ -215,7 +461,7 @@ describe('EARS-734: the runway panel', () => {
     )
     expect(panel).toMatch(/Средний расход за 3 мес\.650 000 ₽/)
     expect(panel).not.toContain('Расход за ноябрь')
-    expect(panel).toContain('второй — ноябрь, 300 000 ₽')
+    expect(panel).toContain('больший расход: среднее за 3 мес. 650 000 ₽ или ноябрь 300 000 ₽.')
   })
 
   it.each([
@@ -231,7 +477,7 @@ describe('EARS-734: the runway panel', () => {
     expect(panel).toContain(words)
     expect(panel).not.toContain('при текущем темпе')
     expect(panel).not.toContain('≈')
-    expect(panel).not.toContain('Делим')
+    expect(panel).not.toContain('делим')
   })
 
   it('EARS-734: with no complete month asks for one and names no burn', () => {
@@ -290,6 +536,12 @@ describe('EARS-733: net burn in the monthly chart', () => {
     expect(netBar(svg(-20))).toContain('stroke="var(--pos)"')
     expect(netBar(svg(-20))).not.toContain('--neg')
     expect(svg(0)).not.toContain('data-series="net"')
+  })
+
+  it('EARS-747: draws gross spend in the neutral series, never as a result', () => {
+    const gross = /<path(?![^>]*data-series)[^>]*>/.exec(svg(100))![0]
+    expect(gross).toContain('fill="var(--chart-4)"')
+    expect(gross).not.toMatch(/--(neg|pos)/)
   })
 
   it('EARS-711: is dashed and unfilled in an incomplete month', () => {

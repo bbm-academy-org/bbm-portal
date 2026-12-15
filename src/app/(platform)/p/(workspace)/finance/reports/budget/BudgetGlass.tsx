@@ -20,11 +20,13 @@ export function glassZones(remainPct: number | null): { plan: number; fact: numb
 function Vessel({
   remainPct,
   over,
+  calm,
   meterValueText,
   className,
 }: {
   remainPct: number | null
   over: boolean
+  calm: boolean
   meterValueText: string
   className?: string
 }) {
@@ -47,7 +49,10 @@ function Vessel({
       {remainPct !== null && (
         <div
           data-testid="budget-glass-fill"
-          className="absolute inset-x-0 bottom-0 bg-series-1"
+          className={cn(
+            'absolute inset-x-0 bottom-0 border-t-2',
+            calm ? 'border-series-1 bg-series-1' : 'border-state-line bg-state-solid',
+          )}
           style={{ height: `${zones.rest}%` }}
         />
       )}
@@ -111,6 +116,7 @@ export function BudgetGlass({
   headline,
   remainPct,
   over,
+  calm,
   meterValueText,
   plan,
   fact,
@@ -121,6 +127,8 @@ export function BudgetGlass({
   /** Share of the limit still in the glass, 0–100; null when there is no limit to measure. */
   remainPct: number | null
   over: boolean
+  /** A calm verdict fills the glass blue; otherwise it takes the state's colour (EARS-747). */
+  calm: boolean
   meterValueText: string
   plan: React.ReactNode
   fact: React.ReactNode
@@ -145,7 +153,7 @@ export function BudgetGlass({
           data-testid="budget-glass-instrument"
           className="grid grid-cols-[clamp(88px,32cqw,128px)_minmax(0,1fr)] gap-x-5"
         >
-          <Vessel remainPct={remainPct} over={over} meterValueText={meterValueText} />
+          <Vessel remainPct={remainPct} over={over} calm={calm} meterValueText={meterValueText} />
           <dl data-testid="budget-glass-legend" className="flex flex-col text-12 text-ink-3">
             <Level grow={zones.plan} tick="border-dashed border-line-strong">
               {plan}
@@ -153,7 +161,7 @@ export function BudgetGlass({
             <Level grow={zones.fact} tick="border-line-strong">
               {fact}
             </Level>
-            <Level grow={zones.rest} tick="border-series-1">
+            <Level grow={zones.rest} tick="border-line-strong">
               {rest}
             </Level>
           </dl>
