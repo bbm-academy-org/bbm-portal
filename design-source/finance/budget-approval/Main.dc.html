@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Бюджет: черновик и согласование</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="kit/kit.css">
+<link rel="stylesheet" href="kit/board.css">
+<link rel="stylesheet" href="kit/combined.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="bbm bud cmb" data-theme="{{ theme }}">
+<div class="pick-bar"><span>Экран</span><span class="seg"><sc-for list="{{ segS }}" as="s" hint-placeholder-count="3"><button class="{{ s.k }}" aria-pressed="{{ s.on }}" onClick="{{ s.go }}">{{ s.t }}</button></sc-for></span><sc-if value="{{ isDraft }}" hint-placeholder-val="{{ true }}"><span>Черновик</span><span class="seg"><sc-for list="{{ segE }}" as="s" hint-placeholder-count="3"><button class="{{ s.k }}" aria-pressed="{{ s.on }}" onClick="{{ s.go }}">{{ s.t }}</button></sc-for></span></sc-if><span>Тема</span><span class="seg"><sc-for list="{{ segT }}" as="s" hint-placeholder-count="3"><button class="{{ s.k }}" aria-pressed="{{ s.on }}" onClick="{{ s.go }}">{{ s.t }}</button></sc-for></span><span class="sp"></span><a href="Archive-ABC.dc.html">Архив: варианты A, B, C</a><span>Имена и суммы вымышлены</span></div>
+<div class="app">
+<aside class="side"><div>
+<nav aria-label="Разделы"><div class="grp">Финансы</div><a href="#">Обзор</a><a href="#" class="on">Бюджет</a><a href="#">Операции</a><a href="#">Заявки</a><a href="#">Курс против рынка</a><a href="#">Справочники</a><div class="grp">Платформа</div><a href="#">Главная</a><a href="#">Часы</a><a href="#">OKR</a><a href="#">Процессы</a></nav>
+<div class="who"><span class="av">{{ me.ini }}</span><span class="sp">{{ me.n }}<br><span class="t12 muted">{{ me.r }}</span></span></div>
+</div></aside>
+<main style="min-width:0">
+<header class="head wrap"><div><h1>Зимний цикл (пример)</h1><div class="sub">11 января – 31 марта 2027 · автор бюджета Игорь Набросков · версия 1</div></div><span class="chip {{ stK }}">{{ st }}</span><span class="sp"></span><sc-if value="{{ isDraft }}" hint-placeholder-val="{{ true }}"><button class="btn out">Сохранить черновик</button><button class="btn pri" onClick="{{ open }}">Открыть голосование</button></sc-if></header>
+<div class="body">
+<sc-if value="{{ stop }}" hint-placeholder-val="{{ true }}"><div class="note w row wrap" role="alert"><span class="sp" style="min-width:260px">{{ stopT }}</span><sc-if value="{{ canRes }}" hint-placeholder-val="{{ true }}"><button class="btn out sm" onClick="{{ toRes }}">Отправить остаток в «Резерв»</button></sc-if><button class="btn out sm" onClick="{{ toSum }}">Сделать общую сумму равной сумме статей</button></div></sc-if>
+<section class="panel hero"><div class="figs"><sc-for list="{{ kpi }}" as="k" hint-placeholder-count="3"><div class="fg {{ k.c }}"><span class="l">{{ k.l }}</span><span class="f">{{ k.f }}</span><span class="s">{{ k.s }}</span></div></sc-for><sc-if value="{{ isDraft }}" hint-placeholder-val="{{ true }}"><div class="fg tot"><label class="l" for="total">Общая сумма</label><span class="in"><input id="total" inputmode="numeric" value="{{ totalV }}" onChange="{{ setTotal }}" onBlur="{{ totalSet }}" onKeyDown="{{ totalKey }}"><span class="muted">₽</span></span><sc-if value="{{ totalErr }}" hint-placeholder-val="{{ false }}"><span class="t12 warn" role="alert">{{ totalErr }}</span></sc-if></div></sc-if></div><div class="rbh"><h2>{{ ribT }}</h2><span class="t13 ink2">{{ ribH }}</span></div>
+<div class="ribw" ref="{{ ribRef }}"><div class="rib"><sc-for list="{{ segs }}" as="x" hint-placeholder-count="3"><button class="sg {{ x.sk }}" style="width: {{ x.segW }}" onClick="{{ x.pick }}" aria-pressed="{{ x.sel }}" title="{{ x.say }}" aria-label="{{ x.say }}"><span class="box"><span class="tx"><span class="no">{{ x.no }}</span><span class="nm">{{ x.name }}</span><span class="am">{{ x.amtF }}</span><span class="mk">{{ x.markR }}</span></span></span></button></sc-for><sc-if value="{{ hasFree }}" hint-placeholder-val="{{ true }}"><button class="sg free {{ freeK }}" style="width: {{ freeW }}" onClick="{{ freePick }}" aria-pressed="{{ freeSel }}" title="Не распределено: {{ freeF }}" aria-label="Не распределено: {{ freeF }}"><span class="box"><span class="tx"><span class="nm">Не распределено</span><span class="am">{{ freeF }}</span><span class="mk">{{ freeP }}</span></span></span></button></sc-if></div><sc-for list="{{ edges }}" as="e" hint-placeholder-count="3"><button class="edg {{ e.k }}" style="left: {{ e.left }}" role="slider" aria-label="{{ e.lab }}" aria-valuemin="0" aria-valuemax="{{ e.max }}" aria-valuenow="{{ e.now }}" aria-valuetext="{{ e.say }}" title="{{ e.lab }}" onPointerDown="{{ e.drag }}" onKeyDown="{{ e.keys }}" onBlur="{{ blur }}"></button></sc-for></div>
+<sc-if value="{{ hasKey }}" hint-placeholder-val="{{ true }}"><div class="keyl"><sc-for list="{{ keyL }}" as="q" hint-placeholder-count="3"><span><i class="sw st {{ q.k }}"></i>{{ q.t }} <b class="nw">{{ q.f }}</b></span></sc-for></div></sc-if><sc-if value="{{ isDraft }}" hint-placeholder-val="{{ true }}"><div class="mv"><label class="fs am"><span>Переместить</span><span class="in"><input inputmode="numeric" value="{{ mvT }}" onChange="{{ setMv }}" onBlur="{{ mvBlur }}" onKeyDown="{{ mvKey }}"><span class="muted">₽</span><button class="link" onClick="{{ mvAll }}">всё</button></span></label><label class="fs"><span>Откуда</span><span class="in"><select id="mfrom" value="{{ mF }}" onChange="{{ setFrom }}"><sc-for list="{{ mFrom }}" as="o" hint-placeholder-count="3"><option value="{{ o.id }}">{{ o.t }}</option></sc-for></select><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></span></label><label class="fs"><span>Куда</span><span class="in"><select id="mto" value="{{ mT }}" onChange="{{ setTo }}"><sc-for list="{{ mTo }}" as="o" hint-placeholder-count="3"><option value="{{ o.id }}">{{ o.t }}</option></sc-for></select><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></span></label><button class="btn pri" disabled="{{ mNo }}" onClick="{{ doMove }}">Переместить</button><div class="mvs"><span class="{{ mSayK }}">{{ mSay }}</span><sc-if value="{{ hasLast }}" hint-placeholder-val="{{ true }}"><span class="lst" role="status">Последнее: {{ lastT }} <button class="link" onClick="{{ undo }}">Отменить</button></span></sc-if></div></div></sc-if><sc-if value="{{ isVote }}" hint-placeholder-val="{{ true }}"><div class="strip"><div class="col" style="flex:1 1 260px"><span class="b">Ваш голос по всему бюджету</span><span class="t12 ink2">{{ wholeH }}</span></div><button class="btn pri" onClick="{{ allYes }}">{{ allYesL }}</button><button class="btn out" onClick="{{ allObj }}">Возражаю против бюджета целиком</button>
+<sc-if value="{{ allAsk }}" hint-placeholder-val="{{ true }}"><div style="flex:1 0 100%" class="row"><span class="in"><input aria-label="Причина возражения против всего бюджета" placeholder="Причина, обязательно" value="{{ allTxt }}" onChange="{{ setAllTxt }}"></span><button class="btn out" disabled="{{ allEmpty }}" onClick="{{ sendAll }}">Отправить</button></div></sc-if></div></sc-if></section><div class="gm {{ gk }}"><div class="col" style="min-width:0"><sc-if value="{{ isDraft }}" hint-placeholder-val="{{ true }}"><section class="panel"><div class="ph cph"><h2>Статьи</h2><span class="sp"></span><div class="cp"><label class="fs"><span>Разницу в строке брать из и возвращать в</span><span class="in"><select id="cp" value="{{ cp }}" onChange="{{ setCp }}"><sc-for list="{{ cpO }}" as="o" hint-placeholder-count="3"><option value="{{ o.id }}">{{ o.t }}</option></sc-for></select><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></span></label></div></div><table class="tb bt rc dt"><thead><tr><th scope="col" class="" style="width: 25%">Статья</th><th scope="col" class="" style="width: 33%">Ползунок, шкала у всех одна</th><th scope="col" class="n" style="width: 16%">Сумма</th><th scope="col" class="n" style="width: 11%">Процент</th><th scope="col" class="n" style="width: 15%">Потрачено и обещано</th></tr></thead><tbody><sc-for list="{{ rows }}" as="x" hint-placeholder-count="3"><tr class="{{ x.lk }}" onClick="{{ x.pick }}"><th scope="row"><span class="no">{{ x.no }}</span><button class="nmb" onClick="{{ x.pick }}" aria-pressed="{{ x.sel }}">{{ x.name }}</button><div class="t12 muted nt">{{ x.note }}</div></th><td class="c-sl"><span class="sl "><span class="t"><i style="left: {{ x.w }}; width: {{ x.av }}"></i><b style="width: {{ x.w }}"></b><sc-if value="{{ x.hasP }}" hint-placeholder-val="{{ true }}"><u title="Потрачено и обещано" style="left: {{ x.pw }}"></u></sc-if></span><input type="range" min="0" max="{{ x.max }}" step="1" value="{{ x.sv }}" aria-label="{{ x.name }}" aria-valuetext="{{ x.say }}" onPointerDown="{{ x.grab }}" onChange="{{ x.slide }}" onKeyDown="{{ x.keys }}" onPointerUp="{{ blur }}" onBlur="{{ blur }}"></span><sc-if value="{{ x.err }}" hint-placeholder-val="{{ true }}"><div class="t12 warn er" role="alert">{{ x.err }}<sc-if value="{{ x.canAll }}" hint-placeholder-val="{{ true }}"> <button class="link" onClick="{{ x.all }}">{{ x.allT }}</button></sc-if></div></sc-if><sc-if value="{{ x.warn }}" hint-placeholder-val="{{ true }}"><div class="t12 warn">{{ x.warn }}</div></sc-if></td><td class="c-sum"><span class="in numf"><input inputmode="numeric" aria-label="Сумма: {{ x.name }}" value="{{ x.amtV }}" onChange="{{ x.setAmt }}" onBlur="{{ x.commit }}" onKeyDown="{{ x.key }}"><span class="muted">₽</span></span></td><td class="c-pct"><span class="in numf"><input inputmode="decimal" aria-label="Доля в процентах: {{ x.name }}" value="{{ x.pctV }}" onChange="{{ x.setPct }}" onBlur="{{ x.commit }}" onKeyDown="{{ x.key }}"><span class="muted">%</span></span></td><td class="n ink2 c-pr"><span class="ml">Потрачено и обещано: </span>{{ x.prom }}</td></tr></sc-for></tbody><tfoot><tr class="{{ freeK }}"><th scope="row">Не распределено</th><td class="ink2">Распределено {{ sumF }}</td><td class="n">{{ freeF }}</td><td class="n">{{ freeP }}</td><td><br></td></tr></tfoot></table></section></sc-if><sc-if value="{{ isVote }}" hint-placeholder-val="{{ true }}"><section class="panel"><table class="tb bt vt rc vv"><thead><tr><th scope="col" class="" style="width: 16%">Статья</th><th scope="col" class="n" style="width: 10%">Сумма</th><th scope="col" class="" style="width: 19%">Кто как ответил</th><th scope="col" class="" style="width: 11%">Голоса</th><th scope="col" class="" style="width: 20%">Состояние</th><th scope="col" class="" style="width: 24%">Ваш ответ</th></tr></thead><tbody><sc-for list="{{ rows }}" as="x" hint-placeholder-count="3"><tr class="{{ x.lk }}" onClick="{{ x.pick }}"><th scope="row"><span class="no">{{ x.no }}</span><button class="nmb" onClick="{{ x.pick }}" aria-pressed="{{ x.sel }}">{{ x.name }}</button></th><td class="n c-sum"><div class="b nw">{{ x.amtF }}</div><div class="t12 muted">{{ x.pctF }}</div></td><td class="c-pp"><div class="ppl"><sc-for list="{{ x.people }}" as="p" hint-placeholder-count="3"><span class="pp {{ p.k }}" title="{{ p.say }}"><b>{{ p.ini }}</b>{{ p.g }}</span></sc-for></div></td><td class="c-mj"><div><span class="b">{{ x.y }}</span> <span class="ink2">за из 7</span><div class="mj {{ x.mjk }}"><b style="width: {{ x.yw }}"></b><u title="Нужно 4"></u></div></div></td><td class="c-st"><span class="chip {{ x.ck }}">{{ x.state }}</span><div class="t12 ink2" style="margin-top:4px">{{ x.why }}</div></td><td class="c-an"><div class="ans"><span class="seg" role="group" aria-label="Ваш ответ: {{ x.name }}"><button class="{{ x.cy }}" aria-pressed="{{ x.py }}" onClick="{{ x.yes }}">Согласен</button><button class="{{ x.co }}" aria-pressed="{{ x.po }}" onClick="{{ x.obj }}">Возражаю</button><button class="{{ x.cn }}" aria-pressed="{{ x.pn }}" onClick="{{ x.abs }}">Воздерживаюсь</button></span>
+<sc-if value="{{ x.canWish }}" hint-placeholder-val="{{ true }}"><button class="link" onClick="{{ x.wish }}">Добавить пожелание</button></sc-if>
+<sc-if value="{{ x.ask }}" hint-placeholder-val="{{ true }}"><textarea aria-label="{{ x.askL }}" placeholder="{{ x.askL }}" value="{{ x.txt }}" onChange="{{ x.setTxt }}"></textarea><span class="row"><button class="btn out sm" disabled="{{ x.empty }}" onClick="{{ x.send }}">Отправить</button><span class="t12 muted">{{ x.askH }}</span></span></sc-if>
+<sc-if value="{{ x.sent }}" hint-placeholder-val="{{ true }}"><div class="t12 ink2">«{{ x.txt }}»</div></sc-if></div></td></tr></sc-for></tbody></table><div class="lgd "><span>✓ согласен</span><span>✓+ согласен, есть пожелание</span><span>✕ возражает</span><span>– воздерживается</span><span>· нет ответа</span><sc-if value="{{ isVote }}" hint-placeholder-val="{{ true }}"><span>Метка на полоске: нужно 4 голоса из 7</span></sc-if></div></section></sc-if><sc-if value="{{ isRes }}" hint-placeholder-val="{{ true }}"><section class="panel"><table class="tb bt vt rc vv"><thead><tr><th scope="col" class="" style="width: 19%">Статья</th><th scope="col" class="n" style="width: 13%">Было в проекте</th><th scope="col" class="n" style="width: 13%">В силе</th><th scope="col" class="" style="width: 23%">Кто как ответил</th><th scope="col" class="" style="width: 32%">Итог и почему</th></tr></thead><tbody><sc-for list="{{ rows }}" as="x" hint-placeholder-count="3"><tr class="{{ x.lk }}" onClick="{{ x.pick }}"><th scope="row"><span class="no">{{ x.no }}</span><button class="nmb" onClick="{{ x.pick }}" aria-pressed="{{ x.sel }}">{{ x.name }}</button></th><td class="n nw ink2 c-was"><span class="ml">было </span>{{ x.amtF }}</td><td class="n nw b c-sum"><span class="ml">в силе </span>{{ x.force }}</td><td class="c-pp"><div class="ppl"><sc-for list="{{ x.people }}" as="p" hint-placeholder-count="3"><span class="pp {{ p.k }}" title="{{ p.say }}"><b>{{ p.ini }}</b>{{ p.g }}</span></sc-for></div></td><td class="c-st"><span class="chip {{ x.ck }}">{{ x.state }}</span><div class="t12 ink2" style="margin-top:4px">{{ x.why }}</div></td></tr></sc-for></tbody><tfoot><tr><th scope="row">Итого</th><td class="n">{{ voteSum }}</td><td class="n">{{ forceSum }}</td><td><br></td><td><br></td></tr></tfoot></table><div class="lgd "><span>✓ согласен</span><span>✓+ согласен, есть пожелание</span><span>✕ возражает</span><span>– воздерживается</span><span>· нет ответа</span><sc-if value="{{ isVote }}" hint-placeholder-val="{{ true }}"><span>Метка на полоске: нужно 4 голоса из 7</span></sc-if></div></section></sc-if></div><div class="side2"><section class="panel"><div class="ph"><h2>На что уходят деньги</h2><span class="t12 muted">площадь показывает сумму</span></div><div class="pb col" style="gap:12px"><div class="tm"><sc-for list="{{ cells }}" as="c" hint-placeholder-count="3"><button class="tc {{ c.k }}" style="{{ c.box }}" onClick="{{ c.pick }}" aria-pressed="{{ c.sel }}" title="{{ c.say }}" aria-label="{{ c.say }}"><span class="box"><span class="tx"><span class="no">{{ c.no }}</span><span class="nm">{{ c.name }}</span><span class="mk">{{ c.pct }}</span></span></span></button></sc-for></div><div class="grp2"><sc-for list="{{ grp }}" as="g" hint-placeholder-count="3"><div><i class="sw tc {{ g.k }}"></i><span class="sp">{{ g.t }}</span><span class="nw">{{ g.f }}</span><span class="p nw">{{ g.p }}</span></div></sc-for></div><sc-if value="{{ zero }}" hint-placeholder-val="{{ true }}"><div class="t12 muted">Без суммы: {{ zero }}</div></sc-if></div></section><sc-if value="{{ isVote }}" hint-placeholder-val="{{ true }}"><section class="panel"><div class="ph"><h2>Возражения и ответы</h2><span class="chip">{{ nObj }}</span></div><div style="height:10px"></div><sc-for list="{{ talks }}" as="x" hint-placeholder-count="3"><div class="th"><div class="row"><span class="b t13">{{ x.name }}</span><span class="sp"></span><span class="chip {{ x.ck }}">{{ x.state }}</span></div><sc-for list="{{ x.talk }}" as="m" hint-placeholder-count="3"><div class="msg {{ m.k }}"><div class="t12 muted">{{ m.who }}</div><div>{{ m.t }}</div></div></sc-for><sc-if value="{{ x.wait }}" hint-placeholder-val="{{ true }}"><div class="t12 warn">{{ x.wait }}</div></sc-if></div></sc-for></section></sc-if><sc-if value="{{ isRes }}" hint-placeholder-val="{{ true }}"><section class="panel"><div class="ph"><h2>Повторный раунд</h2><span class="chip">один, последний</span></div><div class="pb col narrow" style="gap:14px">
+<sc-if value="{{ noFail }}" hint-placeholder-val="{{ true }}"><p class="t13 ink2">Все статьи согласованы, повторный раунд не нужен.</p></sc-if>
+<sc-for list="{{ fails }}" as="x" hint-placeholder-count="3"><div class="col" style="gap:10px"><div class="row"><span class="b">{{ x.name }}</span><span class="sp"></span><span class="t13 ink2 nw">было {{ x.was }}</span></div><div class="th no"><sc-for list="{{ x.talk }}" as="m" hint-placeholder-count="3"><div class="msg {{ m.k }}"><div class="t12 muted">{{ m.who }}</div><div>{{ m.t }}</div></div></sc-for><sc-if value="{{ x.wait }}" hint-placeholder-val="{{ true }}"><div class="t12 warn">{{ x.wait }}</div></sc-if></div><span class="sl "><span class="t"><i style="left: {{ x.w }}; width: {{ x.av }}"></i><b style="width: {{ x.w }}"></b><sc-if value="{{ x.hasP }}" hint-placeholder-val="{{ true }}"><u title="Потрачено и обещано" style="left: {{ x.pw }}"></u></sc-if></span><input type="range" min="0" max="{{ x.max }}" step="1" value="{{ x.sv }}" aria-label="{{ x.name }}" aria-valuetext="{{ x.say }}" onPointerDown="{{ x.grab }}" onChange="{{ x.slide }}" onKeyDown="{{ x.keys }}" onPointerUp="{{ blur }}" onBlur="{{ blur }}"></span><div class="ed2"><span class="in numf"><input inputmode="numeric" aria-label="Сумма: {{ x.name }}" value="{{ x.amtV }}" onChange="{{ x.setAmt }}" onBlur="{{ x.commit }}" onKeyDown="{{ x.key }}"><span class="muted">₽</span></span><span class="in numf"><input inputmode="decimal" aria-label="Доля в процентах: {{ x.name }}" value="{{ x.pctV }}" onChange="{{ x.setPct }}" onBlur="{{ x.commit }}" onKeyDown="{{ x.key }}"><span class="muted">%</span></span></div><sc-if value="{{ x.err }}" hint-placeholder-val="{{ true }}"><div class="t12 warn er" role="alert">{{ x.err }}<sc-if value="{{ x.canAll }}" hint-placeholder-val="{{ true }}"> <button class="link" onClick="{{ x.all }}">{{ x.allT }}</button></sc-if></div></sc-if><div class="t12 ink2">{{ x.diff }}</div><textarea class="ta" aria-label="Что изменилось: {{ x.name }}" placeholder="Что изменилось и почему"></textarea></div></sc-for>
+<sc-if value="{{ hasFail }}" hint-placeholder-val="{{ true }}"><div class="note">Если согласуют, в силе будет <span class="b nw">{{ limitAfter }}</span>. Голосуют те же семеро и только по этим статьям.</div><div><button class="btn pri" onClick="{{ openRepeat }}">Открыть повторный раунд</button></div></sc-if>
+<sc-if value="{{ repOpen }}" hint-placeholder-val="{{ true }}"><div class="note" role="status">Повторный раунд открыт, голоса собираются заново до 31 декабря.</div></sc-if>
+</div></section></sc-if></div></div><sc-if value="{{ isDraft }}" hint-placeholder-val="{{ true }}"><div class="low"><section class="panel"><div class="ph"><h2>Перед голосованием</h2></div><div class="pb col t13" style="gap:8px"><sc-for list="{{ checks }}" as="k" hint-placeholder-count="3"><div class="row" style="align-items:flex-start"><span class="chip {{ k.k }}">{{ k.s }}</span><span>{{ k.t }}</span></div></sc-for></div></section>
+<section class="panel"><div class="ph"><h2>Кто голосует</h2><span class="chip">7</span></div><div class="pb t13 vot"><sc-for list="{{ voters }}" as="v" hint-placeholder-count="3"><div class="row"><span class="av">{{ v.ini }}</span><span>{{ v.n }}<br><span class="muted t12">{{ v.r }}</span></span></div></sc-for><div class="t12 muted">Статья проходит, если согласны больше половины, то есть 4 из 7, и на каждое возражение есть ответ.</div></div></section></div></sc-if>
+</div>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":true,"tsType":"boolean","section":"Доска"},"$preview":{"width":2560,"height":1400}}'>
+const PPL = [['АП','Анна Примерова','соавтор'],['БО','Борис Образцов','инвестор'],['ВТ','Вера Тестова','инвестор'],['ГМ','Глеб Макетов','автор курса'],['ДУ','Дина Условная','соавтор'],['ЕП','Егор Пробный','соавтор'],['ЖЧ','Жанна Черновикова','инвестор']];
+const L0 = [
+  ['content','Производство контента',420000,65000,'Съёмка и подготовка 14 уроков','make'],
+  ['experts','Эксперты',300000,30000,'Гонорары четырёх приглашённых экспертов','ppl'],
+  ['platform','Платформа',200000,48000,'Хостинг, видеосервис и доработки','site'],
+  ['promo','Продвижение',120000,0,'Анонсы и партнёрские размещения','site'],
+  ['edit','Монтаж',60000,12000,'Монтаж и обложки','make'],
+  ['support','Поддержка учеников',36000,0,'Куратор, 6 часов в неделю','ppl'],
+  ['services','Сервисы',24000,0,'Подписки команды','site'],
+  ['transl','Переводы',0,0,'Пока без суммы','make']
+];
+// ответы остальных шести во время голосования и к итогу: y за, w за с пожеланием, o против, s нет ответа
+const NOW = { platform: 'yyoyys', promo: 'yyyoys', edit: 'yyyyws', support: 'yyysss', reserve: 'yyysss' };
+const END = { platform: 'yyoyys', promo: 'yyyoys', edit: 'yyyyws' };
+const GR = [['make','Производство','g1'],['ppl','Люди','g2'],['site','Площадка и реклама','g3']];
+const FREE = 'Не распределено';
+const G = { y: '✓', w: '✓+', o: '✕', n: '–', s: '·' };
+const SAY = { y: 'согласен', w: 'согласен, есть пожелание', o: 'возражает', n: 'воздерживается', s: 'нет ответа' };
+const f = n => (n < 0 ? '−' : '') + String(Math.abs(Math.round(n))).replace(/\B(?=(\d{3})+$)/g, ' ');
+const R = n => f(n) + ' ₽';
+const pc = v => (Math.round(v * 10) / 10).toString().replace('.', ',');
+function squarify(items, W) {
+  const tot = items.reduce((a, x) => a + x.v, 0) || 1, out = {};
+  let x = 0, y = 0, w = W, h = 1, rest = items.filter(i => i.v > 0).sort((a, b) => b.v - a.v).map(i => ({ id: i.id, a: i.v / tot * W }));
+  const worst = (row, side) => { const t = row.reduce((a, i) => a + i.a, 0); return Math.max(...row.map(i => Math.max(side * side * i.a / (t * t), t * t / (side * side * i.a)))); };
+  while (rest.length) {
+    const side = Math.min(w, h); let n = 1;
+    while (n < rest.length && worst(rest.slice(0, n + 1), side) <= worst(rest.slice(0, n), side)) n++;
+    const row = rest.slice(0, n), t = row.reduce((a, i) => a + i.a, 0), d = t / side; let p = 0;
+    row.forEach(i => { const l = i.a / d; out[i.id] = w >= h ? [x, y + p, d, l] : [x + p, y, l, d]; p += l; });
+    if (w >= h) { x += d; w -= d; } else { y += d; h -= d; }
+    rest = rest.slice(n);
+  }
+  return Object.fromEntries(Object.entries(out).map(([k, q]) => [k, 'left:' + q[0] / W * 100 + '%;top:' + q[1] * 100 + '%;width:' + q[2] / W * 100 + '%;height:' + q[3] * 100 + '%']));
+}
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    this.state = { s: 'draft', dark: null, total: 1200000, amt: this.full(), rep: {}, edit: null, err: null, sel: 'platform', from: 'free', to: 'platform', mvT: '20 000', cp: 'free', last: null, live: false, tm: null, mine: {}, stop: false, allAsk: false, allTxt: '', repOpen: false };
+    this.rib = null;
+    this.ribRef = el => { this.rib = el; };
+  }
+  full() { return Object.fromEntries(L0.map(l => [l[0], l[2]]).concat([['reserve', 0]])); }
+  // одно перемещение: всегда из одного места в другое, сумма постоянна
+  shift(o, key, from, to, d) {
+    const amt = { ...o.amt };
+    if (from !== 'free') amt[from] -= d;
+    if (to !== 'free') amt[to] += d;
+    return { amt, err: null, edit: null, stop: false, live: true, last: { key, prev: o.last && o.live && o.last.key === key ? o.last.prev : o.amt } };
+  }
+  step(t) { let b = 1; for (let p = 1; p <= t; p *= 10) for (const m of [1, 2, 5]) if (m * p <= t / 100) b = Math.max(b, m * p); return b; }
+  renderVals() {
+    const st = this.state, s = st.s, T = st.total, step = this.step(T);
+    const set = x => this.setState(x);
+    const num = t => Math.max(0, parseInt(String(t).replace(/\D/g, '') || '0', 10));
+    const sum = Object.values(st.amt).reduce((a, b) => a + b, 0), rem = T - sum;
+    // один набор: ползунок, сумма, процент
+    const ctl = (id, name, a, prom, avail, srcName, put) => {
+      const e = st.edit && st.edit.id === id ? st.edit : null, share = T ? a / T * 100 : 0, cap = a + avail;
+      const snap = x => x >= cap ? cap : Math.max(0, Math.round(x / step) * step);
+      const to = n => n > cap ? set({ err: { id, need: n - cap }, edit: null }) : put(n);
+      const commit = () => { if (!e) return set({ live: false, tm: null }); const x = parseFloat(e.t.replace(/\s/g, '').replace(',', '.')) || 0; to(e.k === 'a' ? num(e.t) : Math.max(0, Math.floor(x * T / 100 + .5))); set({ live: false }); };
+      const key = ev => { if (ev.key === 'Enter') ev.target.blur(); if (ev.key === 'Escape') set({ edit: null }); };
+      const er = st.err && st.err.id === id ? st.err : null;
+      return { id, name, amt: a, amtF: R(a), pctF: pc(share) + ' %', max: T || 1, sv: Math.min(a, T), w: Math.min(100, share) + '%', av: T ? Math.min(100 - share, avail / T * 100) + '%' : '0%', hasP: prom > 0, pw: Math.min(100, T ? prom / T * 100 : 0) + '%',
+        prom: prom ? R(prom) : 'нет', say: name + ': ' + R(a) + ', ' + pc(share) + ' %', amtV: e && e.k === 'a' ? e.t : f(a), pctV: e && e.k === 'p' ? e.t : pc(share),
+        slide: ev => put(snap(+ev.target.value)), grab: () => this.setState(o => ({ tm: o.amt, live: false })),
+        keys: ev => { const d = { ArrowRight: step, ArrowUp: step, ArrowLeft: -step, ArrowDown: -step, PageUp: 10 * step, PageDown: -10 * step }[ev.key]; const n = ev.key === 'Home' ? 0 : ev.key === 'End' ? cap : d ? Math.max(0, Math.min(cap, a + d)) : null; if (n !== null) { ev.preventDefault(); put(n); } },
+        setAmt: ev => set({ err: null, edit: { id, k: 'a', t: ev.target.value } }), setPct: ev => set({ err: null, edit: { id, k: 'p', t: ev.target.value } }), commit, key,
+        err: er ? (avail ? 'Не хватает ' + R(er.need) + ': в «' + srcName + '» только ' + R(avail) : 'В «' + srcName + '» пусто. Выберите над таблицей, откуда взять') : '', canAll: !!er && avail > 0, all: () => put(cap), allT: 'Взять ' + R(avail),
+        warn: prom > a ? 'Меньше обещанного на ' + R(prom - a) : '' };
+    };
+    const base = L0.concat([['reserve', 'Резерв', 0, 0, 'На непредвиденное, тратить только через изменение бюджета', '']]);
+    const nameOf = id => id === 'free' ? FREE : (base.find(l => l[0] === id) || [])[1];
+    const has = id => id === 'free' ? rem : st.amt[id];
+    const pick = id => () => this.setState(o => id === 'free' ? { sel: 'free', from: 'free' } : { sel: id, to: id, from: o.from === id ? 'free' : o.from });
+    const lines = base.map(l => { const id = l[0], src = st.cp === id ? 'free' : st.cp;
+      return { ...ctl(id, l[1], st.amt[id], l[3], has(src), nameOf(src), n => this.setState(o => { const d = n - o.amt[id]; return d === 0 ? { err: null, edit: null } : d > 0 ? this.shift(o, 'row-' + id, src, id, d) : this.shift(o, 'row-' + id, id, src, -d); })), note: l[4], promN: l[3], g: l[5] }; });
+    // состав на голосовании: нераспределённое ушло в «Резерв»
+    const frozen = lines.map(l => l.id === 'reserve' && rem > 0 ? { ...l, amt: l.amt + rem } : l).filter(l => l.amt > 0);
+    const vs = frozen.reduce((a, l) => a + l.amt, 0) || 1;
+    const ballot = (l, end) => {
+      const m = st.mine[l.id], done = m && (m.a === 'y' || m.a === 'n' || m.a === 'w' || m.sent);
+      const my = done ? (m.a === 'w' && !m.sent ? 'y' : m.a) : end ? (l.id === 'platform' ? 'n' : 'y') : 's';
+      const marks = [my].concat(((end ? END : NOW)[l.id] || 'yyyyys').split(''));
+      const y = marks.filter(k => k === 'y' || k === 'w').length, o = marks.filter(k => k === 'o').length, myO = my === 'o';
+      const talk = [];
+      if (l.id === 'platform') { talk.push({ k: '', who: 'Глеб Макетов возражает', t: 'Хостинг уже оплачен в другом бюджете' }); if (end) talk.push({ k: 'rep', who: 'Игорь Набросков, ответ автора', t: 'Оплачен только до февраля, нужен ещё месяц' }, { k: 'rep', who: 'Глеб Макетов', t: 'Ответ не снимает возражение' }); }
+      if (l.id === 'promo') talk.push({ k: '', who: 'Дина Условная возражает', t: 'Не видно, сколько учеников это приведёт' }, { k: 'rep', who: 'Игорь Набросков, ответ автора', t: 'План: 60 заявок, в прошлый раз вышло 52. Расчёт приложен к статье' });
+      if (l.id === 'edit') talk.push({ k: '', who: 'Егор Пробный, пожелание', t: 'Заложить субтитры к первым трём урокам' });
+      if (myO) talk.push({ k: '', who: 'Анна Примерова возражает', t: m.t });
+      if (my === 'w') talk.push({ k: '', who: 'Анна Примерова, пожелание', t: m.t });
+      const enough = y >= 4, open = l.id === 'platform' || myO;
+      let state, ck, why, ok = false;
+      if (end) {
+        ok = enough && !open;
+        state = ok ? 'Согласована' : 'Не согласована'; ck = ok ? 'g' : 'r';
+        why = !enough ? y + ' за из 7, нужно 4' : myO ? y + ' за из 7, но на возражение нет ответа автора' : open ? y + ' за из 7, но ответ автора не снял возражение' : l.id === 'promo' ? y + ' за из 7, на возражение ответили, спора не было' : y + ' за из 7, возражений нет';
+      } else {
+        state = o ? (open ? 'Есть возражение' : 'Автор ответил') : enough ? 'Большинство есть' : 'Нет большинства'; ck = o ? (open ? 'r' : 'w') : enough ? 'g' : '';
+        why = open ? 'Автору нужно ответить до 24 декабря' : o ? 'Дина ещё может сказать, что ответ не снял возражение' : enough ? 'Возражений нет' : 'Не хватает голосов: ' + (4 - y);
+      }
+      const put = x => this.setState(q => ({ mine: { ...q.mine, [l.id]: x } })), a = m ? m.a : '';
+      const share = pc(l.amt / vs * 100);
+      return { ...l, amtF: R(l.amt), pctF: share + ' %', say: l.name + ': ' + R(l.amt) + ', ' + state.toLowerCase(), y, yw: y / 7 * 100 + '%', mjk: enough ? 'ok' : '', talk, quiet: !talk.length, wait: !end && open ? 'Автор ещё не ответил' : '', state, ck, why, ok, o, force: ok ? R(l.amt) : '0 ₽',
+        people: PPL.map((p, i) => ({ ini: p[0], k: marks[i] === 'w' ? 'y' : marks[i], g: G[marks[i]], say: p[1] + ': ' + SAY[marks[i]] })),
+        cy: a === 'y' || a === 'w' ? 'on y' : '', co: a === 'o' ? 'on o' : '', cn: a === 'n' ? 'on n' : '', py: a === 'y' || a === 'w', po: a === 'o', pn: a === 'n',
+        yes: () => put({ a: 'y' }), obj: () => put({ a: 'o', t: '' }), abs: () => put({ a: 'n' }), wish: () => put({ a: 'w', t: '' }), canWish: a === 'y',
+        ask: !!m && (a === 'o' || a === 'w') && !m.sent, askL: a === 'o' ? 'Почему возражаете' : 'Пожелание', askH: a === 'o' ? 'Без причины возражение не принимается' : 'Считается как «согласен»', txt: m ? m.t || '' : '', empty: !m || !(m.t || '').trim(), setTxt: ev => put({ a, t: ev.target.value }), send: () => put({ ...m, sent: true }), sent: !!(m && m.sent), answered: !!done };
+    };
+    const votes = frozen.map(l => ballot(l, false)), res = frozen.map(l => ballot(l, true));
+    const force = res.filter(x => x.ok).reduce((a, x) => a + x.amt, 0), bad = res.filter(x => !x.ok);
+    const repA = x => st.rep[x.id] ?? (x.id === 'platform' ? Math.min(120000, x.amt) : x.amt);
+    const pool = bad.reduce((a, x) => a + x.amt - repA(x), 0);
+    const fails = bad.map(x => { const a = repA(x); return { ...ctl('r-' + x.id, x.name, a, x.promN, pool, FREE, n => this.setState(o => ({ err: null, edit: null, rep: { ...o.rep, [x.id]: n } }))), was: R(x.amt), talk: x.talk, wait: '', diff: a === x.amt ? 'Сумма прежняя: объясните почему' : a < x.amt ? R(x.amt - a) + ' вернутся в «' + FREE + '»' : R(a - x.amt) + ' добавятся из «' + FREE + '»' }; });
+    const after = force + fails.reduce((a, x) => a + x.amt, 0);
+    const isDraft = s === 'draft', isVote = s === 'vote', isRes = s === 'result';
+    const src = isDraft ? lines : isVote ? votes : res, baseW = isDraft ? Math.max(T, 1) : vs;
+    const selId = isDraft && st.sel === 'free' ? 'free' : src.some(x => x.id === st.sel) ? st.sel : (src[0] || {}).id;
+    const nos = Object.fromEntries(base.map((l, i) => [l[0], i + 1]));
+    const all = src.map(x => ({ ...x, no: nos[x.id], sel: x.id === selId, lk: x.id === selId ? 'on' : '', pick: pick(x.id), segW: x.amt / baseW * 100 + '%',
+      markR: isDraft ? x.pctF : x.state, sk: (x.id === selId ? 'on ' : '') + (isDraft ? '' : 'st ' + ({ g: 'ok', r: 'ob', w: 'wt' }[x.ck] || 'no')) }));
+    const segs = all.filter(x => x.amt > 0);
+    // границы: между соседями, последняя отдаёт в остаток или берёт из него
+    let acc = 0;
+    const edges = !isDraft ? [] : segs.map((x, i) => { acc += x.amt; const n = segs[i + 1], rid = n ? n.id : 'free', rn = n ? n.name : FREE, key = 'edge-' + x.id + '-' + rid;
+      const go = d => { const c = Math.max(-x.amt, Math.min(has(rid), d)); if (c) this.setState(o => c > 0 ? this.shift(o, key, rid, x.id, c) : this.shift(o, key, x.id, rid, -c)); };
+      return { left: acc / baseW * 100 + '%', k: (x.id === selId ? 'near r ' : '') + (rid === selId ? 'near l' : ''), lab: 'Граница: ' + x.name + ' и ' + rn, now: x.amt, max: x.amt + has(rid), say: x.name + ' ' + R(x.amt) + ', ' + rn + ' ' + R(has(rid)),
+        keys: ev => { const d = { ArrowRight: step, ArrowUp: step, ArrowLeft: -step, ArrowDown: -step, PageUp: 10 * step, PageDown: -10 * step, Home: -x.amt, End: has(rid) }[ev.key]; if (d !== undefined) { ev.preventDefault(); go(d); } },
+        drag: ev => { ev.preventDefault(); ev.currentTarget.focus(); const x0 = ev.clientX, w = this.rib ? this.rib.clientWidth : 1000, L = x.amt, Q = has(rid), from0 = st.amt;
+          this.setState({ tm: from0, edit: null, err: null, live: false });
+          const mv = e => { const d = Math.max(-L, Math.min(Q, Math.round((e.clientX - x0) / w * baseW / step) * step)); const amt = { ...from0, [x.id]: L + d }; if (rid !== 'free') amt[rid] = Q - d; this.setState({ amt, stop: false, last: { key, prev: from0 } }); };
+          const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); this.setState({ tm: null, live: false }); };
+          window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up); } }; });
+    // перемещение без перетаскивания
+    const mF = st.from, mT = st.to === mF ? (mF === 'free' ? 'content' : 'free') : st.to, mN = num(st.mvT), mOk = mN > 0 && mN <= has(mF);
+    const opt = (ids, max) => ids.map(id => ({ id, t: nameOf(id) + ' · ' + R(has(id)) }));
+    const ids = base.map(l => l[0]);
+    const doMove = () => mOk && this.setState(o => ({ ...this.shift(o, 'form', mF, mT, mN), live: false }));
+    // последнее перемещение словами
+    let lastT = '';
+    if (st.last) { const p = st.last.prev, d = base.map(l => [l[1], st.amt[l[0]] - p[l[0]]]).concat([[FREE, Object.values(p).reduce((a, b) => a + b, 0) - sum]]).filter(q => q[1]); const a = d.find(q => q[1] < 0), b = d.find(q => q[1] > 0); if (a && b) lastT = R(b[1]) + ' из «' + a[0] + '» в «' + b[0] + '»'; }
+    // treemap: во время перетаскивания стоит на месте, после него перестраивается
+    const ta = isDraft ? st.tm || st.amt : Object.fromEntries(src.map(x => [x.id, x.amt])), tmT = isDraft ? T : vs, tr = isDraft ? Math.max(0, T - Object.values(ta).reduce((a, b) => a + b, 0)) : 0;
+    const rects = squarify(Object.entries(ta).map(([id, v]) => ({ id, v })).concat([{ id: 'free', v: tr }]), isDraft ? 1.25 : 1.8);
+    const cells = base.concat([['free', FREE]]).filter(l => rects[l[0]]).map(l => { const id = l[0], v = id === 'free' ? tr : ta[id], off = isRes && !(src.find(x => x.id === id) || {}).ok, g = GR.find(q => q[0] === l[5]);
+      return { box: rects[id], no: nos[id] || '', name: l[1], pct: pc(v / tmT * 100) + ' %', k: (id === 'free' ? 'fr' : g ? g[2] : 'g0') + (id === selId ? ' on' : '') + (off ? ' off' : ''), sel: id === selId, pick: pick(id), say: l[1] + ': ' + R(v) + ', ' + pc(v / tmT * 100) + ' %' + (g ? ', группа «' + g[1] + '»' : '') + (off ? ', не согласовано' : '') }; });
+    const grp = GR.map(g => [g[1], g[2], base.filter(l => l[5] === g[0]).reduce((a, l) => a + (ta[l[0]] || 0), 0)]).concat([['Резерв', 'g0', ta.reserve || 0], [FREE, 'fr', tr]]).filter(g => g[2] > 0).map(g => ({ t: g[0], k: g[1], f: R(g[2]), p: pc(g[2] / tmT * 100) + ' %' }));
+    const stSum = ks => src.filter(x => ks.includes(x.ck)).reduce((a, x) => a + x.amt, 0);
+    const keyL = (isVote ? [['ok', 'Большинство есть', stSum(['g'])], ['wt', 'Автор ответил на возражение', stSum(['w'])], ['ob', 'Есть возражение', stSum(['r'])], ['no', 'Не хватает голосов', stSum([''])]] : isRes ? [['ok', 'Согласовано, в силе', force], ['ob', 'Не согласовано', vs - force]] : []).filter(q => q[2] > 0).map(q => ({ k: q[0], t: q[1], f: R(q[2]) }));
+    const prom = lines.reduce((a, l) => a + l.promN, 0), nAns = votes.filter(x => x.answered).length, held = votes.some(x => x.answered && st.mine[x.id].a !== 'y');
+    const remSay = rem > 0 ? 'Не распределено ' + R(rem) : rem < 0 ? 'Статей больше, чем денег, на ' + R(-rem) : 'Распределено всё';
+    const seg = (xs, cur, key) => xs.map(([k, t]) => ({ t, on: k === cur, k: k === cur ? 'on' : '', go: () => set({ [key]: k, edit: null, err: null, stop: false }) }));
+    const low = lines.filter(x => x.warn);
+    const dark = st.dark ?? this.props.dark ?? true;
+    return {
+      theme: dark ? 'dark' : 'light', isDraft, isVote, isRes, gk: s, segS: seg([['draft', 'Черновик'], ['vote', 'Голосование'], ['result', 'Итог раунда']], s, 's'), segT: seg([[false, 'Светлая'], [true, 'Тёмная']], dark, 'dark'),
+      segE: [['Заполнен', sum > 0, () => set({ amt: this.full(), last: null, err: null, edit: null })], ['С нуля', !sum, () => set({ amt: Object.fromEntries(Object.keys(st.amt).map(k => [k, 0])), last: null, err: null, edit: null, from: 'free', to: 'content', sel: 'free', mvT: '400 000' })]].map(q => ({ t: q[0], on: q[1], k: q[1] ? 'on' : '', go: q[2] })),
+      me: isVote ? { ini: 'АП', n: 'Анна Примерова', r: 'голосует' } : { ini: 'ИН', n: 'Игорь Набросков', r: 'автор бюджета' },
+      st: isDraft ? 'Черновик' : isVote ? 'На согласовании' : bad.length ? 'Утверждён частично' : 'Утверждён', stK: isDraft ? '' : isVote ? 'w' : bad.length ? 'w' : 'g',
+      totalV: st.edit && st.edit.id === 'T' ? st.edit.t : f(T), setTotal: ev => set({ err: null, edit: { id: 'T', t: ev.target.value } }), totalKey: ev => { if (ev.key === 'Enter') ev.target.blur(); if (ev.key === 'Escape') set({ edit: null }); },
+      totalSet: () => { if (!st.edit || st.edit.id !== 'T') return; const n = num(st.edit.t); n < sum ? set({ edit: null, err: { id: 'T', n } }) : set({ edit: null, err: null, total: n, last: null }); },
+      totalErr: st.err && st.err.id === 'T' ? 'Чтобы было ' + R(st.err.n) + ', сначала верните в «' + FREE + '» ещё ' + R(Math.max(0, sum - st.err.n)) : '',
+      blur: () => set({ live: false, tm: null }),
+      kpi: isDraft ? [{ l: FREE, f: R(rem), s: rem ? 'Из общей суммы ' + R(T) : 'Можно открывать голосование', c: 'big ' + (rem ? 'warn' : 'pos') }, { l: 'Распределено', f: R(sum), s: T ? pc(sum / T * 100) + ' % от общей суммы' : '', c: '' }, { l: 'Свободно в общем лимите', f: R(1500000), s: T > 1500000 ? 'Бюджет больше свободного на ' + R(T - 1500000) : 'Бюджет помещается', c: T > 1500000 ? 'warn' : '' }]
+        : isVote ? [{ l: 'Бюджет на согласовании', f: R(vs), s: 'Статей: ' + votes.length, c: 'big' }, { l: 'Голосование до', f: '21 декабря', s: 'Осталось 7 дней', c: '' }, { l: 'Вы ответили', f: nAns + ' из ' + votes.length, s: nAns === votes.length ? 'Ответ можно изменить до срока' : 'Без ответа голос не засчитается', c: '' }, { l: 'Чтобы статья прошла', f: '4 из 7', s: 'и ответ на каждое возражение', c: '' }]
+        : [{ l: 'Вступило в силу', f: R(force), s: 'Это лимит бюджета', c: 'big pos' }, { l: 'Не согласовано', f: R(vs - force), s: 'Эти деньги пока вне бюджета', c: vs - force ? 'neg' : '' }, { l: 'Статей согласовано', f: (res.length - bad.length) + ' из ' + res.length, s: bad.length ? 'Остальные можно вынести повторно' : 'Согласованы все', c: '' }, { l: 'После повторного раунда', f: R(after), s: 'если новые суммы согласуют', c: '' }],
+      stop: isDraft && st.stop && rem !== 0, stopT: rem > 0 ? 'Голосование не откроется, пока не распределены ' + R(rem) : 'Голосование не откроется: статей больше, чем денег, на ' + R(-rem), canRes: rem > 0,
+      open: () => rem === 0 ? set({ s: 'vote', stop: false }) : set({ stop: true }), toRes: () => this.setState(o => ({ ...this.shift(o, 'res', 'free', 'reserve', rem), live: false })), toSum: () => set({ total: sum, stop: false, last: null }),
+      rows: all, segs, edges, ribRef: this.ribRef, cells, grp, keyL, hasKey: keyL.length > 0, hasFree: isDraft && rem > 0, freeW: Math.max(0, rem) / baseW * 100 + '%', freeF: R(rem), freeP: pc(rem / baseW * 100) + ' %', freePick: pick('free'), freeSel: selId === 'free', freeK: selId === 'free' ? 'on' : '',
+      zero: isDraft ? base.filter(l => !st.amt[l[0]] && l[0] !== 'reserve').map(l => l[1]).join(', ') : '',
+      ribT: isDraft ? 'Весь бюджет' : isVote ? 'Что согласовано сейчас' : 'Что согласовано', ribH: isDraft ? (sum ? 'Потяните границу: сколько прибавится одной статье, столько убавится у соседней' : 'Пока всё не распределено. Переместите первую сумму в статью') : 'Ширина показывает сумму, цвет показывает состояние',
+      mFrom: opt(['free', ...ids.filter(i => st.amt[i] > 0 || i === mF)]), mTo: opt([...ids, 'free'].filter(i => i !== mF)), mF, mT, mvT: st.mvT, setFrom: ev => set({ from: ev.target.value }), setTo: ev => { const t = ev.target.value; set({ to: t, sel: t }); }, setMv: ev => set({ mvT: ev.target.value }), mvKey: ev => { if (ev.key === 'Enter') doMove(); }, mvBlur: () => set({ mvT: f(mN) }), mvAll: () => set({ mvT: f(has(mF)) }), doMove, mNo: !mOk,
+      mSay: mOk ? nameOf(mF) + ': ' + f(has(mF)) + ' → ' + R(has(mF) - mN) + '  ·  ' + nameOf(mT) + ': ' + f(has(mT)) + ' → ' + R(has(mT) + mN) : !has(mF) ? 'В «' + nameOf(mF) + '» пусто, выберите другую статью' : mN ? 'В «' + nameOf(mF) + '» только ' + R(has(mF)) : 'Укажите сумму', mSayK: mOk ? 'ink2' : 'warn',
+      cp: st.cp, cpO: opt(['free', ...ids]), setCp: ev => set({ cp: ev.target.value, err: null }),
+      lastT, hasLast: !!lastT, undo: () => set({ amt: st.last.prev, last: null, live: false, err: null }),
+      remC: rem > 0 ? 'warn' : rem < 0 ? 'neg' : 'pos', remSay, sumF: R(sum), sumPct: T ? pc(sum / T * 100) + ' %' : '', promSum: R(prom), voteSum: R(vs), forceSum: R(force),
+      checks: [{ k: rem ? 'w' : 'g', s: rem ? 'Нужно' : 'Готово', t: remSay }, { k: low.length ? 'w' : 'g', s: low.length ? 'Проверить' : 'Готово', t: low.length ? low.map(x => x.name).join(', ') + ': проверьте сумму' : 'Обещанные деньги помещаются в статьи' }, { k: 'g', s: 'Готово', t: 'Срок голосования 7 дней, до 21 декабря' }],
+      voters: PPL.map(p => ({ ini: p[0], n: p[1], r: p[2] })),
+      wholeH: held ? 'Ваши отдельные ответы сохранятся, остальные статьи станут «Согласен»' : 'Можно согласиться сразу со всем, а можно ответить по каждой статье', allYesL: held ? 'Согласен со всем остальным' : 'Согласен со всем бюджетом',
+      allYes: () => this.setState(o => { const m = { ...o.mine }; votes.forEach(x => { if (!x.answered) m[x.id] = { a: 'y' }; }); return { mine: m, allAsk: false }; }),
+      allObj: () => set({ allAsk: !st.allAsk }), allAsk: st.allAsk, allTxt: st.allTxt, allEmpty: !st.allTxt.trim(), setAllTxt: ev => set({ allTxt: ev.target.value }), sendAll: () => set({ allAsk: false, mine: Object.fromEntries(votes.map(x => [x.id, { a: 'o', t: st.allTxt, sent: true }])) }),
+      talks: votes.filter(x => x.o), nObj: votes.reduce((a, x) => a + x.o, 0),
+      fails, hasFail: !!fails.length, noFail: !fails.length, limitAfter: R(after), openRepeat: () => set({ repOpen: true }), repOpen: st.repOpen
+    };
+  }
+}
+</script>
+</body>
+</html>
