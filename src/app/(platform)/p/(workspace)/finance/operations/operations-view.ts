@@ -508,6 +508,8 @@ export type GroupView = {
   title: string | null
   count: string
   ahead: string | null
+  /** What part of the group is on this page, and where the rest is; null where it is whole. */
+  split: string | null
   sums: SumView[]
   rows: RowView[]
 }
@@ -544,7 +546,25 @@ export type RegisterView = {
 const aheadText = (n: number): string | null =>
   n === 0
     ? null
-    : `${n}${MONEY_SPACE}впереди, ещё не ${plural(n, 'посчитана', 'посчитаны', 'посчитаны')}`
+    : `${operationsText(n)} впереди, в итог не ${plural(n, 'входит', 'входят', 'входят')}`
+
+/** The header counts and sums the whole group, so a part of it has to say it is one. */
+function splitText(
+  { before, operations }: RegisterGroupHeader,
+  shown: number,
+  size: number,
+): string | null {
+  const after = operations - before - shown
+  const pages = (n: number, one: string, many: string) =>
+    `${n}${MONEY_SPACE}на ${n > size ? `${many} страницах` : `${one} странице`}`
+  const rest = [
+    ...(before > 0 ? [pages(before, 'предыдущей', 'предыдущих')] : []),
+    ...(after > 0 ? [pages(after, 'следующей', 'следующих')] : []),
+  ]
+  if (rest.length === 0) return null
+  const here = plural(shown, 'показана', 'показаны', 'показано')
+  return `${here}${MONEY_SPACE}${shown}, ещё ${rest.join(' и ')}`
+}
 
 function groupTitle(group: RegisterGroupHeader, by: RegisterGroup): string {
   if (by === 'month') return monthTitle(group.key)
@@ -555,7 +575,11 @@ function groupTitle(group: RegisterGroupHeader, by: RegisterGroup): string {
   )
 }
 
-export function registerView(register: OperationsRegister, by: RegisterGroup): RegisterView {
+export function registerView(
+  register: OperationsRegister,
+  by: RegisterGroup,
+  size: number,
+): RegisterView {
   const { precisions, figure, totals } = register
   const currency = figure?.status === 'open' ? figure.currency : 'RUB'
   const rowOf = (row: RegisterRow): RowView => ({
@@ -635,18 +659,27 @@ export function registerView(register: OperationsRegister, by: RegisterGroup): R
               title: null,
               count: '',
               ahead: null,
+              split: null,
               sums: [],
               rows: register.rows.map(rowOf),
             },
           ]
-        : register.groups.map((group) => ({
-            key: group.key,
-            title: groupTitle(group, by),
-            count: operationsText(group.operations),
-            ahead: group.ahead === 0 ? null : `${group.ahead}${MONEY_SPACE}впереди`,
-            sums: sumsView(group, precisions, { brief: true, byArticle: by === 'article', figure }),
-            rows: register.rows.filter((row) => row.groupKey === group.key).map(rowOf),
-          })),
+        : register.groups.map((group) => {
+            const rows = register.rows.filter((row) => row.groupKey === group.key).map(rowOf)
+            return {
+              key: group.key,
+              title: groupTitle(group, by),
+              count: operationsText(group.operations),
+              ahead: group.ahead === 0 ? null : `${group.ahead}${MONEY_SPACE}впереди`,
+              split: splitText(group, rows.length, size),
+              sums: sumsView(group, precisions, {
+                brief: true,
+                byArticle: by === 'article',
+                figure,
+              }),
+              rows,
+            }
+          }),
     panel: {
       articles: register.panel.articles.map((article) =>
         line(

@@ -30,7 +30,7 @@ export function filterClass(active: boolean): string {
  * Beside an open card the filters have just enough room for one line: there «все» is left
  * out, and a set value is cut sooner.
  */
-export const TIGHT = '@min-[1240px]/ops:max-w-24 @min-[1640px]/ops:max-w-44'
+export const TIGHT = '@min-[1240px]/ops:max-w-32 @min-[1640px]/ops:max-w-44'
 export const TIGHT_ANY = '@min-[1240px]/ops:hidden @min-[1640px]/ops:inline'
 
 /**

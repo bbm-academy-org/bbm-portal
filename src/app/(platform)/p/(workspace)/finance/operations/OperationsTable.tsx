@@ -74,10 +74,12 @@ export function Sums({ sums, strong = false }: { sums: readonly SumView[]; stron
           <KpiChip tone="warn">{mark}</KpiChip>
         </span>
       ))}
+      {sum.own !== null && ' '}
       {sum.own !== null && (
         <span
           className={cn(
-            'ml-1.5 text-12 tabular-nums',
+            // A bracket that has no room goes to the next line whole, and breaks between sums only.
+            'inline-block text-12 tabular-nums',
             strong && '@max-[639px]/ops:group-data-[brief=true]/totals:hidden',
           )}
         >
@@ -102,15 +104,20 @@ const MID_COLUMN = 'hidden @min-[640px]/ops:table-cell'
 
 const Dash = () => <span className="text-ink-3">—</span>
 
-/** `inFigure`: under the amount, with no column head of its own, a figure's part is named. */
-function Value({ row, inFigure = false }: { row: RowView; inFigure?: boolean }) {
+/** `figure`: under the amount, with no column head of its own, a figure's part is named. */
+function Value({ row, figure = null }: { row: RowView; figure?: string | null }) {
   const { value } = row
   if (value.text === null && value.reason === null && value.fee === null) return null
   return (
     <span className="block whitespace-normal">
       {value.text !== null && (
         <>
-          {inFigure && <span className="text-11 text-ink-3">в цифре </span>}
+          {figure !== null && (
+            <span className="text-11 text-ink-3">
+              {figure[0]!.toLowerCase()}
+              {figure.slice(1)}{' '}
+            </span>
+          )}
           <Amount text={value.text} size="s" className="text-ink-2" />
         </>
       )}
@@ -127,16 +134,28 @@ function Value({ row, inFigure = false }: { row: RowView; inFigure?: boolean }) 
   )
 }
 
-function Accounts({ row }: { row: RowView }) {
+/** «A → B», whole: the second name goes to the next line where both have no room on one. */
+function BothAccounts({ from, to }: { from: string; to: string }) {
   return (
-    <span className="block truncate" title={row.to === null ? row.from : `${row.from} → ${row.to}`}>
+    <>
+      {from}{' '}
+      <span className="inline-block max-w-full">
+        <span className="text-ink-3">→&nbsp;</span>
+        {to}
+      </span>
+    </>
+  )
+}
+
+/** Two accounts are both the point of the row: they wrap, where one is cut to its line. */
+function Accounts({ row }: { row: RowView }) {
+  return row.to === null ? (
+    <span className="block truncate" title={row.from}>
       {row.from}
-      {row.to !== null && (
-        <>
-          <span className="text-ink-3"> → </span>
-          {row.to}
-        </>
-      )}
+    </span>
+  ) : (
+    <span className="block break-words whitespace-normal">
+      <BothAccounts from={row.from} to={row.to} />
     </span>
   )
 }
@@ -197,7 +216,7 @@ function SortHead({ by, children }: { by: 'date' | 'amount'; children: React.Rea
 
 const RIGHT = 'text-right [&>div]:justify-end'
 
-export function operationColumns(valueHead: string, inFigure: boolean): ColumnDef<RowView>[] {
+export function operationColumns(valueHead: string, figure: string | null): ColumnDef<RowView>[] {
   return [
     {
       id: 'date',
@@ -233,7 +252,7 @@ export function operationColumns(valueHead: string, inFigure: boolean): ColumnDe
               data-op={row.id}
               aria-label={`Операция № ${row.id}: ${row.who}`}
               className={cn(
-                'block h-auto min-w-0 max-w-full justify-start truncate rounded-sm border-0 p-0 text-left text-13 font-normal text-ink-1',
+                'block h-auto min-w-0 max-w-full justify-start truncate rounded-sm border-0 p-0 text-left text-13 font-normal text-ink-1 focus-visible:ring-0',
                 row.unnamed && 'text-ink-2',
                 row.struck && 'text-ink-3 line-through',
               )}
@@ -242,8 +261,18 @@ export function operationColumns(valueHead: string, inFigure: boolean): ColumnDe
             </Button>
             <Marks marks={row.marks} />
           </span>
-          <span className={cn('truncate text-12 text-ink-3', PHONE_ONLY, 'block')}>
-            {row.date} · {row.purpose ?? (row.to === null ? row.from : `${row.from} → ${row.to}`)}
+          <span
+            className={cn(
+              'block text-12 text-ink-3',
+              PHONE_ONLY,
+              row.purpose === null && row.to !== null
+                ? 'break-words whitespace-normal'
+                : 'truncate',
+            )}
+          >
+            {row.date} ·{' '}
+            {row.purpose ??
+              (row.to === null ? row.from : <BothAccounts from={row.from} to={row.to} />)}
           </span>
         </>
       ),
@@ -312,7 +341,11 @@ export function operationColumns(valueHead: string, inFigure: boolean): ColumnDe
       id: 'amount',
       size: 160,
       meta: {
-        className: cn(RIGHT, 'w-[40%]! @min-[640px]/ops:w-[132px]! @min-[1240px]/ops:w-[160px]!'),
+        className: cn(
+          RIGHT,
+          'w-[40%]! @min-[1240px]/ops:w-[160px]!',
+          figure === null ? '@min-[640px]/ops:w-[132px]!' : '@min-[640px]/ops:w-[196px]!',
+        ),
       },
       header: () => <SortHead by="amount">Сумма</SortHead>,
       cell: ({ row: { original: row } }) => (
@@ -337,7 +370,7 @@ export function operationColumns(valueHead: string, inFigure: boolean): ColumnDe
             <span className="block text-11 text-ink-3">по документу {row.document}</span>
           )}
           <span className={BELOW_WIDE}>
-            <Value row={row} inFigure={inFigure} />
+            <Value row={row} figure={figure} />
           </span>
         </span>
       ),
@@ -418,6 +451,8 @@ function GroupTable({
         'aria-current': row.id === open ? 'true' : undefined,
         className: cn(
           'cursor-pointer border-line hover:bg-raised',
+          // The cell would cut the ring of its button: the row it opens wears it.
+          'has-[[data-op]:focus-visible]:outline-2 has-[[data-op]:focus-visible]:-outline-offset-2 has-[[data-op]:focus-visible]:outline-ring',
           row.id === open &&
             'bg-brand-soft hover:bg-brand-soft [&>td]:first:shadow-[inset_3px_0_0_var(--brand)]!',
         ),
@@ -439,20 +474,20 @@ function GroupTable({
 export function OperationsTable({
   groups,
   valueHead,
-  inFigure,
+  figure,
   sort,
   open,
   onOpen,
 }: {
   groups: readonly GroupView[]
   valueHead: string
-  /** Figure mode: the value column is the figure's (EARS-909). */
-  inFigure: boolean
+  /** Figure mode: the figure whose parts the value column holds (EARS-909). */
+  figure: string | null
   sort: SortState
   open: number | null
   onOpen: (id: number) => void
 }) {
-  const columns = useMemo(() => operationColumns(valueHead, inFigure), [valueHead, inFigure])
+  const columns = useMemo(() => operationColumns(valueHead, figure), [valueHead, figure])
   return (
     <SortContext value={sort}>
       <div className={REGISTER_TABLE}>
@@ -468,6 +503,7 @@ export function OperationsTable({
                 <span className="text-13 text-ink-3">
                   {group.count}
                   {group.ahead !== null && `, ${group.ahead}`}
+                  {group.split !== null && `, ${group.split}`}
                 </span>
                 <span className="flex flex-wrap items-baseline gap-x-5 gap-y-0.5 sm:ml-auto sm:justify-end">
                   <Sums sums={group.sums} />

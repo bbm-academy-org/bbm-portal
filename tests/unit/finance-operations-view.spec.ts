@@ -7,6 +7,7 @@ import {
   registerView,
 } from '@/app/(platform)/p/(workspace)/finance/operations/operations-view'
 import type { OperationCard, OperationsRegister, RegisterRow, RegisterSum } from '@/lib/finance'
+import type { RegisterGroup } from '@/lib/finance/register/address'
 
 /**
  * The words of the operations register — spec 736 §A (issue #737). The figures are
@@ -85,7 +86,7 @@ function register(patch: Partial<OperationsRegister> = {}): OperationsRegister {
     page: 1,
     pages: 1,
     rows: [ROW],
-    groups: [{ key: '2026-12', name: null, ...TOTALS }],
+    groups: [{ key: '2026-12', name: null, before: 0, ...TOTALS, operations: 1 }],
     totals: TOTALS,
     panel: {
       articles: [],
@@ -102,8 +103,9 @@ function register(patch: Partial<OperationsRegister> = {}): OperationsRegister {
     ...patch,
   }
 }
+const viewOf = (from: OperationsRegister, by: RegisterGroup) => registerView(from, by, 50)
 const rowOf = (patch: Partial<RegisterRow>) =>
-  registerView(register({ rows: [{ ...ROW, ...patch }] }), 'month').groups[0]!.rows[0]!
+  viewOf(register({ rows: [{ ...ROW, ...patch }] }), 'month').groups[0]!.rows[0]!
 
 describe('a row of the operations register (spec 736 §A)', () => {
   it('EARS-902/912: an expense says who, the signed amount and its rouble value', () => {
@@ -186,7 +188,7 @@ describe('a row of the operations register (spec 736 §A)', () => {
 
 describe('the totals, the groups and the panel (spec 736 §A)', () => {
   it('EARS-907/920: a withheld income keeps its own currency and leaves the expenses alone', () => {
-    const view = registerView(
+    const view = viewOf(
       register({
         totals: {
           ...TOTALS,
@@ -217,7 +219,36 @@ describe('the totals, the groups and the panel (spec 736 §A)', () => {
     expect(income!.short).toBe('неизвестна стоимость валюты')
     expect(expenses!.short).toBeNull()
     expect(fx).toMatchObject({ label: 'курсовой результат', text: null })
-    expect(plain(view.ahead)).toBe('2 впереди, ещё не посчитаны')
+    expect(plain(view.ahead)).toBe('2 операции впереди, в итог не входят')
+  })
+
+  it('EARS-907: the operations dated ahead are named in every number', () => {
+    const text = (ahead: number) =>
+      plain(viewOf(register({ totals: { ...TOTALS, ahead } }), 'month').ahead)
+    expect(text(0)).toBeNull()
+    expect(text(1)).toBe('1 операция впереди, в итог не входит')
+    expect(text(5)).toBe('5 операций впереди, в итог не входят')
+    expect(text(21)).toBe('21 операция впереди, в итог не входит')
+  })
+
+  it('EARS-915: a group cut by the page says how much of it is here and where the rest is', () => {
+    const split = (operations: number, before: number, shown: number) =>
+      plain(
+        viewOf(
+          register({
+            rows: Array.from({ length: shown }, (_, index) => ({ ...ROW, operationId: index })),
+            groups: [{ key: '2026-12', name: null, before, ...TOTALS, operations }],
+          }),
+          'month',
+        ).groups[0]!.split,
+      )
+    expect(split(2, 0, 2)).toBeNull()
+    expect(split(3, 1, 2)).toBe('показаны 2, ещё 1 на предыдущей странице')
+    expect(split(31, 0, 11)).toBe('показано 11, ещё 20 на следующей странице')
+    expect(split(52, 0, 1)).toBe('показана 1, ещё 51 на следующих страницах')
+    expect(split(120, 50, 50)).toBe(
+      'показано 50, ещё 50 на предыдущей странице и 20 на следующей странице',
+    )
   })
 
   it('EARS-907: only income is marked as earned; a contribution is not', () => {
@@ -226,7 +257,7 @@ describe('the totals, the groups and the panel (spec 736 §A)', () => {
       income: [{ currency: 'RUB', amount: 100n }],
       contributions: [{ currency: 'RUB', amount: 100n }],
     }
-    const view = registerView(
+    const view = viewOf(
       register({ totals: { ...TOTALS, income: known(100n), contributions: known(100n), own } }),
       'month',
     )
@@ -235,7 +266,7 @@ describe('the totals, the groups and the panel (spec 736 §A)', () => {
 
   it('EARS-907: a loss on exchange reads as money lost; a zero one is not named', () => {
     const fx = (amount: bigint) =>
-      registerView(register({ totals: { ...TOTALS, exchangeResult: known(amount) } }), 'none')
+      viewOf(register({ totals: { ...TOTALS, exchangeResult: known(amount) } }), 'none')
         .sums.filter(({ key }) => key === 'fx')
         .map(({ text }) => plain(text))
     expect(fx(50_000n)).toEqual(['−500 ₽'])
@@ -244,7 +275,7 @@ describe('the totals, the groups and the panel (spec 736 §A)', () => {
   })
 
   it('EARS-913: without the replay the own-currency totals stand and say why roubles do not', () => {
-    const view = registerView(
+    const view = viewOf(
       register({
         valuesAvailable: false,
         totals: {
@@ -268,13 +299,14 @@ describe('the totals, the groups and the panel (spec 736 §A)', () => {
   })
 
   it('EARS-916/917: the three lines follow the articles by name, and fees stand apart', () => {
-    const view = registerView(
+    const view = viewOf(
       register({
         rows: [{ ...ROW, groupKey: 'internal' }],
         groups: [
           {
             key: 'internal',
             name: null,
+            before: 0,
             ...TOTALS,
             fees: known(5_000n),
             own: { ...TOTALS.own, fees: [{ currency: 'RUB', amount: 5_000n }] },
@@ -290,7 +322,7 @@ describe('the totals, the groups and the panel (spec 736 §A)', () => {
   })
 
   it('EARS-909/910: in figure mode the only sum is the figure’s, in its currency', () => {
-    const view = registerView(
+    const view = viewOf(
       register({
         figure: { status: 'open', figure: 'spent', currency: 'USD' },
         totals: { ...TOTALS, figure: known(12_345n) },
@@ -302,7 +334,7 @@ describe('the totals, the groups and the panel (spec 736 §A)', () => {
   })
 
   it('EARS-908/913: a figure that could not be opened is never an open one', () => {
-    const view = registerView(
+    const view = viewOf(
       register({ figure: { status: 'unavailable', figure: 'spent', currency: null } }),
       'none',
     )
@@ -310,7 +342,7 @@ describe('the totals, the groups and the panel (spec 736 §A)', () => {
   })
 
   it('EARS-908/914: tells an empty ledger, an unknown filter and no match apart', () => {
-    const state = (patch: Partial<OperationsRegister>) => registerView(register(patch), 'none')
+    const state = (patch: Partial<OperationsRegister>) => viewOf(register(patch), 'none')
     const none = { rows: [], totals: { ...TOTALS, operations: 0 } }
     expect(state({ ...none, ledgerEmpty: true }).state).toBe('empty-ledger')
     expect(state(none).state).toBe('no-matches')

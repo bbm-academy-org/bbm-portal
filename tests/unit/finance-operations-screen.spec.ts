@@ -75,6 +75,7 @@ const VIEW: RegisterView = {
       title: 'Декабрь 2026',
       count: '1 операция',
       ahead: null,
+      split: null,
       sums: [sum('расход', '−100 ₽')],
       rows: [row(7)],
     },
@@ -83,6 +84,7 @@ const VIEW: RegisterView = {
       title: 'Ноябрь 2026',
       count: '1 операция',
       ahead: null,
+      split: null,
       sums: [sum('расход', '−100 ₽')],
       rows: [row(5)],
     },
@@ -224,6 +226,33 @@ describe('the grouping control (spec 736 EARS-915)', () => {
     expect(group.getByText('расход').textContent).toBe('расход −100₽')
     expect(group.getByText('Контрагент 5')).toBeTruthy()
   })
+
+  it('EARS-915: a group cut by the page says so under the same header', () => {
+    const [first, second] = VIEW.groups
+    show('page=2', {
+      groups: [
+        { ...first!, count: '3 операции', split: 'показаны 2, ещё 1 на предыдущей странице' },
+        second!,
+      ],
+    })
+    const group = within(screen.getByRole('region', { name: 'Декабрь 2026' }))
+    expect(group.getByText(/операции/).textContent).toBe(
+      '3 операции, показаны 2, ещё 1 на предыдущей странице',
+    )
+  })
+
+  it('EARS-904: both accounts of a transfer are written out, a single one may be cut', () => {
+    const [first, second] = VIEW.groups
+    const moved = row(7, { from: 'Корпоративная карта', to: 'Карта для рекламы' })
+    show('', { groups: [{ ...first!, rows: [moved] }, second!] })
+    const cell = screen.getByText(
+      (_, node) =>
+        node?.textContent === 'Корпоративная карта →\u00a0Карта для рекламы' &&
+        node.closest('td') !== null &&
+        node.className.includes('block'),
+    )
+    expect(cell.className).not.toContain('truncate')
+  })
 })
 
 describe('the card beside the list (spec 736 EARS-919)', () => {
@@ -320,7 +349,7 @@ describe('the card beside the list (spec 736 EARS-919)', () => {
 describe('the sums and the figure over the list', () => {
   it('EARS-907/920: a withheld sum gives its reason beside the own-currency sums that stay', () => {
     show('', {
-      ahead: '1 впереди, ещё не посчитана',
+      ahead: '1 операция впереди, в итог не входит',
       sums: [
         sum('расход', '−200 ₽'),
         sum('доход', null, {
@@ -331,13 +360,13 @@ describe('the sums and the figure over the list', () => {
       ],
     })
     const totals = within(screen.getByRole('group', { name: 'Итоги' }))
-    expect(totals.getByText('доход').textContent).toBe('доход — неизвестна стоимость валюты+500 €')
+    expect(totals.getByText('доход').textContent).toBe('доход — неизвестна стоимость валюты +500 €')
     // The whole reason is one press away, by pointer, key or touch alike.
     fireEvent.click(totals.getByRole('button', { name: 'неизвестна стоимость валюты' }))
     expect(screen.getByRole('dialog').textContent).toContain(
       'неизвестно, сколько рублей стоили евро',
     )
-    expect(totals.getByText('1 впереди, ещё не посчитана')).toBeTruthy()
+    expect(totals.getByText('1 операция впереди, в итог не входит')).toBeTruthy()
     expect(totals.getByText(/переводы, обмены и возвраты в итог не входят/)).toBeTruthy()
   })
 
@@ -347,9 +376,26 @@ describe('the sums and the figure over the list', () => {
     })
     const note = within(screen.getByRole('status'))
     expect(note.getByText('Цифра бюджета: Потрачено')).toBeTruthy()
-    expect(note.getByText(/Отменённые операции и операции с будущей датой/)).toBeTruthy()
+    expect(note.getByText(/Сторнированные операции и операции с будущей датой/)).toBeTruthy()
     fireEvent.click(note.getByRole('button'))
     expect(went('replace')).toEqual({ from: '2026-12-01' })
+  })
+
+  it('EARS-909: under an amount the part of the figure is called what its column is', () => {
+    const [first, second] = VIEW.groups
+    const value = { text: '100 ₽', reason: null, marks: [], fee: null }
+    show('figure=expenses&article=2', {
+      figure: {
+        status: 'open',
+        name: 'Расходы по строке',
+        currency: '₽',
+        text: '1 ₽',
+        reason: null,
+      },
+      groups: [{ ...first!, rows: [row(7, { value })] }, second!],
+    })
+    expect(screen.getAllByText('Расходы по строке, ₽')).toHaveLength(2)
+    expect(screen.getByText('расходы по строке')).toBeTruthy()
   })
 
   it('EARS-910: the figure of a breakdown line is named with its line', () => {

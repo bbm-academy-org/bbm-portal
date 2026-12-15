@@ -60,7 +60,7 @@ export default async function OperationsPage({
       listCurrencies(all),
       listCounterparties(),
     ])
-  const view = registerView(register, address.group)
+  const view = registerView(register, address.group, address.size)
   const named = (rows: { id: number; name: string; retiredAt?: Date | null }[]) =>
     rows
       .map((row) => ({

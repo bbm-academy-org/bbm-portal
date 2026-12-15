@@ -335,7 +335,12 @@ Ids take the free block 901–999.
   WHERE an account filter is set, the register shall also show money in, money
   out and the net movement of that account in its own currency; with no other
   filter set, the net movement equals the account's balance, which includes
-  operations dated ahead, and so does this line.
+  operations dated ahead, and so does this line. It leaves out a reversed operation
+  and its reversal, as the totals above do: a reversal corrects the books and moves
+  no money, so a filter that hides one of the pair shall not turn the other into a
+  movement. A pair is out once both are dated today or earlier; WHILE either is
+  dated ahead, both stay and cancel out in the net movement. _(lead clarification,
+  2026-12-15, #737)_
 - **EARS-908.** Filters, sorting, grouping, page, page size and the open card
   shall live in the address, so that a reload or a copied link gives the same view. The
   contract other screens link into is:
@@ -1062,7 +1067,16 @@ these either:
   операциям» (EARS-917, 918);
 - income stands under «Доходы» and not under «Без статьи», everywhere (EARS-905,
   916, 926);
-- an unknown exchange result is shown as withheld (EARS-907, 920).
+- an unknown exchange result is shown as withheld (EARS-907, 920);
+- a transfer or an exchange whose two sides are the same sum in the same currency
+  writes it once (EARS-904; 2026-12-15, #737);
+- a reversal answers the counterparty filter with the payee of the operation it
+  reverses (EARS-905; 2026-12-15, #737);
+- under a project filter, «курсовой результат» is that of the operations listed, not
+  a line of the dashboard (EARS-907; 2026-12-15, #737);
+- an account's money in, money out and net movement leave out a reversed operation
+  and its reversal once both are dated today or earlier, and keep what is dated ahead
+  (EARS-907; 2026-12-15, #737).
 
 **Left out by the agents, the owner's answer pending.** Two features drawn on the
 directories frame he picked are not in wave 1: (a) former names kept and

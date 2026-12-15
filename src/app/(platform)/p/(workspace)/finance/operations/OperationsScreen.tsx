@@ -386,8 +386,8 @@ export function OperationsScreen({
               </Button>
             }
           >
-            {figure.text ?? `— ${figure.reason}`}. Отменённые операции и операции с будущей датой
-            сюда не входят.
+            {figure.text ?? `— ${figure.reason}`}. Сторнированные операции и операции с будущей
+            датой сюда не входят.
           </Notice>
         )}
         {figure?.status === 'unavailable' && (
@@ -418,7 +418,7 @@ export function OperationsScreen({
               valueHead={
                 figure?.status === 'open' ? `${figure.name}, ${figure.currency}` : 'В рублях'
               }
-              inFigure={figure?.status === 'open'}
+              figure={figure?.status === 'open' ? figure.name : null}
               sort={sort}
               open={opened}
               onOpen={openCard}
