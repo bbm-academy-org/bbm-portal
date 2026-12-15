@@ -32,6 +32,8 @@ export type VerdictInput = {
   waterline: readonly { month: string; net: BudgetFigure }[]
   base: VerdictSide
   shown: VerdictSide
+  /** One whole unit of the shown currency in its minor units: the band writes no smaller part. */
+  shownUnit: bigint
 }
 
 export type VerdictState = 'red' | 'amber' | 'calm'
@@ -91,7 +93,7 @@ export type KnownVerdict = {
     income: { from: BudgetFigure; now: BudgetFigure | null } | null
     /** The spend at which the limit lasts half a year. */
     spend: { upTo: BudgetFigure; now: BudgetFigure | null } | null
-    /** What the limit is short of; zero when it is exactly used up. */
+    /** What the limit is short of, rounded up; zero when it is exactly used up. */
     limit: { reason: LimitBlock; shortfall: BudgetFigure } | null
     /** How much the monthly income may fall without a loss. */
     margin: BudgetFigure | null
@@ -169,7 +171,7 @@ function partOfMonth(date: string): 'start' | 'middle' | 'end' {
 }
 
 export function buildBudgetVerdict(input: VerdictInput): BudgetVerdict {
-  const { base, shown, today, averagedMonths, committed } = input
+  const { base, shown, shownUnit: unit, today, averagedMonths, committed } = input
   const { remaining, free } = base
   const pick = (side: VerdictSide) =>
     averagedMonths.map((key) => side.months.find((month) => month.month === key)!)
@@ -292,17 +294,25 @@ export function buildBudgetVerdict(input: VerdictInput): BudgetVerdict {
     coveredSince = point.month
   }
 
-  // EARS-743 — income rounds up and spend down, so the shown target really reaches its aim.
+  // EARS-743 — a target rounds to the side that reaches its aim, in the unit the
+  // band writes, and is compared with the present figure as the band writes that.
+  const asShown = (figure: BudgetFigure) =>
+    map(figure, (amount) => roundHalfAwayFromZero(amount, unit) * unit)
   const fix: KnownVerdict['fix'] = { income: null, spend: null, limit: null, margin: null }
   if (direction === 'loses') {
-    const from = map(shownSpendN, (amount) => (amount <= 0n ? 0n : ceilDiv(amount, n)))
-    fix.income = { from, now: isBelow(income, from) ? income : null }
+    const from = map(shownSpendN, (amount) =>
+      amount <= 0n ? 0n : ceilDiv(amount, n * unit) * unit,
+    )
+    fix.income = { from, now: isBelow(asShown(income), from) ? income : null }
   }
   if (blocked !== null) {
-    fix.limit = { reason: blocked, shortfall: map(shown.free, (amount) => -amount) }
+    fix.limit = {
+      reason: blocked,
+      shortfall: map(shown.free, (amount) => ceilDiv(-amount, unit) * unit),
+    }
   } else if (under(HALF_YEAR)) {
-    const upTo = map(shown.free, (amount) => floorDiv(amount, HALF_YEAR))
-    fix.spend = { upTo, now: isBelow(upTo, spend) ? spend : null }
+    const upTo = map(shown.free, (amount) => floorDiv(amount, HALF_YEAR * unit) * unit)
+    fix.spend = { upTo, now: isBelow(upTo, asShown(spend)) ? spend : null }
   }
   if (direction === 'earns') fix.margin = pace
 

@@ -59,6 +59,16 @@ const MISSING = {
   income: 'доход за полные месяцы',
 } as const
 
+/**
+ * EARS-747 — whether a cumulative result may wear the state's colour and word: the
+ * state judges the pace, so losses after one large income are red over a result
+ * above zero, and a budget that earns again may still be below it.
+ */
+export function resultInState(tone: VerdictView['tone'], result: BudgetFigure): boolean {
+  if (tone === 'none' || result.status !== 'known') return true
+  return tone === 'calm' ? result.amount >= 0n : result.amount < 0n
+}
+
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 const monthYear = (date: string) => `${monthGenitive(date)} ${date.slice(0, 4)}`
 
@@ -109,12 +119,10 @@ function knownView(screen: BudgetScreen, verdict: KnownVerdict): VerdictView {
       : direction === 'earns'
         ? 'плюс'
         : 'без убытка'
-  const { netResult } = screen.dashboard
-  const stillNegative = netResult.status === 'known' && netResult.amount < 0n
   return {
     tone: state,
     word,
-    resultBadge: state === 'calm' && stillNegative ? null : word,
+    resultBadge: resultInState(state, screen.dashboard.netResult) ? word : null,
     trend: loses ? (state === 'red' ? 'down' : 'easing') : direction === 'even' ? 'flat' : 'up',
     headline: headlineOf(verdict, pace),
     sentence: spaced(sentenceOf(screen, verdict)),

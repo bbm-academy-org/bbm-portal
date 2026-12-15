@@ -179,6 +179,17 @@ describe('EARS-747: the badge beside the net result', () => {
     expect(words(PLUS, rub(400_000)).resultBadge).toBe('плюс')
     expect(words(PLUS, rub(-400_000)).resultBadge).toBeNull()
   })
+
+  it('EARS-747: a losing or short state leaves it out at zero or above', () => {
+    const short: KnownVerdict = { ...PLUS, state: 'amber', runwayBand: 'under6' }
+    for (const verdict of [LOSS, { ...LOSS, state: 'amber' as const }, short]) {
+      for (const result of [0, 1_500_000]) {
+        expect(words(verdict, rub(result)).resultBadge).toBeNull()
+        expect(words(verdict, rub(result)).word).not.toBe('')
+      }
+      expect(words(verdict, rub(-1)).resultBadge).not.toBeNull()
+    }
+  })
 })
 
 describe('EARS-746: the words without a verdict and at its edges', () => {

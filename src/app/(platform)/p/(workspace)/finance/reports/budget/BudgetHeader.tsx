@@ -20,7 +20,7 @@ import {
   monthsText,
 } from './budget-view'
 import { PAIR_GRID } from './dynamics-layout'
-import { type VerdictView, verdictView } from './verdict-view'
+import { resultInState, type VerdictView, verdictView } from './verdict-view'
 
 /**
  * The budget dashboard's header — spec 584 EARS-733/734 and §J (issue #704), the
@@ -58,7 +58,7 @@ function FirstRow({ screen }: { screen: BudgetScreen }) {
         tone="brand"
         icon={<Landmark />}
         label="Инвестиции"
-        value={<Amount {...fig(glass.limit)} size="xl" />}
+        value={<Amount {...fig(glass.limit, true)} size="xl" />}
         notes={['фиксированный лимит', `внесено ${money(m.contributed)}`]}
       />
       <KpiTile
@@ -84,7 +84,7 @@ function FirstRow({ screen }: { screen: BudgetScreen }) {
         value={<Amount {...fig(m.spent)} size="xl" />}
         notes={[
           ...(glass.shareUsed === null ? [] : [`${glass.shareUsed}% лимита`]),
-          ...(m.paidOut === null ? [] : [`выплачено ${money(m.paidOut)}`]),
+          ...(m.paidOut === null ? [] : [`выплачено ${money(m.paidOut, true)}`]),
         ]}
         href="#budget-monthly-title"
       />
@@ -93,17 +93,22 @@ function FirstRow({ screen }: { screen: BudgetScreen }) {
         icon={<Clock />}
         label="Долги участникам"
         chip={m.owedProvisional ? <Provisional tone="notice" /> : undefined}
-        value={<Amount {...fig(m.owed)} size="xl" />}
+        value={<Amount {...fig(m.owed, true)} size="xl" />}
         notes={[
           'и ещё одобрено к оплате',
-          <Amount key="committed" {...fig(runway.committed)} size="m" className="text-ink-1" />,
+          <Amount
+            key="committed"
+            {...fig(runway.committed, true)}
+            size="m"
+            className="text-ink-1"
+          />,
         ]}
       />
       <KpiTile
         tone="cash"
         icon={<Wallet />}
         label="Деньги на счетах"
-        value={<Amount {...fig(m.cashAtCost)} size="xl" />}
+        value={<Amount {...fig(m.cashAtCost, true)} size="xl" />}
         notes={['по себестоимости']}
         href="/p/finance#finance-accounts"
       />
@@ -130,6 +135,7 @@ export function waterlineProps(screen: BudgetScreen): React.ComponentProps<typeo
       : {
           monthsAhead: projected.monthsAhead,
           value,
+          inState: resultInState(view.tone, projected.value),
           valueText: `≈${MONEY_SPACE}${value > 0 ? '+' : ''}${compactNumber(value)}`,
           endMark: projected.reachesLimitEnd ? (view.endMark ?? '') : null,
           monthLabels: [1, 2, 3].map((ahead) => monthShort(monthAfter(last.month, ahead))),
@@ -151,6 +157,7 @@ export function waterlineProps(screen: BudgetScreen): React.ComponentProps<typeo
     limit: figureValue(glass.limit, precision) ?? 0,
     cased: view.tone === 'amber',
     projection,
+    netInState: last === undefined || resultInState(view.tone, last.net),
     label: `Накопленный результат ${signed(fig(netResult).text, netResult)} и накопленные взносы ${money(m.contributed)}${ahead}`,
     labels: {
       net: last === undefined ? '—' : signed(money(last.net), last.net),
@@ -177,7 +184,12 @@ function NetResult({ screen, view }: { screen: BudgetScreen; view: VerdictView }
       bodyClassName="flex flex-col"
     >
       <div>
-        <Amount text={signed(net.text, netResult)} withheld={net.withheld} size="xl" tone="state" />
+        <Amount
+          text={signed(net.text, netResult)}
+          withheld={net.withheld}
+          size="xl"
+          tone={resultInState(view.tone, netResult) ? 'state' : undefined}
+        />
       </div>
       <p className="mb-3 text-12 text-ink-3">
         доход {money(m.income)} − потрачено {money(m.spent)}
@@ -220,9 +232,9 @@ function Runway({ screen, view }: { screen: BudgetScreen; view: VerdictView }) {
   const remainPct = glass.fill === null ? null : Math.max(0, 1 - glass.fill) * 100
   const over = glass.state === 'overflow'
   const hasNumber = runway.case === 'value' && runway.months !== null
-  const rows: { label: string; figure: BudgetFigure }[] = [
-    { label: 'Уже одобрено к оплате', figure: negated(runway.committed) },
-    { label: 'Свободно', figure: runway.free },
+  const rows: { label: string; figure: BudgetFigure; cents?: boolean }[] = [
+    { label: 'Уже одобрено к оплате', figure: negated(runway.committed), cents: true },
+    { label: 'Свободно', figure: runway.free, cents: true },
   ]
   // The burn the number was divided by, so the rows give the headline by hand.
   if (runway.divisor === 'average' && runway.avgGross !== null)
@@ -276,7 +288,7 @@ function Runway({ screen, view }: { screen: BudgetScreen; view: VerdictView }) {
           <>
             <dt>План · лимит</dt>
             <dd>
-              <Amount {...fig(glass.limit)} size="m" className="text-ink-1" />
+              <Amount {...fig(glass.limit, true)} size="m" className="text-ink-1" />
             </dd>
           </>
         }
@@ -294,7 +306,7 @@ function Runway({ screen, view }: { screen: BudgetScreen; view: VerdictView }) {
             <dt>Осталось</dt>
             <dd data-testid="budget-remaining">
               <Amount
-                {...fig(glass.remaining)}
+                {...fig(glass.remaining, true)}
                 size="m"
                 tone={over ? 'neg' : undefined}
                 className={over ? undefined : 'text-ink-1'}
@@ -313,7 +325,7 @@ function Runway({ screen, view }: { screen: BudgetScreen; view: VerdictView }) {
                   <dt>{row.label}</dt>
                   <dd>
                     <Amount
-                      {...fig(row.figure)}
+                      {...fig(row.figure, row.cents)}
                       size="s"
                       tone={
                         row.figure === runway.free && isNegative(row.figure) ? 'neg' : undefined

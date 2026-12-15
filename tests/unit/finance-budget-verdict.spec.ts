@@ -17,6 +17,16 @@ import type { KnownVerdict } from '@/lib/finance/budget/verdict'
 const known = (amount: bigint): BudgetFigure => ({ status: 'known', amount })
 const withheld = (...currencies: string[]): BudgetFigure => ({ status: 'withheld', currencies })
 
+/** The amounts here are whole roubles: a currency without minor units is shown as it is. */
+const inRoubles = (precision: number): BudgetDisplayInput => ({
+  currency: 'RUB',
+  operationSteps: new Map(),
+  precisions: new Map([['RUB', precision]]),
+  fallback: () => null,
+  latest: null,
+  newestRateOn: null,
+})
+
 type Amount = bigint | BudgetFigure
 /** month → [spend, income] */
 type Ledger = Record<string, [Amount, Amount]>
@@ -88,7 +98,7 @@ function view(ledger: Ledger, options: Options = {}): BudgetDashboard {
     committed: options.committed ?? known(0n),
     operations: new Map(),
     names: { projects: new Map(), categories: new Map(), counterparties: new Map() },
-    display: options.display,
+    display: options.display ?? inRoubles(0),
   })
 }
 
@@ -201,6 +211,17 @@ describe('EARS-742: the pace and its month-on-month change', () => {
     expect(verdict(LOSS).coveredSince).toBeNull()
   })
 
+  it('EARS-742: a month that brings the cumulative result to exactly zero is already covered', () => {
+    const since = (october: bigint) =>
+      verdict(
+        { '2026-09': [300n, 100n], '2026-10': [100n, october], '2026-11': [100n, 400n] },
+        { startsOn: '2026-09-01' },
+      )
+    // −200, then 0, then +300
+    expect(since(300n)).toMatchObject({ direction: 'earns', coveredSince: '2026-10' })
+    expect(since(299n).coveredSince).toBe('2026-11')
+  })
+
   it('EARS-742: does not depend on the period selector', () => {
     const all = view(PLUS, { period: 'all' }).verdict
     for (const period of ['month', 'quarter', 'year'] as BudgetPeriodKey[])
@@ -267,6 +288,68 @@ describe('EARS-743: the end of the limit and what would fix it', () => {
     // 1000 ÷ 3 up, 1000 ÷ 6 down
     expect(fix.income?.from).toEqual(known(334n))
     expect(fix.spend?.upTo).toEqual(known(166n))
+  })
+
+  describe('EARS-743: the targets in the unit shown', () => {
+    const display = inRoubles(2)
+    /** No income, the same `spend` each month, `left` of the limit; all in kopecks. */
+    const steady = (spend: bigint, left: bigint) =>
+      three(
+        [
+          [spend, 0n],
+          [spend, 0n],
+          [spend, 0n],
+        ],
+        left,
+        { display },
+      ).fix
+
+    it('EARS-743: round up for income and down for spend, to whole units', () => {
+      const fix = steady(1_000_001n, 600_005n)
+      expect(fix.income?.from).toEqual(known(1_000_100n))
+      expect(fix.spend?.upTo).toEqual(known(100_000n))
+    })
+
+    it('EARS-743: «до X, сейчас X» is impossible at the half-year boundary', () => {
+      // 599 999,99 free at 100 000 a month
+      expect(steady(10_000_000n, 59_999_999n).spend).toEqual({
+        upTo: known(9_999_900n),
+        now: known(10_000_000n),
+      })
+      // 100 000,40 a month is shown as 100 000, which is the target itself
+      expect(steady(10_000_040n, 60_000_000n).spend).toEqual({
+        upTo: known(10_000_000n),
+        now: null,
+      })
+      // 100 000,50 is shown as 100 001
+      expect(steady(10_000_050n, 60_000_000n).spend).toEqual({
+        upTo: known(10_000_000n),
+        now: known(10_000_050n),
+      })
+      expect(steady(10_000_000n, 60_000_000n).spend).toBeNull()
+    })
+
+    it('EARS-743: «от X, сейчас X» is impossible where income is a little short of the spend', () => {
+      const income = (amount: bigint) =>
+        three(
+          [
+            [10_000_000n, amount],
+            [10_000_000n, amount],
+            [10_000_000n, amount],
+          ],
+          30_000_000n,
+          { display },
+        ).fix.income
+      // 99 999,50 is shown as 100 000, 99 999,49 as 99 999
+      expect(income(9_999_950n)).toEqual({ from: known(10_000_000n), now: null })
+      expect(income(9_999_949n)).toEqual({ from: known(10_000_000n), now: known(9_999_949n) })
+      expect(income(10_000_000n)).toBeNull()
+    })
+
+    it('EARS-743: the shortfall of the limit rounds up, so raising it by more is enough', () => {
+      expect(steady(10_000_000n, -500_040n).limit?.shortfall).toEqual(known(500_100n))
+      expect(steady(10_000_000n, 0n).limit?.shortfall).toEqual(known(0n))
+    })
   })
 
   it('EARS-743: no spend target where the present spend already lasts half a year', () => {
@@ -490,8 +573,8 @@ describe('EARS-746: no verdict, and the edges of one', () => {
       currency: 'USD',
       operationSteps: new Map(),
       precisions: new Map([
-        ['RUB', 2],
-        ['USD', 2],
+        ['RUB', 0],
+        ['USD', 0],
       ]),
       fallback: () => null,
       latest:

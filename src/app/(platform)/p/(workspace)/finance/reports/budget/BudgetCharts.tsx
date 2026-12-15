@@ -378,6 +378,8 @@ export type WaterProjection = {
   valueText: string
   /** «середина фев.» where the line ends at the end of the limit; null where it does not. */
   endMark: string | null
+  /** Whether `valueText` takes the state's colour (EARS-747). */
+  inState: boolean
   /** Names of the three months after the current one. */
   monthLabels: string[]
 }
@@ -389,6 +391,8 @@ type WaterlineProps = {
   label: string
   labels: { net: string; contributed: string; limit: string }
   projection: WaterProjection | null
+  /** Whether the present result takes the state's colour (EARS-747); the line always does. */
+  netInState: boolean
   /** Amber is too light to be a line on its own: it runs inside a darker casing. */
   cased?: boolean
 }
@@ -407,6 +411,7 @@ export function WaterlineSvg({
   label,
   labels,
   projection,
+  netInState,
   cased = false,
   width: W,
   height: H = CHART_MIN_HEIGHT,
@@ -512,10 +517,10 @@ export function WaterlineSvg({
       ? { y: y(last.contributed), k: 'взносы', v: labels.contributed, state: false }
       : null,
     line === null && last?.net != null
-      ? { y: y(last.net), k: 'доход − расход', v: labels.net, state: true }
+      ? { y: y(last.net), k: 'доход − расход', v: labels.net, state: netInState }
       : null,
     line !== null && !marksEnd
-      ? { y: y(line.value), k: 'через 3 мес.', v: line.valueText, state: true }
+      ? { y: y(line.value), k: 'через 3 мес.', v: line.valueText, state: line.inState }
       : null,
     { y: y(-limit), k: '−лимит', v: labels.limit, state: false },
   ].filter((tag) => tag !== null)
@@ -703,8 +708,8 @@ export function WaterlineSvg({
           x={netLabel.x}
           y={netLabel.y}
           textAnchor={netLabel.anchor}
-          className="text-12 font-semibold"
-          style={stateInk}
+          className={strongClass}
+          style={netInState ? stateInk : undefined}
         >
           {labels.net}
         </text>

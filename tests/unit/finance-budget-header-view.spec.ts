@@ -187,6 +187,38 @@ describe('EARS-733: the first row', () => {
     expect(tiles[4]).toMatch(/^Деньги на счетах.*600 000 ₽по себестоимости/)
   })
 
+  it('EARS-733: writes kopecks in the balances when there are any, and flows in whole roubles', () => {
+    const kopecks = (minor: bigint): BudgetFigure => ({ status: 'known', amount: minor })
+    const host = render({
+      glass: { limit: kopecks(600_000_050n), remaining: kopecks(180_000_025n) },
+      money: {
+        owed: kopecks(30_000_010n),
+        paidOut: kopecks(390_000_015n),
+        cashAtCost: kopecks(60_000_099n),
+        spent: kopecks(420_000_025n),
+      },
+      runway: { committed: kopecks(20_000_005n), free: kopecks(160_000_020n) },
+    })
+    const tiles = [...host.querySelector('[data-testid="budget-money"]')!.children].map(text)
+    expect(tiles[0]).toContain('6 000 000,50 ₽')
+    expect(tiles[2]).toMatch(/4 200 000 ₽.*выплачено 3 900 000,15 ₽/)
+    expect(tiles[3]).toMatch(/300 000,10 ₽.*одобрено к оплате200 000,05 ₽/)
+    expect(tiles[4]).toContain('600 000,99 ₽')
+    // A longer figure takes its own measure, which the tile shrinks it by.
+    const em = (tile: Element) =>
+      Number(
+        tile.querySelector<HTMLElement>('[data-headline]')!.style.getPropertyValue('--figure-em'),
+      )
+    const limitTile = (h: HTMLElement) =>
+      h.querySelector('[data-testid="budget-money"]')!.children[0]!
+    expect(em(limitTile(host))).toBeGreaterThan(em(limitTile(render())))
+    expect(at(host, 'budget-remaining')).toBe('1 800 000,25 ₽')
+    const runway = at(host, 'budget-runway')
+    expect(runway).toContain('План · лимит6 000 000,50 ₽')
+    expect(runway).toContain('Уже одобрено к оплате−200 000,05 ₽')
+    expect(runway).toContain('Свободно1 600 000,20 ₽')
+  })
+
   it('EARS-733: opens the account balances card from the balances tile', () => {
     const links = [...render().querySelectorAll('[data-testid="budget-money"] a')]
     expect(links.map((a) => a.getAttribute('href'))).toEqual([
@@ -253,6 +285,62 @@ describe('EARS-733: the net result', () => {
       expect(panel.getAttribute('data-verdict')).toBe('calm')
       expect(panel.innerHTML).not.toMatch(/--neg|text-neg|border-neg/)
     }
+  })
+
+  // One large income earlier, losses now: the pace loses money, the result does not.
+  it('EARS-733: a losing state puts neither its word nor its colour on a result at or above zero', () => {
+    for (const [state, verdict] of [
+      ['red', LOSS],
+      ['amber', AMBER],
+      ['amber', { ...AMBER, direction: 'earns' }],
+    ] as const)
+      for (const [roubles, figure] of [
+        [0, '0 ₽'],
+        [1_500_000, '+1 500 000 ₽'],
+      ] as const) {
+        const host = render({ netResult: rub(roubles), verdict })
+        const panel = host.querySelector('[data-testid="budget-net-result"]')!
+        const headline = panel.querySelector('[data-headline]')!
+        expect(text(headline)).toBe(figure)
+        expect(headline.className).not.toMatch(/text-state-ink|text-neg/)
+        expect(text(panel)).not.toMatch(/убыток|выравниваемся|лимит на исходе/)
+        // The pace is what loses money: the band and the line keep the state.
+        expect(panel.getAttribute('data-verdict')).toBe(state)
+        expect(panel.querySelector('[data-series="net-result"]')!.getAttribute('stroke')).toBe(
+          'var(--state-line)',
+        )
+        expect(
+          host.querySelector('[data-testid="budget-verdict"]')!.getAttribute('data-verdict'),
+        ).toBe(state)
+      }
+  })
+
+  it('EARS-733: the figures on the waterline follow the same rule as the headline', () => {
+    const ink = (net: number, value: number, verdict: KnownVerdict) => {
+      const budget = dashboard({
+        netResult: rub(net),
+        verdict: { ...verdict, projection: { ...CALM.projection!, value: rub(value) } },
+      })
+      const waterline = budget.waterline.map((point) => ({ ...point, net: rub(net) }))
+      const props = waterlineProps(budgetScreen({ ...budget, waterline }))
+      const host = document.createElement('div')
+      host.innerHTML = renderToStaticMarkup(
+        createElement(WaterlineSvg, {
+          ...props,
+          labels: { ...props.labels, net: 'NET' },
+          width: 1100,
+        }),
+      )
+      const fill = (content: string) =>
+        [...host.querySelectorAll('text')]
+          .find((t) => text(t).startsWith(content))!
+          .getAttribute('style')
+      return [fill('NET'), fill('≈')].map((style) => style?.includes('--state-ink') ?? false)
+    }
+    expect(ink(1_500_000, 300_000, LOSS)).toEqual([false, false])
+    expect(ink(1_500_000, -300_000, LOSS)).toEqual([false, true])
+    expect(ink(-1_500_000, -3_000_000, LOSS)).toEqual([true, true])
+    expect(ink(-1_500_000, 300_000, CALM)).toEqual([false, true])
   })
 
   it('EARS-715: runs the waterline over every month, whatever period is picked', () => {
@@ -473,6 +561,10 @@ describe('EARS-747: what each colour means', () => {
   it('EARS-747: leaves the badge out while calm and still negative', () => {
     const panel = at(render({ verdict: CALM }), 'budget-net-result')
     expect(panel).not.toContain('плюс')
+    const headline = render({ verdict: CALM }).querySelector(
+      '[data-testid="budget-net-result"] [data-headline]',
+    )!
+    expect(headline.className).not.toContain('text-state-ink')
     expect(panel).toContain('−4 200 000 ₽')
   })
 })

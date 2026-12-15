@@ -178,6 +178,7 @@ describe('charts drawn at the size of their card (fix round 6)', () => {
             limit: 1000,
             label: 'Накопленный результат',
             projection: null,
+            netInState: true,
             labels: { net: '1', contributed: '2', limit: '3' },
             width,
             height,

@@ -696,7 +696,12 @@ const verdictSide = (dashboard: OneCurrency): VerdictSide => ({
   free: dashboard.runway.free,
 })
 
-function verdictOf(base: OneCurrency, shown: VerdictSide): BudgetVerdict {
+/** `precision` is the shown currency's, read as the page reads it (`budgetScreen`). */
+function verdictOf(
+  base: OneCurrency,
+  shown: VerdictSide,
+  precision: number | undefined,
+): BudgetVerdict {
   return buildBudgetVerdict({
     today: base.today,
     empty: base.empty,
@@ -706,6 +711,7 @@ function verdictOf(base: OneCurrency, shown: VerdictSide): BudgetVerdict {
     waterline: base.waterline,
     base: verdictSide(base),
     shown,
+    shownUnit: 10n ** BigInt(precision ?? 2),
   })
 }
 
@@ -717,7 +723,7 @@ export function buildBudgetDashboard(input: BudgetDashboardInput): BudgetDashboa
   if (display === undefined || display.currency === B) {
     return {
       ...base,
-      verdict: verdictOf(base, verdictSide(base)),
+      verdict: verdictOf(base, verdictSide(base), display?.precisions.get(B)),
       display: {
         currency: B,
         converted: false,
@@ -801,7 +807,7 @@ export function buildBudgetDashboard(input: BudgetDashboardInput): BudgetDashboa
   const free = stock(base.runway.free)
   return {
     ...converted,
-    verdict: verdictOf(base, { ...verdictSide(converted), free }),
+    verdict: verdictOf(base, { ...verdictSide(converted), free }, display.precisions.get(D)),
     breakdown: {
       project: slotsFrom(converted.breakdown.project, base.breakdown.project),
       category: slotsFrom(converted.breakdown.category, base.breakdown.category),

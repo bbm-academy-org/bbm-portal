@@ -120,6 +120,51 @@ describe('the language tokens (src/ui/theme.css)', () => {
         return (hi! + 0.05) / (lo! + 0.05)
       }
       const bands = [mix('--neg', redTint), v('--warn-tint'), v('--pos-tint'), panel]
+      // A result's figure stands on the panel, on the chart's area so far or on the
+      // projection's, the part after today being dimmed (`WaterlineSvg`).
+      const state = (tone: string, role: string) => {
+        const rules = [
+          ...(name === 'dark'
+            ? [`\\.dark \\[data-bbm-language\\] \\[data-verdict='${tone}'\\],[^{]*\\{`]
+            : []),
+          `^\\[data-bbm-language\\] \\[data-verdict='${tone}'\\] \\{`,
+          '^\\[data-bbm-language\\] \\[data-verdict\\] \\{',
+        ]
+        for (const rule of rules) {
+          const selector = new RegExp(rule, 'm')
+          if (!selector.test(code)) continue
+          const found = new RegExp(`\\s${role}:\\s*([^;]+);`).exec(block(selector))
+          if (found !== null) return found[1]!
+        }
+        throw new Error(`${name} ${tone} ${role}`)
+      }
+      const colour = (value: string) => {
+        const plain = /^var\((--[a-z0-9-]+)\)$/.exec(value)
+        if (plain !== null) return v(plain[1]!)
+        const mixed = /^color-mix\(in srgb, var\((--[a-z0-9-]+)\) (\d+)%, var\((--[a-z0-9-]+)\)\)$/
+        const [, a, share, b] = mixed.exec(value)!
+        return over(v(a!), Number(share) / 100, v(b!))
+      }
+      const over = (top: number[], share: number, under: number[]) =>
+        top.map((c, i) => c * share + under[i]! * (1 - share))
+      const ahead = over(v('--ink-1'), 0.03, panel)
+      const chartFigures = ['red', 'amber', 'calm'].flatMap(
+        (tone): [string, number[], number[]][] => {
+          const ink = colour(state(tone, '--state-ink'))
+          const fill = colour(state(tone, '--state-solid'))
+          const tint = (role: string, under: number[]) =>
+            over(fill, Number(state(tone, role)), under)
+          const rows: [string, number[], number[]][] = [
+            [`${tone} figure`, ink, panel],
+            [`${tone} chart figure ahead`, ink, tint('--state-ahead', ahead)],
+          ]
+          // Only a line that reaches the limit's end puts the figure left of today,
+          // and a calm budget's never does (EARS-744, EARS-745).
+          if (tone !== 'calm')
+            rows.push([`${tone} chart figure so far`, ink, tint('--state-area', panel)])
+          return rows
+        },
+      )
       const texts: [string, number[], number[]][] = [
         ...bands.flatMap((band, i): [string, number[], number[]][] => [
           [`ink-1 on band ${i}`, v('--ink-1'), band],
@@ -130,8 +175,8 @@ describe('the language tokens (src/ui/theme.css)', () => {
         ['spent tile', v('--neg'), mix('--neg', 0.05)],
         ['cash tile', v('--cash'), mix('--cash', 0.05)],
         ['debt tile note', v('--ink-2'), mix('--warn-solid', 0.13)],
-        ['red figure', v('--neg'), panel],
         ['calm figure', v('--pos'), panel],
+        ...chartFigures,
       ]
       for (const [what, text, surface] of texts)
         expect(contrast(text, surface), `${name}: ${what}`).toBeGreaterThanOrEqual(4.5)
@@ -201,7 +246,7 @@ describe('Amount — one money format, the currency symbol muted', () => {
       'src/app/(platform)/p/(workspace)/finance/reports/budget/BudgetHeader.tsx',
     )
     expect(header).not.toMatch(/<Amount text=\{money\(/)
-    expect(header).toMatch(/\{\.\.\.fig\(glass\.remaining\)\}/)
+    expect(header).toMatch(/<Amount\s+\{\.\.\.fig\(glass\.remaining, true\)\}/)
   })
 
   it('takes a known figure at its size even when it carries no trailing symbol', () => {

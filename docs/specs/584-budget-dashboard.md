@@ -791,9 +791,15 @@ acceptance (spec 338 → «Open questions — §E»)._
      opening to the per-account rows of the `/p/finance` balances card.
 
   Below it the **net result** — income − spent — shall be shown with its sign,
-  in the colour and with the word of the verdict's state (EARS-747), with the
-  waterline (EARS-713) beneath it; a loss is never told by colour alone, the
-  minus sign standing in every state. In the monthly chart net burn shall be drawn in the loss
+  in the colour and with the word of the verdict's state, with the
+  waterline (EARS-713) beneath it. The state judges the pace and not this
+  figure, so WHERE the two disagree (EARS-747) — a losing or short state over a
+  result at or above zero, or a calm one over a result below it — the figure
+  stands in normal ink and without the word. A loss is never told by colour
+  alone, the minus sign standing in every state. The limit, remaining, «одобрено
+  к оплате», what is left after it, the debts, «paid out» and the account
+  balances are written with kopecks (cents) when there are any; every other
+  figure of the header is rounded to whole units. In the monthly chart net burn shall be drawn in the loss
   colour and named «убыток» in words, never by colour alone; a month whose
   income covers its spend is not a loss and shall not be drawn as one. In the
   currency switch the net result is a flow figure (EARS-722 item 1). Every figure follows
@@ -933,7 +939,8 @@ but does not move the end of the limit (EARS-743)._
   - **covered since** — the month since which the cumulative net result
     (EARS-713) has stayed at or above zero; said only while the budget earns.
 
-  Amounts are rounded once, half away from zero, to minor units. The pace uses
+  Amounts are rounded once, half away from zero, to minor units, and the band
+  writes every amount in whole units of the display currency. The pace uses
   the higher spend while the monthly chart's net average uses the mean spend,
   so the two may differ; the band says how its pace is counted. The band shall
   not depend on the period selector (EARS-715).
@@ -945,14 +952,19 @@ but does not move the end of the limit (EARS-743)._
   a month: days 1–10 «в начале», 11–20 «в середине», 21 to the last «в конце».
   A runway of ten years or more names no date. **What would fix it:**
   - WHILE the budget loses — the **income that stops the loss**, which is the
-    monthly spend, rounded up to a minor unit, beside the present average
+    monthly spend, rounded up to a whole unit, beside the present average
     income;
   - WHILE the runway is under six months and something is free — the **spend
-    that lasts half a year**, (limit − spent − committed) ÷ 6, rounded down,
-    beside the present monthly spend. At six months or more the target would
+    that lasts half a year**, (limit − spent − committed) ÷ 6, rounded down
+    to a whole unit, beside the present monthly spend. At six months or more the target would
     not be below the present spend, so it is not shown;
   - WHILE the budget earns and the state is calm — that nothing has to change,
     and the **margin**, equal to the pace: how far income may fall with no loss.
+
+  A target is compared with the present figure in the unit the band writes:
+  WHERE the present figure, so rounded, is not on the losing side of the target
+  — below the income target, above the spend target — it is left out and the
+  target stands alone, so the band never says «до X, сейчас X».
 
   Income never refills the limit (EARS-342, EARS-707): it stops the loss and
   does **not** move the end of the limit; only less spend or a higher limit
@@ -1009,7 +1021,8 @@ but does not move the end of the limit (EARS-743)._
     «предварительно» and does not remove the verdict;
   - remaining ≤ 0 («лимит исчерпан») or remaining − committed ≤ 0 («лимит
     занят одобренными заявками») counts as a runway of zero. No date and no
-    spend target are shown; the fix names how much the limit is short;
+    spend target are shown; the fix names how much the limit is short,
+    rounded up to a whole unit;
   - monthly spend ≤ 0 counts as a runway without end: no date, no spend target;
   - a single full month has nothing to be compared with, and the band says so.
 
@@ -1028,8 +1041,14 @@ but does not move the end of the limit (EARS-743)._
     нет»;
   - the net result's line, area, projection and badge, and the glass, follow
     the verdict's state; the glass is blue WHILE the state is calm. Without a
-    verdict they are neutral. The badge is left out WHILE the state is calm
-    and the net result is still negative, where «плюс» would contradict it;
+    verdict they are neutral. A result that disagrees with the state takes
+    neither its badge nor its colour, in both directions: WHILE the state is
+    red or amber and the net result is zero or above — losses now, after one
+    large income earlier — and WHILE the state is calm and the net result is
+    still negative. Its figure, in the headline and on the chart, is then in
+    normal ink, the projected figure judged by its own sign; the line, area
+    and projection keep the state's colour, since the pace is what loses or
+    earns money, and the band keeps its state;
   - gross spend in the monthly chart is neutral, so that in the charts red
     and green mean only the result: a losing month red, a month with no loss
     green.

@@ -443,7 +443,8 @@
 [data-bbm-language] [data-verdict='red'] {
   --state-solid: var(--neg);
   --state-line: var(--neg);
-  --state-ink: var(--neg);
+  /* Darker than `--neg`, for a figure on the chart's own red tint: 4.5:1 there. */
+  --state-ink: color-mix(in srgb, var(--neg) 85%, var(--ink-1));
   --state-bg: color-mix(in srgb, var(--neg) 14%, var(--bg-panel));
   --state-area: 0.2;
   --state-ahead: 0.08;
@@ -470,6 +471,7 @@
 
 .dark [data-bbm-language] [data-verdict='red'],
 [data-bbm-language].dark [data-verdict='red'] {
+  --state-ink: var(--neg);
   --state-bg: color-mix(in srgb, var(--neg) 17%, var(--bg-panel));
 }
 
