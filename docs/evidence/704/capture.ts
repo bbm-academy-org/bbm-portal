@@ -14,7 +14,7 @@ import { chromium } from '@playwright/test'
 
 import { signInThroughZitadel } from '../../../tests/e2e/support/zitadel-sign-in'
 
-const baseURL = process.argv[2] ?? 'http://localhost:3000'
+const baseURL = process.argv[2] ?? 'http://localhost:3002'
 const outDir = process.argv[3] ?? 'docs/evidence/704'
 mkdirSync(outDir, { recursive: true })
 
