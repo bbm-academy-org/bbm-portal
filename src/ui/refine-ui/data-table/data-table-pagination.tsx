@@ -14,7 +14,11 @@ type DataTablePaginationProps = {
   pageSize: number
   setPageSize: (size: number) => void
   total?: number
+  /** The sizes a register offers, where they are its own contract (#737). */
+  pageSizes?: readonly number[]
 }
+
+const PAGE_SIZES = [10, 20, 30, 40, 50] as const
 
 export function DataTablePagination({
   currentPage,
@@ -23,17 +27,17 @@ export function DataTablePagination({
   pageSize,
   setPageSize,
   total,
+  pageSizes = PAGE_SIZES,
 }: DataTablePaginationProps) {
   const pageSizeOptions = useMemo(() => {
-    const baseOptions = [10, 20, 30, 40, 50]
-    const optionsSet = new Set(baseOptions)
+    const optionsSet = new Set<number>(pageSizes)
 
     if (!optionsSet.has(pageSize)) {
       optionsSet.add(pageSize)
     }
 
     return Array.from(optionsSet).sort((a, b) => a - b)
-  }, [pageSize])
+  }, [pageSize, pageSizes])
 
   return (
     <div

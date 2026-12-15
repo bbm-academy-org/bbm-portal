@@ -460,11 +460,6 @@ const DEFERRALS_BY_ISSUE = {
     reason:
       'spec 736 §D — the account owner in the accounts directory, written before any code; the issue builds it with a test named after this id and drops it from this list.',
   },
-  737: {
-    ids: ['EARS-901', 'EARS-914', 'EARS-915', 'EARS-919'],
-    reason:
-      'spec 736 §A — the page of the operations register: its route and place in the navigation, the states of the list, the grouping control and the three columns. The server side landed first with tests for the rest of §A; what those clauses say about the SCREEN (its words and marks, the figure named by EARS-910) is the page PR of #737 too; the dashboard links of EARS-909 are its third PR. The page PR names its tests after these ids and drops them from this list.',
-  },
   738: {
     ids: [
       'EARS-961',

@@ -160,6 +160,15 @@ describe('the finance sidebar on a narrow screen (spec 311 EARS-428)', () => {
     expect(within(bar as HTMLElement).getByText('Бюджет')).toBeTruthy()
   })
 
+  it('EARS-901: «Операции» follows «Бюджет» and leads to the register, with no role asked', async () => {
+    const { container } = await renderNav()
+    const links = within(container.querySelector('aside')!).getAllByRole('link')
+    const names = links.map((link) => link.textContent)
+    const at = names.indexOf('Операции')
+    expect(names[at - 1]).toBe('Бюджет')
+    expect(links[at]!.getAttribute('href')).toBe('/p/finance/operations')
+  })
+
   it('EARS-428: the menu button opens the same sidebar as a sheet, and a link closes it', async () => {
     await renderNav()
     fireEvent.click(screen.getByRole('button', { name: 'Меню' }))
@@ -167,6 +176,7 @@ describe('the finance sidebar on a narrow screen (spec 311 EARS-428)', () => {
     for (const name of [
       'Обзор',
       'Бюджет',
+      'Операции',
       'Заявки',
       'Курс против рынка',
       'Работа с исполнителями',

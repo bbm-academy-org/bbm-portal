@@ -997,6 +997,10 @@ Entry format:
 
 <!-- debt-entry-end: 2026-12-02-642-world-client-type-only-imports -->
 
+- [ ] 2026-12-15 Operations register (#737, slice 2): an amount in baht ends with the code «THB» where roubles, dollars and euros end with a sign, because the shared money format (`formatMoney` in `src/app/(platform)/p/(workspace)/finance/reports/budget/budget-view.ts`) knows only those three signs. The figure itself is right, and the register's currency filter already says «баты». Not changed here: the format belongs to every finance screen, and the open PR #756 edits the same file. Return condition: the next PR that changes `budget-view.ts` after #756 lands, or #737's third slice, whichever comes first; it adds the sign to the shared format, not to the register.
+
+<!-- debt-entry-end: 2026-12-15-737-baht-sign -->
+
 <!-- debt-append-marker -->
 
 _(Swept 2026-09-02 (#440, owner-requested full sweep of the 44 open lines: 43
