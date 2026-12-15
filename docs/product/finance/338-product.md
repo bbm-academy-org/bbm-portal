@@ -2,7 +2,7 @@
 status: Draft
 epic: finance (#115) — see ./brief.md
 surface: mixed # F1a ledger backend + F1b /p/finance current-money card and /p/admin references
-updated: 2026-12-09
+updated: 2026-12-15
 ---
 
 # F1 — Ledger core: accounts, project dimension, postings, currencies, reversal (#338)
@@ -240,6 +240,9 @@ external vendors and a contingency buffer (prior art §4).
 - **US-21** — As the owner, I record BBM's budget once as a limit with its
   currency and start date, and it stays plan: it moves no account and is
   never mistaken for money we have. _(owner, 2026-11-24, #581)_
+  _(Pending the owner's go on #746: one person prepares a change of this limit, and the
+  vote puts it into force; its currency and start date stay (`746-product.md` US-14). Until
+  that go this story stands as written.)_
 - **US-22** — As the owner, each time money is brought onto the company
   account to fund spending, it is recorded on its own date as a contribution
   — not as income and not as an opening balance — so I can see how much has
@@ -257,6 +260,9 @@ external vendors and a contingency buffer (prior art §4).
   budgets at any level; carving from the overall limit and showing an excess
   rather than refusing it are the lead's agent-zone reading, spec 338 §E
   choice 2)_
+  _(Pending the owner's go on #746: such a budget is approved by the project's holders,
+  not set by one person (`746-product.md` US-11, US-13). Until that go this story stands
+  as written.)_
 - **US-25** — As the owner, a payee linked to a portal member is the team:
   every payout to them — past ones included — reads as «Команда», every
   other payout as «Подрядчики», whatever their payment form, with no flag to

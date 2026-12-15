@@ -75,8 +75,9 @@ it up, and votes only if they are also a holder.
   until the team approves it; that this covers the overall limit is the lead's reading;
   who prepares is `agent-proposed`)_
 - **US-15** — As any member, I read the rules of approval in plain Russian on the budget
-  dashboard and wherever a budget is drafted or voted on. _(owner: the rules are written
-  out on the dashboard; the wording and the place are `agent-proposed`)_
+  dashboard, and reach them by a link wherever a budget is drafted or voted
+  on. _(owner: the rules are written out on the dashboard; the wording and the place are
+  `agent-proposed`)_
 
 ## Flows
 
@@ -128,9 +129,10 @@ for is free again, and it may be proposed anew.
 - A vote does not open with fewer than two voters.
 - A role that changes during a vote does not change that vote.
 - A member who is not a voter cannot vote.
-- Nobody can change an agreed amount, or any limit, outside a vote.
+- Nobody can change an agreed amount, or set or change any limit, outside a vote.
+- A change of the overall limit alters its amount only.
 - The day the vote is released the limit in force stays the same.
-- The rules of approval can be read on the dashboard, and their numbers are those the vote
+- The rules of approval stand open on the dashboard, and their numbers are those the vote
   uses.
 - Any member can compare two versions of a budget.
 - The agreed total of a project is the limit its dashboard shows.

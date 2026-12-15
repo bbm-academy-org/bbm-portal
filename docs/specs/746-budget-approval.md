@@ -15,8 +15,8 @@ updated: 2026-12-15
   `Draft`.
 - **Product source:** `docs/product/finance/746-product.md` US-1…US-15.
 - **Amends, once the go is given:** spec 338 (EARS-338, 339, 351, 352), spec 584
-  §H and `340-product.md` US-29. Each carries a note pointing here and stays in
-  force as written until then.
+  (EARS-703, 704, §H, §I), `338-product.md` US-21 and US-24, `340-product.md` US-29. Each
+  carries a note pointing here and stays in force as written until then.
 
 ## Why
 
@@ -133,8 +133,8 @@ round» was not in the question he was asked**, nor was the meaning of
 **Donor & benchmark pass:** done, sources on #746 (first comment) and, for the
 slider, in «The slider». Taken: a slider never stands alone; no article changes
 silently, so every move names its source and its destination; an approved budget is
-frozen and changes through a new version; a base of all voters makes a quorum unnecessary. Not taken:
-share-weighted votes, tolerance thresholds, silence as consent.
+frozen and changes through a new version; a base of all voters makes a quorum
+unnecessary. Not taken: share-weighted votes, tolerance thresholds, silence as consent.
 
 ## Current behavior → replacement delta
 
@@ -146,17 +146,17 @@ share-weighted votes, tolerance thresholds, silence as consent.
 | nothing shows what an increase is taken from                        | every amount comes from a named source: another article or «Не распределено»                                |
 | nobody can see whether the people concerned agree                   | the state of every article, who voted how, what was objected and what was answered                          |
 | nothing says who holds a budget                                     | the investors, authors and co-authors vote: of the project, or of any project for BBM as a whole (spec 748) |
-| the rules of approval are written nowhere on the portal             | the budget dashboard and every budget page show them in plain Russian                                       |
+| the rules of approval are written nowhere on the portal             | the budget dashboard shows them in plain Russian, and every budget page links to them                       |
 
 ## Words used here
 
 - **Budget** — one project node or BBM as a whole (the root node), one period,
   one currency, an author, and the amounts in force.
 - **Overall limit** — the one limit of BBM as a whole: an amount and the first day from
-  which spending counts against it. It has no articles and no last day, and it is not a
-  budget in the sense above.
-- **Direct limit** — a limit that one person set through the form of spec 584 §H before
-  the vote was released (EARS-1055).
+  which spending counts against it. The first day is set with the first limit and does not
+  change. It has no articles and no last day, and it is not a budget in the sense above.
+- **Direct limit** — the overall limit as one person set it through the form of spec 584
+  §H before the vote was released (EARS-1055). A project never has one.
 - **Author of the budget** («автор бюджета») — whoever draws it up. Always named in
   full on screen, because «Автор» alone is a participation role on the project
   (spec 748). «The author» in the clauses below means the author of the budget and,
@@ -204,7 +204,8 @@ share-weighted votes, tolerance thresholds, silence as consent.
 - **EARS-1001.** The finance module shall keep a budget for one node and one period: a
   name, the node (a project, or the root for BBM as a whole), the first and last day,
   the currency and an author. Like every budget it creates no posting and moves no
-  balance (spec 338 EARS-338).
+  balance (spec 338 EARS-338). Once #705 adds parts of a project to the tree, a part gets
+  its budget in the same way, and the voters of its project vote on it (`agent-proposed`).
 - **EARS-1002.** The system shall refuse a budget whose period shares a day with
   another budget of this kind on the same node, naming that budget. A budget takes up
   the days from its first to its last day; a closed budget with nothing in force takes
@@ -296,8 +297,8 @@ share-weighted votes, tolerance thresholds, silence as consent.
   3. the **treemap**, an extra view of where the money goes: areas are amounts,
      colours are the directory's groups of articles, with the sum and share of each
      group; until the directory has groups (#738) all areas have one colour and there
-     are no group sums. It is read and used to select an article, never to change an amount. It
-     stands still during a drag and is redrawn when the drag ends.
+     are no group sums. It is read and used to select an article, never to change an
+     amount. It stands still during a drag and is redrawn when the drag ends.
 
   The three views are the owner's pick; what each shows in detail is
   `agent-proposed`.
@@ -316,9 +317,11 @@ share-weighted votes, tolerance thresholds, silence as consent.
   lines. A line of zero is left out of an initial proposal and is not voted on.
 - **EARS-1016.** WHEN a round opens, first or repeat, the system shall freeze what it
   votes on as the budget's next numbered version: the node, the period, the lines, and
-  the article names as they read that day. A frozen version is never edited; a repeat
-  round votes on a version of its own. WHEN it is the proposal's first round, the system
-  shall in the same act take the voter list (EARS-1041).
+  the article names as they read that day. A limit proposal has no lines and no period: its
+  amount and reason are frozen as the next numbered version of the overall limit, with the
+  currency and the first day WHERE it names them (EARS-1054). A frozen version is never
+  edited; a repeat round votes on a version of its own. WHEN it is the proposal's first
+  round, the system shall in the same act take the voter list (EARS-1041).
 - **EARS-1017.** A round shall have a deadline, the end of a Moscow calendar day:
   seven days ahead by default, at least one full day ahead and not after the
   period's last day. The author may move it later while it has not passed; the
@@ -360,14 +363,15 @@ share-weighted votes, tolerance thresholds, silence as consent.
   2. the author replied in writing, and the objector did not say «Ответ не
      снимает возражение» within two days (48 hours) of the first reply, or before the
      deadline if that is later;
-  3. the round is a repeat round, and the author replied in writing.
+  3. the round is a repeat round, and the author replied in writing. «Ответ не снимает
+     возражение» is not offered there, because all the voters decide.
 
   Once the objector has said «Ответ не снимает возражение» to any reply, a later reply
   followed by silence does not answer the objection in that round: only the objector's
-  own act under item 1 does (`agent-proposed`). Item 3 is the exception, because there
-  all the voters decide. The author replies and the objector judges the reply; neither
-  the author nor an administrator can mark an objection as answered. A reply is never
-  edited; a further one may be added and does not restart the two days.
+  own act under item 1 does (`agent-proposed`). The author replies and the objector
+  judges the reply; neither the author nor an administrator can mark an objection as
+  answered. A reply is never edited; a further one may be added and does not restart the
+  two days.
 
 - **EARS-1028.** The round shall first collect votes until the deadline. Then, for
   items that have their majority and an unanswered objection, an **answering
@@ -405,8 +409,8 @@ share-weighted votes, tolerance thresholds, silence as consent.
   sees the result, with nobody having to close the round, and the same facts always give
   the same result. One read function shall compute it, and every reader of a limit, or
   of a voted budget's amounts or state, shall use that function: the board, the
-  dashboard, the carving, the plan. For the limit of a node it also takes the direct
-  limit there (EARS-1051, 1054). No stored result or limit exists for anything voted on.
+  dashboard, the carving, the plan. For the overall limit it also takes the direct limit
+  (EARS-1054). No stored result or limit exists for anything voted on.
   The board shall show for every item the yes votes, the number needed, the objections,
   the abstentions and the silent, and in words why it was or was not accepted.
 
@@ -466,8 +470,8 @@ is 12,000.
   initial proposal is begun (EARS-1004) (`agent-proposed`). The budget reads «Утверждён»
   when every line still in the proposal was accepted in one of its rounds, «Утверждён
   частично» when some were, «Не утверждён» when none was.
-- **EARS-1036.** The author of the budget, or any member with a voting role on the
-  project that day, may put forward a change proposal on a budget with something in
+- **EARS-1036.** The author of the budget, or any member who may vote on that budget that
+  day (EARS-1041), may put forward a change proposal on a budget with something in
   force: one or several moves, each with its source and its destination, a change of the
   total, or the closing of the budget (EARS-1040), always with a reason. A line is added
   by moving money to it and taken out by moving all of its money away. The proposal is
@@ -543,8 +547,12 @@ is 12,000.
   list, for themselves; the server shall refuse everyone else with a readable message,
   `finance-approve` and `platform-admin` included. Before a round opens, the board shall
   show who would vote today, with their roles, how many yes votes that takes, and that
-  the list is fixed on opening. IF fewer than two people may vote, THEN the round shall
-  not open, and the board shall say so and name who assigns roles. The owner wants a
+  the list is fixed on opening. IF fewer than two people may vote, THEN the first round of a
+  proposal shall not open, and the board shall say so and name who assigns roles. A repeat
+  round keeps its list and is not checked again. WHILE a budget in force has fewer than two
+  voters left, its amounts and limit stay as they are and no new proposal can change it or
+  close it early; the way out is an administrator recording a voting role for one more person
+  (spec 748), which takes no vote. The owner wants a
   change approved by the team, and a single voter would approve alone; the number two is
   `agent-proposed`.
 - **EARS-1044.** Every signed-in member may read every budget, draft, vote and
@@ -557,12 +565,13 @@ is 12,000.
   nor given up. An administrator sees the last kind too.
 - **EARS-1046.** The budget dashboard (`/p/finance/reports/budget`) shall carry the rules
   of approval as readable Russian text, open to every signed-in member (owner,
-  2026-12-15). The same text shall stand on the list of budgets and on every page where a
-  budget or the overall limit is drafted or voted on.
-  - **Place** (`agent-proposed`). One collapsible block, closed at first, last on the page
-    (on the dashboard after the methodology block), and a link «Правила согласования» in
-    the page header that opens it and scrolls to it. Nothing typed or chosen on the page
-    is lost. The order of the accepted board does not change.
+  2026-12-15).
+  - **Place** (`agent-proposed`). One block, last on the dashboard, after the methodology
+    block. It stands open on every visit and may be collapsed; a link «Правила согласования»
+    in the page header scrolls to it and opens it if it was collapsed. The list of budgets
+    and every page where a budget or the overall limit is drafted or voted on carry the same
+    link in their header instead of a copy of the text. There it opens the rules in a new
+    tab, so that nothing typed or chosen is lost.
   - **Text.** Exactly the text of «The rules on the page». Every number in it, the votes
     needed in its two examples included, shall come from the constants and the function
     the vote itself uses, never from a second copy, and the words around a number shall
@@ -573,55 +582,72 @@ is 12,000.
 
 #### The rules on the page
 
-The numbers are shown with today's values: the days to vote (EARS-1017), to reply and to
-react (EARS-1027, 1028), the fewest voters (EARS-1043), and the votes needed out of five
-and out of six (EARS-1025).
+The numbers are shown with today's values: the days to vote and the fewest allowed
+(EARS-1017), the days to reply and to react (EARS-1027, 1028), the fewest voters
+(EARS-1043), and the votes needed out of five and out of six (EARS-1025).
 
 > **Правила согласования бюджета и лимита**
 >
 > **Черновик.** Подготовить бюджет или изменение может один человек, но утверждает команда
 > голосованием. До этого изменение остаётся черновиком, и действуют прежние суммы. Это
 > касается и общего лимита BBM, и увеличения уже утверждённого бюджета. Утвердить бюджет или
-> изменение в одиночку не может никто, в том числе администратор и тот, кто ведёт финансы.
+> изменение в одиночку не может никто, в том числе администратор и тот, кто утверждает заявки
+> на оплату.
+>
+> **Кто предлагает.** Новый бюджет выносит на голосование его автор, изменение бюджета — автор
+> или любой, кто за этот бюджет голосует, а изменение общего лимита — любой, кто голосует за
+> BBM в целом, или тот, кто утверждает заявки на оплату. Пока итога нет, автор предложения
+> может отозвать голосование: действующие суммы от этого не меняются. Если в бюджете уже есть
+> принятые статьи, закрыть его до конца периода тоже можно только голосованием.
 >
 > **Кто голосует.** За бюджет проекта голосуют инвесторы, авторы и соавторы этого проекта.
 > За общий лимит и бюджет BBM в целом голосуют все, кто инвестор, автор или соавтор хотя бы
-> в одном проекте. Роль исполнителя права голоса не даёт, но и не отнимает: исполнитель,
-> который ещё и инвестор, автор или соавтор, голосует. Список голосующих составляется в
-> день начала голосования и потом не меняется. Если голосовать могут меньше 2 человек,
-> голосование не начинается.
+> в одном проекте. Исполнитель голосует за бюджет проекта, только если в этом же проекте он
+> ещё и инвестор, автор или соавтор. Список голосующих составляется в день начала голосования
+> и потом не меняется. Если голосовать могут меньше 2 человек, голосование не начинается:
+> сначала администратор должен назначить недостающие роли.
 >
 > **Голоса равны.** У каждого один голос, сколько бы ролей у него ни было.
 >
 > **Как голосуют.** Новый бюджет можно поддержать целиком или по статьям: итог у каждой
 > статьи свой. Изменение утверждённого бюджета или общего лимита принимают или отклоняют
-> целиком. Пока голосование идёт, ответ можно поменять. Ответы с именами сразу видны всем
-> участникам портала.
+> целиком. Ответ можно поменять до конца срока или до итога, если он подведён раньше. Ответы
+> с именами сразу видны всем участникам портала.
 >
-> **Что считается принятым.** Нужно, чтобы «за» было больше половины всех голосующих и
-> чтобы ни одно возражение не осталось без ответа. Если голосующих 5, нужны 3 голоса «за»,
-> если 6 — нужны 4. «Согласен, есть пожелание» — это голос «за». Если человек воздержался
-> или не ответил, голоса «за» от него нет.
+> **Что считается принятым.** Нужны два условия. Первое: «за» больше половины всех
+> голосующих. Второе: не осталось действующих возражений. Возражение перестаёт действовать,
+> если его снял тот, кто возражал, или если автор предложения ответил, а возражавший вовремя
+> не отклонил ответ. Пока хотя бы одно возражение действует, предложение или статья не
+> проходит, сколько бы ни было голосов «за». Для повторного голосования есть исключение, о нём
+> ниже.
 >
-> **Возражения.** Возражая, нужно назвать причину. Отвечает тот, кто вынес предложение.
-> Если ответ не убедил, нажмите «Ответ не снимает возражение»: на это есть 2 дня после
-> ответа, а если голосование закончится позже — время до его конца. Не нажали — считается,
-> что ответ принят. Нажали — возражение остаётся, пока вы сами его не снимете.
+> Если голосующих 5, нужны 3 голоса «за», если 6 — нужны 4. «Согласен, есть пожелание» — это
+> голос «за». Тот, кто воздержался или не ответил, тоже входит в число голосующих, поэтому
+> большинство набрать труднее.
 >
-> **Сроки.** На голосование обычно даётся 7 дней. Срок может быть другим, но не меньше 1
-> полного дня. Если все ответили раньше и возражений без ответа нет, итог подводится
-> сразу. Если голосов «за» хватает, но возражение осталось, после срока есть ещё 3 дня на
-> ответ. Время московское.
+> **Возражения.** Возражая, нужно назвать причину. Отвечает автор предложения. Если ответ не
+> убедил, нажмите «Ответ не снимает возражение»: на это есть 2 дня после первого ответа, а
+> если срок голосования закончится позже — время до его конца. Не нажали — возражение больше
+> не действует. Нажали — оно действует, пока вы сами его не снимете.
 >
-> **Повторное голосование.** Статьи нового бюджета, которые не прошли, можно вынести на
-> голосование ещё раз, но только один: с новой суммой или с объяснением, почему она
-> прежняя. Голосуют те же люди. В этот раз возражение, на которое ответили, уже не
-> останавливает статью: решает большинство. Если не прошло изменение утверждённого бюджета
-> или общего лимита, повторного голосования нет, но можно вынести новое предложение.
+> **Сроки.** На голосование обычно даётся 7 дней. Автор предложения может назначить другой
+> срок, но не меньше 1 полного дня и не позже конца периода бюджета. Пока срок не прошёл, его
+> можно продлить. Если все проголосовали раньше и действующих возражений не осталось, итог
+> подводится сразу. Если голосов «за» хватает, но возражение ещё действует, после срока у
+> автора предложения есть ещё 3 дня на ответ, а у того, кто возражал, — 2 дня после первого
+> ответа. Голоса в это время уже не меняются, но возражение можно снять. Срок заканчивается в
+> конце дня по московскому времени.
 >
-> **Когда начинает действовать.** Сразу после итога. Принятые статьи не ждут остальных.
-> Бюджет, утверждённый заранее, действует с первого дня своего периода. Если предложение
-> не принято, остаются прежние суммы.
+> **Повторное голосование.** Статьи нового бюджета, которые не прошли, автор может вынести на
+> голосование ещё раз, но только один: с новой суммой или с объяснением, почему она прежняя.
+> Голосуют те же люди. В этот раз достаточно, чтобы автор ответил на возражение: отклонить
+> ответ уже нельзя, решает большинство. Если статья не прошла и во второй раз, её можно
+> предложить снова уже новым предложением. Если не прошло изменение утверждённого бюджета или
+> общего лимита, повторного голосования нет, но можно вынести новое предложение.
+>
+> **Когда начинает действовать.** Сразу после итога. Принятые статьи не ждут повторного
+> голосования по остальным. Бюджет, утверждённый заранее, действует с первого дня своего
+> периода. Если предложение не принято, остаются прежние суммы.
 
 ### F. One plan, one limit
 
@@ -635,24 +661,18 @@ and out of six (EARS-1025).
   without a vote, because the total does not change; what is not spread yet, or is
   spread beyond a total lowered since, is shown as a difference. A period budget of
   BBM as a whole and the budgets of projects are two readings and are never added.
-- **EARS-1051.** For a project node the dashboard limit (#706) on a given day shall be
-  the limit of the voted budget that holds that day, else the limit of the latest one
-  that has begun, else the direct limit of the node if it has one. Only a budget with
+- **EARS-1051.** A project shall have a limit only from its voted budgets; none is set
+  on it directly (EARS-1055). The dashboard limit (#706) of a project on a given day shall
+  be the limit of the budget that holds that day, else of the latest one that has begun,
+  else none. Only a budget with
   something in force counts here, and one closed before its first day never begins.
-  «Spent» of a voted budget is counted from its first to its last day. So a direct limit
-  applies until the first voted budget has begun and has something in force, whichever
-  comes later, and from that day on it is retired for good. This is derived by the
-  function of EARS-1031, with no act and no person: the history of the direct limit names
-  the budget that replaced it and the day. The voted limit then applies whole, even if
-  only some articles are in force; before the first round opens the board shall name the
-  direct limit that will be replaced (`agent-proposed`).
+  «Spent» of a voted budget is counted from its first to its last day (`agent-proposed`).
 - **EARS-1052.** The overall limit shall change only as EARS-1054 says. A period budget of
   BBM as a whole is a plan inside it and never replaces it. In the carving of spec 338
   EARS-351 a project budget shall count with its limit from the moment it has one until
   its last day and, after it, with what was spent from its first to its last day, so that
-  unspent money returns to the overall limit. A direct limit of a project counts until
-  EARS-1051 retires it. Before the first day of a voted budget both count, because they
-  cover different days (`agent-proposed`).
+  unspent money returns to the overall limit. Several budgets of one project all count,
+  because they cover different days (`agent-proposed`).
 - **EARS-1053.** Spending beyond an article or the budget shall be shown, never
   refused: no payment is blocked. An overspent article shall offer to start a
   change proposal.
@@ -660,17 +680,19 @@ and out of six (EARS-1025).
   proposal**, voted on by everyone who may vote for BBM as a whole, with one vote each
   (EARS-1041). That it needs a vote is the lead's reading of the owner's answer; who
   votes is his answer. The rest of this clause is `agent-proposed`:
-  1. **What it holds.** The new amount, above zero; the first day from which spending
-     counts; a reason. No articles, no moves, no last day. The currency stays as it is;
-     only WHERE no limit is in force does the proposal name it.
+  1. **What it holds.** The new amount, above zero, and a reason; no articles, no moves, no
+     days. The name, the currency and the first day from which spending counts stay as they
+     are. Only WHERE no limit is in force does the proposal also name the currency and the
+     first day, which is not later than the day its round opens; that limit is called «Общий
+     лимит BBM».
   2. **Who drafts it.** Any member who may vote for BBM as a whole that day, or who holds
      `finance-approve`. The draft is shown as a draft and changes no figure anywhere.
   3. **The vote.** It is one item with one round and no repeat, under the rules of
      sections B, C and E. One limit proposal may be open at a time; opening a second shall
      be refused, naming the first.
-  4. **Coming into force.** WHEN it is accepted, its amount and first day apply from the
-     moment of the result. Until then, and if it fails or is withdrawn, the limit in force
-     stays.
+  4. **Coming into force.** WHEN it is accepted, its amount applies from the moment of the
+     result, and spending is still counted from the same first day. Until then, and if it
+     fails or is withdrawn, the limit in force stays.
   5. **The budgets inside.** No budget changes with it. Before opening and during the vote
      the board shall show the limit in force, the proposed one and the difference, what is
      spent and promised, and what the projects hold (EARS-1052). It shall warn, without
@@ -682,12 +704,12 @@ and out of six (EARS-1025).
 - **EARS-1055.** From the release of the vote no limit shall be set, changed or closed
   directly, on the root or on a project, **whatever the role of the session and however
   the address is reached**: the three addresses of spec 584 §H shall refuse and say that a
-  limit changes by vote. The release shall change no figure: every limit in force that
-  day stays, without a vote to confirm it, and its history calls it «Установлен до
+  limit changes by vote. The release shall change no figure: the overall limit in force
+  that day stays, without a vote to confirm it, and its history calls it «Установлен до
   голосования». On the dashboard «Задать бюджет», «Изменить лимит» and «Закрыть бюджет»
   shall give way to one control, «Предложить изменение лимита», or «Предложить лимит»
   WHERE there is none, shown to those who may draft it and opening a draft filled with the
-  limit in force. Until the release the form works as it does today.
+  limit in force. Until the release the form works on the overall limit as it does today.
 
   **The cold start.** The vote shall not be released until the recorded roles let at least
   two people vote for BBM as a whole. IF there are later fewer than two, THEN the limit in
@@ -697,20 +719,19 @@ and out of six (EARS-1025).
 **What #747 cannot show alone.** It builds the function of EARS-1031 and the board. The
 rest of these clauses comes with other issues:
 
-| Clause                                           | Built by                             | Waits for                                                               |
-| ------------------------------------------------ | ------------------------------------ | ----------------------------------------------------------------------- |
-| 1014, colours and sums by group                  | #738                                 | the groups of articles; until then one colour                           |
-| 1050, the plan on the plan-against-actual screen | #740                                 | #747                                                                    |
-| 1051, the project's limit on the dashboard       | #706 or #747, whichever lands second | #705 (limits on project nodes; today only the fund has one)             |
-| 1052, the carving                                | #706 or #747, whichever lands second | #705                                                                    |
-| 1012, the warning about the uncarved rest        | #747                                 | nothing; until #705 the rest is the overall limit less the voted limits |
+| Clause                                           | Built by | Waits for                                                               |
+| ------------------------------------------------ | -------- | ----------------------------------------------------------------------- |
+| 1014, colours and sums by group                  | #738     | the groups of articles; until then one colour                           |
+| 1050, the plan on the plan-against-actual screen | #740     | #747                                                                    |
+| 1051, the project's limit on the dashboard       | #706     | #747 (the voted budgets) and #705 (the tree its selector lists)         |
+| 1052, the carving                                | #706     | #747 and #705                                                           |
+| 1012, the warning about the uncarved rest        | #747     | nothing; until #706 the rest is the overall limit less the voted limits |
 
-#706 does not wait for #747: its selector, rolled-up spend and direct limits need only
-#705. If #706 lands first, its direct form on projects works until the release of the
-vote, and #747 then switches it off with the one on the root (EARS-1055); if it lands
-second, it builds no direct form. Once the go is given, #740 loses «entered and edited in
-the section» for article totals and keeps the spread by month. The scope of neither issue
-has been edited.
+Today the code accepts a limit on BBM as a whole only. Once the go is given, #705 and #706
+build no direct limit on any other node, so none is ever there to replace, and #706 waits
+for #747: before the first voted budget no project has a limit for its selector to show.
+#740 loses «entered and edited in the section» for article totals and keeps the spread by
+month. The scope of these issues has not been edited.
 
 ## States
 
@@ -738,64 +759,67 @@ has been edited.
 
 ## Edge cases
 
-| Case                                                                           | What happens                                                                                              | Clause           |
-| ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- | ---------------- |
-| the deadline passes without a majority                                         | not accepted; a line may go to the repeat round, a change is over; amounts in force stay                  | 1030, 1036       |
-| every line fails and nothing is in force                                       | a new initial proposal from the previous lines, all editable, or closing without a vote                   | 1004, 1040       |
-| a first round was opened with a wrong period                                   | withdrawn, corrected, put forward as a new initial proposal                                               | 1004, 1021       |
-| the author does not open the repeat round                                      | lines and money wait in plain view until the author or an administrator gives the round up                | 1030, 1045       |
-| a repeat round is withdrawn                                                    | its lines are finally not accepted; those accepted in the first round stay in force                       | 1021             |
-| a change proposal fails                                                        | over; its articles and held money are free; it may be proposed again                                      | 1036, 1037       |
-| the objector rejects a reply and ignores the next one                          | the objection stands; only the objector can lift it in this round                                         | 1027             |
-| a deadline passes and nobody opens the portal                                  | the amounts are in force for every reader; the history says «Итог по сроку»                               | 1031             |
-| a budget is approved before its period begins                                  | a direct limit applies until the first day of the period                                                  | 1051             |
-| a voted budget has closed and no other follows                                 | its limit stays on the dashboard until the next voted budget begins                                       | 1051             |
-| a budget in force is closed before its period begins                           | it never begins: it takes up no day and the direct limit stays                                            | 1040, 1051       |
-| an objection arrives in the last minute                                        | the answering stage gives the author three days                                                           | 1028             |
-| the author never replies                                                       | not accepted, however many said yes                                                                       | 1025             |
-| the author replies on the last day                                             | the objector still has two days                                                                           | 1027             |
-| the objector leaves the team                                                   | the reply answers the objection after two days without a word                                             | 1027, 1041       |
-| the author of a budget or of a change leaves the team                          | an administrator appoints another author                                                                  | 1042             |
-| a voter leaves or loses the role during a round                                | stays on the list and in `N`; the next proposal takes a new list                                          | 1041             |
-| a holder joins during a round                                                  | votes from the next proposal                                                                              | 1041             |
-| roles change between the first and the repeat round                            | the repeat round keeps the list of the first                                                              | 1030, 1041       |
-| a role turns out to be recorded wrongly                                        | corrected under spec 748; the author may withdraw and open a new proposal                                 | 1021, 1041       |
-| fewer than two people may vote                                                 | the round does not open; the board says where roles are assigned                                          | 1015, 1043       |
-| only two people may vote                                                       | both have to say yes                                                                                      | 1025, 1043       |
-| a person is both a co-author and a contractor                                  | on the list once, one vote                                                                                | 1041             |
-| a budget of BBM as a whole                                                     | everyone with a voting role on at least one project votes                                                 | 1041             |
-| a finance role wants to raise the overall limit at once                        | a draft, then a vote; the old limit applies until the result                                              | 1054, 1055       |
-| a limit proposal fails                                                         | the limit in force stays; a new one may be proposed                                                       | 1054             |
-| the overall limit is lowered below what is spent, promised or held by projects | a warning with the excess; allowed                                                                        | 1054             |
-| the vote is released while a limit is in force                                 | it stays, with no vote to confirm it                                                                      | 1055             |
-| the last voting roles end                                                      | no round opens; every limit stays until an administrator records roles                                    | 1055             |
-| the period began before the budget was approved                                | allowed; spent money counts from the first day                                                            | 1051             |
-| the period ends during the answering stage                                     | the result still counts; until then the budget is not closed, and its days stay taken; no new round opens | 1002, 1028, 1040 |
-| an article is renamed or merged in the directory                               | the version keeps the name it was voted under; the line follows the article                               | 1016             |
-| a move asks for more than its source holds                                     | refused, with what is missing and an offer to take what is there                                          | 1007             |
-| the total is lowered below what is distributed                                 | refused, saying how much to return to «Не распределено» first                                             | 1005             |
-| a change cuts the total by more than is undistributed                          | opening is refused, saying what is missing after the moves                                                | 1015             |
-| two open changes need the same undistributed money                             | the first holds it; the second sees only the rest                                                         | 1037             |
-| an article is archived between the draft and the round                         | opening is refused, naming it                                                                             | 1015             |
-| spending lands on an article the budget does not have                          | shown against a plan of zero                                                                              | 1050             |
-| the new amount is below what is spent and promised                             | a warning with the excess; allowed                                                                        | 1012             |
-| a cost in another currency                                                     | an estimate in the budget's currency; the actual is valued by spec 338                                    | 1003             |
-| the overall limit's currency must change                                       | not supported: the currency is fixed with the first limit                                                 | 1003, 1054       |
+| Case                                                                           | What happens                                                                                                                                                          | Clause           |
+| ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| the deadline passes without a majority                                         | not accepted; a line may go to the repeat round, a change is over; amounts in force stay                                                                              | 1030, 1036       |
+| every line fails and nothing is in force                                       | a new initial proposal from the previous lines, all editable, or closing without a vote                                                                               | 1004, 1040       |
+| a first round was opened with a wrong period                                   | withdrawn, corrected, put forward as a new initial proposal                                                                                                           | 1004, 1021       |
+| the author does not open the repeat round                                      | lines and money wait in plain view until the author or an administrator gives the round up                                                                            | 1030, 1045       |
+| a repeat round is withdrawn                                                    | its lines are finally not accepted; those accepted in the first round stay in force                                                                                   | 1021             |
+| a change proposal fails                                                        | over; its articles and held money are free; it may be proposed again                                                                                                  | 1036, 1037       |
+| the objector rejects a reply and ignores the next one                          | the objection stands; only the objector can lift it in this round                                                                                                     | 1027             |
+| a deadline passes and nobody opens the portal                                  | the amounts are in force for every reader; the history says «Итог по сроку»                                                                                           | 1031             |
+| a budget is approved before its period begins                                  | it becomes the project's limit on its first day; until then the limit of the budget before it, or none                                                                | 1051             |
+| a voted budget has closed and no other follows                                 | its limit stays on the dashboard until the next voted budget begins                                                                                                   | 1051             |
+| a budget in force is closed before its period begins                           | it never begins: it takes up no day and never becomes the project's limit                                                                                             | 1040, 1051       |
+| an objection arrives in the last minute                                        | the answering stage gives the author three days                                                                                                                       | 1028             |
+| the author never replies                                                       | not accepted, however many said yes                                                                                                                                   | 1025             |
+| the author replies on the last day                                             | the objector still has two days                                                                                                                                       | 1027             |
+| the objector leaves the team                                                   | the reply answers the objection after two days without a word                                                                                                         | 1027, 1041       |
+| the author of a budget or of a change leaves the team                          | an administrator appoints another author                                                                                                                              | 1042             |
+| a voter leaves or loses the role during a round                                | stays on the list and in `N`, and may still vote while able to sign in; the next proposal takes a new list                                                            | 1041             |
+| one of only two voters leaves the team during a round                          | the list stays at two, so an item passes only if that person had already said yes; a new proposal opens only once a second person has a voting role                   | 1041, 1043       |
+| a holder joins during a round                                                  | votes from the next proposal                                                                                                                                          | 1041             |
+| roles change between the first and the repeat round                            | the repeat round keeps the list of the first                                                                                                                          | 1030, 1041       |
+| a role turns out to be recorded wrongly                                        | corrected under spec 748; the author may withdraw and open a new proposal                                                                                             | 1021, 1041       |
+| fewer than two people may vote                                                 | the round does not open; the board says where roles are assigned                                                                                                      | 1015, 1043       |
+| only two people may vote                                                       | both have to say yes                                                                                                                                                  | 1025, 1043       |
+| a project with a budget in force is left with one voter                        | the amounts and the limit stay; no change and no early closing until an administrator gives one more person a voting role; the budget still closes after its last day | 1040, 1043       |
+| a person is both a co-author and a contractor                                  | on the list once, one vote                                                                                                                                            | 1041             |
+| a budget of BBM as a whole                                                     | everyone with a voting role on at least one project votes                                                                                                             | 1041             |
+| a finance role wants to raise the overall limit at once                        | a draft, then a vote; the old limit applies until the result                                                                                                          | 1054, 1055       |
+| a limit proposal fails                                                         | the limit in force stays; a new one may be proposed                                                                                                                   | 1054             |
+| the overall limit is lowered below what is spent, promised or held by projects | a warning with the excess; allowed                                                                                                                                    | 1054             |
+| the vote is released while a limit is in force                                 | it stays, with no vote to confirm it                                                                                                                                  | 1055             |
+| fewer than two voters are left for BBM as a whole                              | the overall limit stays, and no vote on it opens until an administrator records roles                                                                                 | 1043, 1055       |
+| a project has no voted budget that has begun                                   | it has no limit; its spending counts against the overall one                                                                                                          | 1051             |
+| the period began before the budget was approved                                | allowed; spent money counts from the first day                                                                                                                        | 1051             |
+| the period ends during the answering stage                                     | the result still counts; until then the budget is not closed, and its days stay taken; no new round opens                                                             | 1002, 1028, 1040 |
+| an article is renamed or merged in the directory                               | the version keeps the name it was voted under; the line follows the article                                                                                           | 1016             |
+| a move asks for more than its source holds                                     | refused, with what is missing and an offer to take what is there                                                                                                      | 1007             |
+| the total is lowered below what is distributed                                 | refused, saying how much to return to «Не распределено» first                                                                                                         | 1005             |
+| a change cuts the total by more than is undistributed                          | opening is refused, saying what is missing after the moves                                                                                                            | 1015             |
+| two open changes need the same undistributed money                             | the first holds it; the second sees only the rest                                                                                                                     | 1037             |
+| an article is archived between the draft and the round                         | opening is refused, naming it                                                                                                                                         | 1015             |
+| spending lands on an article the budget does not have                          | shown against a plan of zero                                                                                                                                          | 1050             |
+| the new amount is below what is spent and promised                             | a warning with the excess; allowed                                                                                                                                    | 1012             |
+| a cost in another currency                                                     | an estimate in the budget's currency; the actual is valued by spec 338                                                                                                | 1003             |
+| the overall limit's currency must change                                       | not supported: the currency is fixed with the first limit                                                                                                             | 1003, 1054       |
 
 ## CRUD check (task-cycle stage 1a)
 
-| Object              | Create                                                                          | Update                                                                                             | Delete                                                                                 |
-| ------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| budget              | `finance-approve`, `platform-admin`                                             | its author, while nothing is in force and no proposal is open; who the author is: `platform-admin` | a draft that never opened a round; otherwise **no**, it closes (EARS-1040)             |
-| voter list          | the system, when a first round opens                                            | **no**, for any role                                                                               | no                                                                                     |
-| overall limit       | by an accepted limit proposal                                                   | by an accepted limit proposal                                                                      | **no**, and it is not closed (EARS-1054)                                               |
-| direct limit        | **no**, for any role, from the release of the vote                              | **no**; on a project a voted budget replaces it (EARS-1051)                                        | no                                                                                     |
-| proposal            | the author; a change also any member with a voting role; a limit: see EARS-1054 | while a draft, by its author; who the author is: `platform-admin`                                  | while a draft; afterwards **no**, withdraw                                             |
-| round               | the proposal's author                                                           | the deadline, later only                                                                           | **no**: withdrawn; a repeat round not opened yet is given up, also by `platform-admin` |
-| vote                | a voter, own only                                                               | until the deadline or an earlier result                                                            | no; «Воздерживаюсь» instead                                                            |
-| reply               | the proposal's author                                                           | no; add another                                                                                    | no                                                                                     |
-| reaction to a reply | the objector, own only                                                          | no; after a rejection the objection may still be withdrawn                                         | no                                                                                     |
-| result              | nobody: computed (EARS-1031)                                                    | no                                                                                                 | no                                                                                     |
+| Object              | Create                                                                     | Update                                                                                             | Delete                                                                                 |
+| ------------------- | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| budget              | `finance-approve`, `platform-admin`                                        | its author, while nothing is in force and no proposal is open; who the author is: `platform-admin` | a draft that never opened a round; otherwise **no**, it closes (EARS-1040)             |
+| voter list          | the system, when a first round opens                                       | **no**, for any role                                                                               | no                                                                                     |
+| overall limit       | by an accepted limit proposal                                              | by an accepted limit proposal                                                                      | **no**, and it is not closed (EARS-1054)                                               |
+| direct limit        | **no**, for any role, from the release of the vote; on a project never     | **no**; an accepted limit proposal replaces its amount                                             | no                                                                                     |
+| proposal            | the author; a change also any voter of that budget; a limit: see EARS-1054 | while a draft, by its author; who the author is: `platform-admin`                                  | while a draft; afterwards **no**, withdraw                                             |
+| round               | the proposal's author                                                      | the deadline, later only                                                                           | **no**: withdrawn; a repeat round not opened yet is given up, also by `platform-admin` |
+| vote                | a voter, own only                                                          | until the deadline or an earlier result                                                            | no; «Воздерживаюсь» instead                                                            |
+| reply               | the proposal's author                                                      | no; add another                                                                                    | no                                                                                     |
+| reaction to a reply | the objector, own only                                                     | no; after a rejection the objection may still be withdrawn                                         | no                                                                                     |
+| result              | nobody: computed (EARS-1031)                                               | no                                                                                                 | no                                                                                     |
 
 Read: every member, for all of them (EARS-1044). The rules text has no editing screen
 (EARS-1046).
@@ -811,13 +835,13 @@ repository, so #747 checks the open PRs first.
   today, and always null for `voted`; one CHECK by mode replaces
   `finance_budget_limit_positive`. A voted limit may be zero.
 - The partial unique index «one live per project» narrows to `direct`. `getLiveBudget`,
-  from which the shipped readers take the overall limit, returns the amount and first day
-  in force by the function of EARS-1031: those of the last accepted limit proposal, else
-  of the direct row. `createBudget`, `updateBudget` and `retireBudget` refuse (EARS-1055).
-- A direct limit that a voted budget (EARS-1051) or an accepted limit proposal has
-  replaced gets no `retired_at`, because nobody acted. **Every reader and act shall take it
-  as retired:** they ask the function, never `retired_at` alone. This includes the check
-  for live limits on nodes in spec 338 EARS-351.
+  from which the shipped readers take the overall limit, returns the amount in force by the
+  function of EARS-1031: that of the last accepted limit proposal, else of the direct row.
+  The name, currency and first day come from the direct row or, where there was none, from
+  the first accepted proposal. `createBudget`, `updateBudget` and `retireBudget` refuse
+  (EARS-1055).
+- The direct row stays as it is when a limit proposal is accepted. **Every reader and act
+  shall take the amount from the function,** never from the row's `limit_amount`.
 - EARS-1002 is checked in code, in the writing transaction, under a lock on the node's
   project row, taken **before** the other budgets are read. Creating a voted budget and
   changing its node (both nodes, lower id first) or period take it. Every write to a limit
@@ -825,14 +849,15 @@ repository, so #747 checks the open PRs first.
   A range constraint in the database cannot hold EARS-1002, because a closing by vote may
   arrive by the clock with no row written; so no `btree_gist` extension is needed.
 - New tables: proposal, with its kind, author and total, on a budget or, for a limit
-  proposal, on the root node with the amount, currency and first day; round, with its
-  version number, deadline, node and period, and the marks «withdrawn» and «given up»;
-  line of a version (article or reserve, name as voted, amount, amount before); proposal
-  move (source, destination, amount; in a change proposal); proposal voter (the member
-  and the roles held on the day the list was taken); vote (item, answer, text); reply;
-  reaction to a reply. All carry audit columns and the capture trigger.
+  proposal, on the root node with the amount and, for a first limit, the currency and first
+  day; round, with its version number, deadline and, for a budget, its node and period,
+  and the marks «withdrawn» and «given up»; line of a version (article or reserve, name
+  as voted, amount, amount before); proposal move (source, destination, amount; in a
+  change proposal); proposal voter (the member and the roles held on the day the list was
+  taken); vote (item, answer, text); reply; reaction to a reply. All carry audit columns
+  and the capture trigger.
 - The function of EARS-1031 is pure: facts and a moment in; results, amounts in force,
-  limit and states out. The facts include the node's direct limit. It is tested on the
+  limit and states out. The facts include the direct limit. It is tested on the
   worked examples. Nothing stores what it returns, and no scheduler is needed.
 - Every write locks first, only then takes the moment, and asks the function before it
   writes, so a vote that comes after the result is refused. It **writes that moment
@@ -888,14 +913,13 @@ original options stay on the canvas as an archive.
   (EARS-1018);
 - its «Кто голосует» panel does not say that the list is as of today and is fixed on
   opening, and does not show the case of fewer than two voters (EARS-1043);
-- it has no link to the rules in the header and no block with them below everything else
-  (EARS-1046). Its own layout stays as accepted.
+- it has no link to the rules in the header (EARS-1046). Its own layout stays as accepted.
 
 **Not drawn on it,** decided at build in the agent's zone and recorded in the PR:
 loading, no access, a member who may only read, the form of the
 author's reply, a change proposal, a limit proposal (a short form with the limit before
-and after, without ribbon, table and treemap), giving up the repeat round, closing a budget, a new
-initial proposal and the comparison of two versions.
+and after, without ribbon, table and treemap), giving up the repeat round, closing a
+budget, a new initial proposal and the comparison of two versions.
 
 Top to bottom, the same order on the draft, the vote and the result:
 
@@ -916,8 +940,8 @@ of the selected article, and the table becomes a list.
 ## Acceptance scenarios
 
 On the acceptance stand, at `/p/finance/budgets`, with invented data and seven
-invented members who have a voting role on the project, entered as spec 748 says. An eighth has
-one only on another project.
+invented members who have a voting role on the project, entered as spec 748 says. An
+eighth has one only on another project.
 
 1. **Draft** (EARS-1001, 1005–1010, 1012–1014). Create a budget for a project and a
    period with a total of 1,200,000: all of it is «Не распределено». Set «Контент»
@@ -933,8 +957,8 @@ one only on another project.
 2. **Opening** (EARS-1015–1017, 1041, 1043). The draft names the seven people who
    would vote today, with their roles; a contractor of the project is not among them.
    On a project where nobody or only one person has a voting role the round does not
-   open and the board says why. With money in «Не распределено» it does not open either, and two ways out
-   are offered. Move it into «Резерв» and open the round: the
+   open and the board says why. With money in «Не распределено» it does not open either,
+   and two ways out are offered. Move it into «Резерв» and open the round: the
    amounts can no longer be edited and the deadline is seven days ahead.
 3. **Voting** (EARS-1018–1020, 1041, 1043). One voter agrees with everything in one
    act. Another agrees except for «Платформа»; without a reason the objection is
@@ -970,9 +994,9 @@ one only on another project.
    way to change the list: there is none.
 10. **One plan** (EARS-1050–1053). Spending beyond an article is shown on the board and
     the payment goes through; the overall limit does not change. With #706: a budget
-    approved ahead leaves the project's direct limit on the dashboard until its first
-    day, and from that day the dashboard shows the sum in force, also after the budget
-    has closed. With #740: the plan equals the amounts in force.
+    approved ahead becomes the project's limit on the dashboard on its first day and not
+    before, and stays it after the budget has closed, until the next one begins. With
+    #740: the plan equals the amounts in force.
 11. **Nothing approved** (EARS-1002, 1004, 1040). Let every article fail and give up the
     repeat round. The new draft holds the previous lines and amounts. Change the period
     and two articles and open a new vote: all answers start again, and the first vote is
@@ -996,24 +1020,27 @@ one only on another project.
     once.
 15. **The overall limit** (EARS-1052, 1054, 1055). The limit set before the vote shows as
     it did. As `finance-approve` press «Предложить изменение лимита», raise the amount and
-    give a reason: the dashboard still shows the old limit, and the change reads as a
-    draft. Open the vote: eight people are on the list, five yes votes are needed, and a
-    second limit proposal is refused. After five yes votes and the deadline the dashboard
-    shows the new limit, and the history shows both limits and the votes. Propose an amount
+    give a reason; no day or currency can be entered. The dashboard still shows the old
+    limit, and the change reads as a draft. Open the vote: eight people are on the list,
+    five yes votes are needed, and a second limit proposal is refused. After five yes
+    votes and the deadline the dashboard shows the new limit with the same spent as
+    before, and the history shows both limits and the votes. Propose an amount
     below what is spent: a warning, not a refusal. Let that one fail: the limit stays.
-16. **The rules** (EARS-1046). As a member without a vote open the budget dashboard, press
-    «Правила согласования» and read the rules: the text is the one in this spec. Open them
-    from a half-filled draft and from a half-given vote: nothing entered is lost. In a test,
+16. **The rules** (EARS-1046). As a member without a vote open the budget dashboard: the
+    rules stand open at its end, and «Правила согласования» in the header leads to them. The
+    text is the one in this spec. Follow the same link from a half-filled draft and from a
+    half-given vote: the rules open in a new tab and nothing entered is lost. In a test,
     change a term and the fewest voters in the constants: the vote and the text change
     together.
 
 ## Out of scope
 
 The role model and the assignments (#748) and the screen for them (#760); plan
-against actual and the spread by month (#740); the project selector (#706); votes by share, anonymous votes, delegation, silence as
-consent; automatic redistribution; several drafts voted against each other;
-tolerance thresholds; blocking payments; messages outside the portal; the legal
-force of an approval towards investors or under company documents.
+against actual and the spread by month (#740); the project selector (#706); votes by
+share, anonymous votes, delegation, silence as consent; automatic redistribution; several
+drafts voted against each other; tolerance thresholds; blocking payments; messages
+outside the portal; the legal force of an approval towards investors or under company
+documents.
 
 ## Open questions
 
@@ -1024,42 +1051,55 @@ None. Questions 1 to 8 of #746 are answered («What the owner said»).
 1. The overall BBM limit changes only by vote, like a project budget: the lead's reading
    of the answer to question 4 (EARS-1054).
 2. From the day the vote is released nobody can set, change or close a limit alone, not
-   even in an emergency. The limits in force that day stay without a new vote (EARS-1055).
-3. A vote needs at least two voters (EARS-1043). The price: a project with one holder
-   cannot have its budget approved until a second person gets a voting role there.
-4. A change of a budget or of the overall limit has one round and no repeat (EARS-1036,
+   even in an emergency. The overall limit in force that day stays without a new vote
+   (EARS-1055).
+3. Project budgets together may exceed what is left of the overall limit. The voters of a
+   project can approve one without the vote of BBM as a whole; the board warns and does not
+   refuse (EARS-1012, 1054).
+4. A vote needs at least two voters (EARS-1043). The price: a project with one holder cannot
+   have a budget approved, and a budget already in force there can be neither changed nor
+   closed early, until an administrator gives a second person a voting role.
+5. The vote is not released until the owner has given the list of who holds which role and
+   it lets at least two people vote for BBM as a whole (EARS-1055, spec 748).
+6. A change of a budget or of the overall limit has one round and no repeat (EARS-1036,
    1054). The price: one person who keeps rejecting the replies can stop a change of the
    overall limit, a raise of a budget or its early closing for as long as they object.
-5. A new budget has at most one repeat round, and there the majority decides even over a
+7. A new budget has at most one repeat round, and there the majority decides even over a
    standing objection once it has a reply (EARS-1027, 1030).
-6. What «answered» means: the author replies, the objector judges the reply, and two days
+8. What «answered» means: the author replies, the objector judges the reply, and two days
    without a word lift the objection; after a rejected reply only the objector can lift it
    (EARS-1027).
-7. The times: seven days to vote, three to reply, two to react (EARS-1017, 1027, 1028).
-8. The voter list is taken when the vote opens and then fixed: a later change of roles
-   does not alter it, and nobody, an administrator included, adds or removes a voter
-   (EARS-1041).
-9. The text of the rules and its place on the page (EARS-1046).
-10. An accepted article comes into force without waiting for the rest (EARS-1035).
-11. Who prepares: a budget is created by the finance role or an administrator, and its
-    author may be any member, a contractor included (EARS-1042); a change of the overall
-    limit is drafted by any voter or the finance role (EARS-1054).
-12. The overall limit has only an amount and a first day. Its currency is fixed and it
-    cannot be closed; both are possible today (EARS-1054).
-13. A budget of BBM as a whole for a period is a plan inside the overall limit, not a new
+9. The text of the rules and its place: it stands open at the bottom of the budget
+   dashboard, with a link in the header; the other budget pages only link to it (EARS-1046).
+10. A project gets a limit only from an approved budget: the finance role cannot set one
+    directly, as #706 planned, and until its first budget has begun a project has no limit
+    (EARS-1051, 1055). A part of a project gets its budget by the vote of the project's
+    voters (EARS-1001).
+11. The times: seven days to vote, three to reply, two to react; so a result may come up to
+    five days after the deadline (EARS-1017, 1027, 1028).
+12. The voter list is taken when the vote opens and then fixed: a later change of roles
+    does not alter it, and nobody, an administrator included, adds or removes a voter
+    (EARS-1041).
+13. An accepted article comes into force without waiting for the rest (EARS-1035).
+14. Who prepares: a budget is created by the finance role or an administrator, and its
+    author may be any member, a contractor included (EARS-1042); a change of a budget is
+    proposed by its author or any of its voters (EARS-1036), and a change of the overall
+    limit by any voter or the finance role (EARS-1054).
+15. A change of the overall limit alters only its amount. The day spending is counted from
+    and the currency are fixed, and the limit cannot be closed; the form allows all three
+    today (EARS-1054).
+16. A budget of BBM as a whole for a period is a plan inside the overall limit, not a new
     limit (EARS-1052).
-14. Closing a budget early takes a vote once something is in force. Before that its author
+17. Closing a budget early takes a vote once something is in force. Before that its author
     may start over, and the author or an administrator may close it without a vote
     (EARS-1004, 1040).
-15. Votes are visible with names as soon as they are given (EARS-1020).
-16. A limit set directly on a project applies until its first voted budget begins
-    (EARS-1051).
-17. Money of an article that was not accepted becomes «Не распределено» and waits for a
+18. Votes are visible with names as soon as they are given (EARS-1020).
+19. Money of an article that was not accepted becomes «Не распределено» and waits for a
     change proposal. The repeat round has no time limit; the author or an administrator
     may give it up for good (EARS-1030, 1035).
-18. On the board the table's source is «Не распределено» by default, and a move beyond its
+20. On the board the table's source is «Не распределено» by default, and a move beyond its
     source or a total below the distributed sum is refused (EARS-1005, 1007, 1013).
-19. A result that arrives by time names no person (EARS-1031).
+21. A result that arrives by time names no person (EARS-1031).
 
 **Wording outside this repository.** The published financial model says rates and
 disputes are decided by «владельцы бюджета» without defining them. With question 2

@@ -245,11 +245,18 @@ decimal, rounded half away from zero.
   rate converts what is shown (EARS-722 item 2, EARS-729), and EARS-552's staleness condition
   holds, the header shall also say the Bank of Russia rates are stale and from
   which date.
+  _(Pending the owner's go on #746, spec 746: a limit proposal alters neither the name nor
+  `starts_on`, so both stay those of the limit it changes; a first limit set by vote is
+  named «Общий лимит BBM» (EARS-1054). Until that go this clause stands as written.)_
 - **EARS-704.** IF no unretired budget exists, THEN the page shall show no
   figure, chart or breakdown — every §D figure is defined against a budget —
   and shall say «Бюджет не задан»; a `finance-approve` session shall get the
   create action of EARS-724 there, and any other session the sentence that the
   limit is set by the `finance-approve` role.
+  _(Pending the owner's go on #746, spec 746: from the release of the vote «Предложить
+  лимит» takes the place of the create action, for everyone who may draft a limit, and the
+  sentence says that the limit is set by a vote (EARS-1054, EARS-1055). Until that go this
+  clause stands as written.)_
 - **EARS-705.** IF a budget exists and no operation counts in the window, THEN
   every figure shall show zero and the page shall say «С \<starts_on\> операций
   нет» rather than leave a blank that could mean «not loaded» (340-product,
@@ -721,8 +728,8 @@ _(Pending the owner's go on #746, spec 746 (`docs/specs/746-budget-approval.md`)
 from the release of the vote this form no longer writes. Its three addresses refuse every
 session, and its controls give way to «Предложить изменение лимита», which opens a draft
 for the vote (EARS-1054, EARS-1055). The limit in force that day stays. The page also
-carries the rules of approval as a collapsible block after the methodology block, with a
-link in the header (EARS-1046). Until that go §H stands as written.)_
+carries the rules of approval as a block after the methodology block, open by default,
+with a link in the header (EARS-1046). Until that go §H stands as written.)_
 
 ### I. Project selector, header and attribution (2026-12-09, #701)
 
@@ -742,8 +749,9 @@ header draft (spec 338 → «Open questions — §E»)._
   retired or unbudgeted node falling back to the root, which is the
   default. It shall govern every tier; the currency switch and the period
   selector keep their own scope (EARS-715, EARS-722).
-  _(Pending the owner's go on #746, spec 746: a node whose voted budget has begun and
-  has something in force is listed too, also after that budget has closed (EARS-1051).
+  _(Pending the owner's go on #746, spec 746: beside the root, the nodes listed
+  are those whose voted budget has begun and has something in force, also after that
+  budget has closed (EARS-1051).
   Until that go this clause stands as written.)_
 - **EARS-731.** WHEN a node other than the root is selected, the glass, the
   runway, the monthly burn, the waterline and the breakdown shall read that
@@ -879,10 +887,10 @@ own budget, the currency fixed to the root budget's on a non-root node
 form's readable messages (EARS-727): a budget on a node while the root has
 none, and closing the root's budget or changing its currency while a node
 budget is in force, naming those nodes.
-_(Pending the owner's go on #746, spec 746: from the release of the vote this form is
-refused on every node. A limit set here before applies until the node's first voted budget
-begins; from then on the node's limit is the sum of the articles in force (EARS-1035,
-EARS-1051, EARS-1055). Until that go this paragraph stands as written.)_
+_(Pending the owner's go on #746, spec 746: this form is not offered on a node
+other than the root, whose limit comes only from its voted budgets (EARS-1051), and from
+the release of the vote it is refused on the root too (EARS-1055). Until that go this paragraph
+stands as written.)_
 
 **Coexistence with #630.** WHEN #630 changes what «owed to members» is
 (party balances, an advance as its own line), EARS-733 item 4 shall read

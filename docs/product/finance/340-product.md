@@ -280,7 +280,8 @@ the two that decide the rest.
   budget limit on the page that shows it, and no one else can.
   _(owner, 2026-11-24, #581 question 5 / spec 338 EARS-339)_
   _(Pending the owner's go on #746: the holder of the approve role prepares a change
-  of the limit, and the vote puts it into force, `746-product.md` US-14. Until that
+  of the limit, and the vote puts it into force; the limit is no longer closed
+  (`746-product.md` US-14). Until that
   go this story stands as written.)_
 - **US-30** — As a member, I can tell a provisional or withheld figure from a
   final one at a glance, and I see why it is so. _(lead reading of #581's

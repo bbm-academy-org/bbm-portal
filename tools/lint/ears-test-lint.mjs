@@ -376,7 +376,7 @@ const DEFERRALS_BY_ISSUE = {
       'EARS-1052',
     ],
     reason:
-      'spec 338 §E and spec 584 §I — budgets on any node, per-node readings, the project selector, the carve-out display and the per-node project breakdown, added by the #701 amendment (dashboard v2 methodology, umbrella #700), written before any code like spec 338 §D; the issue builds it with tests named after these ids and drops them from this list. EARS-1051 and EARS-1052 (spec 746 §F, the voted limit of a project and its carving) need both #706 and #747: whichever lands second builds them and drops them; if #706 lands first, it re-keys them to #747.',
+      'spec 338 §E and spec 584 §I — budgets on any node, per-node readings, the project selector, the carve-out display and the per-node project breakdown, added by the #701 amendment (dashboard v2 methodology, umbrella #700), written before any code like spec 338 §D; the issue builds it with tests named after these ids and drops them from this list. EARS-1051 and EARS-1052 (spec 746 §F, the voted limit of a project and its carving) are built here after #747, which brings the voted budgets they read.',
   },
   707: {
     ids: [

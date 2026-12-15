@@ -789,7 +789,7 @@ research answers.
   _(Pending the owner's go on #746, spec 746
   (`docs/specs/746-budget-approval.md`): a budget may also be drawn up for a
   period, as articles, and approved by a vote (EARS-1001). «At most one
-  unretired budget per project» then holds for limits set directly before the vote only;
+  unretired budget per project» then holds for the overall limit only;
   voted budgets of one node may follow one another but not overlap (EARS-1002). Until
   that go this clause stands as written.)_
 - **EARS-339.** The budget shall be recorded on `/p/finance`, beside the reading
@@ -816,9 +816,9 @@ research answers.
   (`docs/specs/746-budget-approval.md`): from the release of the vote no limit is
   created, edited or retired directly, the overall one included and whatever the role of
   the session; `finance-approve` may draft a change, and the vote puts it into force
-  (EARS-1040, 1054, 1055). The limit in force that day stays, its currency is fixed and
-  it is no longer retired. Reading stays open to every member. Until that go this clause
-  stands as written.)_
+  (EARS-1040, 1054, 1055). The limit in force that day stays, its currency and
+  `starts_on` are fixed and it is no longer retired. Reading stays open to every member.
+  Until that go this clause stands as written.)_
 - **EARS-340.** The budget figures shall be computed by one **budget cost-basis
   replay** in the budget's currency `B`. It is separate from the EARS-325
   pair-rate graph and from EARS-328's per-pair pool, and it reads no
@@ -1322,10 +1322,9 @@ question below asks what this research answers.
   shown negative when the descendants' limits exceed it. Carving beyond the
   parent shall be shown, never refused: a limit is plan (EARS-338).
   _(Pending the owner's go on #746, spec 746
-  (`docs/specs/746-budget-approval.md`): no limit is set directly any more (EARS-1055);
-  «at most one unretired budget per node» holds for those set before the vote, and a
-  project's voted budget replaces such a limit from its first day (EARS-1051). A limit
-  counts as retired when it has been replaced, also without `retired_at`.
+  (`docs/specs/746-budget-approval.md`): only the root may ever have a limit set
+  directly, so «at most one unretired budget per node» concerns the root alone; any other
+  node gets its limit from its voted budgets (EARS-1051, 1055).
   In the carving a voted project budget counts with its limit until its
   last day and with what was spent in its period after it (EARS-1052). Until that go
   this clause stands as written.)_
