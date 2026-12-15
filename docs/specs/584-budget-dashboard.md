@@ -719,9 +719,10 @@ check.
 
 _(Pending the owner's go on #746, spec 746 (`docs/specs/746-budget-approval.md`):
 this form keeps governing the overall limit and limits set directly on a node
-without a voted budget. A voted budget is not created, edited or closed here; it
-changes only through an accepted proposal (EARS-1040, EARS-1051, EARS-1052). Until
-that go §H stands as written.)_
+without a voted budget that is neither closed nor deleted; after that budget has closed
+a new direct limit may be set here and applies. A voted budget is not created, edited or
+closed here; it changes only through an accepted proposal (EARS-1040, EARS-1051,
+EARS-1052). Until that go §H stands as written.)_
 
 ### I. Project selector, header and attribution (2026-12-09, #701)
 
@@ -880,8 +881,8 @@ none, and closing the root's budget or changing its currency while a node
 budget is in force, naming those nodes.
 _(Pending the owner's go on #746, spec 746: on a node with a voted budget that is
 neither closed nor deleted this form is refused; from that budget's first day the node's
-limit is the sum of the articles in force (EARS-1035, EARS-1051).
-Until that go this paragraph stands as written.)_
+limit is the sum of the articles in force, until a direct limit set after its closing
+applies (EARS-1035, EARS-1051). Until that go this paragraph stands as written.)_
 
 **Coexistence with #630.** WHEN #630 changes what «owed to members» is
 (party balances, an advance as its own line), EARS-733 item 4 shall read

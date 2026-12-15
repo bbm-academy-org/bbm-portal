@@ -816,8 +816,8 @@ research answers.
   (`docs/specs/746-budget-approval.md`): a voted budget changes only through an
   accepted proposal, whatever the role of the session (EARS-1040). This clause
   keeps governing the overall limit (EARS-1052) and a limit set directly on a
-  node without a voted budget (EARS-1051). Until that go this clause stands as
-  written.)_
+  node without a voted budget that is neither closed nor deleted (EARS-1051). Until that
+  go this clause stands as written.)_
 - **EARS-340.** The budget figures shall be computed by one **budget cost-basis
   replay** in the budget's currency `B`. It is separate from the EARS-325
   pair-rate graph and from EARS-328's per-pair pool, and it reads no
@@ -1323,11 +1323,10 @@ question below asks what this research answers.
   _(Pending the owner's go on #746, spec 746
   (`docs/specs/746-budget-approval.md`): «at most one unretired budget per node»
   holds for directly set limits only (EARS-1002), and a project's voted budget
-  replaces the limit set directly on that node from its first day
-  (EARS-1051). In the carving a
-  voted project budget counts with its limit until its last day and with what
-  was spent in its period after it (EARS-1052). Until that go this clause stands
-  as written.)_
+  replaces, from its first day, the limit set directly on that node before it
+  (EARS-1051). In the carving a voted project budget counts with its limit until its
+  last day and with what was spent in its period after it (EARS-1052). Until that go
+  this clause stands as written.)_
 - **EARS-352.** For a budget on a node other than the root, «spent» shall be
   the EARS-341 part (a) values attributed (EARS-356) to the node's subtree,
   windowed by that budget's own `starts_on`; remaining, share used and the

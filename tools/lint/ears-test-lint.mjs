@@ -230,13 +230,15 @@ const DEFERRALS_BY_ISSUE = {
       'EARS-1043',
       'EARS-1044',
       'EARS-1045',
-      'EARS-1050',
-      'EARS-1051',
-      'EARS-1052',
       'EARS-1053',
     ],
     reason:
-      'spec 746 (budget approval: the draft board, rounds and ballots, the pass rule, changes and versions, access, one plan and one limit) is a Draft written before any code. #747 builds it with tests named after these ids and drops them from this list.',
+      'spec 746 (budget approval: the draft board, rounds and ballots, the pass rule, changes and versions, access, spending beyond the plan) is a Draft written before any code. #747 builds these clauses with tests named after these ids and drops them from this list. EARS-1050 is keyed to #740, EARS-1051 and EARS-1052 to #706.',
+  },
+  740: {
+    ids: ['EARS-1050'],
+    reason:
+      'spec 746 §F — the approved budget is the plan the plan-against-actual screen reads; a Draft written before any code. #740 builds that screen after #747, with a test named after this id, and drops it from this list.',
   },
   748: {
     ids: [
@@ -360,9 +362,18 @@ const DEFERRALS_BY_ISSUE = {
       "spec 736 §D (the project tree in the projects directory); spec 338 §E — the project tree (root, project, subproject, lesson), node codes, roll-up, reparenting and the posting's node shape, added by the #701 amendment (dashboard v2 methodology, umbrella #700), written before any code like spec 338 §D; the issue builds it with tests named after these ids and drops them from this list.",
   },
   706: {
-    ids: ['EARS-351', 'EARS-352', 'EARS-730', 'EARS-731', 'EARS-732', 'EARS-735'],
+    ids: [
+      'EARS-351',
+      'EARS-352',
+      'EARS-730',
+      'EARS-731',
+      'EARS-732',
+      'EARS-735',
+      'EARS-1051',
+      'EARS-1052',
+    ],
     reason:
-      'spec 338 §E and spec 584 §I — budgets on any node, per-node readings, the project selector, the carve-out display and the per-node project breakdown, added by the #701 amendment (dashboard v2 methodology, umbrella #700), written before any code like spec 338 §D; the issue builds it with tests named after these ids and drops them from this list.',
+      'spec 338 §E and spec 584 §I — budgets on any node, per-node readings, the project selector, the carve-out display and the per-node project breakdown, added by the #701 amendment (dashboard v2 methodology, umbrella #700), written before any code like spec 338 §D; the issue builds it with tests named after these ids and drops them from this list. EARS-1051 and EARS-1052 (spec 746 §F, the voted limit of a project and its carving) need both #706 and #747: whichever lands second builds them and drops them; if #706 lands first, it re-keys them to #747.',
   },
   707: {
     ids: [

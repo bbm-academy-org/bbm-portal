@@ -162,7 +162,7 @@ Three acts exist: add, end and cancel.
   earlier one stays readable with its dates.
 - **EARS-1112.** A participation entered wrongly, in any of its parts, shall be
   **cancelled** with a reason and entered again. It stays in the history, is marked as
-  cancelled, counts nowhere. A cancellation is not undone. Nothing else in a
+  cancelled and counts nowhere. A cancellation is not undone. Nothing else in a
   participation can be edited, and none is ever deleted.
 - **EARS-1113.** The system shall list the participations of a project, the ended and
   the cancelled included, each with its basis, who entered it and when, and who changed
