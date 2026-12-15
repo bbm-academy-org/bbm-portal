@@ -7,6 +7,7 @@ import {
   isPlatformSurfaceHost,
   modeFromNodeEnv,
   normalizeHost,
+  UNRELEASED_PATH_PREFIXES,
 } from '@/lib/platform/hostAllowlist'
 
 // Full host→surface allowlist matrix (ADR-003 §1/§2 Layer 1, spec 060 req.3/5/6):
@@ -374,5 +375,62 @@ describe('evaluateRequest — /api/health is infrastructure, not a surface (#137
     expect(evaluateRequest('portal.bbm.academy', '/api/health/deep', 'production')).toBe(
       'not-found',
     )
+  })
+})
+
+describe('unreleased paths — the release switch of the budget vote (#765, lifted by #775)', () => {
+  const PORTAL = 'portal.bbm.academy'
+
+  it('lists exactly the addresses of the vote', () => {
+    expect([...UNRELEASED_PATH_PREFIXES]).toEqual([
+      '/p/finance/budgets',
+      '/p/finance/api/budgets',
+      '/p/admin/finance/approval-settings',
+      '/api/p/finance/admin/approval-settings',
+    ])
+  })
+
+  it.each([...UNRELEASED_PATH_PREFIXES])(
+    'production: %s and everything below it is 404',
+    (path) => {
+      for (const spelling of [
+        path,
+        `${path}/`,
+        `${path}/12/vote`,
+        `${path}//12`,
+        path.replace('finance', '%66inance'),
+        path.replace('finance', '%2566inance'),
+        path.replace('/finance/', '%2Ffinance/'),
+        path.replace('/finance/', '//finance/'),
+        `${path}/%E0%A4%A`,
+        `${path}%2F12`,
+      ]) {
+        expect(evaluateRequest(PORTAL, spelling, 'production'), spelling).toBe('not-found')
+      }
+    },
+  )
+
+  it.each([...UNRELEASED_PATH_PREFIXES])('development: %s is open', (path) => {
+    expect(evaluateRequest('localhost:3000', path, 'development')).toBe('pass')
+    expect(evaluateRequest('localhost:3000', `${path}/12`, 'development')).toBe('pass')
+  })
+
+  it('fails closed: only the development mode opens them', () => {
+    const unknown = 'staging' as unknown as 'production'
+    expect(evaluateRequest(PORTAL, '/p/finance/budgets', unknown)).toBe('not-found')
+  })
+
+  it('production: the shipped neighbours still pass', () => {
+    for (const path of [
+      '/p/finance/api/budget',
+      '/p/finance/api/budget/7',
+      '/p/finance/reports/budget',
+      '/p/finance/budgets-archive',
+      '/p/finance/%E0%A4%A',
+      '/p/admin/finance/projects',
+      '/api/p/finance/admin/projects',
+    ]) {
+      expect(evaluateRequest(PORTAL, path, 'production'), path).toBe('pass')
+    }
   })
 })

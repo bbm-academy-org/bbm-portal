@@ -37,6 +37,9 @@
  *                       (spec 060 req.5 prod-hardening).
  *   anything else / missing Host → 404 for everything (default-deny).
  *
+ * On top of the table, production hides what is built but not released
+ * (`UNRELEASED_PATH_PREFIXES`).
+ *
  * Mode is passed explicitly into the pure core so prod vs dev behavior is
  * unit-testable; the middleware wires it from NODE_ENV at the edge.
  */
@@ -177,6 +180,50 @@ function isCmsSurfacePath(pathname: string): boolean {
 }
 
 /**
+ * THE RELEASE SWITCH. Paths that are built but not released: production answers
+ * 404 for each of them and everything below it on every host, development serves
+ * them. The repository has no feature flags; this list is the whole mechanism, and
+ * a release is the deletion of its line.
+ *
+ * Today: the budget vote (spec 746), hidden until #775 releases it.
+ */
+export const UNRELEASED_PATH_PREFIXES = [
+  '/p/finance/budgets',
+  '/p/finance/api/budgets',
+  '/p/admin/finance/approval-settings',
+  '/api/p/finance/admin/approval-settings',
+] as const
+
+/**
+ * Is the path at or below an unreleased prefix? Compared by decoded segments: the
+ * router also matches the decoded spelling of a path, and a longer name such as
+ * `/p/finance/budgets-archive` is a different path.
+ */
+function isUnreleasedPath(pathname: string): boolean {
+  const path = decodedSegments(pathname)
+  return UNRELEASED_PATH_PREFIXES.some((prefix) =>
+    decodedSegments(prefix).every((segment, index) => path[index] === segment),
+  )
+}
+
+/** A segment that cannot be decoded stays as it is: it names no unreleased path. */
+function decodedSegments(pathname: string): string[] {
+  return pathname
+    .split('/')
+    .flatMap((segment) => decodeFully(segment).split('/'))
+    .filter((segment) => segment !== '')
+}
+
+function decodeFully(segment: string): string {
+  try {
+    const decoded = decodeURIComponent(segment)
+    return decoded === segment ? segment : decodeFully(decoded)
+  } catch {
+    return segment
+  }
+}
+
+/**
  * The middleware decision for a request: which surfaces may this host serve,
  * and is the pathname on one of their allowlists? Unknown/missing Host serves
  * nothing. A host serving both surfaces (dev origin) passes the union.
@@ -189,6 +236,8 @@ export function evaluateRequest(
   const platform = isPlatformSurfaceHost(host, mode)
   const cms = isCmsSurfaceHost(host, mode)
   if (!platform && !cms) return 'not-found'
+  // Anything but development hides them, so an unknown mode fails closed.
+  if (mode !== 'development' && isUnreleasedPath(pathname)) return 'not-found'
   if (isFrameworkPath(pathname, mode)) return 'pass'
   if (platform && isPlatformSurfacePath(pathname)) return 'pass'
   if (cms && isCmsSurfacePath(pathname)) return 'pass'
