@@ -133,6 +133,50 @@ test.describe('the operations register (spec 736 §A, #737)', () => {
       await expect(page.locator(`[data-op="${id}"]`)).toBeFocused()
     })
 
+    for (const [width, height, cell] of [
+      [1440, 900, 2],
+      [390, 844, 6],
+    ] as const) {
+      test(`EARS-919: at ${width} a card opened by the row outside its name gives the focus back`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height })
+        await page.goto(PATH)
+        await settled(page)
+        const name = rows(page).first()
+        const id = await name.getAttribute('data-op')
+        await page.locator(`tr:has([data-op="${id}"]) td`).nth(cell).click()
+        await expect(page.getByRole('dialog').getByText('Провёл')).toBeVisible()
+        await page.keyboard.press('Escape')
+        await expect(page.getByRole('dialog')).toHaveCount(0)
+        await expect(page).not.toHaveURL(/[?&]op=/)
+        await expect(page.locator(`[data-op="${id}"]`)).toBeFocused()
+      })
+    }
+
+    test('EARS-916: the table of a later group names its columns and takes no room for it', async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 2560, height: 1440 })
+      await page.goto(PATH)
+      await settled(page)
+      const tables = list(page).getByRole('table')
+      const later = tables.nth(1)
+      for (const name of ['Кому / от кого', 'Назначение', 'Сумма', 'Источник']) {
+        await expect(later.getByRole('columnheader', { name, exact: true })).toHaveCount(1)
+      }
+      expect((await later.locator('thead').boundingBox())?.height ?? 0).toBeLessThanOrEqual(1)
+      // Its columns still stand under the visible heads of the first table.
+      const edges = (index: number) =>
+        tables
+          .nth(index)
+          .locator('tbody tr')
+          .first()
+          .locator('td')
+          .evaluateAll((cells) => cells.map((one) => Math.round(one.getBoundingClientRect().x)))
+      expect(await edges(1)).toEqual(await edges(0))
+    })
+
     test('EARS-908/914: a filter that names nothing is named and shows no rows', async ({
       page,
     }) => {

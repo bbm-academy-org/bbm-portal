@@ -38,6 +38,8 @@ export type RowFacts = {
   accounts: RegisterSide[]
   /** The debt to a member this operation created (own funds) or repaid. */
   debt: { member: NamedRef | null; currency: string; amount: bigint } | null
+  /** The member behind a contribution; a contributor outside the platform is the counterparty. */
+  contributor: NamedRef | null
   /** What left or reached the account, fee included, unsigned; both sides of a conversion. */
   amounts: OwnAmount[]
   /** The document's amount, where it differs from what was paid. */
@@ -146,6 +148,7 @@ function factsOf(head: Json, legs: readonly Json[], kind: RegisterKind): RowFact
   }
   const ordered = [...sides.values()].sort((a, b) => (a.net < b.net ? -1 : a.net > b.net ? 1 : 0))
   const debts = on('liability')
+  const contributed = on('equity').find((leg) => leg.member_id !== null)
 
   const main =
     kind === 'expense'
@@ -217,6 +220,7 @@ function factsOf(head: Json, legs: readonly Json[], kind: RegisterKind): RowFact
             currency: String(debts[0].currency),
             amount: magnitude(debts.reduce((total, leg) => total + n(leg), 0n)),
           },
+    contributor: contributed === undefined ? null : ref(contributed.member_id, contributed.member),
     amounts,
     document,
     fee,

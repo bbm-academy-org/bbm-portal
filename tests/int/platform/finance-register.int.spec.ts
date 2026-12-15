@@ -179,6 +179,12 @@ describe('the register over a ledger with every kind of operation', () => {
       accounts: [{ accountId: refs.rub, amount: -5_000n }],
       debt: { member: { name: 'Plain Member' }, amount: 5_000n },
     })
+    const contributions = [...rows.values()].filter(({ kind }) => kind === 'contribution')
+    expect(contributions.length).toBeGreaterThan(0)
+    for (const one of contributions) {
+      expect(one).toMatchObject({ contributor: { name: 'Plain Member' }, counterparty: null })
+    }
+    expect(row(ops.banner).contributor).toBeNull()
     expect(row(ops.cancelled.id)).toMatchObject({
       reversedBy: ops.cancelled.reversal,
       reversed: true,

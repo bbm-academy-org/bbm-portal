@@ -179,15 +179,13 @@ type SortState = {
 /**
  * The sorting reaches the heads past the column definitions: a new definition is a new
  * component to TanStack, and remounting the cells would drop the focus of the open row.
+ * Null in the tables after the first: their heads are heard, not seen, and sort nothing.
  */
-const SortContext = createContext<SortState>({
-  value: 'date-desc',
-  amountBlocked: null,
-  onChange: () => undefined,
-})
+const SortContext = createContext<SortState | null>(null)
 
 function SortHead({ by, children }: { by: 'date' | 'amount'; children: React.ReactNode }) {
   const sort = useContext(SortContext)
+  if (sort === null) return children
   const active = sort.value.startsWith(by)
   const ascending = sort.value.endsWith('asc')
   const blocked = by === 'amount' ? sort.amountBlocked : null
@@ -431,6 +429,13 @@ const REGISTER_TABLE = cn(
   '@max-[1239px]/ops:[&_:is(th,td):nth-child(7)]:pr-4 @max-[639px]/ops:[&_:is(th,td):nth-child(2)]:pl-4',
 )
 
+/**
+ * The heads of the tables after the first, for a screen reader only. The row stays in the
+ * table with no height: in a fixed layout it is what sets the widths of the columns.
+ */
+const UNSEEN_HEADS =
+  '[&_thead_tr]:border-b-0 [&_thead_th]:h-0 [&_thead_th]:py-0 [&_thead_th]:leading-0 [&_thead_th>div]:sr-only'
+
 function GroupTable({
   group,
   columns,
@@ -477,9 +482,16 @@ function GroupTable({
             'bg-brand-soft hover:bg-brand-soft [&>td]:first:shadow-[inset_3px_0_0_var(--brand)]!',
         ),
         // The name is the row's button; a click anywhere on the row does the same,
-        // unless the reader is selecting text to copy.
-        onClick: () => {
-          if (window.getSelection()?.toString()) return
+        // unless the reader is selecting text of this row to copy.
+        onClick: ({ currentTarget, target }) => {
+          const button = currentTarget.querySelector<HTMLElement>('[data-op]')
+          if (!button?.contains(target as Node)) {
+            const selection = window.getSelection()
+            if (selection?.toString() && selection.getRangeAt(0).intersectsNode(currentTarget))
+              return
+            // Where the card opens over the list, it gives the focus back to what had it.
+            button?.focus({ preventScroll: true })
+          }
           onOpen(row.id)
         },
       })}
@@ -509,31 +521,31 @@ export function OperationsTable({
 }) {
   const columns = useMemo(() => operationColumns(valueHead, figure), [valueHead, figure])
   return (
-    <SortContext value={sort}>
-      <div className={REGISTER_TABLE}>
-        {groups.map((group, index) => (
-          <section
-            key={group.key}
-            aria-label={group.title ?? 'Операции'}
-            className={cn(index > 0 && '[&_thead]:collapse')}
-          >
-            {group.title !== null && (
-              <div className="sticky top-12 z-10 flex flex-wrap items-baseline gap-x-5 gap-y-0.5 border-y border-line bg-raised px-4 py-2 md:top-0">
-                <h3 className="text-13 font-semibold text-ink-1">{group.title}</h3>
-                <span className="text-13 text-ink-3">
-                  {group.count}
-                  {group.ahead !== null && `, ${group.ahead}`}
-                  {group.split !== null && `, ${group.split}`}
-                </span>
-                <span className="flex flex-wrap items-baseline gap-x-5 gap-y-0.5 sm:ml-auto sm:justify-end">
-                  <Sums sums={group.sums} />
-                </span>
-              </div>
-            )}
+    <div className={REGISTER_TABLE}>
+      {groups.map((group, index) => (
+        <section
+          key={group.key}
+          aria-label={group.title ?? 'Операции'}
+          className={cn(index > 0 && UNSEEN_HEADS)}
+        >
+          {group.title !== null && (
+            <div className="sticky top-12 z-10 flex flex-wrap items-baseline gap-x-5 gap-y-0.5 border-y border-line bg-raised px-4 py-2 md:top-0">
+              <h3 className="text-13 font-semibold text-ink-1">{group.title}</h3>
+              <span className="text-13 text-ink-3">
+                {group.count}
+                {group.ahead !== null && `, ${group.ahead}`}
+                {group.split !== null && `, ${group.split}`}
+              </span>
+              <span className="flex flex-wrap items-baseline gap-x-5 gap-y-0.5 sm:ml-auto sm:justify-end">
+                <Sums sums={group.sums} />
+              </span>
+            </div>
+          )}
+          <SortContext value={index === 0 ? sort : null}>
             <GroupTable group={group} columns={columns} open={open} onOpen={onOpen} />
-          </section>
-        ))}
-      </div>
-    </SortContext>
+          </SortContext>
+        </section>
+      ))}
+    </div>
   )
 }

@@ -94,7 +94,7 @@ export function OperationCardBody({
             )}
           </p>
         )}
-        {value.fee !== null && <p className="mt-1 text-ink-2">{value.fee} в рублях</p>}
+        {value.fee !== null && <p className="mt-1 text-ink-2">{value.fee}</p>}
         <div className="mt-1.5 flex flex-wrap gap-1.5 empty:hidden">
           <Marks marks={card.marks} />
           {value.marks.map((mark) => (

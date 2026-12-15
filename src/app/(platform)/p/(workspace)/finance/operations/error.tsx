@@ -5,7 +5,8 @@ import { Button } from '@/ui/button'
 
 import { PageBody, PageHead } from '../PageHead'
 
-export default function OperationsError({ reset }: { error: Error; reset: () => void }) {
+/** `retry` reads again on the server; Next's `reset` would only draw the failed answer anew. */
+export default function OperationsError({ retry }: { retry: () => void }) {
   return (
     <section aria-labelledby="operations-error">
       <PageHead title="Операции" titleId="operations-error" />
@@ -14,7 +15,7 @@ export default function OperationsError({ reset }: { error: Error; reset: () => 
           <AlertTitle>Не удалось прочитать операции</AlertTitle>
           <AlertDescription className="space-y-3">
             <p>Фильтры остались в адресе страницы, запрос можно повторить.</p>
-            <Button variant="outline" onClick={reset}>
+            <Button variant="outline" onClick={() => retry()}>
               Попробовать снова
             </Button>
           </AlertDescription>

@@ -387,7 +387,18 @@ export function OperationsScreen({
           <Notice
             title={`Цифра бюджета: ${figure.name}${figureLine === undefined ? '' : ` «${figureLine}»`}`}
             action={
-              <Button variant="outline" size="sm" onClick={() => filter({})}>
+              <Button
+                variant="outline"
+                size="sm"
+                // The line's article, project or counterparty goes with the figure.
+                onClick={() =>
+                  filter({
+                    ...EMPTY_REGISTER_FILTERS,
+                    from: address.filters.from,
+                    to: address.filters.to,
+                  })
+                }
+              >
                 Показать все операции периода
               </Button>
             }
@@ -407,7 +418,8 @@ export function OperationsScreen({
             }
           >
             Расчёт бюджета сейчас не выполняется. Ниже показаны все операции по фильтрам: это более
-            широкий список, чем операции этой цифры, и их сумма с ней не совпадёт.
+            широкий список, чем операции этой цифры, и их сумма с ней не совпадёт. Сортировка по
+            сумме недоступна.
           </Notice>
         )}
         {!register.valuesAvailable && figure?.status !== 'unavailable' && (

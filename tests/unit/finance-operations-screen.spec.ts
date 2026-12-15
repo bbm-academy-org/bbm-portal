@@ -1,5 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { createElement } from 'react'
+import { ErrorBoundary } from 'next/dist/client/components/error-boundary'
+import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime'
+import { createElement, useState, type ComponentProps, type ContextType } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import OperationsError from '@/app/(platform)/p/(workspace)/finance/operations/error'
@@ -12,6 +14,7 @@ import type {
   SumView,
 } from '@/app/(platform)/p/(workspace)/finance/operations/operations-view'
 import { OperationsScreen } from '@/app/(platform)/p/(workspace)/finance/operations/OperationsScreen'
+import { OperationsTable } from '@/app/(platform)/p/(workspace)/finance/operations/OperationsTable'
 import { parseRegisterAddress, REGISTER_KINDS } from '@/lib/finance/register/address'
 
 /**
@@ -182,16 +185,47 @@ describe('the states of the register (spec 736 EARS-914)', () => {
     expect(went('replace')).toEqual({ kind: 'expense' })
   })
 
-  it('EARS-914: loading and a failed read have their own screens, the read can be repeated', () => {
+  it('EARS-914: loading has its own screen', () => {
     render(createElement(OperationsLoading))
     expect(screen.getByLabelText('Загружаем операции').getAttribute('aria-busy')).toBe('true')
-    const reset = vi.fn()
-    render(createElement(OperationsError, { error: new Error('x'), reset }))
+  })
+
+  it('EARS-914: a failed read has its own screen, and its button reads again', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    // The server's side: the first read fails, the next one answers.
+    const read = vi
+      .fn<() => string | Error>()
+      .mockReturnValueOnce(new Error('the database is away'))
+      .mockReturnValue('список операций')
+    const served = read()
+    // What the client holds is the answer it was given: rendering it again asks nothing new.
+    function Payload({ answer }: { answer: string | Error }) {
+      if (answer instanceof Error) throw answer
+      return answer
+    }
+    function App() {
+      const [answer, setAnswer] = useState(served)
+      const context = { refresh: () => setAnswer(read()) }
+      return createElement(
+        AppRouterContext,
+        { value: context as ContextType<typeof AppRouterContext> },
+        // Next's own boundary, so the props are the ones the installed version hands over.
+        createElement(
+          ErrorBoundary,
+          { errorComponent: OperationsError } as unknown as ComponentProps<typeof ErrorBoundary>,
+          createElement(Payload, { answer }),
+        ),
+      )
+    }
+    render(createElement(App))
     expect(
       within(screen.getByRole('alert')).getByText('Не удалось прочитать операции'),
     ).toBeTruthy()
+    expect(read).toHaveBeenCalledOnce()
     fireEvent.click(screen.getByRole('button', { name: 'Попробовать снова' }))
-    expect(reset).toHaveBeenCalledOnce()
+    expect(await screen.findByText('список операций')).toBeTruthy()
+    expect(read).toHaveBeenCalledTimes(2)
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 })
 
@@ -240,6 +274,18 @@ describe('the grouping control (spec 736 EARS-915)', () => {
     expect(group.getByText(/операции/).textContent).toBe(
       '3 операции, показаны 2, ещё 1 на предыдущей странице',
     )
+  })
+
+  it('EARS-916: every group’s table names its columns, only the first one sorts', () => {
+    show('')
+    const heads = (name: string) =>
+      within(screen.getByRole('region', { name })).getAllByRole('columnheader')
+    const texts = (name: string) => heads(name).map((head) => head.textContent)
+    expect(texts('Ноябрь 2026')).toEqual(texts('Декабрь 2026'))
+    const sorts = (name: string) =>
+      heads(name).flatMap((head) => [...head.querySelectorAll('button')])
+    expect(sorts('Декабрь 2026').length).toBeGreaterThan(0)
+    expect(sorts('Ноябрь 2026')).toEqual([])
   })
 
   it('EARS-904: both accounts of a transfer are written out, a single one may be cut', () => {
@@ -362,6 +408,48 @@ describe('the card beside the list (spec 736 EARS-919)', () => {
     ).toBeNull()
   })
 
+  it('EARS-908: text selected elsewhere does not stop a row from opening', () => {
+    show('op=7', {}, CARD)
+    const select = (node: Node) => {
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      window.getSelection()!.removeAllRanges()
+      window.getSelection()!.addRange(range)
+    }
+    const name = screen.getByRole('button', { name: 'Операция № 5: Контрагент 5' })
+    const cell = name.closest('tr')!.querySelectorAll('td')[2]!
+    // Copying from the row itself is not opening it.
+    select(cell)
+    fireEvent.click(cell)
+    expect(router.replace).not.toHaveBeenCalled()
+    // Its button always opens it: Enter on the row is a click of the button.
+    fireEvent.click(name)
+    expect(went('replace')).toEqual({ op: '5' })
+    router.replace.mockClear()
+    select(within(screen.getByRole('complementary')).getByText('№ 7'))
+    fireEvent.click(cell)
+    expect(went('replace')).toEqual({ op: '5' })
+    window.getSelection()!.removeAllRanges()
+  })
+
+  it('EARS-919: a click anywhere on a row gives it the focus before the card opens', () => {
+    // A card over the list returns the focus to what had it then; the page's e2e runs the whole way.
+    const focused: (Element | null)[] = []
+    render(
+      createElement(OperationsTable, {
+        groups: VIEW.groups,
+        valueHead: 'В рублях',
+        figure: null,
+        sort: { value: 'date-desc', amountBlocked: null, onChange: () => undefined },
+        open: null,
+        onOpen: () => void focused.push(document.activeElement),
+      }),
+    )
+    const name = screen.getByRole('button', { name: 'Операция № 7: Контрагент 7' })
+    fireEvent.click(name.closest('tr')!.querySelectorAll('td')[2]!)
+    expect(focused).toEqual([name])
+  })
+
   it('EARS-908: an operation that is not there is named', () => {
     show('op=404')
     expect(screen.getByText('Операция № 404 не найдена.')).toBeTruthy()
@@ -452,6 +540,18 @@ describe('the sums and the figure over the list', () => {
     expect(went('replace')).toEqual({ from: '2026-12-01' })
   })
 
+  it('EARS-910: «все операции периода» of a breakdown line drops the line and keeps the period', () => {
+    const status = { status: 'open', name: 'Расходы по строке', currency: '₽' } as const
+    for (const line of ['article=2', 'project=none', 'counterparty=4']) {
+      show(`figure=expenses&cur=RUB&${line}&from=2026-12-01&to=2026-12-31&group=article`, {
+        figure: { ...status, text: '1 ₽', reason: null },
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Показать все операции периода' }))
+      expect(went('replace')).toEqual({ from: '2026-12-01', to: '2026-12-31', group: 'article' })
+      cleanup()
+    }
+  })
+
   it('EARS-909: under an amount the part of the figure is called what its column is', () => {
     const [first, second] = VIEW.groups
     const value = { text: '100 ₽', reason: null, marks: [], fee: null }
@@ -490,6 +590,7 @@ describe('the sums and the figure over the list', () => {
     const alert = screen.getByRole('alert')
     expect(alert.textContent).toContain('Цифру «Потрачено» открыть не удалось')
     expect(alert.textContent).toContain('более широкий список')
+    expect(alert.textContent).toContain('Сортировка по сумме недоступна')
   })
 
   it('EARS-913: without rouble values sorting by amount is off and says why', () => {

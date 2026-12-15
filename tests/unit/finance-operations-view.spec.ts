@@ -61,6 +61,7 @@ const ROW: RegisterRow = {
   counterparty: { id: 4, name: 'Облако Север' },
   accounts: [{ accountId: 1, account: 'Карта', currency: 'USD', amount: -1_000n }],
   debt: null,
+  contributor: null,
   amounts: [{ currency: 'USD', amount: 1_000n }],
   document: null,
   fee: null,
@@ -163,6 +164,23 @@ describe('a row of the operations register (spec 736 §A)', () => {
     expect(row.from).toBe('из своих: Вера Климова')
     expect(plain(row.document)).toBe('10,50 $')
     expect(row.value).toMatchObject({ text: null, reason: null })
+  })
+
+  it('EARS-902: a contribution says which member contributed, as it does a counterparty', () => {
+    const contribution = {
+      kind: 'contribution',
+      purpose: null,
+      article: null,
+      counterparty: null,
+      contributor: { id: 9, name: 'Вера Климова' },
+    } as const
+    const row = rowOf(contribution)
+    expect(row).toMatchObject({ who: 'Вера Климова', unnamed: false })
+    expect(row.marks.map(({ text }) => text)).toEqual(['взнос'])
+    expect(rowOf({ ...contribution, contributor: null })).toMatchObject({
+      who: 'Взнос',
+      unnamed: true,
+    })
   })
 
   it('EARS-902/907/958: the marks name a reversal, what it reversed, a missing receipt and a day ahead', () => {
@@ -377,6 +395,29 @@ describe('the card (spec 736 EARS-911, 958)', () => {
       { operationId: 13, occurredOn: '2026-12-13', source: 'reversal', reverses: 12 },
     ],
   }
+
+  it('EARS-911: a contribution names who contributed, a member or a counterparty', () => {
+    const contribution: OperationCard = { ...card, kind: 'contribution', purpose: null }
+    const from = (patch: Partial<OperationCard>) => {
+      const { who, facts } = cardView({ ...contribution, ...patch }, register().precisions)
+      return [who, facts.find(({ label }) => label === 'От кого')?.value]
+    }
+    expect(from({ counterparty: null, contributor: { id: 9, name: 'Вера Климова' } })).toEqual([
+      'Вера Климова',
+      'Вера Климова',
+    ])
+    expect(from({ counterparty: { id: 4, name: 'Фонд «Север»' } })).toEqual([
+      'Фонд «Север»',
+      'Фонд «Север»',
+    ])
+  })
+
+  it('EARS-920: a fee of known cost is said in roubles, a withheld one only gives its reason', () => {
+    const fee = (feeValue: OperationCard['feeValue']) =>
+      plain(cardView({ ...card, kind: 'transfer', feeValue }, register().precisions).value.fee)
+    expect(fee(known(5_000n))).toBe('комиссия 50 ₽ в рублях')
+    expect(fee(unknown(['USD']))).toBe('комиссия: неизвестно, сколько рублей стоили доллары')
+  })
 
   it('says who posted it, keeps what is closed closed, and links the pair', () => {
     const view = cardView(card, register().precisions)

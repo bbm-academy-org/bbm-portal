@@ -337,7 +337,7 @@ export type RowView = {
   date: string
   kind: RegisterKind
   who: string
-  /** `who` names the kind, for want of a counterparty. */
+  /** `who` names the kind, for want of a counterparty or a contributor. */
   unnamed: boolean
   marks: MarkView[]
   purpose: string | null
@@ -459,7 +459,7 @@ function valueView(
     fee === null
       ? null
       : fee.status === 'known'
-        ? `комиссия ${money(fee.amount, 'RUB', precisions)}`
+        ? `комиссия ${money(fee.amount, 'RUB', precisions)}${full ? ' в рублях' : ''}`
         : `комиссия: ${reason(fee)}`
   if (cell.status === 'own') return { text: null, reason: null, marks: [], fee: feeText }
   return cell.status === 'known'
@@ -473,11 +473,12 @@ function valueView(
 }
 
 function factsView(facts: Facts & { reversed: boolean; ahead: boolean }, precisions: Precisions) {
-  const unnamed = facts.counterparty === null
+  const named = facts.counterparty ?? facts.contributor
+  const unnamed = named === null
   return {
     id: facts.operationId,
     kind: facts.kind,
-    who: facts.counterparty?.name ?? KIND_LABELS[facts.kind],
+    who: named?.name ?? KIND_LABELS[facts.kind],
     unnamed,
     marks: marksOfRow(facts, unnamed),
     purpose: facts.purpose?.name ?? null,
@@ -721,7 +722,10 @@ export function cardView(card: OperationCard, precisions: Precisions): CardView 
   fact('Номер', `№ ${card.operationId}`)
   fact('Дата денег', longDate(card.occurredOn))
   if (base.to === null) fact('Счёт', base.from)
-  fact(card.kind === 'income' ? 'От кого' : 'Кому', card.counterparty?.name ?? null)
+  fact(
+    card.kind === 'income' || card.kind === 'contribution' ? 'От кого' : 'Кому',
+    base.unnamed ? null : base.who,
+  )
   fact('Назначение', base.purpose)
   fact('Статья', base.article)
   fact('Проект', card.project?.name ?? null)

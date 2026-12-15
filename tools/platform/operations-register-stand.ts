@@ -7,7 +7,7 @@
  *   pnpm exec tsx tools/platform/operations-register-stand.ts
  *
  * Every name and amount is invented (EARS-338). It writes only through `@/lib/finance`
- * and refuses to run twice.
+ * and refuses to run twice: over a finished run, and over one that stopped half-way.
  */
 import {
   createAccount,
@@ -20,9 +20,9 @@ import {
   createPurpose,
   FINANCE_APPROVE_ROLE,
   FINANCE_ENTRY_ROLE,
+  getOperationsRegister,
   listAccounts,
   listCategories,
-  listCounterparties,
   listCurrencies,
   listExpenseRequests,
   listProjects,
@@ -36,6 +36,7 @@ import {
   type CreateIntakeItemInput,
   type FinanceActor,
 } from '@/lib/finance'
+import { parseRegisterAddress } from '@/lib/finance/register/address'
 import { findMemberByEmail } from '@/lib/member'
 import { PLATFORM_ADMIN_ROLE, PLATFORM_USER_ROLE } from '@/lib/platform/authGate'
 import { closePlatformDb } from '@/lib/platform/db/client'
@@ -43,21 +44,35 @@ import { closePlatformDb } from '@/lib/platform/db/client'
 import { DEV_SEED_APPROVER_SLUG, DEV_SEED_MEMBERS } from './dev-seed-plan'
 import { loadPlatformToolEnv } from './load-env.mjs'
 
-const MARK = 'Студия «Ракурс»'
+/** The first thing a run writes that a second one would double. */
+const FIRST_PROJECT = 'Портал'
+/** The day of the last operation, a reversal; no other reversal is dated so. */
+const LAST_DAY = '2026-12-02'
 
 async function main(): Promise<void> {
   loadPlatformToolEnv()
   const database = new URL(process.env.PLATFORM_DATABASE_URL ?? '').pathname.slice(1)
   if (!/^platform_\d+$/.test(database)) throw new Error(`not a branch database: ${database}`)
-  if ((await listCounterparties()).some(({ name }) => name === MARK)) {
-    console.log('the stand already has these operations')
-    return
-  }
   const actor: FinanceActor = {
     email: DEV_SEED_MEMBERS.find(({ slug }) => slug === DEV_SEED_APPROVER_SLUG)!.email,
     roles: [PLATFORM_ADMIN_ROLE, PLATFORM_USER_ROLE, FINANCE_APPROVE_ROLE, FINANCE_ENTRY_ROLE],
   }
   const all = { includeRetired: true }
+  const projects = await listProjects(all)
+  if (projects.some(({ name }) => name === FIRST_PROJECT)) {
+    const last = `source=reversal&from=${LAST_DAY}&to=${LAST_DAY}`
+    const { totals } = await getOperationsRegister(
+      actor,
+      parseRegisterAddress(new URLSearchParams(last)),
+    )
+    if (totals.operations === 0) {
+      throw new Error(
+        `an earlier run stopped half-way in ${database}: recreate this branch database and its seed, then run again`,
+      )
+    }
+    console.log('the stand already has these operations')
+    return
+  }
   const member = (await findMemberByEmail(actor.email))!.id
   const currencies = new Set((await listCurrencies(all)).map(({ code }) => code))
   for (const [code, name] of [
@@ -66,10 +81,9 @@ async function main(): Promise<void> {
   ] as const) {
     if (!currencies.has(code)) await createCurrency(actor, { code, name, precision: 2 })
   }
-  const projects = await listProjects(all)
   const fund = projects.find(({ isFund }) => isFund)!.id
   const project = async (name: string) => (await createProject(actor, { name })).id
-  const portal = await project('Портал')
+  const portal = await project(FIRST_PROJECT)
   const course = await project('Курс «Старт»')
   const bank = (await listAccounts()).find(({ name }) => name === 'Основной банк')!.id
   const account = async (name: string, currency: string) =>
@@ -90,7 +104,7 @@ async function main(): Promise<void> {
   const placing = await purpose('Размещение объявлений', 'Размещение рекламы')
   const mailing = await purpose('Рассылки', 'Связь и рассылки')
   const company = async (name: string) => (await createCounterparty(actor, { name })).id
-  const studio = await company(MARK)
+  const studio = await company('Студия «Ракурс»')
   const cloud = await company('Облако Север')
   const media = await company('Медиабаза')
   const post = await company('Почта Ласточка')
@@ -284,8 +298,8 @@ async function main(): Promise<void> {
     paidAmount: 845_000n,
     paidCurrency: 'RUB',
   })
-  const undone = await request(3_300_000n, 'RUB', { occurredOn: '2026-12-02', accountId: bank })
-  await reverseOperation(actor, undone, { occurredOn: '2026-12-02' })
+  const undone = await request(3_300_000n, 'RUB', { occurredOn: LAST_DAY, accountId: bank })
+  await reverseOperation(actor, undone, { occurredOn: LAST_DAY })
   console.log('the operations are there')
 }
 

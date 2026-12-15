@@ -9,6 +9,10 @@ sideways. A frame is one screen (2560×1440, 1440×900, 390×844), except `01-li
 are the whole page, and `12-states-*`, which are a part of the screen at 2560. The frames are of
 15 December 2026, except 08.
 
+Frames `01-list-full-*` and 03 were retaken last, after the review: the contribution of 1 October now
+names the member who made it. The others show no such row. The space under a group's header is up to
+1 px less than in them.
+
 Frames 08 are of 14 December: they use a minted session and the same database with its finance
 tables emptied; it was seeded again afterwards. They were not retaken, because the stand's data is
 kept for the acceptance.
