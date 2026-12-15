@@ -8,8 +8,8 @@ updated: 2026-12-15
 
 - **Issues:** #748 (this spec and its build), under epic #115. It blocks #747:
   budget voting takes its voters from here (spec 746, EARS-1041).
-- **Owner approval so far:** the statement below. The go on this text is **not
-  given**. Nothing is built from a `Draft`.
+- **Owner approval so far:** the statement and the two answers below. The go on this
+  text is **not given**. Nothing is built from a `Draft`.
 - **Split the owner allowed:** the data and the assignments now, the screen for
   assigning later (#760).
 
@@ -17,7 +17,8 @@ updated: 2026-12-15
 
 The holders of a project's budget vote on it, and the portal does not know who they
 are. This spec records who takes part in which project, as what and in which period,
-and answers one question for the vote: who may vote on project X on day D.
+and answers one question for the vote: who may vote on project X, or for BBM as a
+whole, on day D.
 
 ## What the owner said
 
@@ -60,6 +61,15 @@ through for exactly these team members."
    gives none.
 5. The model and the assignments come first, so that the votes are right; the screen
    comes later.
+
+**Two answers** (Anton, in chat, 2026-12-15; each question with its answer is a comment
+on #748):
+
+- **Who votes for BBM as a whole,** on the overall limit and on a budget of BBM as a
+  whole: «первый вариант» ("the first option"), that is everyone with a vote on at least
+  one project, as offered to him (EARS-1133).
+- **Does a contractor who is also an investor, author or co-author on the same project
+  vote:** «Голосует» ("Votes"), with one vote (EARS-1131).
 
 Everything else here is `agent-proposed`. «Пока там одной отметки достаточно» sets its
 size: the smallest model that gives the vote to the right people. Rules that do not
@@ -107,7 +117,7 @@ donor spec.
 | sign-in roles (`platform-user`, `platform-admin`, `finance-entry`, `finance-approve`) say what a person may do | unchanged                                                              |
 | `/p/hours` records how much of an accrual a person leaves in the project                                       | unchanged: it is self-declared each month and makes nobody an investor |
 | «Команда» / «Подрядчики» on the dashboard comes from the payee's link to a member (#707)                       | unchanged: it groups payouts, see «Words used here»                    |
-| nobody can ask the portal who holds a project                                                                  | one function answers, for any project and any day                      |
+| nobody can ask the portal who holds a project                                                                  | one function answers, for any project or BBM as a whole and any day    |
 
 ## Words used here
 
@@ -181,11 +191,12 @@ Three acts exist: add, end and cancel.
 ### D. Entering assignments until the screen exists
 
 - **EARS-1125.** A supervised command, `pnpm platform:finance:participation <file>`,
-  shall add, end and cancel participations from a file. It names people by their
-  sign-in address and projects by name; what is ended or cancelled it names by the number
+  shall add, end and cancel participations from a file. It names people by their sign-in
+  address and projects by name; what is ended or cancelled it names by the number
   `--list` shows. IF a name fits no project or more than one, THEN it shall refuse the
   line and say so. It follows sections A and B. With `--list` it shall print what is
-  recorded and who may vote on each project today, and change nothing.
+  recorded and who may vote today, on each project and for BBM as a whole, and change
+  nothing.
 - **EARS-1126.** Without `--apply` the command shall write nothing. It shall print
   each change it would make. With `--apply` it shall make all changes of the file or
   none: one refusal names its line and leaves everything as it was.
@@ -201,23 +212,24 @@ Three acts exist: add, end and cancel.
 
 ### E. What the vote asks
 
-- **EARS-1130.** The finance module shall answer **who may vote on project X on day
-  D**: every active member with at least one voting role on X in force on D, each
-  once however many roles they hold, with the list of those roles, ordered by name.
-  One person is one voter (question 3 of spec 746 decides whether votes weigh the
-  same).
-- **EARS-1131.** «Исполнитель» alone gives no vote. Held together with a voting role
-  on the same project it takes nothing away: the person votes through the other role
-  (question 2 below).
+- **EARS-1130.** The finance module shall answer **who may vote on project X on day D**:
+  every active member with at least one voting role on X in force on D, each once
+  however many roles they hold, with the list of those roles, ordered by name. One
+  person is one voter with one equal vote (owner, 2026-12-15; spec 746 EARS-1025).
+- **EARS-1131.** «Исполнитель» alone gives no vote. Held together with a voting role on
+  the same project it takes nothing away: the person votes through the other role, with
+  one vote (owner, 2026-12-15).
 - **EARS-1132.** The day shall always be given by the caller, as a Moscow calendar
   day. A member who is inactive when the question is asked is left out, whatever their
   participations say; deactivating a member or retiring a project changes no
   participation. IF nobody
   has a voting role, THEN the answer shall be an empty list, not an error and not a
   substitute such as administrators.
-- **EARS-1133.** IF the question is asked about the fund row «Фонд BBM», THEN the
-  system shall refuse to answer and say that no rule exists for BBM as a whole
-  (question 1 below).
+- **EARS-1133.** WHEN the question is asked about the fund row «Фонд BBM», that is about
+  BBM as a whole, the answer shall be everyone who may vote on at least one project that
+  day, each once however many projects and roles they have, with those roles and their
+  projects (owner, 2026-12-15). «Исполнитель» on one project takes nothing away from a
+  voting role on another.
 - **EARS-1134.** The answer is for opening a vote. A budget proposal keeps the list it
   took when its first round opened, in a repeat round too (spec 746 EARS-1041), so
   nothing done later to a role or a member shall alter it.
@@ -236,6 +248,8 @@ Three acts exist: add, end and cancel.
 | Igor   | author from 2027-01-01, no longer an active member          | no                  | inactive                         |
 | Kira   | none on X; author on project Y from 2027-01-01              | no                  | roles do not cross projects      |
 
+For BBM as a whole on the same day five people vote: Anna, Boris, Gleb, Egor and Kira.
+
 ## Edge cases
 
 | Case                                                      | What happens                                                                           | Clause     |
@@ -249,7 +263,8 @@ Three acts exist: add, end and cancel.
 | the member comes back                                     | a role still in force gives the vote again                                             | 1132       |
 | a role changes while a proposal is open                   | the proposal keeps its list, also in a repeat round; the next proposal takes a new one | 1134       |
 | the project has only contractors                          | an empty list; spec 746 does not open the vote                                         | 1132       |
-| a person invests in BBM as a whole, not in one project    | cannot be recorded yet                                                                 | 1105, 1133 |
+| a person invests in BBM as a whole, not in one project    | votes for BBM as a whole only with a voting role on at least one project               | 1105, 1133 |
+| a project has ended, its roles have not                   | they still give a vote, for BBM as a whole too, until each is ended                    | 1132, 1133 |
 
 ## CRUD check (task-cycle stage 1a)
 
@@ -295,8 +310,8 @@ board when #747 is built.
 2. **Who votes** (EARS-1103, 1130–1133). Zhanna's role is cancelled and Igor is
    deactivated. `--list` shows who may vote today, each once. The tests ask for the days
    of the examples: for 2027-03-10 the answer is Anna, Boris, Gleb and Egor, for
-   2027-03-11 Gleb is gone and Dina is there, and for «Фонд BBM» the question is refused
-   in words.
+   2027-03-11 Gleb is gone and Dina is there, and for BBM as a whole on 2027-03-10 Kira is
+   added, each person once.
 3. **Change over time** (EARS-1104, 1110, 1113). Egor's investor role ends on 2027-04-30
    and he becomes a co-author the next day: both periods are in the list. A second
    co-author period over the same days is accepted and listed, and Egor still has one
@@ -324,33 +339,20 @@ board when #747 is built.
 
 ## Open questions
 
-Both come from what the owner's words leave open. Both are
-`proposed - owner decision pending`.
+None: both are answered («What the owner said»).
 
-1. **Who votes on a budget of BBM as a whole**, where no single project applies?
-   - (a) everyone with a voting role on at least one project that day;
-   - (b) only people given a role on BBM as a whole, as a separate assignment;
-   - (c) investors only.
+**To confirm at the go, not recorded as the owner's decisions,** the most important first:
 
-   Recommended: **(a)**. It needs no second list and follows "all the others have the
-   right to vote"; its price is that an author of one small project votes on money of
-   all of BBM. Until the answer, such a question is refused (EARS-1133) and a vote on
-   such a budget does not open. Under (b) EARS-1105 admits the fund row.
-
-2. **Does a person who is a contractor and an investor on the same project vote?**
-   Recommended and written in: **yes**, through the investor role (EARS-1131). The
-   owner said that roles combine and named the contractor as the one role without a
-   vote; he did not name this pair. If no: «Исполнитель» on the project takes the
-   vote away while it lasts, and one sentence of EARS-1131 changes.
-
-**To confirm at the go, not recorded as the owner's decisions:**
-
-- only `platform-admin` assigns (EARS-1120);
-- every signed-in member sees who is an investor, author, co-author or contractor
-  (EARS-1121);
-- a role is given on a whole project, not on a part of it (EARS-1105);
-- a person who is no longer an active member does not vote, whatever their roles
-  (EARS-1132).
+1. Only `platform-admin` assigns roles, and so decides who votes (EARS-1120).
+2. A person who invests in BBM as a whole votes on its limit only with a voting role on
+   at least one project: no role is given on BBM as a whole (EARS-1105, 1133).
+3. A person who is no longer an active member does not vote, whatever their roles
+   (EARS-1132).
+4. Roles on an ended project count until they are ended too (EARS-1132, 1133).
+5. Every signed-in member sees who is an investor, author, co-author or contractor
+   (EARS-1121).
+6. A role is given on a whole project, not on a part of it (EARS-1105).
 
 **Needed from the owner before the first real vote:** the list itself, that is who
-has which role on which project and since when.
+has which role on which project and since when. The vote is not released until the roles
+let at least two people vote for BBM as a whole (spec 746 EARS-1055).

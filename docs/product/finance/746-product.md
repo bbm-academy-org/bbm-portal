@@ -10,7 +10,8 @@ updated: 2026-12-15
 ## Feature summary
 
 A budget for a project or a period is drawn up on the portal, article by article,
-and comes into force only when the people who hold it have agreed. The rules, the
+and comes into force only when the people who hold it have agreed. The overall limit of
+BBM changes in the same way. The rules, the
 numbers and the states are in `docs/specs/746-budget-approval.md`; this page says
 what each person gets.
 
@@ -18,8 +19,8 @@ what each person gets.
 the layout and about who votes, on 2026-12-15, recorded on #746 and #748. Everything
 else is **`agent-proposed — UNCONFIRMED`**.
 
-**Holder** here means an investor, author or co-author of the project
-(`docs/specs/748-participation-roles.md`). The author **of a budget** is whoever draws
+**Holder** here means an investor, author or co-author of the project, and for BBM as a
+whole of at least one project (`docs/specs/748-participation-roles.md`). The author **of a budget** is whoever draws
 it up, and votes only if they are also a holder.
 
 ## User stories
@@ -49,8 +50,9 @@ it up, and votes only if they are also a holder.
   can be re-agreed; the amount staying in force is `agent-proposed`)_
 - **US-8** — As the author or a holder, I propose to move money from a named article,
   or from what is not distributed, to another one; everything in one proposal passes
-  or fails together. _(`agent-proposed`; whether a vote may also raise the total is
-  question 6)_
+  or fails together. I can also propose to raise the budget's total, as a separate line
+  with its size and reason. _(owner: a vote may raise the total; the rest is
+  `agent-proposed`)_
 - **US-9** — As any member, I compare two versions of a budget by article, with the
   votes and objections behind each. _(`agent-proposed`)_
 - **US-10** — As a holder, I get my vote from my role on the project: investors, authors
@@ -59,13 +61,22 @@ it up, and votes only if they are also a holder.
   that no list is kept by hand is inferred from it, and that the list is taken when the vote opens and then stays
   fixed is `agent-proposed`)_
 - **US-11** — As a holder, I can rely on it that nobody changes an agreed amount
-  alone, whatever their role. _(`agent-proposed`, question 4 on #746)_
+  alone, whatever their role: one person prepares a change, and it stays a draft until the
+  team approves it. _(owner; that a vote needs at least two voters is `agent-proposed`)_
 - **US-12** — As a member who is not a holder, I read the budget and the discussion
   but have no vote. _(owner: contractors do not vote; open reading is decision 32
   on #115)_
 - **US-13** — As a member, I see the agreed amounts as the plan and the limit on
   the other finance screens, because they are entered only once.
   _(`agent-proposed`)_
+- **US-14** — As a holder on any project, I vote on the overall limit of BBM with one
+  vote; as a holder or as the finance role, I prepare a change of it, and the old limit
+  applies until the vote accepts the new one. _(owner: who votes, and a change is a draft
+  until the team approves it; that this covers the overall limit is the lead's reading;
+  who prepares is `agent-proposed`)_
+- **US-15** — As any member, I read the rules of approval in plain Russian on the budget
+  dashboard and wherever a budget is drafted or voted on. _(owner: the rules are written
+  out on the dashboard; the wording and the place are `agent-proposed`)_
 
 ## Flows
 
@@ -79,6 +90,10 @@ that passed are in force as soon as the round has its result.
 
 **A change in the middle of the period.** Experts need more. A holder proposes to
 take it from the reserve, with a reason. Until it is agreed, both old amounts stand.
+
+**A higher overall limit.** The finance role prepares the new amount with a reason. It is a
+draft, and the old limit applies. Everyone with a voting role on any project votes, and
+once the change is accepted the dashboard shows the new limit.
 
 **Too few answers.** The deadline passes and too few voted yes. The board says how
 many votes were missing. The author may ask once more, or says that there will be no repeat;
@@ -108,10 +123,15 @@ for is free again, and it may be proposed anew.
 - An article without more than half of all voters in favour does not come into force.
 - An agreed article stays in force while a change to it is being voted on.
 - The voters of a budget are the investors, authors and co-authors of its project on the
-  day the vote opens; a person with several roles has one vote.
+  day the vote opens, and for BBM as a whole those of any project; a person with several
+  roles, a contractor's included, has one vote.
+- A vote does not open with fewer than two voters.
 - A role that changes during a vote does not change that vote.
 - A member who is not a voter cannot vote.
-- Nobody can change an agreed amount outside a vote.
+- Nobody can change an agreed amount, or any limit, outside a vote.
+- The day the vote is released the limit in force stays the same.
+- The rules of approval can be read on the dashboard, and their numbers are those the vote
+  uses.
 - Any member can compare two versions of a budget.
 - The agreed total of a project is the limit its dashboard shows.
 
@@ -130,14 +150,9 @@ accepted"): its layout and look, not the text of the spec. It is vendored in
 
 ## Open questions
 
-Answered by Anton: question 1, a majority and every objection answered (2026-12-14);
-question 2, voters come from roles on the project (2026-12-15); question 5, the role data
-and assignments now, their screen later (2026-12-15).
-
-Open, with the recommendations in the spec:
-
-- question 3: whether votes weigh the same;
-- question 4: what happens to one person editing a limit;
-- question 6: whether a vote may raise a budget's total or only move money inside it;
-- question 7: who votes on a budget of BBM as a whole;
-- question 8: whether a contractor who is also an investor on the same project votes.
+None. Anton answered question 1, a majority and every objection answered (2026-12-14), and
+questions 2 to 8 on 2026-12-15: voters come from roles on the project; votes are equal; one
+person's change is a draft until the team approves it; the role data now and their screen
+later; a vote may raise a budget's total; everyone with a vote on any project votes for BBM
+as a whole; a contractor who also holds a voting role votes. What he has not been asked is
+in the spec, «To confirm at the go».

@@ -1,7 +1,7 @@
 ---
 status: In dev
 issue: 584
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # Finance — BBM budget dashboard: burn, runway, waterline — spec (issue #584)
@@ -718,11 +718,11 @@ check.
   be disabled while a write is pending.
 
 _(Pending the owner's go on #746, spec 746 (`docs/specs/746-budget-approval.md`):
-this form keeps governing the overall limit and limits set directly on a node
-without a voted budget that is neither closed nor deleted; after that budget has closed
-a new direct limit may be set here and applies. A voted budget is not created, edited or
-closed here; it changes only through an accepted proposal (EARS-1040, EARS-1051,
-EARS-1052). Until that go §H stands as written.)_
+from the release of the vote this form no longer writes. Its three addresses refuse every
+session, and its controls give way to «Предложить изменение лимита», which opens a draft
+for the vote (EARS-1054, EARS-1055). The limit in force that day stays. The page also
+carries the rules of approval as a collapsible block after the methodology block, with a
+link in the header (EARS-1046). Until that go §H stands as written.)_
 
 ### I. Project selector, header and attribution (2026-12-09, #701)
 
@@ -879,10 +879,10 @@ own budget, the currency fixed to the root budget's on a non-root node
 form's readable messages (EARS-727): a budget on a node while the root has
 none, and closing the root's budget or changing its currency while a node
 budget is in force, naming those nodes.
-_(Pending the owner's go on #746, spec 746: on a node with a voted budget that is
-neither closed nor deleted this form is refused; from that budget's first day the node's
-limit is the sum of the articles in force, until a direct limit set after its closing
-applies (EARS-1035, EARS-1051). Until that go this paragraph stands as written.)_
+_(Pending the owner's go on #746, spec 746: from the release of the vote this form is
+refused on every node. A limit set here before applies until the node's first voted budget
+begins; from then on the node's limit is the sum of the articles in force (EARS-1035,
+EARS-1051, EARS-1055). Until that go this paragraph stands as written.)_
 
 **Coexistence with #630.** WHEN #630 changes what «owed to members» is
 (party balances, an advance as its own line), EARS-733 item 4 shall read
@@ -903,6 +903,9 @@ is in `core.audit_event` (spec 201) and readable there; a budget on a project
 other than the fund (EARS-338 v1). _(Amended 2026-12-09 by §I (#701): a
 budget may now be set on any node of the tree, with the same four
 operations on the selected node — spec 338 EARS-351.)_
+_(Pending the owner's go on #746, spec 746: create and update go through an accepted
+proposal, and the overall limit is no longer retired (EARS-1054, EARS-1055). Until that
+go this table stands as written.)_
 
 **§I — the capitalisation policy (spec 338 EARS-363):**
 

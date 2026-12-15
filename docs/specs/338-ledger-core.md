@@ -789,8 +789,8 @@ research answers.
   _(Pending the owner's go on #746, spec 746
   (`docs/specs/746-budget-approval.md`): a budget may also be drawn up for a
   period, as articles, and approved by a vote (EARS-1001). «At most one
-  unretired budget per project» then holds for directly set limits only; voted
-  budgets of one node may follow one another but not overlap (EARS-1002). Until
+  unretired budget per project» then holds for limits set directly before the vote only;
+  voted budgets of one node may follow one another but not overlap (EARS-1002). Until
   that go this clause stands as written.)_
 - **EARS-339.** The budget shall be recorded on `/p/finance`, beside the reading
   it governs, and not in `/p/admin/finance/*`: that cabinet section admits
@@ -813,11 +813,12 @@ research answers.
   figure of EARS-340…345 shall be open to every platform member (spec 339
   EARS-530, decision 32).
   _(Pending the owner's go on #746, spec 746
-  (`docs/specs/746-budget-approval.md`): a voted budget changes only through an
-  accepted proposal, whatever the role of the session (EARS-1040). This clause
-  keeps governing the overall limit (EARS-1052) and a limit set directly on a
-  node without a voted budget that is neither closed nor deleted (EARS-1051). Until that
-  go this clause stands as written.)_
+  (`docs/specs/746-budget-approval.md`): from the release of the vote no limit is
+  created, edited or retired directly, the overall one included and whatever the role of
+  the session; `finance-approve` may draft a change, and the vote puts it into force
+  (EARS-1040, 1054, 1055). The limit in force that day stays, its currency is fixed and
+  it is no longer retired. Reading stays open to every member. Until that go this clause
+  stands as written.)_
 - **EARS-340.** The budget figures shall be computed by one **budget cost-basis
   replay** in the budget's currency `B`. It is separate from the EARS-325
   pair-rate graph and from EARS-328's per-pair pool, and it reads no
@@ -1321,10 +1322,11 @@ question below asks what this research answers.
   shown negative when the descendants' limits exceed it. Carving beyond the
   parent shall be shown, never refused: a limit is plan (EARS-338).
   _(Pending the owner's go on #746, spec 746
-  (`docs/specs/746-budget-approval.md`): «at most one unretired budget per node»
-  holds for directly set limits only (EARS-1002), and a project's voted budget
-  replaces, from its first day, the limit set directly on that node before it
-  (EARS-1051). In the carving a voted project budget counts with its limit until its
+  (`docs/specs/746-budget-approval.md`): no limit is set directly any more (EARS-1055);
+  «at most one unretired budget per node» holds for those set before the vote, and a
+  project's voted budget replaces such a limit from its first day (EARS-1051). A limit
+  counts as retired when it has been replaced, also without `retired_at`.
+  In the carving a voted project budget counts with its limit until its
   last day and with what was spent in its period after it (EARS-1052). Until that go
   this clause stands as written.)_
 - **EARS-352.** For a budget on a node other than the root, «spent» shall be
@@ -1723,9 +1725,9 @@ once, read by every member, update (platform node, partner project, BBM's
 share) with an audit trail, no delete and no retire — the policy is changed,
 never removed (EARS-363).
 _(Pending the owner's go on #746, spec 746: a voted budget has its own create,
-read, update and close rules («CRUD check» there), and `finance-approve` cannot
-update or retire one directly (EARS-1040). Until that go the paragraph above
-stands as written.)_
+read, update and close rules («CRUD check» there), and no role creates, updates or
+retires any limit directly, the overall one included (EARS-1040, 1055). Until that go
+the paragraph above stands as written.)_
 
 Deliberately unsupported: creating/editing system accounts (EARS-305); any
 cabinet surface for operations or postings — the fact core is written only by
