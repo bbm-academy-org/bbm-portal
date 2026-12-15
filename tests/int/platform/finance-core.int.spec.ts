@@ -593,13 +593,36 @@ describe('the person dimension (EARS-322)', () => {
     // the audit column. The budget record (#593, spec 338 EARS-338) carries
     // only the audit pair: a budget is not an act recorded to a person's name.
     // A participation (#748) names the member who holds the role, so RESTRICT.
+    // So do the author of a voted budget, of a proposal and of a reply, and a voter (#765).
     expect(
       constraints.map((row) => `${row.table_name}.${row.column_name} → ${row.delete_rule}`).sort(),
     ).toEqual([
       'finance_account.created_by → SET NULL',
       'finance_account.updated_by → SET NULL',
+      'finance_approval_settings.created_by → SET NULL',
+      'finance_approval_settings.updated_by → SET NULL',
+      'finance_budget.author_member_id → RESTRICT',
       'finance_budget.created_by → SET NULL',
       'finance_budget.updated_by → SET NULL',
+      'finance_budget_line.created_by → SET NULL',
+      'finance_budget_line.updated_by → SET NULL',
+      'finance_budget_move.created_by → SET NULL',
+      'finance_budget_move.updated_by → SET NULL',
+      'finance_budget_proposal.author_member_id → RESTRICT',
+      'finance_budget_proposal.created_by → SET NULL',
+      'finance_budget_proposal.updated_by → SET NULL',
+      'finance_budget_reaction.created_by → SET NULL',
+      'finance_budget_reaction.updated_by → SET NULL',
+      'finance_budget_reply.author_member_id → RESTRICT',
+      'finance_budget_reply.created_by → SET NULL',
+      'finance_budget_reply.updated_by → SET NULL',
+      'finance_budget_round.created_by → SET NULL',
+      'finance_budget_round.updated_by → SET NULL',
+      'finance_budget_vote.created_by → SET NULL',
+      'finance_budget_vote.updated_by → SET NULL',
+      'finance_budget_voter.created_by → SET NULL',
+      'finance_budget_voter.member_id → RESTRICT',
+      'finance_budget_voter.updated_by → SET NULL',
       'finance_category.created_by → SET NULL',
       'finance_category.updated_by → SET NULL',
       'finance_conversion_step.created_by → SET NULL',

@@ -399,6 +399,21 @@ export type {
 } from './budget/budgets'
 export { getBudgetReading } from './budget/reading'
 
+// ── approving a budget by vote (spec 746) ────────────────────────────────────
+export { loadBudgetFacts } from './approval/facts'
+export { evaluateBudget, evaluateProposal, votesNeeded } from './approval/result'
+export type {
+  BudgetFacts,
+  BudgetMoney,
+  BudgetResult,
+  ItemResult,
+  ProposalFacts,
+  ProposalResult,
+  RoundResult,
+} from './approval/result'
+export { APPROVAL_SETTINGS, DEFAULT_APPROVAL_SETTINGS } from './approval/settings'
+export type { ApprovalSettingName, ApprovalSettings } from './approval/settings'
+
 // ── participation roles and who may vote (spec 748) ──────────────────────────
 export {
   changeParticipations,

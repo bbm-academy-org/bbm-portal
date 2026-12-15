@@ -6,9 +6,13 @@ updated: 2026-12-15
 
 # Budget approval: drafting a budget and approving it by its holders — spec (issue #746)
 
-- **Issues:** #746 (this spec and its Stage-A pick), built by #747. Who votes comes
-  from the participation roles of #748 (`docs/specs/748-participation-roles.md`), which
-  therefore blocks #747. All are under epic #115.
+- **Issues:** #746 (this spec and its Stage-A pick), built by #747 in
+  eleven slices: #765 (tables, the function, the release switch), #766 and #767 (the
+  draft), #768 and #769 (the vote), #770 (the repeat round), #771 (the settings), #772 (a
+  change or a closing), #773 (comparing versions), #774 (the overall limit) and #775 (the
+  release). Who votes comes from the participation roles of #748
+  (`docs/specs/748-participation-roles.md`), which therefore blocks #747. All are under
+  epic #115.
 - **Owner's go: given, Anton, 2026-12-15**, in chat, on this spec and spec 748 together,
   with one added requirement, that the numbers are settings (EARS-1047, 1048). His words
   and what he was shown: «The go» below; recorded on #746.
@@ -241,7 +245,8 @@ unnecessary. Not taken: share-weighted votes, tolerance thresholds, silence as c
   its budget in the same way, and the voters of its project vote on it. That budget is
   carved from the budget of its project WHERE there is one, and from the overall limit only
   where there is none (spec 338 EARS-351), so the same money never counts twice in the
-  overall limit (`agent-proposed`).
+  overall limit (`agent-proposed`). Which budget of the project that is when their periods
+  differ is left open here and settled in #706, which builds the carving (EARS-1052).
 - **EARS-1002.** The system shall refuse a budget whose period shares a day with
   another budget of this kind on the same node, naming that budget. A budget takes up
   the days from its first to its last day; a closed budget with nothing in force takes
@@ -310,10 +315,12 @@ unnecessary. Not taken: share-weighted votes, tolerance thresholds, silence as c
   the system shall refuse the second save, keep what was typed and offer to
   reload. Drafts are never merged.
 - **EARS-1012.** The board shall show beside each article what is already spent
-  in the period and what is already promised (approved, unpaid requests), and
-  shall warn, without refusing, WHEN an amount is below their sum or the total
-  exceeds the uncarved rest of the overall limit or, for a part of a project, of the
-  budget it is carved from (EARS-1001, spec 338 EARS-351).
+  in the period and what is already promised, and shall warn, without refusing, WHEN an
+  amount is below their sum. **Promised** is every approved request that is not yet posted, as «одобрено к оплате» of the dashboard counts
+  it (spec 584 EARS-733), so a request that is paid but not posted is not lost between the
+  two (`agent-proposed`). It shall warn in the same way WHEN the total exceeds the uncarved
+  rest of the overall limit or, for a part of a project, of the budget it is carved from
+  (EARS-1001, spec 338 EARS-351).
 
 - **EARS-1013.** Above the table the author shall choose one source, named there:
   «Разницу в строке брать из и возвращать в», «Не распределено» by default. A row's
@@ -405,8 +412,12 @@ unnecessary. Not taken: share-weighted votes, tolerance thresholds, silence as c
      возражение» is not offered there, because all the voters decide.
 
   Once the objector has said «Ответ не снимает возражение» to any reply, a later reply
-  followed by silence does not answer the objection in that round: only the objector's
-  own act under item 1 does (`agent-proposed`). The author replies and the objector
+  followed by silence does not answer that objection: only the objector's own act under
+  item 1 does (`agent-proposed`). A rejection belongs to one objection. Rewording a
+  standing objection does not end it, so the rejection stays. WHEN the objector has lifted
+  the objection or given another answer, and objects again within the voting term, that is
+  a **new objection**: the author replies to it, and the time to react and the right to
+  reject start afresh (`agent-proposed`). The author replies and the objector
   judges the reply; neither the author nor an administrator can mark an objection as
   answered. A reply is never edited; a further one may be added and does not restart the
   time to react.
@@ -478,6 +489,7 @@ figures are invented.
 | 11  | 7   | 5   | 1   | 0   | 1   | 4      | reply 1 rejected, then «Снимаю возражение» after reply 2 | accepted                                                           |
 | 12  | 7   | 5   | 1   | 0   | 1   | 4      | a change proposal, the reply rejected                    | not accepted, final: the change may be proposed again              |
 | 13  | 2   | 1   | 0   | 0   | 1   | 2      | —                                                        | not accepted: of two voters both have to say yes                   |
+| 14  | 7   | 5   | 1   | 0   | 1   | 4      | rejected, lifted, objected anew, reply met with silence  | accepted                                                           |
 
 A whole budget: total 1,200,000, seven voters, four yes votes needed.
 
@@ -618,6 +630,9 @@ is 12,000.
     (EARS-1047), never a second copy, and the words around a number shall agree with it as
     «Numbers and their words» says. The two examples, with five and with six voters, are
     fixed; the votes they need come from the function the vote itself uses.
+    They explain the arithmetic and stay as they are also WHERE the smallest number of
+    voters is set above five or six and a vote of that size could not open
+    (`agent-proposed`).
   - **When.** It is released together with the vote and not before, so that the page never
     states a rule that is not in force. A rule and its sentence change together. No screen
     edits the text; only its numbers follow the settings. It speaks of projects only; a
@@ -770,7 +785,9 @@ numbers: they follow from his requirement and their wording is `agent-proposed`.
   limit from the moment it has one until
   its last day and, after it, with what was spent from its first to its last day, so that
   unspent money returns to the overall limit. Several budgets of one project all count,
-  because they cover different days (`agent-proposed`).
+  because they cover different days (`agent-proposed`). For a part of a project whose
+  budget has other days than the budget of the project, #706 settles which one it is carved
+  from; in no case may its money drop out of the overall limit (`agent-proposed`).
 - **EARS-1053.** Spending beyond an article or the budget shall be shown, never
   refused: no payment is blocked. An overspent article shall offer to start a
   change proposal.
@@ -793,8 +810,8 @@ numbers: they follow from his requirement and their wording is `agent-proposed`.
      fails or is withdrawn, the limit in force stays.
   5. **The budgets inside.** No budget changes with it. Before opening and during the vote
      the board shall show the limit in force, the proposed one and the difference, what is
-     spent and promised, and what the projects hold (EARS-1052). It shall warn, without
-     refusing, WHEN the new amount is below any of these. Nor does an accepted project
+     spent and promised (EARS-1012), and what the projects hold (EARS-1052). It shall
+     warn, without refusing, WHEN the new amount is below any of these. Nor does an accepted project
      budget ever raise the overall limit: it may exceed the uncarved rest, and the excess
      is shown (EARS-1012).
   6. **No closing.** The overall limit is changed, never closed, so that every budget has
@@ -815,21 +832,21 @@ numbers: they follow from his requirement and their wording is `agent-proposed`.
   another; an administrator records roles without any vote (spec 748), so a vote is always
   possible again (`agent-proposed`).
 
-**What #747 cannot show alone.** It builds the function of EARS-1031 and the board. The
-rest of these clauses comes with other issues:
+**What #747 cannot show alone.** Its slices (#765 to #775) build the function of EARS-1031
+and the board. The rest of these clauses comes with other issues:
 
 | Clause                                           | Built by | Waits for                                                                             |
 | ------------------------------------------------ | -------- | ------------------------------------------------------------------------------------- |
-| 1001, the budget of a part of a project          | #706     | #747 and #705 (the parts); until then a budget is for a project or for BBM as a whole |
+| 1001, the budget of a part of a project          | #706     | #766 and #705 (the parts); until then a budget is for a project or for BBM as a whole |
 | 1014, colours and sums by group                  | #738     | the groups of articles; until then one colour                                         |
-| 1050, the plan on the plan-against-actual screen | #740     | #747                                                                                  |
-| 1051, the project's limit on the dashboard       | #706     | #747 (the voted budgets) and #705 (the tree its selector lists)                       |
-| 1052, the carving                                | #706     | #747 and #705                                                                         |
-| 1012, the warning about the uncarved rest        | #747     | nothing; until #706 the rest is the overall limit less the voted limits               |
+| 1050, the plan on the plan-against-actual screen | #740     | #768                                                                                  |
+| 1051, the project's limit on the dashboard       | #706     | #772 (the voted budgets) and #705 (the tree its selector lists)                       |
+| 1052, the carving                                | #706     | #772 and #705                                                                         |
+| 1012, the warning about the uncarved rest        | #767     | nothing; until #706 the rest is the overall limit less the voted limits               |
 
 Today the code accepts a limit on BBM as a whole only. #705 and #706
 build no direct limit on any other node, so none is ever there to replace, and #706 waits
-for #747: before the first voted budget no project has a limit for its selector to show.
+for #772: before the first voted budget no project has a limit for its selector to show.
 #740 neither enters nor edits article totals and keeps the spread by month. The bodies of
 #705, #706 and #740 were brought in line on 2026-12-15.
 
@@ -872,6 +889,7 @@ for #747: before the first voted budget no project has a limit for its selector 
 | a budget is approved before its period begins                                     | it becomes the project's limit on its first day; until then the limit of the budget before it, or none                                                                                                               | 1051             |
 | a voted budget has closed and no other follows                                    | its limit stays on the dashboard until the next voted budget begins                                                                                                                                                  | 1051             |
 | a budget in force is closed before its period begins                              | it never begins: it takes up no day and never becomes the project's limit                                                                                                                                            | 1040, 1051       |
+| the objector rejects a reply, lifts the objection and later objects again         | a new objection: it needs a reply of its own, and the time to react and the right to reject start afresh                                                                                                             | 1027             |
 | an objection arrives in the last minute                                           | the answering stage gives the author the time to reply, three days by default                                                                                                                                        | 1028             |
 | the author never replies                                                          | not accepted, however many said yes                                                                                                                                                                                  | 1025             |
 | the author replies on the last day                                                | the objector still has the whole time to react, two days by default                                                                                                                                                  | 1027             |
@@ -936,8 +954,9 @@ text, their form only for `platform-admin` (EARS-1047). The rules text has no ed
 
 ## Data model (lead-level engineering decisions)
 
-One additive migration, in #747. Only one migration may be in flight in the
-repository, so #747 checks the open PRs first.
+One additive migration, `0024_finance_budget_approval`, in #765. Only one migration may be
+in flight in the repository, so #765 checks the open PRs first; a later slice that misses a
+column adds its own additive migration under the same rule.
 
 - `finance_budget` gains `mode` (`direct`, the default, or `voted`), `ends_on`,
   the author, and the day and reason of a closing without a vote. A closing by vote is
@@ -967,6 +986,12 @@ repository, so #747 checks the open PRs first.
   change proposal); proposal voter (the member and the roles held on the day the list was
   taken); vote (item, answer, text); reply; reaction to a reply. All carry audit columns
   and the capture trigger.
+- Votes, replies and reactions are only ever added: a changed answer is a new vote, the last
+  one counts (EARS-1020), and the earlier ones stay readable (EARS-1039). An objection worded
+  anew while it stands needs a reply of its own, and «Ответ не снимает возражение» said
+  before stays in force; an objection raised after another answer or a withdrawal is a new
+  one and starts without a rejection (EARS-1027). Acts of one moment count in this order:
+  votes, replies, reactions, and within each as they were recorded (`agent-proposed`).
 - `finance_approval_settings`: one row, held to one by a CHECK on its key, with
   `voting_days`, `min_voting_days`, `reply_days`, `reaction_days`, `min_voters`, audit
   columns and the capture trigger, which records all five by value. CHECKs hold the ranges of
@@ -978,6 +1003,11 @@ repository, so #747 checks the open PRs first.
   limit and states out. The facts include the direct limit and the settings copied onto each
   proposal; it never reads the settings row. It is tested on the
   worked examples. Nothing stores what it returns, and no scheduler is needed.
+  Every period is half-open: at the moment it ends it is already over, so a vote at the
+  deadline is too late and after exactly 48 hours the objection is answered. The answering
+  stage of an item ends as soon as one of its objections can no longer be answered
+  (`agent-proposed`). Until #772 the function refuses a budget with an accepted change
+  rather than give amounts without it.
 - Every write locks first, only then takes the moment, and asks the function before it
   writes, so a vote that comes after the result is refused. It **writes that moment
   itself** as the time of the vote, reply, reaction, round or withdrawal, and the function
@@ -1155,15 +1185,16 @@ eighth has one only on another project.
     half-given vote: the rules open in a new tab and nothing entered is lost. In a
     test with no limit set the rules are there too.
 17. **The settings** (EARS-1046–1048). With one vote open, as `platform-admin` open
-    «Настройки согласования»: 7, 1, 3, 2 and 2, each with its range. Set them to 5, 2, 4, 1
-    and 3. The rules now read «даётся 5 дней», «не меньше 2 полных дней», «ещё 4 дня на
-    ответ», «1 день на отклонение ответа считается», «ровно 24 часа» and «меньше 3 человек».
-    The open vote keeps its deadline and its times, also in its repeat round, and says that
-    they are earlier ones. A new proposal gets a deadline five days ahead; on a project with
-    two voters it does not open. One voter, 61 days, or a shortest term above the default one
-    are refused, by the address too. Asking for more voters than a project has warns and names
-    it. As `finance-approve` and as a member the form does not open and its address refuses.
-    The audit shows who changed what, from which value to which.
+    «Настройки согласования»: 7, 1, 3, 2 and 2, each with its range. Set them to 5, 2, 4,
+    1 and 3. The rules now read «даётся 5 дней», «не меньше 2 полных дней», «ещё 4 дня на
+    ответ», «1 день на отклонение ответа считается», «ровно 24 часа» and «меньше 3
+    человек». The open vote keeps its deadline and its times, also in its repeat round,
+    and says that they are earlier ones. A new proposal gets a deadline five days ahead;
+    on a project with two voters it does not open. One voter, 61 days, or a shortest term
+    above the default one are refused, by the address too. Asking for more voters than a
+    project with a budget in force has warns and names it. As `finance-approve` and as a
+    member the form does not open and its address refuses. The audit shows who changed
+    what, from which value to which.
 
 ## Out of scope
 
@@ -1234,6 +1265,10 @@ first:
 18. On the board the table's source is «Не распределено» by default, and a move beyond its
     source or a total below the distributed sum is refused (EARS-1005, 1007, 1013).
 19. A result that arrives by time names no person (EARS-1031).
+20. «Promised» counts every approved request that is not yet posted, a paid one too
+    (EARS-1012, 1054).
+21. The two examples in the rules text stay whatever the smallest number of voters is
+    (EARS-1046).
 
 **Wording outside this repository.** The published financial model says rates and
 disputes are decided by «владельцы бюджета» without defining them. With question 2

@@ -88,5 +88,13 @@ project, and in which period (spec
 [`748`](../../../../../docs/specs/748-participation-roles.md)). It says who may vote
 and carries no money. Its `member_id` is a hand-written FK with RESTRICT; overlapping
 rows are allowed on purpose, and a row is ended once or cancelled, never deleted.
+The vote on a budget (`migrations/0024_finance_budget_approval.sql`, #765, spec
+[`746`](../../../../../docs/specs/746-budget-approval.md)) is plan, so it posts nothing
+either. `finance_budget` holds two kinds of row: a `direct` one is the overall limit, a
+`voted` one is a budget approved by vote and carries NO amount. The proposals, rounds,
+lines, moves, voters, votes, replies and reactions (`finance_budget_*`) are the facts;
+the result, the amounts in force and the limit are computed from them by
+`src/lib/finance/approval` and stored nowhere, so read them there and not from a row.
+`finance_approval_settings` is one row with the numbers of the vote.
 
 Pipeline: [`../README.md`](../README.md).

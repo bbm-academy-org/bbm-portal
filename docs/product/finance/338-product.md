@@ -262,7 +262,9 @@ external vendors and a contingency buffer (prior art §4).
   rather than refusing it are the lead's agent-zone reading, spec 338 §E
   choice 2)_
   _(Amended by the owner's go on #746, 2026-12-15: such a budget is approved by the
-  project's holders, not set by one person (`746-product.md` US-11, US-13).)_
+  project's holders, not set by one person (`746-product.md` US-11, US-13). It applies from
+  the release of the vote (#747); budgets on parts of a project, the carving and the
+  project selector come with #706.)_
 - **US-25** — As the owner, a payee linked to a portal member is the team:
   every payout to them — past ones included — reads as «Команда», every
   other payout as «Подрядчики», whatever their payment form, with no flag to

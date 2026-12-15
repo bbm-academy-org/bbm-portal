@@ -169,6 +169,13 @@
       "when": 1797345153295,
       "tag": "0023_finance_participation",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797350076423,
+      "tag": "0024_finance_budget_approval",
+      "breakpoints": true
     }
   ]
 }
