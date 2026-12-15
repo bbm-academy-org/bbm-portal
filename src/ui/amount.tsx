@@ -45,7 +45,8 @@ export function Amount({
 }: {
   text: string
   size?: AmountSize
-  tone?: 'pos' | 'neg' | 'none'
+  /** `state` follows the nearest `data-verdict` (`theme.css`), the symbol with it. */
+  tone?: 'pos' | 'neg' | 'none' | 'state'
   withheld?: boolean
   className?: string
 }) {
@@ -69,6 +70,7 @@ export function Amount({
         tone === 'pos' && 'text-pos',
         tone === 'neg' && 'text-neg',
         tone === 'none' && 'text-ink-3',
+        tone === 'state' && 'text-state-ink',
         className,
       )}
     >
@@ -80,7 +82,8 @@ export function Amount({
           <span
             className={cn(
               'ml-[0.25em] font-normal',
-              tone === 'neg' ? 'text-neg opacity-80' : 'text-ink-2',
+              tone === 'neg' && 'text-neg opacity-80',
+              tone !== 'neg' && tone !== 'state' && 'text-ink-2',
               big && 'text-[0.62em]',
               size === 'xl' && 'leading-[1.25]',
             )}

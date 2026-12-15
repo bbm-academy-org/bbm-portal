@@ -48,7 +48,7 @@ describe('the language tokens (src/ui/theme.css)', () => {
     const light = block(/^\[data-bbm-language\] \{/m)
     const dark = block(/^\.dark \[data-bbm-language\],\s*\[data-bbm-language\]\.dark \{/m)
     expect(roles(light)).toEqual(expect.arrayContaining(roles(dark)))
-    expect(roles(dark)).toHaveLength(32)
+    expect(roles(dark)).toHaveLength(40)
     for (const role of ['--bg-page', '--bg-panel', '--bg-raised', '--bg-hover', '--ink-1']) {
       expect(roles(light)).toContain(role)
     }
@@ -90,9 +90,68 @@ describe('the language tokens (src/ui/theme.css)', () => {
     }
   })
 
-  it('fixes the type scale to 11/12/13/14/16/20/26 and the radius to 8', () => {
+  // Spec 584 EARS-747 (#704): the verdict band, the toned tiles and the chart's
+  // state colours, tints mixed exactly as the kit mixes them.
+  it('EARS-747: keeps every text of the verdict colours at 4.5:1 and every mark at 3:1', () => {
+    const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
+    const light = block(/^\[data-bbm-language\] \{/m)
+    const dark = block(/^\.dark \[data-bbm-language\],\s*\[data-bbm-language\]\.dark \{/m)
+    for (const [name, body, redTint] of [
+      ['light', light, 0.14],
+      ['dark', dark, 0.17],
+    ] as const) {
+      const v = (role: string) => {
+        const found = new RegExp(`\\s${role}:\\s*(#[0-9a-f]{6})`).exec(body)
+        expect(found, `${name} ${role}`).not.toBeNull()
+        return rgb(found![1]!)
+      }
+      const panel = v('--bg-panel')
+      const mix = (role: string, share: number) =>
+        v(role).map((c, i) => c * share + panel[i]! * (1 - share))
+      const luminance = (color: number[]) => {
+        const [r, g, b] = color.map((c) => {
+          const x = c / 255
+          return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4
+        })
+        return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
+      }
+      const contrast = (a: number[], b: number[]) => {
+        const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+        return (hi! + 0.05) / (lo! + 0.05)
+      }
+      const bands = [mix('--neg', redTint), v('--warn-tint'), v('--pos-tint'), panel]
+      const texts: [string, number[], number[]][] = [
+        ...bands.flatMap((band, i): [string, number[], number[]][] => [
+          [`ink-1 on band ${i}`, v('--ink-1'), band],
+          [`ink-2 on band ${i}`, v('--ink-2'), band],
+        ]),
+        ['brand tile', v('--brand'), mix('--brand', 0.05)],
+        ['income tile', v('--pos'), mix('--pos-solid', 0.09)],
+        ['spent tile', v('--neg'), mix('--neg', 0.05)],
+        ['cash tile', v('--cash'), mix('--cash', 0.05)],
+        ['debt tile note', v('--ink-2'), mix('--warn-solid', 0.13)],
+        ['red figure', v('--neg'), panel],
+        ['calm figure', v('--pos'), panel],
+      ]
+      for (const [what, text, surface] of texts)
+        expect(contrast(text, surface), `${name}: ${what}`).toBeGreaterThanOrEqual(4.5)
+      const marks: [string, number[], number[]][] = [
+        ['icon on red', panel, v('--neg')],
+        ['icon on amber', v('--on-warn-solid'), v('--warn-solid')],
+        ['icon on green', v('--on-pos-solid'), v('--pos-solid')],
+        ['amber line', v('--warn-line'), panel],
+        ['green line', v('--pos-solid'), panel],
+      ]
+      for (const [what, mark, surface] of marks)
+        expect(contrast(mark, surface), `${name}: ${what}`).toBeGreaterThanOrEqual(3)
+    }
+  })
+
+  it('fixes the type scale to 11/12/13/14/16/20/26, the verdict headline to 22/28/32, the radius to 8', () => {
     const sizes = [...code.matchAll(/--text-(\d+):\s*(\d+)px/g)].map((m) => [m[1], m[2]])
-    expect(sizes).toEqual(['11', '12', '13', '14', '16', '20', '26'].map((n) => [n, n]))
+    expect(sizes).toEqual(
+      ['11', '12', '13', '14', '16', '20', '22', '26', '28', '32'].map((n) => [n, n]),
+    )
     expect(code).toMatch(/\[data-bbm-language\] \{[^}]*--radius: 0\.5rem/)
   })
 
