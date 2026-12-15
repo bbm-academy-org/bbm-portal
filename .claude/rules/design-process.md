@@ -11,9 +11,7 @@ paths:
 
 # Design process — build from `design-source/`, record Stage-B
 
-Two rules, both structural replacements for prose that failed in practice.
-Canon: task-cycle stages 1b (Stage A) and 5 (Stage B); introduced by #138 (task
-7.7 of epic #117).
+Canon: task-cycle stages 1b (Stage A) and 5 (Stage B). §3 owns the `/p` design system.
 
 ## 1. The design of a surface is a file in `design-source/` — or a standard system named there
 
@@ -71,22 +69,17 @@ linked-issue comment, in one of two shapes:
 | `Design-fidelity: batched at #<gate> covers <glob>`         | deferred to a named gate issue that must name the surfaces it covers            |
 
 A NEW route under `src/app` with no row at all fails outright, and a row whose
-`fidelity` is missing or unknown fails too. **Severity: BLOCK** from day one
-(register: [`docs/ci-guardrails.md`](../../docs/ci-guardrails.md) §5) — this job
-has never carried `continue-on-error`, and since 2026-09-02 (#438) §2's check
-does not either. The fidelity values themselves are defined where they live:
+`fidelity` is missing or unknown fails too. **Severity: BLOCK** (register:
+[`docs/ci-guardrails.md`](../../docs/ci-guardrails.md) §5). The fidelity values
+themselves are defined where they live:
 [`design-source/README.md`](../../design-source/README.md) → «The fidelity axis».
 
 The reuse ladder for any UI work — `design-source/` → the whitelist registry
-([`docs/design/ui-whitelist.md`](../../docs/design/ui-whitelist.md), whose own
-text says which element classes it has settled) → bespoke with a written
-justification → Stage A/B — is run by the skill
-[`build-ui-from-design-system`](../skills/build-ui-from-design-system/SKILL.md).
-
-Surface **layout** (how a whole screen is composed) is
-[`author-design-mockup`](../skills/author-design-mockup/SKILL.md); researching an
-uncovered element class is
-[`research-ui-element`](../skills/research-ui-element/SKILL.md).
+([`docs/design/ui-whitelist.md`](../../docs/design/ui-whitelist.md)) → bespoke with a
+written justification → Stage A/B — is run by
+[`build-ui-from-design-system`](../skills/build-ui-from-design-system/SKILL.md); composing a
+whole screen by [`author-design-mockup`](../skills/author-design-mockup/SKILL.md); researching
+an uncovered element class by [`research-ui-element`](../skills/research-ui-element/SKILL.md).
 
 **The registry's rung has its own check, and its own owner record.**
 `pnpm lint:whitelist-blocks <PR>` (`tools/lint/whitelist-blocks-lint.mjs`) fails
@@ -133,14 +126,11 @@ tier, re-proven from the changed-file set by the shared classifier
 (`tools/lint/lib/change-tier.mjs`) rather than read off the `Change-tier:` line;
 an undeclared PR routes as Ask, so a screenshot GO there is not evidence.
 
-**Severity: BLOCK since 2026-09-02** (#438), recorded in the guard register
-([`docs/ci-guardrails.md`](../../docs/ci-guardrails.md) §5) — the same plane §1's
-`design-fidelity` has carried from day one. A missing marker now turns `pnpm pr:land` red;
-the fix is a `Stage-B:` line in the PR body, and the workflow's `edited` trigger re-runs the
-check without a rebuild. Run LOCALLY the script still exits 0 on a violation unless given
-`--severity block` — the CI job passes that flag, and always did. A guard **error** (the PR
-cannot be read at all) is not a violation and always exits non-zero: a check that never ran
-must not look clean.
+**Severity: BLOCK** ([`docs/ci-guardrails.md`](../../docs/ci-guardrails.md) §5). A missing
+marker turns `pnpm pr:land` red; the fix is a `Stage-B:` line in the PR body, and the
+workflow's `edited` trigger re-runs the check without a rebuild. Run LOCALLY the script exits
+0 on a violation unless given `--severity block`, the flag the CI job passes. A guard
+**error** (the PR cannot be read at all) always exits non-zero.
 
 **A `GO` also carries the lead's own pass — `UX-sanity:`** — either GO, so the pass
 stays mandatory on Show and Ask; a verified Ship owes none, its GO being the
@@ -164,10 +154,8 @@ it: `batched at #<gate>` defers the acceptance and `N/A … lead-certified` says
 there is no surface, so neither stands in front of an invitation to a stand.
 Why it exists rather than the prose rule alone: 2026-09-15, the owner's rejection
 of PR #470's live stand — the owner was the first reader of the screen, and
-nothing distinguished a lead that had run the pass from one that had not.
-
-**The check:** the same `pnpm lint:stage-b <PR>`, same BLOCK severity, same
-register row ([`docs/ci-guardrails.md`](../../docs/ci-guardrails.md) §5).
+nothing distinguished a lead that had run the pass from one that had not. The check
+is the same `pnpm lint:stage-b <PR>`, same BLOCK severity, same register row.
 
 **The sibling check — the agent's half of the same diff.** `pnpm lint:ux-record <PR>`
 (`tools/lint/ux-record-lint.mjs`) reads the same UI diff for the `UX-record:` block
@@ -175,3 +163,30 @@ required by §1's ownership split; its six facets and the procedure that produce
 live in [`build-ui-from-design-system`](../skills/build-ui-from-design-system/SKILL.md)
 step 4 and are not restated here. Severity: WARN, same register row family
 ([`docs/ci-guardrails.md`](../../docs/ci-guardrails.md) §5).
+
+## 3. The `/p` design system — the code, mirrored by one approved artifact
+
+It covers every `/p` surface except `/p/world`, which follows its own ruling in
+[`design-source/world/README.md`](../../design-source/world/README.md).
+
+- **The code is the source of truth.** Tokens: the `[data-bbm-language]` blocks of
+  [`theme.css`](../../src/ui/theme.css), light and dark; its `:root` / `.dark` blocks are the
+  stock theme, the look of sections not yet moved (#725) and never a source for a new `/p` design.
+  Units: [`src/ui/`](../../src/ui/README.md) and the whitelist registry. One money format:
+  [`amount.tsx`](../../src/ui/amount.tsx), fed by the surface's formatter (finance:
+  `formatMoney` in `budget-view.ts`, `formatDisplayMoney` in `request-queue-model.ts`). KPI row and tiers: `kpi-tile.tsx`, `panel.tsx` and
+  [spec 584](../../docs/specs/584-budget-dashboard.md) (the tier table, EARS-733).
+- **The artifact** [«Портал BBM — дизайн-система»](https://claude.ai/artifact/SJW5jjkSjzZj47ERuE7988)
+  mirrors it (approved by the owner as a first iteration 2026-12-14, #745; private to the owner's
+  account). Where they differ, the code wins and the artifact is re-synced. A harness that
+  cannot open it works from the code above.
+- **Re-sync trigger:** a merged PR that changes what the artifact shows — a token value or font;
+  a kit unit's look or states, or a unit added or removed; a shared finance chart or shell part
+  that has a card; the layout rules below. Only the affected entries and the recorded commit are
+  updated, never a full rebuild, and before the PR's issue is closed: that PR links
+  `Part of #N`, and the issue is closed by hand after the re-sync. A harness that cannot
+  re-sync leaves the issue open with a comment naming the affected entries.
+- **The «BBM Academy Design System» artifact is the public website's**, never a source for `/p`.
+- **Page layout** (owner, 2026-12-11 and 2026-12-14): full-width and fluid, no centred column;
+  2560 px is the primary viewport to compose for and to check; no mostly empty cards; no text
+  under 11 px. A shipped page is brought to this when a task next reshapes it.

@@ -329,9 +329,9 @@ const DEFERRALS_BY_ISSUE = {
       "spec 584 §I — the header's first row (investment, income, spent, debts with approved-unpaid beside them, account balances, the net result as a loss) and the revised runway, added by the #701 amendment (dashboard v2 methodology, umbrella #700), written before any code like spec 338 §D; the issue builds it with tests named after these ids and drops them from this list.",
   },
   705: {
-    ids: ['EARS-346', 'EARS-347', 'EARS-348', 'EARS-349', 'EARS-350'],
+    ids: ['EARS-346', 'EARS-347', 'EARS-348', 'EARS-349', 'EARS-350', 'EARS-977'],
     reason:
-      "spec 338 §E — the project tree (root, project, subproject, lesson), node codes, roll-up, reparenting and the posting's node shape, added by the #701 amendment (dashboard v2 methodology, umbrella #700), written before any code like spec 338 §D; the issue builds it with tests named after these ids and drops them from this list.",
+      "spec 736 §D (the project tree in the projects directory); spec 338 §E — the project tree (root, project, subproject, lesson), node codes, roll-up, reparenting and the posting's node shape, added by the #701 amendment (dashboard v2 methodology, umbrella #700), written before any code like spec 338 §D; the issue builds it with tests named after these ids and drops them from this list.",
   },
   706: {
     ids: ['EARS-351', 'EARS-352', 'EARS-730', 'EARS-731', 'EARS-732', 'EARS-735'],
@@ -339,9 +339,18 @@ const DEFERRALS_BY_ISSUE = {
       'spec 338 §E and spec 584 §I — budgets on any node, per-node readings, the project selector, the carve-out display and the per-node project breakdown, added by the #701 amendment (dashboard v2 methodology, umbrella #700), written before any code like spec 338 §D; the issue builds it with tests named after these ids and drops them from this list.',
   },
   707: {
-    ids: ['EARS-353', 'EARS-354', 'EARS-355', 'EARS-569', 'EARS-572', 'EARS-736'],
+    ids: [
+      'EARS-353',
+      'EARS-354',
+      'EARS-355',
+      'EARS-569',
+      'EARS-572',
+      'EARS-736',
+      'EARS-974',
+      'EARS-978',
+    ],
     reason:
-      "spec 338 §E, spec 339 §L and spec 584 §I — the payout attribute, the counterparty's member link that decides the team, the payout's work period and the «Команда» / «Подрядчики» cut, added by the #701 amendment (dashboard v2 methodology, umbrella #700), written before any code like spec 338 §D; the issue builds it with tests named after these ids and drops them from this list.",
+      "spec 736 §D (the member link in the counterparty directory and what a merge does to it); spec 338 §E, spec 339 §L and spec 584 §I — the payout attribute, the counterparty's member link that decides the team, the payout's work period and the «Команда» / «Подрядчики» cut, added by the #701 amendment (dashboard v2 methodology, umbrella #700), written before any code like spec 338 §D; the issue builds it with tests named after these ids and drops them from this list.",
   },
   708: {
     ids: [
@@ -366,14 +375,73 @@ const DEFERRALS_BY_ISSUE = {
       'EARS-737',
       'EARS-738',
       'EARS-739',
+      'EARS-953',
     ],
     reason:
-      "spec 124 (hours per project), spec 338 §E (the read-time attribution overlay), spec 339 §L (the request's attribution modes and after-posting correction) and spec 584 §I (parts in drill-down, methodology, per-node monthly burn), added by the #701 amendment (dashboard v2 methodology, umbrella #700), written before any code like spec 338 §D; the issue builds it with tests named after these ids and drops them from this list.",
+      "spec 736 §C (a correction carries the attribution over); spec 124 (hours per project), spec 338 §E (the read-time attribution overlay), spec 339 §L (the request's attribution modes and after-posting correction) and spec 584 §I (parts in drill-down, methodology, per-node monthly burn), added by the #701 amendment (dashboard v2 methodology, umbrella #700), written before any code like spec 338 §D; the issue builds it with tests named after these ids and drops them from this list.",
   },
   709: {
     ids: ['EARS-363', 'EARS-364', 'EARS-365', 'EARS-366', 'EARS-740', 'EARS-741'],
     reason:
       'spec 338 §E and spec 584 §I — the capitalisation policy, the platform investment split and the platform investment figures, added by the #701 amendment (dashboard v2 methodology, umbrella #700), written before any code like spec 338 §D; the issue builds it with tests named after these ids and drops them from this list.',
+  },
+  384: {
+    ids: ['EARS-970', 'EARS-971', 'EARS-972', 'EARS-973', 'EARS-975'],
+    reason:
+      'spec 736 §D — the counterparty directory (archive, merge, undo) and the purpose-proposal queue, written before any code; the issue builds it with tests named after these ids and drops them from this list.',
+  },
+  389: {
+    ids: [
+      'EARS-921',
+      'EARS-922',
+      'EARS-924',
+      'EARS-925',
+      'EARS-926',
+      'EARS-927',
+      'EARS-928',
+      'EARS-930',
+      'EARS-931',
+      'EARS-932',
+      'EARS-941',
+      'EARS-942',
+      'EARS-944',
+      'EARS-945',
+      'EARS-946',
+      'EARS-947',
+      'EARS-948',
+      'EARS-949',
+      'EARS-951',
+      'EARS-952',
+      'EARS-956',
+      'EARS-959',
+    ],
+    reason:
+      'spec 736 §B, §C and the boundary to #742 — entry, correction and reversal of operations without a request, written before any code; the issue builds it with tests named after these ids and drops them from this list.',
+  },
+  519: {
+    ids: ['EARS-969'],
+    reason:
+      'spec 736 §D — the account owner in the accounts directory, written before any code; the issue builds it with a test named after this id and drops it from this list.',
+  },
+  737: {
+    ids: ['EARS-901', 'EARS-914', 'EARS-915', 'EARS-919'],
+    reason:
+      'spec 736 §A — the page of the operations register: its route and place in the navigation, the states of the list, the grouping control and the three columns. The server side landed first with tests for the rest of §A; what those clauses say about the SCREEN (its words and marks, the figure named by EARS-910) is the page PR of #737 too; the dashboard links of EARS-909 are its third PR. The page PR names its tests after these ids and drops them from this list.',
+  },
+  738: {
+    ids: [
+      'EARS-961',
+      'EARS-962',
+      'EARS-963',
+      'EARS-964',
+      'EARS-965',
+      'EARS-966',
+      'EARS-967',
+      'EARS-968',
+      'EARS-976',
+    ],
+    reason:
+      'spec 736 §D — the directories inside the finance section and the article groups, written before any code; the issue builds it with tests named after these ids and drops them from this list.',
   },
 }
 

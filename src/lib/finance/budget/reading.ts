@@ -124,6 +124,9 @@ async function budgetOperationFacts(): Promise<BudgetOperationFact[]> {
   return [...operations.values()]
 }
 
+/** The day every reading is as of (spec 584 EARS-715): today in Moscow. */
+export const budgetReadingDay = (): string => moscowToday()
+
 /**
  * EARS-340 item 3 — `quantity` of `currency` at the Bank of Russia rate of the
  * day (the latest stored quote on or before it, EARS-552; USDT/USDC at USD's,
@@ -198,6 +201,8 @@ export type BudgetDisplayReading = {
   /** EARS-721 — the switch's candidates, the chosen `D`, and what converts it. */
   candidates: BudgetDisplayCandidate[]
   display: BudgetDisplayInput
+  /** `display.fallback` into any candidate, so one replay serves every currency (spec 736 EARS-913). */
+  fallbackIn: (currency: string) => BudgetDisplayInput['fallback']
 }
 
 /**
@@ -215,6 +220,18 @@ export async function getBudgetDisplayReading(
   assertFinancePlatformMember(actor)
   const budget = await getLiveBudget(actor)
   if (budget === null) return null
+  return budgetDisplayReadingOf(budget, requested)
+}
+
+/**
+ * The same reading over a budget that is handed in. The operations register
+ * (spec 736 EARS-912) values operations before the budget's start, and a ledger
+ * with no live budget, by this one calculation.
+ */
+export async function budgetDisplayReadingOf(
+  budget: { currency: string; limitAmount: bigint; startsOn: string },
+  requested: string | null | undefined,
+): Promise<BudgetDisplayReading> {
   const today = moscowToday()
   const B = budget.currency
   const operations = await budgetOperationFacts()
@@ -248,7 +265,7 @@ export async function getBudgetDisplayReading(
   const candidates = budgetDisplayCandidates(B, (D) => onChains.has(D) || rated(D))
   const D = parseBudgetDisplayCurrency(requested, candidates, B)
 
-  const at = (amountB: bigint, date: string) => {
+  const fallbackIn = (D: string) => (amountB: bigint, date: string) => {
     const from = pickMarketRate(series, B, date)
     const to = pickMarketRate(series, D, date)
     const precisionFrom = precisions.get(B)
@@ -262,6 +279,7 @@ export async function getBudgetDisplayReading(
       rateDate,
     }
   }
+  const at = fallbackIn(D)
   const latestProbe = at(0n, today)
   return {
     reading,
@@ -281,6 +299,7 @@ export async function getBudgetDisplayReading(
             },
       newestRateOn: newest,
     },
+    fallbackIn,
   }
 }
 

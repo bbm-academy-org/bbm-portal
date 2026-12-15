@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 import { sql } from 'drizzle-orm'
+import type { Client } from 'pg'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 
 import {
@@ -27,6 +28,7 @@ import {
   postIntakeItem,
   recordConversion,
   refuseExpenseRequest,
+  reverseOperation,
   submitExpenseRequest,
   transitionIntakeItem,
   uploadFinanceDocument,
@@ -1100,5 +1102,250 @@ describe('the bulk retroactive act (EARS-547/548)', () => {
     expect(String(refusal)).toContain('EARS-548')
     expect(await getExpenseRequest(APPROVER, first.id)).toMatchObject({ status: 'approved' })
     expect(await getExpenseRequest(APPROVER, second.id)).toMatchObject({ status: 'approved' })
+  })
+})
+
+describe('a reversed debt is not repaid (EARS-528, issue #743)', () => {
+  /** An own-funds request already posted: the debt stands, the refund is owed. */
+  async function postedDebt(refs: Refs, overrides: Partial<CreateExpenseRequestInput> = {}) {
+    const request = await submitted(MEMBER, ownFunds(refs, overrides))
+    const posted = await markExpenseRequestPaid(APPROVER, request.id, {
+      snapshot: await snapshotOf(request.id),
+      occurredOn: '2026-09-01',
+    })
+    return { id: posted.id, operationId: posted.operationId! }
+  }
+
+  async function reimburse(refs: Refs, id: number) {
+    return markExpenseRequestReimbursed(APPROVER, id, {
+      snapshot: await snapshotOf(id),
+      occurredOn: '2026-09-04',
+      accountId: refs.rubAccountId,
+      amount: 120_000n,
+    })
+  }
+
+  async function writtenRows() {
+    const result = await db.execute(sql`
+      select (select count(*)::int from core.finance_intake_item) as items,
+             (select count(*)::int from core.finance_operation) as operations,
+             (select count(*)::int from core.finance_posting) as postings
+    `)
+    return result.rows[0]
+  }
+
+  it('the single act refuses a request whose operation is reversed and writes nothing', async () => {
+    const refs = await seedRefs()
+    const debt = await postedDebt(refs)
+    const reversal = await reverseOperation(APPROVER, debt.operationId)
+    const before = await writtenRows()
+
+    const refusal = await refusalOf(reimburse(refs, debt.id))
+
+    expect(refusal).toBeInstanceOf(FinanceRefusal)
+    expect((refusal as Error).message).toBe(
+      `Расход по заявке #${debt.id} сторнирован операцией #${reversal.id}: долга перед ` +
+        'участником больше нет, возвращать нечего (EARS-528).',
+    )
+    expect(await writtenRows()).toEqual(before)
+    expect(rubBalance(await liabilityBalances({ memberId: refs.memberMemberId }))).toBe(0n)
+  })
+
+  it('the bulk act lists such a row as excluded, in preview and for real, and posts the rest', async () => {
+    const refs = await seedRefs()
+    const reversed = await postedDebt(refs)
+    const reversal = await reverseOperation(APPROVER, reversed.operationId)
+    const live = await postedDebt(refs)
+    const unposted = await submitted(MEMBER, ownFunds(refs, { occurredOn: '2026-09-03' }))
+    const shown = (await listExpenseRequests(APPROVER)).filter((row) => row.stage === 'reimburse')
+    const batch = {
+      group: 'reimburse' as const,
+      accountId: refs.rubAccountId,
+      items: shown.map((row) => ({ id: row.id, snapshot: row.snapshot! })),
+    }
+    const excluded = [
+      {
+        id: reversed.id,
+        reason:
+          `Расход по заявке #${reversed.id} сторнирован операцией #${reversal.id}: долга перед ` +
+          'участником больше нет, возвращать нечего (EARS-528).',
+      },
+    ]
+
+    const before = await writtenRows()
+    const preview = await bulkMarkExpenseRequestsPaid(APPROVER, { ...batch, preview: true })
+    expect(preview.excluded).toEqual(excluded)
+    expect(preview.planned.map((row) => row.id)).toEqual([live.id, unposted.id])
+    expect(await writtenRows()).toEqual(before)
+
+    const result = await bulkMarkExpenseRequestsPaid(APPROVER, batch)
+    expect(result.excluded).toEqual(excluded)
+    expect(result.posted.map((row) => row.id)).toEqual([live.id, unposted.id])
+    expect(await transfersSettling(reversed.id)).toEqual([])
+    for (const { id } of [live, unposted]) {
+      expect(await transfersSettling(id)).toEqual([expect.objectContaining({ status: 'posted' })])
+    }
+  })
+
+  it('a reversed reversal restores the debt; one more reversal cancels it again', async () => {
+    const refs = await seedRefs()
+    const debt = await postedDebt(refs)
+    const other = await postedDebt(refs)
+    const undo = async (operationId: number) => {
+      const reversal = await reverseOperation(APPROVER, operationId)
+      return reverseOperation(APPROVER, reversal.id)
+    }
+    await undo(debt.operationId)
+    const otherUndo = await undo(other.operationId)
+    const otherLast = await reverseOperation(APPROVER, otherUndo.id)
+
+    await reimburse(refs, debt.id)
+    expect(await transfersSettling(debt.id)).toEqual([
+      expect.objectContaining({ status: 'posted' }),
+    ])
+
+    const refusal = await refusalOf(reimburse(refs, other.id))
+    expect(refusal).toBeInstanceOf(FinanceRefusal)
+    expect(String(refusal)).toContain(`операцией #${otherLast.id}`)
+    expect(await transfersSettling(other.id)).toEqual([])
+    expect(rubBalance(await liabilityBalances({ memberId: refs.memberMemberId }))).toBe(0n)
+  })
+
+  /**
+   * The lock type each session blocked by this client waits for, directly or
+   * through another waiter. Read from `pg_locks`: `pg_stat_activity.wait_event` is
+   * hidden from a role that does not own the session.
+   */
+  async function waitedLocks(client: Client, expected: number): Promise<string[]> {
+    const deadline = Date.now() + 2_000
+    let locks: string[] = []
+    while (Date.now() < deadline) {
+      const result = await client.query<{ locktype: string }>(`
+        with recursive waiters(pid) as (
+          select pid from pg_stat_activity where pg_backend_pid() = any(pg_blocking_pids(pid))
+          union
+          select activity.pid
+            from pg_stat_activity activity
+            join waiters on waiters.pid = any(pg_blocking_pids(activity.pid))
+        )
+        select locks.locktype from waiters join pg_locks locks using (pid)
+         where not locks.granted
+         order by locks.locktype
+      `)
+      locks = result.rows.map((row) => row.locktype)
+      if (locks.length >= expected) return locks
+      await new Promise((resolve) => setTimeout(resolve, 25))
+    }
+    return locks
+  }
+
+  /**
+   * Hold the first act at its insert into `table`, start the second one, and
+   * report what they were waiting on: `advisory` is the barrier, a row lock
+   * reads as `transactionid`.
+   */
+  async function race(
+    table: 'finance_operation' | 'finance_intake_item',
+    first: () => Promise<unknown>,
+    second: () => Promise<unknown>,
+  ) {
+    const barrierKey = 743_001
+    return asMigrator(async (client) => {
+      await client.query(`
+        create or replace function core.finance_test_settlement_barrier() returns trigger language plpgsql as $$
+        begin
+          perform pg_advisory_xact_lock(${barrierKey}::bigint);
+          return new;
+        end $$;
+        drop trigger if exists finance_test_settlement_barrier on core.${table};
+        create trigger finance_test_settlement_barrier before insert on core.${table}
+        for each row execute function core.finance_test_settlement_barrier();
+      `)
+      await client.query('select pg_advisory_lock($1::bigint)', [barrierKey])
+      let lockHeld = true
+      const pending: Promise<unknown>[] = []
+      try {
+        pending.push(refusalOf(first()))
+        await waitedLocks(client, 1)
+        pending.push(refusalOf(second()))
+        const waits = await waitedLocks(client, 2)
+        await client.query('select pg_advisory_unlock($1::bigint)', [barrierKey])
+        lockHeld = false
+        const [firstError, secondError] = await Promise.all(pending)
+        return { waits, firstError, secondError }
+      } finally {
+        if (lockHeld) await client.query('select pg_advisory_unlock($1::bigint)', [barrierKey])
+        await Promise.all(pending)
+        await client.query(
+          `drop trigger if exists finance_test_settlement_barrier on core.${table}`,
+        )
+        await client.query('drop function if exists core.finance_test_settlement_barrier()')
+      }
+    })
+  }
+
+  it('race: a reimbursement started during the reversal waits for it and is refused', async () => {
+    const refs = await seedRefs()
+    const debt = await postedDebt(refs)
+
+    const outcome = await race(
+      'finance_operation',
+      () => reverseOperation(APPROVER, debt.operationId),
+      () => reimburse(refs, debt.id),
+    )
+
+    expect(outcome.firstError).toBeNull()
+    expect(outcome.secondError).toBeInstanceOf(FinanceRefusal)
+    expect(String(outcome.secondError)).toContain('сторнирован')
+    expect(outcome.waits).toEqual(['advisory', 'transactionid'])
+    expect(await transfersSettling(debt.id)).toEqual([])
+  })
+
+  it('race: a reversal started during the reimbursement waits for it, with no deadlock', async () => {
+    const refs = await seedRefs()
+    const debt = await postedDebt(refs)
+
+    const outcome = await race(
+      'finance_intake_item',
+      () => reimburse(refs, debt.id),
+      () => reverseOperation(APPROVER, debt.operationId),
+    )
+
+    expect(outcome.waits).toEqual(['advisory', 'transactionid'])
+    expect(outcome.firstError).toBeNull()
+    // Reversing an already reimbursed expense is #742's question, not refused here.
+    expect(outcome.secondError).toBeNull()
+    expect(await transfersSettling(debt.id)).toEqual([
+      expect.objectContaining({ status: 'posted' }),
+    ])
+  })
+
+  it('race: where both acts need one currency-pair lock, the reversal takes the item first', async () => {
+    const refs = await seedRefs()
+    const debt = await postedDebt(refs, {
+      amount: 10_000n,
+      currency: 'USD',
+      paidAmount: 900_000n,
+      paidCurrency: 'RUB',
+    })
+    const snapshot = await snapshotOf(debt.id)
+
+    const outcome = await race(
+      'finance_intake_item',
+      () =>
+        markExpenseRequestReimbursed(APPROVER, debt.id, {
+          snapshot,
+          occurredOn: '2026-09-04',
+          accountId: refs.usdAccountId,
+          amount: 10_000n,
+        }),
+      () => reverseOperation(APPROVER, debt.operationId),
+    )
+
+    expect(outcome.waits).toEqual(['advisory', 'transactionid'])
+    expect(outcome.firstError).toBeNull()
+    // The reimbursement is now the pair's later active operation (EARS-314/328).
+    expect(outcome.secondError).toBeInstanceOf(FinanceRefusal)
+    expect(String(outcome.secondError)).toContain('более поздняя операция')
   })
 })

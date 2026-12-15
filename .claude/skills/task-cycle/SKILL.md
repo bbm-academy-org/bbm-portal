@@ -235,7 +235,8 @@ curl evidence and the Playwright pre-pass caught a login-blocking IdP defect
 («Ты проверял через Playwright CLI?»).
 
 **3. The eyes-on matrix.** Every driven state is captured as a FULL-PAGE
-screenshot at 2 breakpoints (desktop 1440×900, mobile 390×844) × 2 themes
+screenshot at 3 breakpoints (primary 2560×1440, desktop 1440×900, mobile 390×844;
+`/p/world` at the size its `design-source/world/README.md` rules) × 2 themes
 (light, and dark through the theme's own `.dark` class — the workspace ships no
 user-facing switch), plus the surface's primary control in `:hover`,
 `:focus-visible` and `:active` FORCED through CDP (`CSS.forcePseudoState` on one

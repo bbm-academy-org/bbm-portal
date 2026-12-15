@@ -146,6 +146,8 @@ export type BudgetItem =
   | {
       kind: 'expense'
       operationId: number
+      /** The expense posting this value belongs to: the register tells a fee from it (spec 736). */
+      postingId: number
       occurredOn: string
       projectId: number | null
       categoryId: number | null
@@ -532,6 +534,7 @@ export function replayBudget(input: BudgetReplayInput): BudgetReading {
             item: {
               kind: 'expense',
               operationId: operation.operationId,
+              postingId: entry.postingId,
               occurredOn: operation.occurredOn,
               projectId: entry.projectId,
               categoryId: entry.categoryId,

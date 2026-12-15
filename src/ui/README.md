@@ -9,8 +9,9 @@ kit has no caller it is allowed to know about.
 
 ## What the kit is
 
-**The default neutral theme of shadcn/ui, as published through Refine's official
-integration.** Owner Stage-A decision, Антон, 2026-08-26, on #360; consolidation
+**The components of shadcn/ui, as published through Refine's official
+integration.** Their stock neutral theme is the look of the `/p` sections not yet moved
+(#725); the `/p` design system is `.claude/rules/design-process.md` §3. Owner Stage-A decision, Антон, 2026-08-26, on #360; consolidation
 spec §3 decision 9 / §6 / §10, revision `2026-08-26-g`; the provenance row is the
 `system:` line in [`design-source/README.md`](../../design-source/README.md) at
 `fidelity: visual`.

@@ -400,6 +400,10 @@ months available)`, months with no spend counted as zero, each rounded once
   line per child plus «— общее» (EARS-735), and the category grouping shows
   payouts under «Команда» / «Подрядчики» (EARS-736); a part is grouped by
   the node it is attributed to, not the node it was booked on.)_
+  _(Amended 2026-12-14 by spec 736
+  (`docs/specs/736-finance-workspace-wave-1.md`, owner's go the same day, #736): the counterparty grouping reads
+  a merged counterparty as the record it was merged into, one line for both
+  (EARS-973).)_
 - **EARS-717.** Lines shall be ordered by value, largest first, with the
   exchange-result line last; each shall show its value in the reporting
   currency and its share of the grouping's shown total as a percentage
@@ -419,6 +423,11 @@ months available)`, months with no spend counted as zero, each rounded once
   shall be the operations carrying a result — a reimbursement links to the
   request it settles (spec 339 EARS-528) — with the result signed: a loss
   positive, a gain negative (spec 338 EARS-340 item 5).
+  _(Amended 2026-12-14 by spec 736
+  (`docs/specs/736-finance-workspace-wave-1.md`, owner's go the same day, #736): the line opens the operations
+  register in figure mode instead of a list on this page — the same operations,
+  in the same order, with the same value column summing exactly to the line
+  (EARS-909/910).)_
 
 ### F. Provisional and withheld
 

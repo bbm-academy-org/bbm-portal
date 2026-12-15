@@ -180,7 +180,8 @@ structure — there the inputs are sliders, here they are facts from the ledger.
 
 ## Design pick (Stage A)
 
-_Not yet run._ Five reading surfaces plus the overview are the largest visual
+_Run for the operations register only: picked by the owner on 2026-12-14 (#736),
+vendored in `design-source/finance/operations/`. Not yet run for the rest._ Five reading surfaces plus the overview are the largest visual
 surface in the epic and need a Stage-A pick vendored into `design-source/` before
 markup (`.claude/rules/design-process.md`). The register and the P&L table are
 the two that decide the rest.
@@ -306,6 +307,12 @@ the two that decide the rest.
 - **US-36** — As a member, a cost nothing could place on a project is shown
   as «не распределено» where it sits, never spread silently. _(owner,
   2026-12-08, #701 — «stays on the project's common node, visibly»)_
+- **US-37** — As a member, I click a figure on the dashboard and land in the
+  register on exactly the operations it is made of, with what each one adds to
+  that figure. _(owner, 2026-12-14, #736, as part of the register; the figure's
+  column is `agent-proposed`. Outside such a figure the register shows each
+  operation's value in roubles, picked by the owner the same day — spec 736
+  EARS-912.)_
 
 ## Flows
 
@@ -347,6 +354,7 @@ screen that could equally mean "not loaded". _(`agent-proposed — UNCONFIRMED`)
 
 - The owner can list every operation of any period and narrow it by project,
   category, account, currency and source.
+- A filtered register opens the same from a copied link.
 - Any aggregate number in a report can be opened down to the operations it is
   made of.
 - The owner can read a P&L for any period for the whole of BBM.
