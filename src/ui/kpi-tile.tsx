@@ -110,8 +110,15 @@ export function KpiTile({
             {icon}
           </span>
         )}
-        {label}
-        {chip}
+        {chip === undefined ? (
+          label
+        ) : (
+          // The chip drops under the label where the tile is too narrow for both.
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+            {label}
+            {chip}
+          </div>
+        )}
         {href !== undefined && (
           <span aria-hidden className={cn('ml-auto', quiet)}>
             →
