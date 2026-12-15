@@ -82,5 +82,11 @@ them but outside the ledger: the Bank of Russia daily rates the requests queue
 displays amounts with (spec 339 §I, EARS-552), written only by
 `pnpm platform:finance:fx:sync` and read by nothing that posts, converts or
 reports (EARS-553).
+`finance_participation` (`migrations/0023_finance_participation.sql`, #748) is
+outside the ledger too: who is an investor, author, co-author or contractor on a
+project, and in which period (spec
+[`748`](../../../../../docs/specs/748-participation-roles.md)). It says who may vote
+and carries no money. Its `member_id` is a hand-written FK with RESTRICT; overlapping
+rows are allowed on purpose, and a row is ended once or cancelled, never deleted.
 
 Pipeline: [`../README.md`](../README.md).

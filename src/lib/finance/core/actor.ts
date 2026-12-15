@@ -275,3 +275,20 @@ export function holdsFinanceFlowRole(actor: FinanceActor): boolean {
 export function financeAuditContext(actor: FinanceActor): AuditContext {
   return { actorEmail: actor.email, source: 'portal' }
 }
+
+/**
+ * Participation roles — adding, ending and cancelling one (spec 748 EARS-1120):
+ * `platform-admin` alone. The roles decide who votes on a budget, so neither the
+ * role that sets limits nor the one that enters money may choose the voters.
+ */
+export function assertFinanceParticipationAccess(actor: FinanceActor): void {
+  assertAttributable(actor)
+  if (!holds(actor, PLATFORM_ADMIN_ROLE)) {
+    throw new FinanceAccessRefusal(
+      `Роли участников в проектах назначает, завершает и отменяет «${PLATFORM_ADMIN_ROLE}» (EARS-1120): ` +
+        'от них зависит, кто голосует за бюджет, поэтому тот, кто задаёт лимиты или вносит ' +
+        `деньги, их не выбирает. У ${actor.email} этой роли нет. Роль выдаёт администратор ` +
+        'рабочего пространства.',
+    )
+  }
+}

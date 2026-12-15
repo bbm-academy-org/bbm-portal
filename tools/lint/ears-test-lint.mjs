@@ -238,38 +238,12 @@ const DEFERRALS_BY_ISSUE = {
       'EARS-1055',
     ],
     reason:
-      'spec 746 (budget approval: the draft board, rounds and ballots, the pass rule, changes and versions, access, the rules on the page, the settings of the vote, spending beyond the plan, the overall limit under the vote) was written before any code. #747 builds these clauses with tests named after these ids and drops them from this list. EARS-1050 is keyed to #740, EARS-1051 and EARS-1052 to #706.',
+      'spec 746 (budget approval: the draft board, rounds and ballots, the pass rule, changes and versions, access, the rules on the page, the settings of the vote, spending beyond the plan, the overall limit under the vote) was written before any code. #747 builds these clauses with tests named after these ids and drops them from this list. EARS-1050 is keyed to #740, EARS-1051 and EARS-1052 to #706. #747 also builds the open-vote half of EARS-1134 of spec 748 (the stored voter list does not change, in a repeat round too); #748 tests only the half that asks who may vote.',
   },
   740: {
     ids: ['EARS-1050'],
     reason:
       'spec 746 §F — the approved budget is the plan the plan-against-actual screen reads; written before any code. #740 builds that screen after #747, with a test named after this id, and drops it from this list.',
-  },
-  748: {
-    ids: [
-      'EARS-1101',
-      'EARS-1102',
-      'EARS-1103',
-      'EARS-1104',
-      'EARS-1105',
-      'EARS-1106',
-      'EARS-1110',
-      'EARS-1112',
-      'EARS-1113',
-      'EARS-1120',
-      'EARS-1121',
-      'EARS-1125',
-      'EARS-1126',
-      'EARS-1127',
-      'EARS-1128',
-      'EARS-1130',
-      'EARS-1131',
-      'EARS-1132',
-      'EARS-1133',
-      'EARS-1134',
-    ],
-    reason:
-      'spec 748 (participation roles: the assignment, its history, who may assign, the supervised command, who may vote on a project on a day) was written before any code. #748 builds it with tests named after these ids and drops them from this list.',
   },
   586: {
     ids: [

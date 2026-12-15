@@ -899,7 +899,8 @@ async function referenceUsage(
         references: await countWhere(
           tx,
           sql`select (select count(*) from core.finance_posting where project_id = ${row.id})
-                   + (select count(*) from core.finance_product where project_id = ${row.id}) as count`,
+                   + (select count(*) from core.finance_product where project_id = ${row.id})
+                   + (select count(*) from core.finance_participation where project_id = ${row.id}) as count`,
         ),
       }
     }
