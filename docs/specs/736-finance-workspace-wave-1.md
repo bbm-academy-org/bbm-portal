@@ -260,7 +260,13 @@ Ids take the free block 901–999.
   with its article, counterparty, project (and product where there is one),
   account, amount, source, and the marks «сторно» / «сторнирована» / «без чека».
   A transfer, a conversion and a reimbursement are one row each, reading
-  «откуда → куда».
+  «откуда → куда». Each kind shall wear a mark of its own, a colour with an icon, the
+  same in the row, in the open card and in the kind filter where it has room; the
+  kind stays readable without the colour, as a word or as the mark's accessible name.
+  No mark shall take the red of a reversed operation or the amber of one dated
+  ahead. _(owner's remark, Anton, in chat, 2026-12-15, #737: «добавить цветовую
+  индикацию типов операций, чтобы сразу можно было считать, где расход, где доход,
+  где перевод и т. д.»; the colours and icons are the agent's choice)_
 - **EARS-903.** The kind shall be read from the operation's postings and never
   stored, by the first rule that fits: a contribution credits the contributions
   account; a reimbursement debits the debt to a member; a **transfer** moves

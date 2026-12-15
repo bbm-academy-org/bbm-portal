@@ -12,6 +12,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/ui/popover'
 import { DataTable } from '@/ui/refine-ui/data-table/data-table'
 import { cn } from '@/ui/utils'
 
+import { KindMark } from './KindMark'
 import type { GroupView, MarkView, RowView, SumView } from './operations-view'
 
 const TONE = { quiet: 'neutral', warn: 'warn', bad: 'bad' } as const
@@ -245,36 +246,41 @@ export function operationColumns(valueHead: string, figure: string | null): Colu
         </>
       ),
       cell: ({ row: { original: row } }) => (
-        <>
-          <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-            <Button
-              variant="link"
-              data-op={row.id}
-              aria-label={`Операция № ${row.id}: ${row.who}`}
+        <span className="flex items-start gap-2">
+          <span className="mt-0.5 flex">
+            <KindMark kind={row.kind} named={row.unnamed} />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+              <Button
+                variant="link"
+                data-op={row.id}
+                aria-label={`Операция № ${row.id}: ${row.who}`}
+                className={cn(
+                  'block h-auto min-w-0 max-w-full justify-start truncate rounded-sm border-0 p-0 text-left text-13 font-normal text-ink-1 focus-visible:ring-0',
+                  row.unnamed && 'text-ink-2',
+                  row.struck && 'text-ink-3 line-through',
+                )}
+              >
+                {row.who}
+              </Button>
+              <Marks marks={row.marks} />
+            </span>
+            <span
               className={cn(
-                'block h-auto min-w-0 max-w-full justify-start truncate rounded-sm border-0 p-0 text-left text-13 font-normal text-ink-1 focus-visible:ring-0',
-                row.unnamed && 'text-ink-2',
-                row.struck && 'text-ink-3 line-through',
+                'block text-12 text-ink-3',
+                PHONE_ONLY,
+                row.purpose === null && row.to !== null
+                  ? 'break-words whitespace-normal'
+                  : 'truncate',
               )}
             >
-              {row.who}
-            </Button>
-            <Marks marks={row.marks} />
+              {row.date} ·{' '}
+              {row.purpose ??
+                (row.to === null ? row.from : <BothAccounts from={row.from} to={row.to} />)}
+            </span>
           </span>
-          <span
-            className={cn(
-              'block text-12 text-ink-3',
-              PHONE_ONLY,
-              row.purpose === null && row.to !== null
-                ? 'break-words whitespace-normal'
-                : 'truncate',
-            )}
-          >
-            {row.date} ·{' '}
-            {row.purpose ??
-              (row.to === null ? row.from : <BothAccounts from={row.from} to={row.to} />)}
-          </span>
-        </>
+        </span>
       ),
     },
     {

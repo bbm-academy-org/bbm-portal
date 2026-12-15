@@ -335,7 +335,7 @@ export type ValueView = {
 export type RowView = {
   id: number
   date: string
-  kind: string
+  kind: RegisterKind
   who: string
   /** `who` names the kind, for want of a counterparty. */
   unnamed: boolean
@@ -476,7 +476,7 @@ function factsView(facts: Facts & { reversed: boolean; ahead: boolean }, precisi
   const unnamed = facts.counterparty === null
   return {
     id: facts.operationId,
-    kind: KIND_LABELS[facts.kind],
+    kind: facts.kind,
     who: facts.counterparty?.name ?? KIND_LABELS[facts.kind],
     unnamed,
     marks: marksOfRow(facts, unnamed),
@@ -735,7 +735,7 @@ export function cardView(card: OperationCard, precisions: Precisions): CardView 
   )
   return {
     ...base,
-    lead: `${base.kind}, ${longDate(card.occurredOn)}`,
+    lead: `${KIND_LABELS[base.kind]}, ${longDate(card.occurredOn)}`,
     value: valueView(card.value, card.feeValue, 'RUB', precisions, true),
     facts,
     steps: card.steps.map(

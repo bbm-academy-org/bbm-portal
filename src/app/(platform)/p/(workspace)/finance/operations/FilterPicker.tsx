@@ -15,7 +15,8 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from '@/ui/popover'
 import { cn } from '@/ui/utils'
 
-export type FilterOption = { value: string; label: string }
+/** `icon`: a small mark before the word, decorative. */
+export type FilterOption = { value: string; label: string; icon?: React.ReactNode }
 
 /** The face of a filter: its name, then its value; a set one wears the accent. */
 export function filterClass(active: boolean): string {
@@ -91,6 +92,7 @@ export function FilterPicker({
                   data-checked={option.value === value}
                   onSelect={() => pick(option.value)}
                 >
+                  {option.icon}
                   <span className="min-w-0 break-words">{option.label}</span>
                 </CommandItem>
               ))}

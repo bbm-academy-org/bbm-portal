@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import OperationsError from '@/app/(platform)/p/(workspace)/finance/operations/error'
 import OperationsLoading from '@/app/(platform)/p/(workspace)/finance/operations/loading'
+import { KIND_MARKS } from '@/app/(platform)/p/(workspace)/finance/operations/KindMark'
 import type {
   CardView,
   RegisterView,
@@ -11,7 +12,7 @@ import type {
   SumView,
 } from '@/app/(platform)/p/(workspace)/finance/operations/operations-view'
 import { OperationsScreen } from '@/app/(platform)/p/(workspace)/finance/operations/OperationsScreen'
-import { parseRegisterAddress } from '@/lib/finance/register/address'
+import { parseRegisterAddress, REGISTER_KINDS } from '@/lib/finance/register/address'
 
 /**
  * The page of the operations register — spec 736 §A (issue #737): what a reader does
@@ -37,7 +38,7 @@ const sum = (key: string, text: string | null, patch: Partial<SumView> = {}): Su
 const row = (id: number, patch: Partial<RowView> = {}): RowView => ({
   id,
   date: '12 дек',
-  kind: 'Расход',
+  kind: 'expense',
   who: `Контрагент ${id}`,
   unnamed: false,
   marks: [],
@@ -252,6 +253,76 @@ describe('the grouping control (spec 736 EARS-915)', () => {
         node.className.includes('block'),
     )
     expect(cell.className).not.toContain('truncate')
+  })
+})
+
+describe('the mark of the kind (spec 736 EARS-902)', () => {
+  const NAMES = {
+    expense: 'Расход',
+    income: 'Доход',
+    transfer: 'Перевод',
+    conversion: 'Обмен валюты',
+    contribution: 'Взнос',
+    reimbursement: 'Возврат участнику',
+  } as const
+  const markOf = (root: ParentNode) => root.querySelector('[data-kind]')
+
+  it.each(REGISTER_KINDS)(
+    'EARS-902: %s wears its own named mark in the row and the card',
+    (kind) => {
+      const [first, second] = VIEW.groups
+      show(
+        'op=7',
+        { groups: [{ ...first!, rows: [row(7, { kind })] }, second!] },
+        { ...CARD, kind, lead: `${NAMES[kind]}, 12 декабря 2026` },
+      )
+      const inRow = within(screen.getByRole('region', { name: 'Декабрь 2026' })).getByRole('img', {
+        name: NAMES[kind],
+      })
+      expect(inRow.getAttribute('data-kind')).toBe(kind)
+      // In the card the word stands beside the mark, so the mark is not read twice.
+      const inCard = markOf(screen.getByRole('complementary'))
+      expect(inCard?.getAttribute('data-kind')).toBe(kind)
+      expect(inCard?.getAttribute('aria-hidden')).toBe('true')
+      expect(inCard?.className).toBe(inRow.className)
+      expect(inCard?.parentElement?.textContent).toContain(NAMES[kind])
+    },
+  )
+
+  it('EARS-902: no two kinds share an icon, and none takes the colour of a state', () => {
+    const marks = REGISTER_KINDS.map((kind) => KIND_MARKS[kind])
+    expect(new Set(marks.map(({ Icon }) => Icon)).size).toBe(REGISTER_KINDS.length)
+    for (const { color } of marks) expect(color).not.toMatch(/neg|bad|warn|destructive/)
+  })
+
+  it('EARS-902: a reversed operation and one dated ahead keep both the kind and the state', () => {
+    const [first, second] = VIEW.groups
+    const rows = [
+      row(7, { struck: true, marks: [{ text: 'сторнирована', tone: 'bad' }] }),
+      row(8, { kind: 'income', ahead: true, marks: [{ text: 'впереди', tone: 'warn' }] }),
+    ]
+    show('', { groups: [{ ...first!, rows }, second!] })
+    const group = within(screen.getByRole('region', { name: 'Декабрь 2026' }))
+    expect(group.getByRole('img', { name: 'Расход' })).toBeTruthy()
+    expect(group.getByRole('img', { name: 'Доход' })).toBeTruthy()
+    expect(group.getByText('сторнирована')).toBeTruthy()
+    expect(group.getByText('впереди')).toBeTruthy()
+  })
+
+  it('EARS-905: both forms of the kind filter show the mark beside the word', () => {
+    show('')
+    const tabs = within(screen.getByRole('tablist', { name: 'Вид операции' })).getAllByRole('tab')
+    expect(tabs.map((tab) => markOf(tab)?.getAttribute('data-kind') ?? null)).toEqual([
+      null,
+      ...REGISTER_KINDS,
+    ])
+    expect(screen.getByRole('tab', { name: 'Расходы' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /^Вид/ }))
+    const options = screen.getAllByRole('option')
+    expect(options.map((option) => markOf(option)?.getAttribute('data-kind') ?? null)).toEqual([
+      null,
+      ...REGISTER_KINDS,
+    ])
   })
 })
 

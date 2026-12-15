@@ -7,7 +7,7 @@ import {
   registerView,
 } from '@/app/(platform)/p/(workspace)/finance/operations/operations-view'
 import type { OperationCard, OperationsRegister, RegisterRow, RegisterSum } from '@/lib/finance'
-import type { RegisterGroup } from '@/lib/finance/register/address'
+import { REGISTER_KINDS, type RegisterGroup } from '@/lib/finance/register/address'
 
 /**
  * The words of the operations register — spec 736 §A (issue #737). The figures are
@@ -115,6 +115,11 @@ describe('a row of the operations register (spec 736 §A)', () => {
     expect(plain(row.value.text)).toBe('900 ₽')
     expect(plain(row.date)).toBe('12 дек')
     expect(plain(rowOf({ occurredOn: '2025-03-01' }).date)).toBe('1 мар 2025')
+  })
+
+  it('EARS-902/903: a row carries its kind, and a reversal the kind of what it reverses', () => {
+    for (const kind of REGISTER_KINDS) expect(rowOf({ kind }).kind).toBe(kind)
+    expect(rowOf({ kind: 'income', reverses: 11, turned: true }).kind).toBe('income')
   })
 
   it('EARS-904: a transfer and an exchange show both sides, from the account the money left', () => {

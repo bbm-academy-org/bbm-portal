@@ -40,6 +40,7 @@ import { SegmentedTabs } from '../SegmentedTabs'
 
 import { ArticlePanel } from './ArticlePanel'
 import { filterClass, FilterPicker, type FilterOption } from './FilterPicker'
+import { KindMark } from './KindMark'
 import { CardSteps, OperationCardBody } from './OperationCardBody'
 import {
   ARTICLE_LINE_LABELS,
@@ -56,6 +57,10 @@ const GROUPS: readonly { value: RegisterGroup; label: string }[] = [
   { value: 'month', label: 'по месяцам' },
   { value: 'article', label: 'по статьям' },
 ]
+const KIND_OPTIONS = KIND_FILTERS.map((option) => ({
+  ...option,
+  icon: <KindMark kind={option.value} named />,
+}))
 const SOURCES: FilterOption[] = Object.entries(SOURCE_LABELS).map(([value, label]) => ({
   value,
   label,
@@ -251,11 +256,12 @@ export function OperationsScreen({
               !filtersOpen && '@max-[639px]/ops:hidden',
             )}
           >
-            <div className="hidden shrink-0 @min-[1240px]/ops:block">
+            {/* The marks of the kinds go before a filter would have to take a second line. */}
+            <div className="hidden shrink-0 @min-[1240px]/ops:block @max-[1479px]/ops:[&_[data-tab-icon]]:hidden">
               <SegmentedTabs<RegisterKind | 'all'>
                 label="Вид операции"
                 value={address.filters.kind ?? 'all'}
-                options={[{ value: 'all', label: 'Все' }, ...KIND_FILTERS]}
+                options={[{ value: 'all', label: 'Все' }, ...KIND_OPTIONS]}
                 onChange={(kind) => filter({ kind: kind === 'all' ? null : kind })}
               />
             </div>
@@ -263,7 +269,7 @@ export function OperationsScreen({
               <FilterPicker
                 label="Вид"
                 value={valueOf('kind')}
-                options={KIND_FILTERS}
+                options={KIND_OPTIONS}
                 onChange={(kind) => filter({ kind: kind as RegisterKind | null })}
               />
             </div>
@@ -652,7 +658,10 @@ function CardColumn({
     >
       <div className="mb-3 flex items-start gap-1">
         <div className="min-w-0 flex-1">
-          <p className="text-12 text-ink-3">{card?.lead ?? `Операция № ${id}`}</p>
+          <p className="flex items-center gap-1.5 text-12 text-ink-3">
+            {card !== null && <KindMark kind={card.kind} named />}
+            {card?.lead ?? `Операция № ${id}`}
+          </p>
           {card !== null && (
             <h2 className="text-16 font-semibold break-words text-ink-1">{titleOf(card)}</h2>
           )}
@@ -687,7 +696,10 @@ function CardSheet(props: CardProps) {
         title={card === null ? `Операция № ${shownId}` : titleOf(card)}
         lead={
           <>
-            <span>{card?.lead ?? 'Карточка операции'}</span>
+            <span className="flex items-center gap-1.5">
+              {card !== null && <KindMark kind={card.kind} named />}
+              {card?.lead ?? 'Карточка операции'}
+            </span>
             <span className="ml-auto flex">
               <CardSteps previous={previous} next={next} onOpen={onOpen} />
             </span>

@@ -2,8 +2,9 @@
 
 **Live stand.** Port 3001, branch DB `platform_737`, seeded by `pnpm dev:seed` and then
 `tools/platform/operations-register-stand.ts`: 77 operations, every name and amount invented.
-Signed in through the dev Zitadel: frames 04 as `bbm-member` (a plain platform member), the rest
-as `bbm-test` (all roles). Dark is the `.dark` class on the document root. No frame scrolls
+Frames 06 and the 1440 and 390 ones of 07 were signed in through the dev Zitadel. The rest were
+retaken with the marks of the kinds, with minted sessions of the same roles: frames 04 as a plain
+platform member, the others with all roles. Dark is the `.dark` class on the document root. No frame scrolls
 sideways. A frame is one screen (2560×1440, 1440×900, 390×844), except `01-list-full-*`, which
 are the whole page, and `12-states-*`, which are a part of the screen at 2560. The frames are of
 15 December 2026, except 08.
@@ -31,5 +32,9 @@ and the filter; the outline round the row is the row's answer to its name being 
 | `10-page-two-2560-{light,dark}`                            | The second page: September goes on under its header with the sums of the whole month. The open card is an exchange of dollars for baht |
 | `11-filters-open-390-{light,dark}`                         | The phone with the filters unfolded, two of them set                                                                                   |
 | `12-states-{hover,focus-visible,active}-2560-{light,dark}` | A row, its name and a filter under the pointer, under keyboard focus and pressed                                                       |
+| `13-kind-filter-open-1440-{light,dark}`                    | The kind filter as a picker, open: the mark and name of all six kinds                                                                  |
+
+The stand has no reimbursement, so its mark is seen in the filter only (frames 01 and 13). In a row
+and a card it is covered by the unit tests.
 
 The layout the owner picked is `design-source/finance/operations/picked-register.png`.
