@@ -4,23 +4,32 @@
 `tools/platform/operations-register-stand.ts`: 77 operations, every name and amount invented.
 Signed in through the dev Zitadel: frames 04 as `bbm-member` (a plain platform member), the rest
 as `bbm-test` (all roles). Dark is the `.dark` class on the document root. No frame scrolls
-sideways. Each frame is one screen (2560×1440, 1440×900, 390×844), not the whole page.
+sideways. A frame is one screen (2560×1440, 1440×900, 390×844), except `01-list-full-*`, which
+are the whole page, and `12-states-*`, which are a part of the screen at 2560. The frames are of
+15 December 2026, except 08.
 
-Frames 08 use a minted session and the same database with its finance tables emptied; it was
-seeded again afterwards.
+Frames 08 are of 14 December: they use a minted session and the same database with its finance
+tables emptied; it was seeded again afterwards. They were not retaken, because the stand's data is
+kept for the acceptance.
 
-| Frame                                              | What it shows                                                                                                 |
-| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `01-list-{2560,1440,390}-{light,dark}`             | The list by month. At 390 the filters are folded and four operations stand whole on the first screen          |
-| `02-card-{2560,1440,390}-{light,dark}`             | An open card: a column at 2560, a sheet over the list below 1700 px                                           |
-| `03-filters-by-article-card-2560-{light,dark}`     | Three filters, grouped by article, with a card the filters exclude: it says so. A transfer gives its sum once |
-| `04-reversed-request-payment-{2560,390}-*`         | A reversed request payment as a plain member sees it: the note and the document's content are closed          |
-| `05-figure-mode-{2560,1440}-{light,dark}`          | The address of one dashboard line: its operations, their sum, and what is left out                            |
-| `06-no-matches-1440-{light,dark}`                  | Nothing found                                                                                                 |
-| `07-filter-not-found-{2560,1440,390}-{light,dark}` | A filter that names nothing: no rows, and no sums in the article panel                                        |
-| `08-empty-ledger-1440-dark`, `-390-light`          | No operations at all                                                                                          |
-| `09-all-filters-card-2560-{light,dark}`            | Every filter set beside an open card: the filters take two lines                                              |
-| `10-page-two-2560-{light,dark}`                    | The second page: September goes on under its header with the sums of the whole month                          |
-| `11-filters-open-390-{light,dark}`                 | The phone with the filters unfolded, two of them set                                                          |
+In frames 12 each state is forced through CDP (`CSS.forcePseudoState`) on the third operation
+(«Медиабаза») and on the filter «Счёт». Focus is forced only on what takes it, the operation's name
+and the filter; the outline round the row is the row's answer to its name being focused.
+
+| Frame                                                      | What it shows                                                                                                                          |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `01-list-{2560,1440,390}-{light,dark}`                     | The list by month. At 390 the filters are folded and four operations stand whole on the first screen                                   |
+| `01-list-full-{2560,1440,390}-{light,dark}`                | The same list, the whole page down to the pager. September goes on over the page, and its header says so                               |
+| `02-card-{2560,1440,390}-{light,dark}`                     | An open card: a column at 2560, a sheet over the list below 1700 px                                                                    |
+| `03-filters-by-article-card-2560-{light,dark}`             | Three filters, grouped by article, with a card the filters exclude: it says so. A transfer gives its sum once                          |
+| `04-reversed-request-payment-{2560,390}-*`                 | A reversed request payment as a plain member sees it: the note and the document's content are closed                                   |
+| `05-figure-mode-{2560,1440,390}-{light,dark}`              | The address of one dashboard line: its operations, their sum, and what is left out                                                     |
+| `06-no-matches-1440-{light,dark}`                          | Nothing found                                                                                                                          |
+| `07-filter-not-found-{2560,1440,390}-{light,dark}`         | A filter that names nothing: no rows, and no sums in the article panel                                                                 |
+| `08-empty-ledger-1440-dark`, `-390-light`                  | No operations at all                                                                                                                   |
+| `09-all-filters-card-2560-{light,dark}`                    | Every filter set beside an open card: the filters take two lines                                                                       |
+| `10-page-two-2560-{light,dark}`                            | The second page: September goes on under its header with the sums of the whole month. The open card is an exchange of dollars for baht |
+| `11-filters-open-390-{light,dark}`                         | The phone with the filters unfolded, two of them set                                                                                   |
+| `12-states-{hover,focus-visible,active}-2560-{light,dark}` | A row, its name and a filter under the pointer, under keyboard focus and pressed                                                       |
 
 The layout the owner picked is `design-source/finance/operations/picked-register.png`.
