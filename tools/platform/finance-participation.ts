@@ -41,7 +41,6 @@ import {
   FinanceParticipationRefusal,
   listParticipations,
   listProjects,
-  moscowToday,
   type EligibleVoter,
   type ParticipationOutcome,
   type ParticipationView,
@@ -195,6 +194,16 @@ const MOSCOW_TIME = new Intl.DateTimeFormat('sv-SE', {
   timeStyle: 'short',
 })
 
+const MOSCOW_DAY = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'Europe/Moscow',
+  dateStyle: 'short',
+})
+
+/** The Moscow calendar day `--list` asks about, `YYYY-MM-DD` (EARS-1132). */
+export function votingDay(now: Date = new Date()): string {
+  return MOSCOW_DAY.format(now)
+}
+
 function personOf({ member }: ParticipationView): string {
   return `${member.name} <${member.email}>${member.active ? '' : ' (не действующий участник)'}`
 }
@@ -231,7 +240,7 @@ async function main(): Promise<void> {
   loadPlatformToolEnv()
   const args = parseArgs(process.argv.slice(2))
   if (args.mode === 'list') {
-    console.log(`\n▶ ${TAG} --list\n\n${await listReport(moscowToday())}\n`)
+    console.log(`\n▶ ${TAG} --list\n\n${await listReport(votingDay())}\n`)
     return
   }
   assertPrivateFileName(args.file)

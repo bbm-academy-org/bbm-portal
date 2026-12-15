@@ -9,6 +9,7 @@ import {
   assertPrivateFileName,
   parseArgs,
   parseParticipationFile,
+  votingDay,
 } from '../../tools/platform/finance-participation'
 
 /**
@@ -66,6 +67,11 @@ describe('the command (spec 748 §D)', () => {
     ]) {
       expect(() => parseArgs(argv)).toThrow()
     }
+  })
+
+  it('EARS-1125: the list asks about today in Moscow, whatever the clock of the machine', () => {
+    expect(votingDay(new Date('2027-03-10T20:59:59Z'))).toBe('2027-03-10')
+    expect(votingDay(new Date('2027-03-10T21:00:00Z'))).toBe('2027-03-11')
   })
 
   it('EARS-1125: the file keeps real line numbers across blank lines and names a line that is not JSON', () => {
