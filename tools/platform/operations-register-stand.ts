@@ -30,12 +30,12 @@ import {
   postIntakeItem,
   reverseOperation,
   submitExpenseRequest,
+  syncCbrRates,
   transitionIntakeItem,
   uploadFinanceDocument,
   type CreateIntakeItemInput,
   type FinanceActor,
 } from '@/lib/finance'
-import { syncCbrRates } from '@/lib/finance/fx/store'
 import { findMemberByEmail } from '@/lib/member'
 import { PLATFORM_ADMIN_ROLE, PLATFORM_USER_ROLE } from '@/lib/platform/authGate'
 import { closePlatformDb } from '@/lib/platform/db/client'

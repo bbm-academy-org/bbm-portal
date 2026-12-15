@@ -244,6 +244,9 @@ describe('CBR rates are a presentation source only (EARS-553)', () => {
     // Spec 338 EARS-340 item 3 / spec 339 EARS-553 note — the budget read model.
     BUDGET_READING,
   ]
+  // The register's stand stores invented rates through the one writer, as the sync CLI
+  // stores real ones (#737). It may name that writer and no other fx function.
+  const RATE_SEED = 'tools/platform/operations-register-stand.ts'
   const isAllowedConsumer = (path: string) =>
     FX_CONSUMERS_ALLOWED.some((allowed) => path === allowed || path.startsWith(allowed))
   // Comments may name the functions (the schema file documents its writer).
@@ -263,7 +266,8 @@ describe('CBR rates are a presentation source only (EARS-553)', () => {
     const offenders = scanned
       .filter((f) => !isAllowedConsumer(f.path))
       .filter((f) => {
-        const code = stripComments(f.text)
+        const text = stripComments(f.text)
+        const code = f.path === RATE_SEED ? text.replaceAll('syncCbrRates', '') : text
         return pattern.test(code) || /from ['"](@\/lib\/finance|(\.\.?\/)+)[^'"]*\bfx\//.test(code)
       })
       .map((f) => f.path)
