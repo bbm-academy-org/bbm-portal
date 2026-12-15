@@ -62,3 +62,7 @@ deploy/cron/*.sh text eol=lf
 # bytes, and the workstation→box path moves ~40 KB/s per connection, so it alone
 # made the Ship stage a ~35-minute silence.
 docs/evidence/** export-ignore
+
+# The accepted budget board (#746): copies of canvas files whose sha256 is in the
+# provenance row, two of them with mixed line endings, so git must not touch them.
+design-source/finance/budget-approval/** -text

@@ -1,7 +1,7 @@
 ---
 status: In dev
 issue: 584
-updated: 2026-12-09
+updated: 2026-12-15
 ---
 
 # Finance — BBM budget dashboard: burn, runway, waterline — spec (issue #584)
@@ -245,11 +245,20 @@ decimal, rounded half away from zero.
   rate converts what is shown (EARS-722 item 2, EARS-729), and EARS-552's staleness condition
   holds, the header shall also say the Bank of Russia rates are stale and from
   which date.
+  _(Amended by spec 746, the owner's go given 2026-12-15 on #746: a limit proposal
+  alters neither the name nor `starts_on`, so both stay those of the limit it changes; a
+  first limit set by vote is named «Общий лимит BBM» (EARS-1054). Until the release of
+  the vote (#747) this clause stands as written.)_
 - **EARS-704.** IF no unretired budget exists, THEN the page shall show no
   figure, chart or breakdown — every §D figure is defined against a budget —
   and shall say «Бюджет не задан»; a `finance-approve` session shall get the
   create action of EARS-724 there, and any other session the sentence that the
   limit is set by the `finance-approve` role.
+  _(Amended by spec 746, the owner's go given 2026-12-15 on #746: from the release of
+  the vote «Предложить лимит» takes the place of the create action, for everyone who may
+  draft a limit, and the sentence says that the limit is set by a vote (EARS-1054,
+  EARS-1055). The rules of approval are shown there too (EARS-1046). Until that release
+  this clause stands as written.)_
 - **EARS-705.** IF a budget exists and no operation counts in the window, THEN
   every figure shall show zero and the page shall say «С \<starts_on\> операций
   нет» rather than leave a blank that could mean «not loaded» (340-product,
@@ -717,6 +726,14 @@ check.
   concerns, or above the form when it concerns none. The submit control shall
   be disabled while a write is pending.
 
+_(Amended by spec 746, the owner's go given 2026-12-15 on #746
+(`docs/specs/746-budget-approval.md`): from the release of the vote this form no longer
+writes. Its three addresses refuse every session, and its controls give way to
+«Предложить изменение лимита», which opens a draft for the vote (EARS-1054, EARS-1055).
+The limit in force that day stays. The page also carries the rules of approval as a
+block after the methodology block, open by default, with a link in the header
+(EARS-1046). Until that release §H stands as written.)_
+
 ### I. Project selector, header and attribution (2026-12-09, #701)
 
 _New 2026-12-09 (#701, umbrella #700). The figures are spec 338 §E
@@ -735,6 +752,9 @@ header draft (spec 338 → «Open questions — §E»)._
   retired or unbudgeted node falling back to the root, which is the
   default. It shall govern every tier; the currency switch and the period
   selector keep their own scope (EARS-715, EARS-722).
+  _(Amended by spec 746, the owner's go given 2026-12-15 on #746: beside the root, the
+  nodes listed are those whose voted budget has begun and has something in force, also
+  after that budget has closed (EARS-1051). #706 builds the clause as amended.)_
 - **EARS-731.** WHEN a node other than the root is selected, the glass, the
   runway, the monthly burn, the waterline and the breakdown shall read that
   node's budget and the spec 338 EARS-352 figures of its subtree — spent
@@ -742,6 +762,9 @@ header draft (spec 338 → «Open questions — §E»)._
   own `starts_on`; the money tier (EARS-708/709) exists only at the root.
   The header row's debts and account balances (EARS-733) stay figures of
   BBM as a whole and shall be labelled «по всему BBM» on a non-root node.
+  _(Amended by spec 746, the owner's go given 2026-12-15 on #746: the spent of a voted
+  budget is windowed by its first **and** last day, not by `starts_on` alone
+  (EARS-1051). #706 builds the clause as amended.)_
 - **EARS-732.** The glass of a node whose limit is carved into budgets
   below it shall show, beside its own figures, the part of its limit carved
   out and the part not carved — the latter shown negative WHEN the
@@ -866,6 +889,10 @@ own budget, the currency fixed to the root budget's on a non-root node
 form's readable messages (EARS-727): a budget on a node while the root has
 none, and closing the root's budget or changing its currency while a node
 budget is in force, naming those nodes.
+_(Amended by spec 746, the owner's go given 2026-12-15 on #746: this form is not offered
+on a node other than the root, whose limit comes only from its voted budgets
+(EARS-1051), and from the release of the vote it is refused on the root too
+(EARS-1055).)_
 
 **Coexistence with #630.** WHEN #630 changes what «owed to members» is
 (party balances, an advance as its own line), EARS-733 item 4 shall read
@@ -886,6 +913,9 @@ is in `core.audit_event` (spec 201) and readable there; a budget on a project
 other than the fund (EARS-338 v1). _(Amended 2026-12-09 by §I (#701): a
 budget may now be set on any node of the tree, with the same four
 operations on the selected node — spec 338 EARS-351.)_
+_(Amended by spec 746, the owner's go given 2026-12-15 on #746: create and update go
+through an accepted proposal, and the overall limit is no longer retired (EARS-1054,
+EARS-1055). Until the release of the vote (#747) this table stands as written.)_
 
 **§I — the capitalisation policy (spec 338 EARS-363):**
 

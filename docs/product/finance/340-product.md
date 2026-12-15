@@ -2,7 +2,7 @@
 status: Draft
 epic: finance (#115) — see ./brief.md
 surface: user-facing
-updated: 2026-12-09
+updated: 2026-12-15
 ---
 
 # F3 — Reports: register, P&L, cash flow, unit cost, break-even (#340)
@@ -279,6 +279,10 @@ the two that decide the rest.
 - **US-29** — As the holder of the approve role, I set, change or close BBM's
   budget limit on the page that shows it, and no one else can.
   _(owner, 2026-11-24, #581 question 5 / spec 338 EARS-339)_
+  _(Amended by the owner's go on #746, 2026-12-15: the holder of the approve role
+  prepares a change of the limit, and the vote puts it into force; the limit is no
+  longer closed (`746-product.md` US-14). Until the release of the vote (#747)
+  this story stands as written.)_
 - **US-30** — As a member, I can tell a provisional or withheld figure from a
   final one at a glance, and I see why it is so. _(lead reading of #581's
   provisional rule, recorded in spec 584)_
