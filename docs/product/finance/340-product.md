@@ -287,8 +287,12 @@ the two that decide the rest.
   lessons included. _(owner, 2026-12-08, #701; spec 584 §I)_
 - **US-32** — As a member, the first thing I see is the alarming truth: the
   investment, income (zero), what is spent, the debts and the account
-  balances, with the net result shown as a loss in red. _(owner, meeting
-  2026-12-03, #704)_
+  balances, under one sentence that says whether BBM loses or earns, how much
+  a month, when the limit ends and what would fix it. The colour follows that
+  verdict: red for a loss that is not under control, amber for one that is
+  levelling out or a limit running short, calm otherwise. _(owner, meeting
+  2026-12-03 and live stand 2026-12-15, #704; the thresholds are
+  agent-proposed — Q11 in spec 338 §E)_
 - **US-33** — As a member, the runway is sober: it takes off what is
   already approved but not yet paid and divides by the faster of the last
   month and the recent average. _(owner asked for «less optimistic»; the

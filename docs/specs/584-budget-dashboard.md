@@ -1,7 +1,7 @@
 ---
 status: In dev
 issue: 584
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # Finance — BBM budget dashboard: burn, runway, waterline — spec (issue #584)
@@ -148,20 +148,22 @@ handlers under `/p/finance/api/budget`, and one header link beside «Курс п
 
 ## Composition (agent's decision, recorded)
 
-The screen answers three questions in this order, and the order is the
-hierarchy: **what was put in and what is left of it** (the first row), **how deep
+The screen first says in words whether BBM loses or earns and what has to
+change (the verdict band, §J), then answers three questions in this order, and
+the order is the hierarchy: **what was put in and what is left of it** (the first row), **how deep
 the loss is and when the limit ends** (the dominant pair), **how fast it goes and
 where it went**.
 
 | Tier              | Block                                                                                                                                                                                                                                                                        | Chart form (input to #585)                                                                                                                                                                                                                                                     |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Header            | Title «Бюджет BBM», the budget's name, currency and start date, the moment computed; the one-click segmented reporting-currency switch, governing every tier (EARS-721), with one pointer to the methodology block (EARS-722 item 5); the limit action for `finance-approve` | —                                                                                                                                                                                                                                                                              |
+| 0 — verdict       | **The verdict band** (EARS-742…746): state, headline, the end of the limit, what would fix it; follows the switch, not the period selector                                                                                                                                   | Text with an icon, no chart                                                                                                                                                                                                                                                    |
 | 1 — first row     | Five figures in the order of EARS-733: investment with contributed beside it, income (even at zero), spent with the share used and «paid out», debts with «одобрено к оплате» beside them, account balances at cost; follows the switch (EARS-722)                           | **F2** KPI tiles in one row                                                                                                                                                                                                                                                    |
 | 2 — dominant pair | **Net result** since the budget started, shown as a loss, over **the waterline** (cumulative net result, cumulative contributions, the −limit reference level); beside it **the runway** in months with **the glass** and the figures the number is computed from (EARS-734) | **F4** cumulative line with a zero baseline, a negative region, a second step series and a reference level; **F1** fill gauge with an overflow state (spent past the limit)                                                                                                    |
 | 3 — dynamics      | **Monthly burn** (gross and net per month, net in the loss colour with the word «убыток», the trailing averages); the period selector sits on this tier and governs tiers 3 and 4                                                                                            | **F3** monthly columns, two series, negative values allowed, with a line overlay                                                                                                                                                                                               |
 | 4 — where it went | **Breakdown** with three tabs — project · category · counterparty — each with the exchange-result line; a line opens its operations                                                                                                                                          | **F5** treemap (part-to-whole) in the categorical `--chart-*` colours, with the ranked horizontal bar rows (label, value, share) beneath it as its accessible companion — owner pick 2026-11-25 on #585; the drill-down is the whitelist's settled data-table block in a sheet |
 
-Grouping rationale: tiers 1–2 are cumulative since the budget started and do
+Grouping rationale: tiers 0–2 are cumulative since the budget started and do
 not move with the period selector — the waterline among them, because it is the
 picture of the net result it sits under; tiers 3–4 are period readings, so the
 selector is placed on tier 3, not in the header, where it would read as
@@ -171,14 +173,15 @@ converts every figure on the page (EARS-722). The limit form opens in a sheet fr
 figure it governs (EARS-339), and is the kit's settled Form block; its outcome
 is the kit's Feedback row. Each of F1–F5 also needs its withheld and
 provisional rendering (EARS-719/720); how any of it looks is #585's whitelist
-row and the owner's Stage-A pick — this spec fixes forms and data only, and
-names no colour, font or library.
+row and the owner's Stage-A pick — this spec fixes forms and data, and of the
+look only what each colour means (EARS-747); it names no font or library.
 
 _(Amended 2026-12-14 (#704): tiers 1–2 are the owner's pick of variant «Б» of
 the header draft, recorded on #704. The first row and the dominant pair replace
 the former glass tier and money tier, and the waterline leaves the period
 selector. The project selector (EARS-730) is #706's; until it lands the header
-reads the root.)_
+reads the root. Amended 2026-12-15 (#704): the verdict band stands above them,
+the owner's pick of «Вывод словами»; the rest of variant «Б» stays.)_
 
 **Design-source:** the covering provenance rows for this route,
 `src/app/(platform)/p/(workspace)/finance/reports/budget/**`, are
@@ -193,7 +196,7 @@ page, at `fidelity: visual`, the owner's Stage-A pick on #704 — and
 
 Every value below is produced by the finance module's budget read model (#593
 plus the grouping of EARS-702) and only rendered by the route. «Window» is
-`[starts_on, today]` for tiers 1–2, the waterline included, and the selected
+`[starts_on, today]` for tiers 0–2, the waterline included, and the selected
 period clipped to it for tiers 3–4 (EARS-715).
 
 | Widget                         | Figure                                                                                                      | Source             |
@@ -206,6 +209,10 @@ period clipped to it for tiers 3–4 (EARS-715).
 | Net result                     | income − spent                                                                                              | EARS-733           |
 | Runway                         | (remaining − committed) ÷ the higher of the last complete month's gross burn and the exact trailing average | EARS-734, EARS-712 |
 | Net burn (cash view)           | trailing average net burn, shown beside the runway, not divided into it                                     | EARS-712           |
+| Verdict: pace, change, state   | average income − monthly spend; the last full month's result less the previous one's                        | EARS-742, EARS-744 |
+| Verdict: end of the limit      | today + the exact runway                                                                                    | EARS-743           |
+| Verdict: what would fix it     | monthly spend as the income target; (remaining − committed) ÷ 6 as the spend target; the pace as the margin | EARS-743           |
+| Projection                     | net result + average income × t − remaining × (t ÷ runway), t ≤ 3 months                                    | EARS-745           |
 | Contributed / income           | windowed `equity` / `income` credits at cost                                                                | EARS-343           |
 | Owed to members / cash at cost | all-time balances at cost                                                                                   | EARS-343           |
 | Reconciliation                 | contributed + income = spent + cash at cost − owed                                                          | EARS-344, EARS-709 |
@@ -378,7 +385,8 @@ months available)`, months with no spend counted as zero, each rounded once
   «Всё время», which is the default. The choice shall travel in the page URL as
   `period`, an unknown value falling back to the default, and the selected
   period shall be clipped to `[starts_on, today]`. It shall govern the monthly
-  burn chart and the breakdown; it shall not change the first row, the net
+  burn chart and the breakdown; it shall not change the verdict band, the
+  projection, the first row, the net
   result, the waterline — which always runs from the month of `starts_on`
   through today — the glass, the trailing averages or the runway. The header
   shall say «с \<starts_on\>» for all of them, and the net result's panel shall
@@ -496,7 +504,8 @@ view in shape up to the differences between the operations' own rates.
 - **EARS-722.** The computation stays in `B`, and the switch converts what is
   shown, at read time; no converted value shall be stored. WHILE `D` is `B`,
   nothing is converted.
-  1. **Flow figures** — spent, contributed, income and the net result (tiers 1–2), the monthly
+  1. **Flow figures** — spent, contributed, income and the net result (tiers 1–2), the
+     verdict's spend, income, pace and change (EARS-742), the monthly
      gross and net burn and the trailing averages wherever they are shown
      (EARS-707, EARS-710, EARS-712), the waterline's two series (EARS-713), the
      breakdown lines (EARS-716, EARS-717), the drill-down rows (EARS-718) and
@@ -515,7 +524,8 @@ view in shape up to the differences between the operations' own rates.
      shown as recorded.
   2. **Stock figures** — the limit, remaining, owed to members and cash at
      cost, and with them committed and what is left after it (remaining −
-     committed, computed in `B` first; EARS-733, EARS-734) — shall each be taken in `B` and converted once from `B` to `D` at
+     committed, computed in `B` first; EARS-733, EARS-734), from which the
+     verdict's spend target and shortfall are taken (EARS-743, EARS-746) — shall each be taken in `B` and converted once from `B` to `D` at
      the **latest Bank of Russia rate**. That rate is found by spec 339
      EARS-558's rule applied to today: the stored rate of today or the
      nearest previous one at most 14 days older, through RUB, with USDT and
@@ -528,7 +538,7 @@ view in shape up to the differences between the operations' own rates.
      shall be withheld with «нет курса ЦБ на \<today\>», and the flow figures
      are unaffected.
   3. **Ratios and states** — the share used, the runway with its EARS-734
-     case, the glass's state (EARS-706), the number of open debts in the
+     case, the verdict's state, words and dates (EARS-742…744), the glass's state (EARS-706), the number of open debts in the
      glass's provisional part and which figures carry «предварительно»
      (EARS-719), and the moment the glass runs empty (EARS-713) — shall be computed in `B` and be the same in every display
      currency, so the glass and the runway keep their shape when the switch
@@ -759,8 +769,8 @@ acceptance (spec 338 → «Open questions — §E»)._
   out and the part not carved — the latter shown negative WHEN the
   descendants' limits exceed the node's (spec 338 EARS-351); nothing is
   refused for it.
-- **EARS-733.** Tier 1, the header, shall open with one **first row** of
-  figures, in this order:
+- **EARS-733.** Below the verdict band (EARS-742) the header shall show one
+  **first row** of figures, in this order:
   1. **Investment** — the selected node's limit; at the root, the overall
      investment limit;
   2. **Income** — the node's income in the budget's window, shown even at
@@ -779,10 +789,10 @@ acceptance (spec 338 → «Open questions — §E»)._
   5. **Account balances** — cash at cost labelled «по себестоимости»,
      opening to the per-account rows of the `/p/finance` balances card.
 
-  Below it the **net result** — income − spent — shall be shown as a loss,
-  «убыток», in the loss colour while it is negative, with the waterline
-  (EARS-713) beneath it; WHILE it is zero or positive it carries neither the
-  word nor the colour. In the monthly chart net burn shall be drawn in the loss
+  Below it the **net result** — income − spent — shall be shown with its sign,
+  in the colour and with the word of the verdict's state (EARS-747), with the
+  waterline (EARS-713) beneath it; a loss is never told by colour alone, the
+  minus sign standing in every state. In the monthly chart net burn shall be drawn in the loss
   colour and named «убыток» in words, never by colour alone; a month whose
   income covers its spend is not a loss and shall not be drawn as one. In the
   currency switch the net result is a flow figure (EARS-722 item 1). Every figure follows
@@ -896,6 +906,133 @@ budget is in force, naming those nodes.
 that figure; this section fixes the place in the header, not the debt
 model.
 
+### J. The verdict, its states and colour (#704)
+
+_New 2026-12-15 (#704). On the live stand the owner asked the page to say at a
+glance whether BBM moves in a positive or a negative direction and whether
+something has to change, and picked «Вывод словами» — a verdict band above the
+first row — over a coloured main panel and month scales. **Agent-proposed and
+not confirmed by the owner in words, like Q7 and Q8 (spec 338 → «Open
+questions — §E»); confirmed or changed at the live-stand acceptance:** Q11 —
+the thresholds and state names of EARS-744; Q12 — that income stops the loss
+but does not move the end of the limit (EARS-743)._
+
+- **EARS-742.** Above the first row the page shall show one **verdict band**:
+  the state's icon, word and colour together, one headline, one sentence, how
+  the pace is counted, and what would fix it. Its figures, over the `N`
+  averaged months of EARS-712:
+  - **monthly spend** — the burn of EARS-734: the higher of the last full
+    month's gross burn and the exact average `Σ ÷ N`;
+  - **average income** — the mean income of the same `N` months;
+  - **pace** — average income − monthly spend. Below zero the budget
+    **loses**, at exactly zero it is **even**, above zero it **earns**;
+    decided on the exact fraction, never on the rounded amount;
+  - **month on month** — the last full month's (income − gross burn) less the
+    previous full month's: better, worse or the same;
+  - **covered since** — the month since which the cumulative net result
+    (EARS-713) has stayed at or above zero; said only while the budget earns.
+
+  Amounts are rounded once, half away from zero, to minor units. The pace uses
+  the higher spend while the monthly chart's net average uses the mean spend,
+  so the two may differ; the band says how its pace is counted. The band shall
+  not depend on the period selector (EARS-715).
+
+- **EARS-743.** The **end of the limit** shall be today plus the exact EARS-734
+  runway — never its one-decimal display: the whole calendar months first (the
+  same day, clipped to a shorter month's last day), then the remaining fraction
+  of the next calendar month's days, rounded down. It is written as a part of
+  a month: days 1–10 «в начале», 11–20 «в середине», 21 to the last «в конце».
+  A runway of ten years or more names no date. **What would fix it:**
+  - WHILE the budget loses — the **income that stops the loss**, which is the
+    monthly spend, rounded up to a minor unit, beside the present average
+    income;
+  - WHILE the runway is under six months and something is free — the **spend
+    that lasts half a year**, (limit − spent − committed) ÷ 6, rounded down,
+    beside the present monthly spend. At six months or more the target would
+    not be below the present spend, so it is not shown;
+  - WHILE the budget earns and the state is calm — that nothing has to change,
+    and the **margin**, equal to the pace: how far income may fall with no loss.
+
+  Income never refills the limit (EARS-342, EARS-707): it stops the loss and
+  does **not** move the end of the limit; only less spend or a higher limit
+  does. _(Q12: the owner has not confirmed this consequence in words.)_
+
+- **EARS-744.** The **state** shall be exactly one of three, decided in `B`:
+
+  | State | Holds when                                                                                                | Word                                                 |
+  | ----- | --------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+  | Red   | pace < 0 **and** (runway < 3 months **or** the loss is not shrinking)                                     | «убыток»                                             |
+  | Amber | pace < 0, the loss shrank two months running and runway ≥ 3 months; **or** pace ≥ 0 and runway < 6 months | «выравниваемся» while losing, else «лимит на исходе» |
+  | Calm  | pace ≥ 0 and runway ≥ 6 months                                                                            | «плюс», or «без убытка» at a pace of exactly zero    |
+
+  The runway is compared exactly, so exactly 3 months is not under three and
+  exactly 6 is calm. «The loss shrank two months running» means that three full
+  months exist and the month's result (income − gross burn) rose strictly from
+  the first to the second and again to the third. With fewer than three full
+  months that is not shown, so a losing budget is red, and the sentence says
+  the trend is not visible yet. The three rows are total and exclusive: every
+  pace is below zero or not, and each half is split by one condition and its
+  negation. _(Q11: agent-proposed.)_
+
+- **EARS-745.** The result chart shall continue the cumulative net result as
+  one dashed straight line from today to the end of the limit, at most three
+  months ahead, named «если темп не изменится». At `t` months from today its
+  value is
+
+  > net result + average income × `t` − remaining × (`t` ÷ runway)
+
+  so at the end of the limit spent has grown by exactly the remaining limit,
+  approved requests included, and the line stands at −limit + the cumulative
+  income by then — the waterline's own equation (EARS-713) — and on −limit only
+  while there is no income at all. Net result + pace × `t` is **not** this
+  line: it leaves the approved requests out and stops short of −limit by
+  them. WHERE approved requests are large the line can therefore fall while
+  the pace is positive. At a runway of three months or less the line ends at
+  the end of the limit and marks it; otherwise it ends three months from today.
+  No line is drawn WHILE there is no verdict, the limit is exhausted or taken
+  by approved requests, or there is no spend to divide by. In another display
+  currency the net result and the average income are flows and remaining is a
+  stock (EARS-722), so EARS-722 item 4's first difference separates the line's
+  end from the −limit level.
+
+- **EARS-746.** The edges, the first that holds giving the answer:
+  1. no operation counts in the window (EARS-705) → no verdict, saying so;
+  2. remaining, committed, or the spend or income of an averaged month is
+     withheld → no verdict, naming which of them is missing and its currency;
+  3. no full month exists → no verdict, «нужен хотя бы один полный месяц»;
+  4. otherwise the verdict stands.
+
+  Without a verdict the band is neutral, and a limit known to be exhausted or
+  taken by approved requests is still said in it. With one:
+  - a provisional value in any figure behind it (EARS-719) marks the band
+    «предварительно» and does not remove the verdict;
+  - remaining ≤ 0 («лимит исчерпан») or remaining − committed ≤ 0 («лимит
+    занят одобренными заявками») counts as a runway of zero. No date and no
+    spend target are shown; the fix names how much the limit is short;
+  - monthly spend ≤ 0 counts as a runway without end: no date, no spend target;
+  - a single full month has nothing to be compared with, and the band says so.
+
+  In another display currency the state, the words and the dates are those of
+  `B`. Spend, income, pace and the change are flows (EARS-722 item 1); the
+  spend target and the limit's shortfall are stocks (item 2). An amount that
+  after conversion or rounding would contradict its words — a zero or opposite
+  sign, or a target on the wrong side of the present figure — is left out and
+  the words stand alone.
+
+- **EARS-747.** Colour shall carry one meaning each, always with an icon or a
+  word:
+  - the first-row tiles carry a muted semantic colour and an icon:
+    investment blue, income green, spent red, debts amber, account balances
+    teal. Zero income is **not** green: its tile is neutral and says «дохода
+    нет»;
+  - the net result's line, area, projection and badge, and the glass, follow
+    the verdict's state; the glass is blue WHILE the state is calm. Without a
+    verdict they are neutral. The badge is left out WHILE the state is calm
+    and the net result is still negative, where «плюс» would contradict it;
+  - gross spend in the monthly chart is neutral, so that in the charts red
+    and green mean only the result: a losing month red, a month with no loss
+    green.
+
 ## CRUD check (task-cycle stage 1a) — the budget limit
 
 | Op     | Supported | How                                                                                                  |
@@ -953,7 +1090,7 @@ ledger is written into the repo or the PR.
    last points match the net result and contributed (EARS-713).
 7. **Period.** Switch to «Последние 12 месяцев» and to «Этот месяц»: the URL
    carries the period, the burn and breakdown narrow; the first row, the net
-   result with its waterline, the glass and the runway do not move (EARS-715, EARS-714's note
+   result with its waterline, the verdict band, the glass and the runway do not move (EARS-715, EARS-714's note
    visible).
 8. **Where it went.** By project, by category, by counterparty: each grouping's
    lines plus «курсовой результат» add up to the period's spent; open the
@@ -985,7 +1122,8 @@ ledger is written into the repo or the PR.
     EARS-704).
 14. **The header row (§I).** At the root the first row reads investment,
     income (zero), spent, debts with «одобрено к оплате» beside them, and
-    account balances «по себестоимости»; the net result shows as «убыток»;
+    account balances «по себестоимости»; the net result carries the word of the
+    verdict's state;
     runway says «≈ N мес. при текущем темпе» and, checked by hand from the
     shown values — (remaining − committed) ÷ the higher of last month and
     the trailing average — agrees to the shown decimal or differs only by
@@ -1007,6 +1145,15 @@ ledger is written into the repo or the PR.
     re-derive; as a member without the role the control is absent
     (EARS-735, EARS-740, EARS-741, EARS-738).
 
+18. **The verdict (§J).** The band above the first row says whether the budget
+    loses or earns and how much a month, when the limit ends and what would
+    fix it. Checked by hand from the shown values: the pace is the average
+    income less the higher of last month and the average spend; the date is
+    today plus the runway; the two targets are the monthly spend and a sixth
+    of what is free. The dashed line on the result chart ends on that date
+    (EARS-742…745, EARS-747). Switch the period: nothing in the band moves.
+    Switch to $: the words, the state and the date stay (EARS-746).
+
 ### Verified by CI, not by the owner
 
 On synthetic ledgers built from spec 338's §D fixtures (no real amounts):
@@ -1022,6 +1169,13 @@ On synthetic ledgers built from spec 338's §D fixtures (no real amounts):
   by its operation, and leaving every node's spent and burn unchanged
   (EARS-739/740);
   the `node` URL fallback (EARS-730);
+
+- §J: each state with both sides of every threshold — pace at zero, runway at
+  three and at six months, the loss shrinking once, twice and with fewer than
+  three months; the date's parts of a month and its clipping; the projection
+  ending on −limit + cumulative income with approved requests; every case of
+  EARS-746, a converted amount that contradicts its words included
+  (EARS-742…746);
 
 - months and lines summing exactly to spent in `B` (EARS-702, EARS-710,
   EARS-716, EARS-718); a refund's reversal moving its month (EARS-714);
@@ -1097,8 +1251,9 @@ On synthetic ledgers built from spec 338's §D fixtures (no real amounts):
   project grouping and its drill-down); per-project budgets (EARS-338 v1).
   _(Amended 2026-12-09 by §I (#701): both are now in scope — the project
   selector (EARS-730) and budgets on any node (spec 338 EARS-351).)_
-- A forecast exhaustion date or any what-if — F5 (#342); runway is the one
-  forward-looking ratio the owner asked for.
+- Scenarios and what-if planning — F5 (#342). The end of the limit, the two
+  targets and the three-month line of §J only extend the present pace.
+  _(Amended 2026-12-15 (#704): the forecast end date was out of scope before.)_
 - The register, P&L, cash-flow, unit-cost and break-even reports — F3 (#340).
 - A limit-history screen; export (340-product open question 4); accrual
   recognition (decision 14).

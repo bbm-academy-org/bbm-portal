@@ -2206,6 +2206,11 @@ beside it as a separate labelled figure. The owner picked variant «Б» of the
 #704 header draft (2026-12-14), which shows both this way: lead reading of the
 owner's pick of variant «Б»; the owner confirms or changes it at the
 live-stand acceptance. A different answer there is folded into spec 584.
+Two more wait for the same acceptance (2026-12-15): Q11 — the thresholds and
+names of the verdict's three states (spec 584 EARS-744), shown to the owner
+beside the picked approach «Вывод словами» and neither objected to nor
+confirmed in words; Q12 — that income stops the loss but does not move the end
+of the limit (spec 584 EARS-743).
 
 **Answered on this amendment's PR (#712, 2026-12-09/10).** Q1 (a request on
 one node is its own split; history does not move), Q2 (the work period a
