@@ -8,8 +8,14 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 
-import { MonthlyBurnSvg } from '@/app/(platform)/p/(workspace)/finance/reports/budget/BudgetCharts'
-import { BudgetHeader } from '@/app/(platform)/p/(workspace)/finance/reports/budget/BudgetHeader'
+import {
+  MonthlyBurnSvg,
+  WaterlineSvg,
+} from '@/app/(platform)/p/(workspace)/finance/reports/budget/BudgetCharts'
+import {
+  BudgetHeader,
+  waterlineProps,
+} from '@/app/(platform)/p/(workspace)/finance/reports/budget/BudgetHeader'
 import { budgetScreen } from '@/app/(platform)/p/(workspace)/finance/reports/budget/budget-view'
 import type { BudgetDashboardView, BudgetFigure, BudgetVerdict, KnownVerdict } from '@/lib/finance'
 
@@ -368,6 +374,44 @@ describe('EARS-745: the projection', () => {
     expect(text(svg)).toContain('через 3 мес.≈ +1,9 млн')
     for (const label of ['янв', 'фев', 'мар']) expect(text(svg)).toContain(label)
     expect(svg.getAttribute('aria-label')).toContain('лимит за это время не закончится')
+  })
+
+  it.each([330, 480, 760, 1900])(
+    'EARS-745: at %i px the side tags stay clear of the mark of the end',
+    (width) => {
+      const host = document.createElement('div')
+      host.innerHTML = renderToStaticMarkup(
+        createElement(WaterlineSvg, {
+          ...waterlineProps(budgetScreen(dashboard({ glass: { limit: rub(4_500_000) } }))),
+          width,
+        }),
+      )
+      const texts = [...host.querySelectorAll('text')]
+      const find = (content: string) => texts.find((t) => text(t) === content)!
+      const mark = find('лимит закончится')
+      const tag = find('взносы')
+      const half = mark.getAttribute('text-anchor') === 'middle' ? 54 : 108
+      const markEnd = Number(mark.getAttribute('x')) + half
+      const lastMark = find('середина фев.') ?? mark
+      if (markEnd > Number(tag.getAttribute('x')) - 8)
+        expect(Number(tag.getAttribute('y'))).toBeGreaterThanOrEqual(
+          Number(lastMark.getAttribute('y')) + 13,
+        )
+      expect(markEnd).toBeLessThanOrEqual(width)
+    },
+  )
+
+  it('EARS-745: a figure beside a result near zero stands clear of the zero line', () => {
+    const num = (element: Element, name: string) => Number(element.getAttribute(name))
+    const near = document.createElement('div')
+    const props = waterlineProps(budgetScreen(dashboard({ verdict: CALM })))
+    const points = props.points.map((point) => ({ ...point, net: 400_000 }))
+    near.innerHTML = renderToStaticMarkup(
+      createElement(WaterlineSvg, { ...props, points, width: 1100 }),
+    )
+    const zero = near.querySelector('line[stroke="var(--muted-foreground)"]')
+    const figure = [...near.querySelectorAll('text')].find((t) => text(t) === '−4 200 000 ₽')
+    expect(num(figure!, 'y')).toBeGreaterThanOrEqual(num(zero!, 'y1') + 13)
   })
 
   it('EARS-745: is absent where there is nothing to project', () => {

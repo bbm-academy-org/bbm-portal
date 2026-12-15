@@ -1,5 +1,5 @@
 /**
- * The three states of the budget header side by side (#704): the stand's data can
+ * The states of the budget header side by side (#704): the stand's data can
  * show only one. The header the app ships (`BudgetHeader`) is rendered from
  * SYNTHETIC operations, the same made-up book as the approved frame, and put in
  * place of the stand page's own content, so the styles, fonts and width are the
@@ -41,6 +41,8 @@ const CONTRIBUTIONS: [month: string, thousands: number][] = [
   ['11', 500],
 ]
 
+const NEW_BUDGET_CONTRIBUTIONS: typeof CONTRIBUTIONS = [['12', 2_000]]
+
 /** Thousands of roubles per month, May to December; every figure on a frame is computed from them. */
 const BOOKS = {
   loss: {
@@ -61,8 +63,23 @@ const BOOKS = {
     owed: 100,
     committed: 100,
   },
+  // The budget started this month: no full month, so no verdict (EARS-746).
+  none: {
+    startsOn: '2026-12-01',
+    spend: [0, 0, 0, 0, 0, 0, 0, 100],
+    income: [],
+    owed: 0,
+    committed: 50,
+  },
 }
 type State = keyof typeof BOOKS
+type Book = {
+  startsOn?: string
+  spend: number[]
+  income: number[]
+  owed: number
+  committed: number
+}
 
 const sum = (values: number[]) => values.reduce((total, value) => total + value, 0)
 
@@ -80,17 +97,19 @@ const item = (kind: 'expense' | 'income' | 'contribution', month: string, thousa
   }) as BudgetReading['items'][number]
 
 function dashboardOf(state: State): BudgetDashboardView {
-  const book = BOOKS[state]
+  const book: Book = BOOKS[state]
+  const startsOn = book.startsOn ?? START
+  const contributions = book.startsOn === undefined ? CONTRIBUTIONS : NEW_BUDGET_CONTRIBUTIONS
   const spent = sum(book.spend) * 1_000
   const income = sum(book.income) * 1_000
-  const contributed = sum(CONTRIBUTIONS.map(([, thousands]) => thousands)) * 1_000
+  const contributed = sum(contributions.map(([, thousands]) => thousands)) * 1_000
   const owed = book.owed * 1_000
   return {
     ...buildBudgetDashboard({
       reading: {
         currency: 'RUB',
         limit: BigInt(LIMIT) * 100n,
-        startsOn: START,
+        startsOn,
         spent: rub(spent),
         remaining: rub(LIMIT - spent),
         contributed: rub(contributed),
@@ -110,15 +129,17 @@ function dashboardOf(state: State): BudgetDashboardView {
         cashAtCost: rub(contributed + income - spent + owed),
         breakdown: { projects: [], exchangeResult: rub(0) },
         reconciles: true,
-        firstOperationOn: START,
+        firstOperationOn: startsOn,
         provisional: null,
         opaque: [],
         items: [
           ...MONTHS.flatMap((month, index) => [
-            item('expense', month, book.spend[index]!),
-            ...(book.income[index] === 0 ? [] : [item('income', month, book.income[index]!)]),
+            ...(book.spend[index] === 0 ? [] : [item('expense', month, book.spend[index]!)]),
+            ...((book.income[index] ?? 0) === 0
+              ? []
+              : [item('income', month, book.income[index]!)]),
           ]),
-          ...CONTRIBUTIONS.map(([month, thousands]) => item('contribution', month, thousands)),
+          ...contributions.map(([month, thousands]) => item('contribution', month, thousands)),
         ],
       },
       committed: rub(book.committed * 1_000),

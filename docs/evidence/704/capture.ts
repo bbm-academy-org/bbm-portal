@@ -1,6 +1,7 @@
 /**
  * The #704 acceptance capture: signs in as the stand's plain member, checks that
- * nothing on «Бюджет BBM» runs off the page at any width, and writes the frames.
+ * nothing on «Бюджет BBM» runs off the page or out of its card at any width, that
+ * no two labels of a chart overlap, and writes the frames.
  *
  * Credentials come from the environment (`E2E_MEMBER_USERNAME`,
  * `E2E_MEMBER_PASSWORD`, `E2E_IDP_HOST`) and are never written here.
@@ -47,25 +48,64 @@ async function main() {
     await hideBadge()
     for (const width of WIDTHS) {
       await page.setViewportSize({ width, height: heightOf(width) })
-      await page.getByTestId('budget-waterline').locator('svg:visible').waitFor()
+      // A chart is redrawn after its box is measured: nothing is read before both
+      // charts stand at the size of their box.
+      await page.waitForFunction(() =>
+        ['budget-waterline', 'budget-monthly'].every((id) => {
+          const box = document.querySelector(`[data-testid="${id}"]`)!
+          const drawn = box.querySelector('svg')!.viewBox.baseVal
+          const { width, height } = box.getBoundingClientRect()
+          return Math.abs(drawn.width - width) <= 1 && Math.abs(drawn.height - height) <= 1
+        }),
+      )
+      await page.waitForTimeout(300)
       const bad = await page.evaluate(() => {
         const out: string[] = []
         const root = document.documentElement
         if (root.scrollWidth > root.clientWidth) out.push(`page ${root.scrollWidth}`)
         // Every text of the header and the charts stays inside its own card.
         for (const card of document.querySelectorAll(
-          '[data-testid="budget-money"] > *, main section section',
+          '[data-testid="budget-money"] > *, main section',
         )) {
           const edge = card.getBoundingClientRect().right + 0.5
-          for (const node of card.querySelectorAll('span, dd, dt, p, text')) {
+          for (const node of card.querySelectorAll('span, b, h2, h3, dd, dt, p, text')) {
             const box = node.getBoundingClientRect()
             if (box.width > 0 && box.right > edge) out.push(node.textContent?.slice(0, 40) ?? '')
           }
         }
+        for (const svg of document.querySelectorAll('main svg[role="img"]')) {
+          const texts = [...svg.querySelectorAll('text')].map((node) => ({
+            text: node.textContent ?? '',
+            box: node.getBoundingClientRect(),
+          }))
+          texts.forEach((a, i) => {
+            for (const b of texts.slice(i + 1))
+              if (
+                Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left) > 0.5 &&
+                // line boxes of 11 px text carry about 3 px of air
+                Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top) > 3
+              )
+                out.push(`«${a.text}» over «${b.text}»`)
+          })
+        }
         return out
       })
+      const tiles = await page.evaluate(() =>
+        [...document.querySelectorAll('[data-testid="budget-money"] > *')].map((tile) =>
+          Math.round(
+            tile.getBoundingClientRect().right -
+              Math.max(
+                ...[...tile.querySelectorAll('[data-headline]')].map(
+                  (s) => s.getBoundingClientRect().right,
+                ),
+              ),
+          ),
+        ),
+      )
       overflowing += bad.length
-      console.log(`${query || 'RUB'} ${width}: ${bad.length === 0 ? 'fits' : bad.join(' | ')}`)
+      console.log(
+        `${query || 'RUB'} ${width}: ${bad.length === 0 ? 'fits' : bad.join(' | ')}; px right of the figure in each tile: ${tiles.join(' ')}`,
+      )
       if (query !== '' || !CAPTURED.has(width)) continue
       for (const theme of ['light', 'dark']) {
         await page.evaluate(

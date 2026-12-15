@@ -102,7 +102,9 @@ function Level({
  *   the vessel and its legend — sits under it. A card at least 28rem wide (only
  *   ever the full row below `lg`; from `lg` the card is ≤ 26rem) puts the
  *   instrument beside the headline instead, both starting at the top line, so
- *   the row reads figure · vessel · levels from left to right;
+ *   the row reads figure · vessel · levels from left to right. The instrument
+ *   keeps 16rem there, so a long line under the figure wraps instead of pushing
+ *   the levels out of the card;
  * - the vessel keeps a beaker's proportion: about a third of the card's width,
  *   88–128 px, as tall as the row leaves it (220 px floor). The card itself
  *   never grows wide — the pair grid caps its track (`PAIR_GRID`);
@@ -145,7 +147,7 @@ export function BudgetGlass({
       <div
         className={cn(
           'grid flex-1 grid-rows-[auto_minmax(220px,1fr)] gap-y-5',
-          '@md:grid-cols-[auto_minmax(0,1fr)] @md:grid-rows-[minmax(220px,1fr)] @md:gap-x-10',
+          '@md:grid-cols-[minmax(9.5rem,auto)_minmax(16rem,1fr)] @md:grid-rows-[minmax(220px,1fr)] @md:gap-x-10',
         )}
       >
         <div data-testid="budget-glass-headline">{headline}</div>

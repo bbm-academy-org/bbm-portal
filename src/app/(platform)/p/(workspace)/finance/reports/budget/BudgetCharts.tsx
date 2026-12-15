@@ -483,7 +483,7 @@ export function WaterlineSvg({
   // The current figure stands by its point where the marks leave it room; the
   // headline above says it anyway.
   const netRoom = line === null ? 0 : marksEnd ? distance : band * line.monthLabels.length
-  const netLabel =
+  const netPlace =
     line === null || iw < WIDE_PLOT
       ? null
       : netRoom >= NET_ROOM
@@ -496,10 +496,16 @@ export function WaterlineSvg({
           ? { x: line.x1 - 10, y: line.y1 + 18, anchor: 'end' as const }
           : null
 
-  // On a phone «лимит закончится» runs over the side tags' column: they start under it.
+  // A result near zero would set the figure on the zero line: it goes under it.
+  const netLabel =
+    netPlace !== null && netPlace.y > y(0) - 4 && netPlace.y < y(0) + 14
+      ? { ...netPlace, y: y(0) + 14 }
+      : netPlace
+
+  // On a narrow chart «лимит закончится» reaches the side tags' column: they start under it.
   const endReach =
     line === null || !marksEnd ? 0 : (endCentred ? line.x2 : line.x1 + 5 + END_HALF) + END_HALF
-  const tagsFrom = endReach > right + 12 ? (iw >= WIDE_PLOT ? 56 : 42) : 14
+  const tagsFrom = endReach > right + 4 ? (iw >= WIDE_PLOT ? 56 : 42) : 14
 
   const tags = [
     last?.contributed != null
@@ -573,8 +579,9 @@ export function WaterlineSvg({
       {area !== '' && (
         <path d={area} fill="var(--state-solid)" style={{ opacity: 'var(--state-area)' }} />
       )}
-      {line !== null && (
+      {line !== null && line.value < 0 && (
         <path
+          data-series="projection-area"
           d={`M${line.x1},${y(0)} L${line.x1},${line.y1} L${line.x2},${line.y2} L${line.x2},${y(0)} Z`}
           fill="var(--state-solid)"
           style={{ opacity: 'var(--state-ahead)' }}

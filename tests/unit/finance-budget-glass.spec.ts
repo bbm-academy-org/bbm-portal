@@ -65,7 +65,8 @@ describe('BudgetGlass composition', () => {
     const root = doc.querySelector('[data-testid="budget-glass"]')!
     expect(root.className).toContain('@container')
     const grid = doc.querySelector('[data-testid="budget-glass-headline"]')!.parentElement!
-    expect(grid.className).toContain('@md:grid-cols-[auto_minmax(0,1fr)]')
+    // the instrument keeps its room beside a long line under the headline (#704)
+    expect(grid.className).toContain('@md:grid-cols-[minmax(9.5rem,auto)_minmax(16rem,1fr)]')
     expect(grid.className).not.toMatch(/(^|\s)(sm|md|lg|xl|2xl):/)
   })
 
