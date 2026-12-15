@@ -19,7 +19,9 @@ import {
   type DisplayAmount,
   type DisplayStep,
 } from './display-currency'
-import type { BudgetFigure, BudgetItem, BudgetReading, CbrMark } from './replay'
+import { addFigures as add, negateFigure as negate, roundHalfAwayFromZero } from './figures'
+import type { BudgetFigure, BudgetItem, BudgetReading } from './replay'
+import { buildBudgetVerdict, type BudgetVerdict, type VerdictSide } from './verdict'
 
 // ── the period (EARS-715) ────────────────────────────────────────────────────
 
@@ -198,6 +200,8 @@ export type BudgetDashboard = {
   }
   /** EARS-733 — income − spent: a loss while negative. */
   netResult: BudgetFigure
+  /** EARS-742…746 — decided in `B`, its amounts in `D`; the period selector does not move it. */
+  verdict: BudgetVerdict
   money: {
     contributed: BudgetFigure
     income: BudgetFigure
@@ -262,48 +266,6 @@ function aggregateStart(reading: BudgetReading): BudgetFigure {
     : { status: 'withheld', currencies: [...reading.opaque] }
 }
 
-function mergeMarks(a: CbrMark | undefined, b: CbrMark | undefined): CbrMark | undefined {
-  if (a === undefined) return b
-  if (b === undefined) return a
-  const merged: CbrMark = { amount: a.amount + b.amount, items: a.items + b.items, of: a.of + b.of }
-  const dates = new Set([a.rateDate, b.rateDate].filter((date) => date !== undefined))
-  if (dates.size === 1) merged.rateDate = [...dates][0]
-  return merged
-}
-
-function add(a: BudgetFigure, b: BudgetFigure): BudgetFigure {
-  if (a.status === 'known' && b.status === 'known') {
-    const cbr = mergeMarks(a.cbr, b.cbr)
-    const amount = a.amount + b.amount
-    return cbr === undefined ? { status: 'known', amount } : { status: 'known', amount, cbr }
-  }
-  const currencies = new Set([
-    ...(a.status === 'withheld' ? a.currencies : []),
-    ...(b.status === 'withheld' ? b.currencies : []),
-  ])
-  const noRateOn = new Set([
-    ...(a.status === 'withheld' ? (a.noRateOn ?? []) : []),
-    ...(b.status === 'withheld' ? (b.noRateOn ?? []) : []),
-  ])
-  const withheld = { status: 'withheld' as const, currencies: [...currencies].sort() }
-  return noRateOn.size === 0 ? withheld : { ...withheld, noRateOn: [...noRateOn].sort() }
-}
-
-function negate(a: BudgetFigure): BudgetFigure {
-  if (a.status !== 'known') return a
-  return a.cbr === undefined
-    ? { status: 'known', amount: -a.amount }
-    : { status: 'known', amount: -a.amount, cbr: { ...a.cbr, amount: -a.cbr.amount } }
-}
-
-function roundHalfAwayFromZero(numerator: bigint, denominator: bigint): bigint {
-  const negative = numerator < 0n !== denominator < 0n
-  const n = numerator < 0n ? -numerator : numerator
-  const d = denominator < 0n ? -denominator : denominator
-  const rounded = (2n * n + d) / (2n * d)
-  return negative ? -rounded : rounded
-}
-
 /** Tenths as «12,3» — the one-decimal display of spec 584. */
 function tenths(value: bigint): string {
   const negative = value < 0n
@@ -349,7 +311,9 @@ const isSpend = (item: BudgetItem) => item.kind === 'expense' || item.kind === '
 
 // ── the read model ───────────────────────────────────────────────────────────
 
-function buildInOneCurrency(input: BudgetDashboardInput): Omit<BudgetDashboard, 'display'> {
+type OneCurrency = Omit<BudgetDashboard, 'display' | 'verdict'>
+
+function buildInOneCurrency(input: BudgetDashboardInput): OneCurrency {
   const { reading, today, names } = input
   const { startsOn } = reading
   const AGG = aggregateStart(reading)
@@ -725,6 +689,26 @@ function difference(left: BudgetFigure[], right: BudgetFigure[]): bigint | null 
   return l.amount === r.amount ? null : l.amount - r.amount
 }
 
+const verdictSide = (dashboard: OneCurrency): VerdictSide => ({
+  months: dashboard.months,
+  netResult: dashboard.netResult,
+  remaining: dashboard.glass.remaining,
+  free: dashboard.runway.free,
+})
+
+function verdictOf(base: OneCurrency, shown: VerdictSide): BudgetVerdict {
+  return buildBudgetVerdict({
+    today: base.today,
+    empty: base.empty,
+    averagedMonths: base.runway.averagedMonths,
+    committed: base.runway.committed,
+    provisional: base.runway.provisional,
+    waterline: base.waterline,
+    base: verdictSide(base),
+    shown,
+  })
+}
+
 export function buildBudgetDashboard(input: BudgetDashboardInput): BudgetDashboard {
   const base = buildInOneCurrency(input)
   const { reading, display, today } = input
@@ -733,6 +717,7 @@ export function buildBudgetDashboard(input: BudgetDashboardInput): BudgetDashboa
   if (display === undefined || display.currency === B) {
     return {
       ...base,
+      verdict: verdictOf(base, verdictSide(base)),
       display: {
         currency: B,
         converted: false,
@@ -813,8 +798,10 @@ export function buildBudgetDashboard(input: BudgetDashboardInput): BudgetDashboa
       slot: exact.lines.find((candidate) => candidate.key === line.key)?.slot ?? null,
     })),
   })
+  const free = stock(base.runway.free)
   return {
     ...converted,
+    verdict: verdictOf(base, { ...verdictSide(converted), free }),
     breakdown: {
       project: slotsFrom(converted.breakdown.project, base.breakdown.project),
       category: slotsFrom(converted.breakdown.category, base.breakdown.category),
@@ -834,7 +821,7 @@ export function buildBudgetDashboard(input: BudgetDashboardInput): BudgetDashboa
       avgNet: converted.runway.avgNet,
       last: converted.runway.last,
       committed: converted.runway.committed,
-      free: stock(base.runway.free),
+      free,
     },
     money: { ...money, reconciles: base.money.reconciles, paidOut },
     waterlineNote: 'rate',

@@ -167,6 +167,11 @@ export function monthName(month: string): string {
   return MONTHS_NOMINATIVE[Number(month.slice(5, 7)) - 1] ?? month
 }
 
+/** `2026-03` → «марта». */
+export function monthGenitive(month: string): string {
+  return MONTHS_GENITIVE[Number(month.slice(5, 7)) - 1] ?? month
+}
+
 /** The averaged months as «сен–ноя». */
 export function monthRange(months: readonly string[]): string {
   if (months.length === 0) return ''
