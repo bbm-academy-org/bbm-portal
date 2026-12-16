@@ -96,7 +96,7 @@ export function ArticleCell({ line }: { line: LineId }) {
           aria-label={`Добавить примечание: ${name}`}
           title="Добавить примечание"
           onClick={() => setEditing('')}
-          className={cn('mt-0.5 text-ink-3 hover:text-ink-1 max-md:size-11', ON_ROW)}
+          className={cn('mt-0.5 text-ink-3 hover:text-ink-1 max-md:-mt-1.5 max-md:size-11', ON_ROW)}
         >
           <MessageSquarePlusIcon aria-hidden />
         </Button>
@@ -111,7 +111,7 @@ export function ArticleCell({ line }: { line: LineId }) {
             document.getElementById('add-line')?.focus()
             send({ type: 'remove', line })
           }}
-          className={cn('mt-0.5 text-ink-3 hover:text-neg max-md:size-11', ON_ROW)}
+          className={cn('mt-0.5 text-ink-3 hover:text-neg max-md:-mt-1.5 max-md:size-11', ON_ROW)}
         >
           <Trash2Icon aria-hidden />
         </Button>

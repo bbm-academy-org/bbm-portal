@@ -72,7 +72,7 @@ const TABLE = cn(
   '[&_tfoot_td:nth-child(3)]:text-right [&_tfoot_td:nth-child(4)]:text-right',
   // The kit's widths add up to more than a laptop has, and the fields would scroll away.
   'md:[&_table]:min-w-[46rem]!',
-  'md:[&_:is(th,td):nth-child(1)]:w-[28%]! md:[&_:is(th,td):nth-child(2)]:w-[24%]! md:[&_:is(th,td):nth-child(3)]:w-[17%]! md:[&_:is(th,td):nth-child(4)]:w-[12%]! md:[&_:is(th,td):nth-child(5)]:w-[19%]!',
+  'md:[&_:is(th,td):nth-child(1)]:w-[31%]! md:[&_:is(th,td):nth-child(2)]:w-[21%]! md:[&_:is(th,td):nth-child(3)]:w-[17%]! md:[&_:is(th,td):nth-child(4)]:w-[12%]! md:[&_:is(th,td):nth-child(5)]:w-[19%]!',
   'min-[106.25rem]:[&_:is(th,td):nth-child(1)]:w-[25%]! min-[106.25rem]:[&_:is(th,td):nth-child(2)]:w-[35%]! min-[106.25rem]:[&_:is(th,td):nth-child(3)]:w-[14%]! min-[106.25rem]:[&_:is(th,td):nth-child(4)]:w-[10%]! min-[106.25rem]:[&_:is(th,td):nth-child(5)]:w-[16%]!',
   // On a phone every row is a card: the name, the slider, then both fields.
   'max-md:[&_:is(table,tbody,tfoot)]:block max-md:[&_thead]:hidden',

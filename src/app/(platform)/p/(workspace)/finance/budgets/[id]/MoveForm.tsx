@@ -123,7 +123,7 @@ export function MoveForm() {
         <form
           onSubmit={form.handleSubmit(submit)}
           aria-label="Переместить деньги"
-          className="grid items-end gap-x-3 gap-y-2 md:grid-cols-[190px_minmax(0,1fr)_minmax(0,1fr)_auto] min-[106.25rem]:grid-cols-[230px_minmax(0,300px)_minmax(0,300px)_auto_minmax(0,1fr)] max-md:[&_[data-slot=button]:not([data-size=xs])]:h-11 max-md:[&_[data-slot=input-group]]:h-11 max-md:[&_[data-slot=select-trigger]]:h-11! md:[&_[data-slot=input-group]]:h-9 md:[&_[data-slot=select-trigger]]:h-9!"
+          className="grid items-end gap-x-3 gap-y-2 md:grid-cols-[190px_minmax(0,1fr)_minmax(0,1fr)_auto] min-[106.25rem]:grid-cols-[230px_minmax(0,300px)_minmax(0,300px)_auto_minmax(0,1fr)] max-md:[&_[data-slot=button]:not([data-size=xs])]:h-11 max-md:[&_[data-slot=input-group]]:h-11 max-md:[&_[role=combobox]]:h-11! md:[&_[data-slot=input-group]]:h-9 md:[&_[role=combobox]]:h-9!"
         >
           <FormField
             control={form.control}

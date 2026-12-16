@@ -9,13 +9,14 @@ import {
   type MoveSide,
 } from '@/lib/finance/approval/moves'
 import { Button } from '@/ui/button'
+import { cn } from '@/ui/utils'
 
 import { useBoard } from './board-context'
 
 /**
  * The last move, whichever control made it: both sides before and after (EARS-1007), and
- * its undo. It stands under the ribbon and stays at the edge of the window while the table
- * is scrolled. It has its place before the first move too, and one line for each side, so a
+ * its undo. It stands under the ribbon and, once there is a move, stays at the edge of the
+ * window; before that it covers nothing below the fold. It has its place before the first move too, and one line for each side, so a
  * move never pushes the rows from under the pointer.
  */
 export function MoveLine() {
@@ -46,7 +47,10 @@ export function MoveLine() {
     <div
       role="group"
       aria-label="Последнее перемещение"
-      className="sticky top-14 bottom-2 z-5 grid min-h-[78px] grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-5 rounded-lg border border-line bg-panel px-3.5 py-2 text-13 text-ink-1 tabular-nums shadow-sm md:top-2 md:px-5 lg:min-h-12 lg:grid-cols-[17rem_minmax(0,24rem)_minmax(0,24rem)_auto] lg:justify-start"
+      className={cn(
+        lastMove !== null && 'bottom-2',
+        'sticky top-14 z-5 grid min-h-[78px] grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-3 rounded-lg border border-line bg-panel px-3.5 py-2 text-13 text-ink-1 tabular-nums shadow-sm md:top-2 md:gap-x-5 md:px-5 lg:min-h-12 lg:grid-cols-[17rem_minmax(0,24rem)_minmax(0,24rem)_auto] lg:justify-start',
+      )}
     >
       <p role="status" className="sr-only">
         {heard}
@@ -69,7 +73,7 @@ export function MoveLine() {
         </span>
       ) : (
         [lastMove.sides.from, lastMove.sides.to].map(({ place, before, after }, index) => (
-          <span key={index} aria-hidden className="flex min-w-0 max-lg:col-start-1">
+          <span key={index} aria-hidden className="flex min-w-0 max-lg:col-start-1 max-md:text-12">
             <span className="truncate" title={nameOf(place)}>
               {nameOf(place)}
             </span>

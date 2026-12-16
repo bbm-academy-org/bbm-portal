@@ -58,8 +58,10 @@ export function OutsideSpending({
             key={id ?? 'none'}
             className="flex min-h-10 flex-wrap items-center gap-x-4 gap-y-1 border-t border-line py-1.5 first:border-t-0"
           >
-            <span className="min-w-0 flex-1 break-words text-ink-1 max-md:basis-full">{name}</span>
-            <span className="text-12 text-ink-2 tabular-nums">
+            <span className="min-w-0 flex-1 break-words text-ink-1 max-[106.24rem]:basis-full">
+              {name}
+            </span>
+            <span className="text-12 text-ink-2 tabular-nums max-[106.24rem]:flex-1">
               потрачено {spendingText(taken.spent, money)}, обещано{' '}
               {spendingText(taken.promised, money)}
             </span>
