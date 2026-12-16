@@ -316,10 +316,14 @@ test.describe('the draft board of a budget (spec 746 §A, #767)', () => {
       await page.keyboard.press('Enter')
       const option = page.getByRole('option', { name })
       await expect(option).toBeVisible()
+      // The select moves its focus a moment after the key, so every step is waited for.
+      const options = page.getByRole('option')
+      const at = (await options.allInnerTexts()).findIndex((text) => plain(text).includes(name))
       await page.keyboard.press('Home')
-      for (let presses = 0; presses < 80; presses++) {
-        if (await option.evaluate((element) => element === document.activeElement)) break
+      await expect(options.first()).toBeFocused()
+      for (let index = 1; index <= at; index++) {
         await page.keyboard.press('ArrowDown')
+        await expect(options.nth(index)).toBeFocused()
       }
       await expect(option).toBeFocused()
       await page.keyboard.press('Enter')

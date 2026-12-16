@@ -283,7 +283,7 @@ function DraftBoardScreen({
           {refusal !== null && (
             <Alert variant="destructive">
               <AlertTitle>Черновик не сохранён</AlertTitle>
-              <AlertDescription className="text-neg">
+              <AlertDescription className="text-neg!">
                 <p>{refusal.message}</p>
                 {refusal.stale && (
                   <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
