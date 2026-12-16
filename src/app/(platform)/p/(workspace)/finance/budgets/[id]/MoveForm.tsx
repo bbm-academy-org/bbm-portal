@@ -63,7 +63,11 @@ export function PlaceSelect({
       </SelectTrigger>
       <SelectContent position="popper" className="max-w-[calc(100vw-1.5rem)]">
         {places.map((place) => (
-          <SelectItem key={placeKey(place)} value={placeKey(place)}>
+          <SelectItem
+            key={placeKey(place)}
+            value={placeKey(place)}
+            className="*:[span]:last:min-w-0"
+          >
             <span className="flex min-w-0" title={nameOf(place)}>
               <span className="truncate">{nameOf(place)}</span>
               <span className="shrink-0 whitespace-pre tabular-nums">
