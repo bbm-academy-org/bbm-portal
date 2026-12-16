@@ -5,7 +5,7 @@ import React from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { z } from 'zod'
 
-import { moveMoney, shortageText, undoLastMove, type Place } from '@/lib/finance/approval/moves'
+import { moveMoney, shortageText, type Place } from '@/lib/finance/approval/moves'
 import { Button } from '@/ui/button'
 import { Form, FormControl, FormField, FormItem, FormLabel } from '@/ui/form'
 import {
@@ -31,9 +31,12 @@ export function PlaceSelect({
   places,
   onChange,
   className,
+  ...control
 }: {
-  /** Given by the `FormControl` around it, where there is one. */
+  /** These three are given by the `FormControl` around it, where there is one. */
   id?: string
+  'aria-describedby'?: string
+  'aria-invalid'?: React.AriaAttributes['aria-invalid']
   value: Place
   places: Place[]
   onChange: (place: Place) => void
@@ -48,7 +51,7 @@ export function PlaceSelect({
         if (place !== undefined) onChange(place)
       }}
     >
-      <SelectTrigger id={id} className={cn('w-full min-w-0', className)}>
+      <SelectTrigger id={id} {...control} className={cn('w-full min-w-0', className)}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent position="popper">
@@ -77,11 +80,10 @@ const schemaOf = (precision: number) =>
   })
 type Values = z.infer<ReturnType<typeof schemaOf>>
 
-/** «Переместить / Откуда / Куда»: any move without dragging, and the last one undone. */
+/** «Переместить / Откуда / Куда»: any move without dragging. */
 export function MoveForm() {
   const { state, send, money, nameOf } = useBoard()
   const { board } = state
-  const [undoRefusal, setUndoRefusal] = React.useState<string | null>(null)
   const schema = React.useMemo(() => schemaOf(money.precision), [money.precision])
   const form = useForm<Values>({
     resolver: zodResolver(schema),
@@ -109,26 +111,14 @@ export function MoveForm() {
   const shortage = result !== null && !result.ok ? shortageText(result.shortage, words) : null
 
   const submit = () => {
-    setUndoRefusal(null)
     if (!result?.ok || amount === null) return
     send({ type: 'move', move: { from: source, to: destination, amount } })
     setTyped('')
     form.setFocus('amount')
   }
-  const undo = () => {
-    const back = undoLastMove(board)
-    if (back === null) return
-    if (back.ok) {
-      send({ type: 'undo' })
-      setUndoRefusal(null)
-    } else {
-      setUndoRefusal(shortageText(back.shortage, words).message)
-    }
-    form.setFocus('amount')
-  }
 
   return (
-    <div className="flex flex-col gap-3 border-t border-line pt-3.5">
+    <div className="border-t border-line pt-3.5">
       <Form {...form}>
         <form
           onSubmit={form.handleSubmit(submit)}
@@ -236,22 +226,6 @@ export function MoveForm() {
           </div>
         </form>
       </Form>
-      {board.lastMove !== null && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-13 text-ink-1">
-          <span role="status">
-            Последнее перемещение: {money.text(board.lastMove.amount)} из «
-            {nameOf(board.lastMove.from)}» в «{nameOf(board.lastMove.to)}»
-          </span>
-          <Button type="button" variant="outline" size="sm" className="max-md:h-11" onClick={undo}>
-            Отменить
-          </Button>
-          {undoRefusal !== null && (
-            <span role="alert" className="text-neg">
-              Отменить нельзя. {undoRefusal}
-            </span>
-          )}
-        </div>
-      )}
     </div>
   )
 }

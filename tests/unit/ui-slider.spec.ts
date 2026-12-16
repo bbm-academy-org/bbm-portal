@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { createElement as h, useState } from 'react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { Slider, SliderInput, SliderReadout } from '@/ui/slider'
 
@@ -141,6 +141,42 @@ describe('the track of the slider', () => {
     }
   })
 
+  it('a thumb held off its centre stays until the pointer really moves, then goes with it', () => {
+    const width = vi
+      .spyOn(HTMLElement.prototype, 'offsetWidth', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        return { slider: 1_218, 'slider-thumb': 18 }[this.dataset.slot ?? ''] ?? 0
+      })
+    /** The way of the thumb is 1,200 pixels: the thumb at 425 stands at 434 of the root. */
+    const hold = (slider: HTMLElement, from: number, to: number[]) => {
+      const root = slider.closest<HTMLElement>('[data-slot="slider"]')!
+      root.getBoundingClientRect = () => ({ left: 0, width: 1_218, top: 0, height: 28 }) as DOMRect
+      for (const target of [root, slider]) {
+        Object.assign(target, {
+          setPointerCapture: () => {},
+          hasPointerCapture: () => true,
+          releasePointerCapture: () => {},
+        })
+      }
+      const at = (type: string, clientX: number) =>
+        act(() => {
+          slider.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX }))
+        })
+      at('pointerdown', from)
+      for (const x of to) at('pointermove', x)
+      at('pointerup', to.at(-1) ?? from)
+    }
+    try {
+      hold(show({ start: 425n }), 441, [442, 440])
+      expect(onValueChange).not.toHaveBeenCalled()
+      cleanup()
+      hold(show({ start: 425n }), 441, [442, 471])
+      expect(onValueChange.mock.calls).toEqual([[455n]])
+    } finally {
+      width.mockRestore()
+    }
+  })
+
   it('a drag stops at the reach and is committed once', () => {
     press(show({ reach: 785n }), 500, [700, 900, 1_100])
     expect(onValueChange.mock.calls).toEqual([[500n], [700n], [785n]])
@@ -217,47 +253,55 @@ describe('what the slider announces', () => {
 })
 
 describe('the field beside the slider', () => {
-  const onCommit = vi.fn<(typed: string) => boolean>()
-  function field(accepted: boolean, value = '420 000') {
-    onCommit.mockReset().mockReturnValue(accepted)
-    render(h(SliderInput, { label: 'Контент, сумма', value, suffix: '₽', onCommit }))
-    return screen.getByRole('textbox') as HTMLInputElement
-  }
+  const onCommit = vi.fn<(typed: string) => void>()
+  const onGiveUp = vi.fn()
+  beforeEach(() => {
+    onCommit.mockReset()
+    onGiveUp.mockReset()
+  })
+  const element = (refused?: string) =>
+    h(SliderInput, {
+      label: 'Контент, сумма',
+      value: '420 000',
+      refused,
+      suffix: '₽',
+      onCommit,
+      onGiveUp,
+    })
+  const input = () => screen.getByRole<HTMLInputElement>('textbox')
 
   it('hands over what was typed on Enter or on leaving, once', () => {
-    const input = field(true)
-    fireEvent.change(input, { target: { value: '430 000' } })
-    fireEvent.keyDown(input, { key: 'Enter' })
-    fireEvent.blur(input)
+    render(element())
+    fireEvent.change(input(), { target: { value: '430 000' } })
+    fireEvent.keyDown(input(), { key: 'Enter' })
+    fireEvent.blur(input())
     expect(onCommit.mock.calls).toEqual([['430 000']])
-    expect(input.value).toBe('420 000')
+    expect(input().value).toBe('420 000')
   })
 
-  it('keeps what was typed when it is refused; Escape brings the amount back', () => {
-    const input = field(false)
-    fireEvent.change(input, { target: { value: '9 000 000' } })
-    fireEvent.blur(input)
-    expect(input.value).toBe('9 000 000')
-    expect(input.getAttribute('aria-invalid')).toBe('true')
-    fireEvent.keyDown(input, { key: 'Escape' })
-    expect(input.value).toBe('420 000')
-    expect(input.getAttribute('aria-invalid')).toBeNull()
+  it('shows a refused text as an error only while its owner keeps it', () => {
+    const { rerender } = render(element('9 000 000'))
+    expect(input().value).toBe('9 000 000')
+    expect(input().getAttribute('aria-invalid')).toBe('true')
+    rerender(element())
+    expect(input().value).toBe('420 000')
+    expect(input().getAttribute('aria-invalid')).toBeNull()
   })
 
-  it('a refused text gives way when the value is set another way', () => {
-    onCommit.mockReset().mockReturnValue(false)
-    const props = { label: 'X', onCommit }
-    const { rerender } = render(h(SliderInput, { ...props, value: '1' }))
-    const input = screen.getByRole('textbox') as HTMLInputElement
-    fireEvent.change(input, { target: { value: '9' } })
-    fireEvent.keyDown(input, { key: 'Enter' })
-    rerender(h(SliderInput, { ...props, value: '5' }))
-    expect(input.value).toBe('5')
-    expect(input.getAttribute('aria-invalid')).toBeNull()
+  it('leaving a refused text says nothing again; Enter asks again; Escape gives it up', () => {
+    render(element('9 000 000'))
+    fireEvent.blur(input())
+    expect(onCommit).not.toHaveBeenCalled()
+    fireEvent.keyDown(input(), { key: 'Enter' })
+    expect(onCommit.mock.calls).toEqual([['9 000 000']])
+    expect(onGiveUp).not.toHaveBeenCalled()
+    fireEvent.keyDown(input(), { key: 'Escape' })
+    expect(onGiveUp).toHaveBeenCalledTimes(1)
   })
 
   it('a field nobody typed in changes nothing', () => {
-    fireEvent.blur(field(true))
+    render(element())
+    fireEvent.blur(input())
     expect(onCommit).not.toHaveBeenCalled()
   })
 })

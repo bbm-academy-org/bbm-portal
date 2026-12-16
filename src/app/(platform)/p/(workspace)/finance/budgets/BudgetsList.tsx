@@ -29,6 +29,16 @@ export function BudgetsList({
 }) {
   const columns = React.useMemo<ColumnDef<BudgetRow>[]>(() => {
     const money = (row: BudgetRow) => moneyOf(row.currency, precisions[row.currency] ?? 2)
+    const totalOf = (row: BudgetRow) => {
+      const total = row.draft?.total ?? row.limit
+      return total === null ? '—' : <Amount size="s" text={money(row).text(BigInt(total))} />
+    }
+    const restOf = (row: BudgetRow) =>
+      row.draft === null ? (
+        '—'
+      ) : (
+        <Amount size="s" text={money(row).text(BigInt(row.draft.undistributed))} />
+      )
     const wide = { className: 'max-lg:hidden' }
     const figure = 'text-right max-sm:hidden [&>div]:justify-end'
     return [
@@ -40,7 +50,7 @@ export function BudgetsList({
           <div className="flex flex-col gap-0.5">
             <Link
               href={`/p/finance/budgets/${row.id}`}
-              className="line-clamp-2 rounded-sm font-medium break-words whitespace-normal text-ink-1 underline-offset-2 group-hover/row:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:text-brand"
+              className="rounded-sm sm:line-clamp-2 font-medium break-words whitespace-normal text-ink-1 underline-offset-2 group-hover/row:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:text-brand"
             >
               {row.name}
             </Link>
@@ -50,6 +60,12 @@ export function BudgetsList({
             <span className="truncate text-12 text-ink-3 lg:hidden">
               {periodText(row.startsOn, row.endsOn)}
             </span>
+            <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 text-13 sm:hidden">
+              <dt className="text-ink-2">Сумма</dt>
+              <dd className="text-right">{totalOf(row)}</dd>
+              <dt className="text-ink-2">Не распределено</dt>
+              <dd className="text-right">{restOf(row)}</dd>
+            </dl>
             <span className="mt-1 sm:hidden">
               <StateChip state={row.state} />
             </span>
@@ -82,22 +98,14 @@ export function BudgetsList({
         header: 'Сумма',
         size: 150,
         meta: { className: figure },
-        cell: ({ row: { original: row } }) => {
-          const total = row.draft?.total ?? row.limit
-          return total === null ? '—' : <Amount size="s" text={money(row).text(BigInt(total))} />
-        },
+        cell: ({ row: { original: row } }) => totalOf(row),
       },
       {
         id: 'undistributed',
         header: 'Не распределено',
         size: 150,
         meta: { className: figure },
-        cell: ({ row: { original: row } }) =>
-          row.draft === null ? (
-            '—'
-          ) : (
-            <Amount size="s" text={money(row).text(BigInt(row.draft.undistributed))} />
-          ),
+        cell: ({ row: { original: row } }) => restOf(row),
       },
     ]
   }, [precisions])

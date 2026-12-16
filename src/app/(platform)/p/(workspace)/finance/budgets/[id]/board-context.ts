@@ -16,6 +16,8 @@ export type Board = {
   nameOf: (place: Place) => string
   /** The article's number, the same in every view; null for «Не распределено». */
   numberOf: (place: Place) => number | null
+  /** The article went to the archive after the line was added. */
+  archived: (line: LineId) => boolean
   spendingOf: (line: LineId) => ArticleMoneyView | null
 }
 

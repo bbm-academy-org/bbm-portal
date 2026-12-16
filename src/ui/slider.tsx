@@ -15,7 +15,9 @@ import { cn } from '@/ui/utils'
  *  - an arrow moves exactly one step also from an amount off the grid of steps, which the
  *    primitive would round;
  *  - the pointer is counted along the track the thumb travels: the primitive counts it
- *    along the whole root, so a press on a thumb standing at an end would move it.
+ *    along the whole root, so a press on a thumb standing at an end would move it;
+ *  - a thumb goes by as much as the pointer that holds it, and only once that has really
+ *    moved: a finger put on it off its centre changes no amount.
  */
 type SliderProps = {
   /** What is being set, for a screen reader. */
@@ -37,6 +39,9 @@ type SliderProps = {
   /** The end of one change: a key, a click or a whole drag. */
   onValueCommit?: (value: bigint) => void
 }
+
+/** How far a pointer goes before it drags the thumb it was put on, in pixels. */
+const SLACK = 3
 
 const atMost = (value: bigint, limit: bigint) => (value < limit ? value : limit)
 
@@ -72,6 +77,7 @@ function Slider({
 }: SliderProps) {
   const latest = React.useRef(value)
   const root = React.useRef<HTMLSpanElement>(null)
+  const grip = React.useRef<{ x: number; from: bigint; moved: boolean } | null>(null)
   React.useEffect(() => {
     latest.current = value
   }, [value])
@@ -95,11 +101,27 @@ function Slider({
     if (next < 0n) next = 0n
     if (change(next)) onValueCommit?.(next)
   }
+  const onPointerDown = (event: React.PointerEvent<HTMLElement>) => {
+    const onThumb = (event.target as Element).closest('[data-slot=slider-thumb]') !== null
+    const { left } = event.currentTarget.getBoundingClientRect()
+    grip.current = onThumb ? { x: event.clientX - left, from: latest.current, moved: false } : null
+  }
   const onPointer = ([position]: number[]) => {
     const width = root.current?.offsetWidth ?? 0
     const thumb = root.current?.querySelector<HTMLElement>('[data-slot=slider-thumb]')?.offsetWidth
     const travel = width - (thumb ?? 0)
     const end = Number(max)
+    const held = grip.current
+    // Beyond either end of the track the pointer means that end, wherever it holds the thumb.
+    if (held !== null && travel > 0 && position > 0 && position < end) {
+      const by = (position * width) / end - held.x
+      if (!held.moved && Math.abs(by) < SLACK) return
+      held.moved = true
+      const steps = BigInt(Math.round(((by / travel) * end) / Number(step)))
+      const next = atMost(held.from + steps * step, reach)
+      change(next < 0n ? 0n : next)
+      return
+    }
     const along = travel > 0 ? (position * width - (end * (thumb ?? 0)) / 2) / travel : position
     const pointed = BigInt(Math.round(Math.min(Math.max(along, 0), end)))
     change(pointed >= reach ? reach : atMost(((pointed + step / 2n) / step) * step, reach))
@@ -116,6 +138,7 @@ function Slider({
       max={max === 0n ? 1 : Number(max)}
       step={1}
       disabled={disabled || max === 0n}
+      onPointerDownCapture={onPointerDown}
       onValueChange={onPointer}
       onValueCommit={() => onValueCommit?.(latest.current)}
       className={cn(
@@ -132,7 +155,7 @@ function Slider({
       >
         <span
           data-slot="slider-reach"
-          className="absolute inset-y-0 rounded-r-full bg-brand-soft"
+          className="absolute inset-y-0 rounded-r-full bg-series-1/40"
           style={{ left: `${share(value)}%`, width: `${share(reach) - share(value)}%` }}
         />
         <SliderPrimitive.Range data-slot="slider-range" className={RANGE} />
@@ -174,16 +197,17 @@ function SliderReadout({ value, max }: Pick<SliderProps, 'value' | 'max'>) {
 
 /**
  * The exact field beside a slider. What is typed is handed over on Enter or on leaving
- * the field; `onCommit` answers whether it was taken. If it was not, the text stays as it
- * was typed until it is corrected or Escape brings the value back (EARS-1009),
- * or until the value changes by another way, as when the offered rest is taken.
+ * the field. If it is not taken, the owner of the value keeps the text and passes it back as
+ * `refused`: the field shows it as an error until the owner drops it (EARS-1009). The field
+ * itself remembers only what is being typed now, so a refusal has one home.
  */
 function SliderInput({
   label,
   value,
+  refused,
   suffix,
   onCommit,
-  onTyping,
+  onGiveUp,
   describedBy,
   disabled,
   className,
@@ -191,58 +215,50 @@ function SliderInput({
   label: string
   /** The value as shown while nobody is typing. */
   value: string
+  /** The text that was not taken, as it was typed. */
+  refused?: string
   suffix?: string
-  onCommit: (typed: string) => boolean
-  /** The text is being corrected or given up: what was said about it no longer holds. */
-  onTyping?: () => void
+  onCommit: (typed: string) => void
+  /** The refused text of this row is being corrected or given up: drop it. */
+  onGiveUp?: () => void
   /** The id of the refusal shown for this row. */
   describedBy?: string
   disabled?: boolean
   className?: string
 }) {
   const [typed, setTyped] = React.useState<string | null>(null)
-  const [refused, setRefused] = React.useState(false)
-  const [shown, setShown] = React.useState(value)
-  const reset = () => {
-    setTyped(null)
-    setRefused(false)
-  }
-  if (shown !== value) {
-    setShown(value)
-    if (refused) reset()
-  }
+  const text = typed ?? refused
   const commit = () => {
-    if (typed === null) return
-    if (onCommit(typed)) reset()
-    else setRefused(true)
+    if (text === undefined) return
+    setTyped(null)
+    onCommit(text)
   }
   return (
     <InputGroup className={className}>
       <InputGroupInput
         aria-label={label}
-        aria-invalid={refused || undefined}
+        aria-invalid={(typed === null && refused !== undefined) || undefined}
         aria-describedby={describedBy}
         inputMode="decimal"
         autoComplete="off"
         disabled={disabled}
         className="text-right tabular-nums"
-        value={typed ?? value}
+        value={text ?? value}
         onChange={(event) => {
           setTyped(event.target.value)
-          setRefused(false)
-          onTyping?.()
+          onGiveUp?.()
         }}
         onBlur={() => {
-          if (!refused) commit()
+          if (typed !== null) commit()
         }}
         onKeyDown={(event) => {
           if (event.key === 'Enter') {
             event.preventDefault()
             commit()
-          } else if (event.key === 'Escape' && typed !== null) {
+          } else if (event.key === 'Escape' && text !== undefined) {
             event.stopPropagation()
-            reset()
-            onTyping?.()
+            setTyped(null)
+            onGiveUp?.()
           }
         }}
       />

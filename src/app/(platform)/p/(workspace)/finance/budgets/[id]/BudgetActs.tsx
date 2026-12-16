@@ -29,7 +29,7 @@ import {
   FinanceSheetHead,
   useReturnFocus,
 } from '../../FinanceSheet'
-import type { BudgetWire } from '../board-view'
+import { refusalText, type BudgetWire } from '../board-view'
 
 const NO_ANSWER = 'Портал не ответил. Проверьте связь и повторите попытку.'
 
@@ -43,7 +43,9 @@ async function send(url: string, method: string, body?: unknown): Promise<string
         body: JSON.stringify(body),
       }),
     })
-    return response.ok ? null : (await response.text()) || 'Не получилось. Повторите попытку.'
+    return response.ok
+      ? null
+      : refusalText(await response.text()) || 'Не получилось. Повторите попытку.'
   } catch {
     return NO_ANSWER
   }

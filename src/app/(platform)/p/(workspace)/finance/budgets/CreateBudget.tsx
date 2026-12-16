@@ -23,7 +23,7 @@ import { SheetClose } from '@/ui/sheet'
 
 import { FinanceSheet, FinanceSheetBody, FinanceSheetFoot, FinanceSheetHead } from '../FinanceSheet'
 
-import type { BudgetWire } from './board-view'
+import { refusalText, type BudgetWire } from './board-view'
 
 type Option = { id: number; name: string }
 
@@ -102,7 +102,7 @@ function CreateForm({ projects, wholeId, members, ownId, currency }: CreateBudge
         }),
       })
       if (!response.ok) {
-        setRefusal((await response.text()) || 'Бюджет не создан. Повторите попытку.')
+        setRefusal(refusalText(await response.text()) || 'Бюджет не создан. Повторите попытку.')
         return
       }
       const { budget } = (await response.json()) as { budget: BudgetWire }

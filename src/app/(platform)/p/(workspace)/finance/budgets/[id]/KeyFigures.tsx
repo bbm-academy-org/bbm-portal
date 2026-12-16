@@ -1,5 +1,7 @@
 'use client'
 
+import { TriangleAlertIcon } from 'lucide-react'
+
 import { changeTotal, shareText } from '@/lib/finance/approval/moves'
 import { totalWarning } from '@/lib/finance/approval/warnings'
 import { Amount } from '@/ui/amount'
@@ -43,23 +45,21 @@ function Figure({
 /** The three figures of the draft and its total, which only the author's own act changes. */
 export function KeyFigures({ overallRest }: { overallRest: string | null }) {
   const { state, send, mayEdit, money } = useBoard()
-  const { board, askedTotal } = state
+  const { board, refusedTotal } = state
   const rest = undistributedOf(board)
   const free = overallRest === null ? null : BigInt(overallRest)
   const over = totalWarning(board.total, free)
-  const commit = (typed: string): boolean => {
+  const commit = (typed: string) => {
     const amount = parseAmount(typed, money.precision)
-    if (amount !== null && changeTotal(board, amount).ok) {
-      send({ type: 'total', amount })
-      return true
-    }
-    send({ type: 'ask-total', asked: amount ?? 'unreadable' })
-    return false
+    if (amount !== null && changeTotal(board, amount).ok) send({ type: 'total', amount })
+    else send({ type: 'refuse-total', typed })
   }
   let says: string | null = null
-  if (askedTotal === 'unreadable') says = 'Введите сумму числом, например 1 200 000.'
-  else if (askedTotal !== null) {
-    const result = changeTotal(board, askedTotal)
+  const asked = refusedTotal === null ? null : parseAmount(refusedTotal, money.precision)
+  if (refusedTotal !== null && asked === null) {
+    says = 'Введите сумму числом, например 1 200 000.'
+  } else if (asked !== null) {
+    const result = changeTotal(board, asked)
     says = result.ok
       ? 'Теперь эта сумма подходит: нажмите Enter в поле.'
       : `В статьях уже ${money.text(result.distributed)}. Сначала верните ${money.text(result.toReturn)} в «${UNDISTRIBUTED}».`
@@ -87,13 +87,12 @@ export function KeyFigures({ overallRest }: { overallRest: string | null }) {
       <Figure
         label="Свободно в общем лимите"
         text={free === null ? 'нет лимита' : money.text(free)}
-        tone={over === null ? undefined : 'warn'}
         note={
           free === null
             ? 'Сравнить не с чем'
             : over === null
               ? 'Бюджет помещается'
-              : `Бюджет больше свободного на ${money.text(over)}`
+              : 'Бюджет не помещается'
         }
       />
       <div className="col-span-full flex flex-col gap-[5px] md:ml-auto md:w-[200px] min-[106.25rem]:w-[260px]">
@@ -104,9 +103,8 @@ export function KeyFigures({ overallRest }: { overallRest: string | null }) {
             value={money.field(board.total)}
             suffix={money.symbol}
             onCommit={commit}
-            onTyping={() => {
-              if (askedTotal !== null) send({ type: 'ask-total', asked: null })
-            }}
+            refused={refusedTotal ?? undefined}
+            onGiveUp={() => send({ type: 'refuse-total', typed: null })}
             describedBy={says === null ? undefined : 'refusal-total'}
             className="h-11 md:h-[38px] [&_input]:text-left [&_input]:text-20 [&_input]:font-medium"
           />
@@ -123,6 +121,20 @@ export function KeyFigures({ overallRest }: { overallRest: string | null }) {
           {says}
         </p>
       )}
+      {/* A filled line of its own: amber text alone is the everyday «Не распределено». */}
+      <div role="status" className="contents">
+        {over !== null && (
+          <p className="col-span-full flex items-start gap-2.5 rounded-md border border-warn-line bg-warn-tint px-3 py-2 text-14 text-ink-1 md:w-full">
+            <TriangleAlertIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-warn" />
+            <span>
+              <span className="font-semibold">
+                Бюджет больше свободного в общем лимите на {money.text(over)}.
+              </span>{' '}
+              Черновик сохранить можно.
+            </span>
+          </p>
+        )}
+      </div>
     </div>
   )
 }

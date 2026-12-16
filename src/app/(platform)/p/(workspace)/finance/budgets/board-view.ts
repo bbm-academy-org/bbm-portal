@@ -4,6 +4,7 @@ import type {
 } from '@/app/(platform)/p/(workspace)/finance/api/budgets/budget-contract'
 import {
   amountAt,
+  amountOfPercentage,
   changeTotal,
   moveMoney,
   edgeMove,
@@ -78,8 +79,21 @@ export function parseAmount(typed: string, precision: number): bigint | null {
 
 // ── the state of the screen ──────────────────────────────────────────────────
 
-/** What a field was asked for and could not do; `unreadable` is not a number at all. */
-export type Asked = bigint | 'unreadable'
+/**
+ * An entry that was refused, kept here and nowhere else: the text as it was typed, so that
+ * what it asks for is always counted of the total and the source of now.
+ */
+export type Refused = { field: 'amount' | 'share'; typed: string }
+
+/** The amount an entry asks for; null when it is no number. */
+export function askedOf({ field, typed }: Refused, total: bigint, precision: number) {
+  return field === 'amount' ? parseAmount(typed, precision) : amountOfPercentage(total, typed)
+}
+
+/** The ids of the clauses in a refusal of the server are for its log, not for the reader. */
+export function refusalText(message: string): string {
+  return message.replace(/\s*\(EARS-[^)]*\)/g, '')
+}
 
 export type BoardState = {
   board: DraftBoard
@@ -93,8 +107,11 @@ export type BoardState = {
    * so the whole drag is one move, and the treemap shows it until the drag ends.
    */
   still: DraftBoard | null
-  asked: Partial<Record<LineId, Asked>>
-  askedTotal: Asked | null
+  /** The refused entries of the rows, one for each, and of the total (EARS-1009). */
+  refused: Partial<Record<LineId, Refused>>
+  refusedTotal: string | null
+  /** The last act was the undo. */
+  undone: boolean
 }
 
 export type BoardAct =
@@ -104,8 +121,8 @@ export type BoardAct =
   | { type: 'move'; move: Move }
   | { type: 'undo' }
   | { type: 'total'; amount: bigint }
-  | { type: 'ask'; line: LineId; asked: Asked | null }
-  | { type: 'ask-total'; asked: Asked | null }
+  | { type: 'refuse'; line: LineId; refused: Refused | null }
+  | { type: 'refuse-total'; typed: string | null }
   | { type: 'add'; line: LineId }
   | { type: 'remove'; line: LineId }
   | { type: 'note'; line: LineId; note: string }
@@ -126,18 +143,19 @@ export function openBoard(draft: NonNullable<BudgetWire['draft']>): BoardState {
     selected: lines[0]?.id ?? null,
     source: 'undistributed',
     still: null,
-    asked: {},
-    askedTotal: null,
+    refused: {},
+    refusedTotal: null,
+    undone: false,
   }
 }
 
-/** A refused ask stays until its own line changes: its field still holds what was typed. */
+/** A refused entry stays until its own line changes: its field still holds what was typed. */
 function changed(state: BoardState, board: DraftBoard): BoardState {
-  const asked = { ...state.asked }
+  const refused = { ...state.refused }
   for (const { id, amount } of board.lines) {
-    if (state.board.lines.find((line) => line.id === id)?.amount !== amount) delete asked[id]
+    if (state.board.lines.find((line) => line.id === id)?.amount !== amount) delete refused[id]
   }
-  return { ...state, board, asked }
+  return { ...state, board, refused, undone: false }
 }
 
 export function act(state: BoardState, action: BoardAct): BoardState {
@@ -161,30 +179,31 @@ export function act(state: BoardState, action: BoardAct): BoardState {
     }
     case 'undo': {
       const result = undoLastMove(state.board)
-      return result?.ok ? changed(state, result.board) : state
+      return result?.ok ? { ...changed(state, result.board), undone: true } : state
     }
     case 'total': {
       const result = changeTotal(state.board, action.amount)
-      return result.ok ? { ...state, board: result.board, askedTotal: null } : state
+      return result.ok ? { ...state, board: result.board, refusedTotal: null } : state
     }
-    case 'ask': {
-      const asked = { ...state.asked }
-      if (action.asked === null) delete asked[action.line]
-      else asked[action.line] = action.asked
-      return { ...state, asked }
+    case 'refuse': {
+      const refused = { ...state.refused }
+      if (action.refused === null) delete refused[action.line]
+      else refused[action.line] = action.refused
+      return { ...state, refused }
     }
-    case 'ask-total':
-      return { ...state, askedTotal: action.asked }
+    case 'refuse-total':
+      return { ...state, refusedTotal: action.typed }
     case 'add':
       return { ...state, board: withLine(state.board, action.line), selected: action.line }
     case 'remove': {
       const { [action.line]: _note, ...notes } = state.notes
-      const { [action.line]: _asked, ...asked } = state.asked
+      const { [action.line]: _refused, ...refused } = state.refused
       return {
         ...state,
         board: withoutLine(state.board, action.line),
         notes,
-        asked,
+        refused,
+        undone: false,
         selected: state.selected === action.line ? null : state.selected,
         source: state.source === action.line ? 'undistributed' : state.source,
       }
@@ -234,6 +253,36 @@ export function spendingText(figure: SpendingFigure, money: Money): string {
   return figure.status === 'known'
     ? money.text(figure.amount)
     : `не посчитано: ${figure.currencies.join(', ')}`
+}
+
+// ── the ribbon ───────────────────────────────────────────────────────────────
+
+/** A segment narrower than this shows nothing of its own, in pixels. */
+const SLIVER = 13
+const MARK = 16
+
+/**
+ * Where the numbers of the slivers stand under a ribbon `width` pixels wide: each below its
+ * segment, or beside the number before it where they would cover each other.
+ */
+export function sliverMarks(board: DraftBoard, width: number): { place: LineId; at: number }[] {
+  const marks: { place: LineId; at: number }[] = []
+  if (width === 0) return marks
+  let start = 0
+  for (const { id, amount } of board.lines) {
+    const size = (widthOf(amount, board.total) / 100) * width
+    if (amount > 0n && size < SLIVER) {
+      const least = marks.length === 0 ? MARK / 2 : marks.at(-1)!.at + MARK
+      marks.push({ place: id, at: Math.max(start + size / 2, least) })
+    }
+    start += size
+  }
+  let most = width - MARK / 2
+  for (const mark of [...marks].reverse()) {
+    mark.at = Math.min(mark.at, most)
+    most = mark.at - MARK
+  }
+  return marks
 }
 
 // ── the treemap ──────────────────────────────────────────────────────────────

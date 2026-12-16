@@ -12,13 +12,15 @@ export type LineId = number | 'reserve'
 export type Place = LineId | 'undistributed'
 
 export type Move = { from: Place; to: Place; amount: bigint }
+export type MoveSide = { place: Place; before: bigint; after: bigint }
+export type MoveSides = { from: MoveSide; to: MoveSide }
 
 /** All amounts are minor units. «Не распределено» is derived, never kept. */
 export type DraftBoard = {
   total: bigint
   lines: readonly { id: LineId; amount: bigint }[]
-  /** What the undo takes back. */
-  lastMove: Move | null
+  /** What the undo takes back, with both sides as they were and became (EARS-1007). */
+  lastMove: (Move & { sides: MoveSides }) | null
 }
 
 export type Shortage = {
@@ -31,11 +33,8 @@ export type Shortage = {
   offer: Move | null
 }
 
-export type MoveSide = { place: Place; before: bigint; after: bigint }
-
 export type MoveResult =
-  | { ok: true; board: DraftBoard; sides: { from: MoveSide; to: MoveSide } }
-  | { ok: false; shortage: Shortage }
+  { ok: true; board: DraftBoard; sides: MoveSides } | { ok: false; shortage: Shortage }
 
 export function undistributedOf(board: DraftBoard): bigint {
   return board.lines.reduce((rest, line) => rest - line.amount, board.total)
@@ -73,7 +72,7 @@ export function moveMoney(board: DraftBoard, move: Move): MoveResult {
     if (line.id === to) return { ...line, amount: sides.to.after }
     return line
   })
-  return { ok: true, board: { ...board, lines, lastMove: move }, sides }
+  return { ok: true, board: { ...board, lines, lastMove: { ...move, sides } }, sides }
 }
 
 /**

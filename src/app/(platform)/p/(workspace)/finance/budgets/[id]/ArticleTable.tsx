@@ -66,7 +66,7 @@ const COLUMNS: ColumnDef<Row>[] = [
 const TABLE = cn(
   '[&>div>div]:rounded-none [&>div>div]:border-0 [&_table]:text-13',
   '[&_th]:h-8 [&_th]:text-12 [&_th]:font-normal [&_th]:text-ink-3',
-  '[&_td]:px-2 [&_td]:py-2 [&_td]:align-middle [&_tbody_td>div]:overflow-visible [&_tbody_td>div]:whitespace-normal',
+  '[&_td]:px-2 [&_td]:py-2 [&_tbody_td]:align-top [&_tbody_td>div]:overflow-visible [&_tbody_td>div]:whitespace-normal',
   '[&_:is(th,td):first-child]:pl-4 [&_:is(th,td):last-child]:pr-4',
   '[&_tfoot]:border-line-strong [&_tfoot]:bg-transparent [&_tfoot_tr]:hover:bg-transparent',
   '[&_tfoot_td:nth-child(3)]:text-right [&_tfoot_td:nth-child(4)]:text-right',
@@ -78,7 +78,8 @@ const TABLE = cn(
   'max-md:[&_:is(table,tbody,tfoot)]:block max-md:[&_thead]:hidden',
   'max-md:[&_:is(tbody,tfoot)_tr]:grid max-md:[&_:is(tbody,tfoot)_tr]:grid-cols-[minmax(0,1fr)_112px] max-md:[&_:is(tbody,tfoot)_tr]:gap-x-2 max-md:[&_:is(tbody,tfoot)_tr]:gap-y-1.5 max-md:[&_:is(tbody,tfoot)_tr]:px-3.5 max-md:[&_:is(tbody,tfoot)_tr]:py-3',
   'max-md:[&_td]:block max-md:[&_td]:w-auto! max-md:[&_td]:p-0! max-md:[&_tbody_td[colspan]]:col-span-full',
-  'max-md:[&_tfoot_td:nth-child(-n+2)]:col-span-full max-md:[&_tfoot_td:nth-child(2)]:order-last max-md:[&_tfoot_td:nth-child(5)]:hidden',
+  // Its total: what is left in one line, what is distributed in the next.
+  'max-md:[&_tfoot_tr]:grid-cols-[minmax(0,1fr)_auto_auto]! max-md:[&_tfoot_tr]:gap-x-3! max-md:[&_tfoot_td:nth-child(2)]:order-last max-md:[&_tfoot_td:nth-child(2)]:col-span-full max-md:[&_tfoot_td:nth-child(2)]:font-normal max-md:[&_tfoot_td:nth-child(5)]:hidden',
   'max-md:[&_[data-slot=input-group]]:h-11',
 )
 

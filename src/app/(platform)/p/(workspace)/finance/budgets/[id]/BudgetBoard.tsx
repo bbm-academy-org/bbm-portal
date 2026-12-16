@@ -17,6 +17,7 @@ import {
   moneyOf,
   openBoard,
   periodText,
+  refusalText,
   RESERVE,
   STATE_WORDS,
   undistributedOf,
@@ -32,6 +33,7 @@ import { BoardContext, type Board } from './board-context'
 import { AppointAuthor, DeleteDraft } from './BudgetActs'
 import { KeyFigures } from './KeyFigures'
 import { MoveForm } from './MoveForm'
+import { MoveLine } from './MoveLine'
 import { OutsideSpending } from './OutsideSpending'
 import { Ribbon } from './Ribbon'
 import { Treemap } from './Treemap'
@@ -138,10 +140,13 @@ function DraftBoardScreen({
   const [version, setVersion] = React.useState(draft.version)
   const [saved, setSaved] = React.useState(() => JSON.stringify(draftBody(openBoard(draft))))
   const [taken, setTaken] = React.useState(spending)
+  // The draft the board was opened from; another one gets fresh fields (`count`).
+  const [opened, setOpened] = React.useState({ lines: draft.lines, count: 0 })
   const [busy, setBusy] = React.useState<'save' | 'reload' | null>(null)
   const [refusal, setRefusal] = React.useState<{ stale: boolean; message: string } | null>(null)
   const body = JSON.stringify(draftBody(state))
   const dirty = body !== saved
+  const refusedEntry = state.refusedTotal !== null || Object.keys(state.refused).length > 0
   const saveButton = React.useRef<HTMLButtonElement>(null)
   const idle = busy !== null || !dirty
 
@@ -176,7 +181,7 @@ function DraftBoardScreen({
       if (!response.ok) {
         setRefusal({
           stale: response.status === 409,
-          message: (await response.text()) || 'Повторите попытку.',
+          message: refusalText(await response.text()) || 'Повторите попытку.',
         })
         return
       }
@@ -204,7 +209,9 @@ function DraftBoardScreen({
       // It was put to the vote meanwhile: there is no draft to show.
       if (answer.budget.draft === null) return window.location.reload()
       const fresh = openBoard(answer.budget.draft)
+      const { lines } = answer.budget.draft
       send({ type: 'open', state: fresh })
+      setOpened(({ count }) => ({ lines, count: count + 1 }))
       setVersion(answer.budget.draft.version)
       setSaved(JSON.stringify(draftBody(fresh)))
       setTaken(answer.spending)
@@ -220,7 +227,7 @@ function DraftBoardScreen({
 
   const shared = React.useMemo<Board>(() => {
     const names = new Map<LineId, string>([['reserve', RESERVE]])
-    for (const { categoryId, articleName } of draft.lines) {
+    for (const { categoryId, articleName } of opened.lines) {
       if (categoryId !== null) names.set(categoryId, articleName ?? `Статья ${categoryId}`)
     }
     for (const { categoryId, articleName } of taken.articles) names.set(categoryId, articleName)
@@ -231,6 +238,11 @@ function DraftBoardScreen({
         { spent: figureOf(row.spent), promised: figureOf(row.promised) },
       ]),
     )
+    const archived = new Set<LineId>(
+      opened.lines.flatMap((line) =>
+        line.archived && line.categoryId !== null ? [line.categoryId] : [],
+      ),
+    )
     return {
       state,
       send,
@@ -240,9 +252,10 @@ function DraftBoardScreen({
       nameOf: (place) =>
         place === 'undistributed' ? UNDISTRIBUTED : (names.get(place) ?? `Статья ${place}`),
       numberOf: (place) => state.board.lines.findIndex(({ id }) => id === place) + 1 || null,
+      archived: (line) => archived.has(line),
       spendingOf: (line) => spent.get(line) ?? null,
     }
-  }, [state, mayEdit, taken, articles, draft, budget.currency, precision])
+  }, [state, mayEdit, taken, articles, opened, budget.currency, precision])
   const hasTotal = state.board.total > 0n
 
   return (
@@ -261,7 +274,9 @@ function DraftBoardScreen({
                   ? 'Черновик меняет только его автор'
                   : dirty
                     ? 'Есть несохранённые изменения'
-                    : 'Всё сохранено'}
+                    : refusedEntry
+                      ? 'Отклонённый ввод не сохранён'
+                      : 'Всё сохранено'}
               </span>
               {mayEdit && (
                 // Not `disabled`: after each save that would drop the focus of the keyboard.
@@ -306,7 +321,7 @@ function DraftBoardScreen({
             aria-labelledby="budget-ribbon"
             className="flex flex-col gap-3.5 rounded-lg border border-line bg-panel px-3.5 pt-3.5 pb-4 md:px-5 md:pt-4 md:pb-5"
           >
-            <KeyFigures overallRest={taken.overallRest} />
+            <KeyFigures key={opened.count} overallRest={taken.overallRest} />
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
               <h2 id="budget-ribbon" className="text-14 font-semibold text-ink-1">
                 Весь бюджет
@@ -314,14 +329,15 @@ function DraftBoardScreen({
               <span className="text-13 text-ink-2">{ribbonHint(state, mayEdit)}</span>
             </div>
             {hasTotal && <Ribbon />}
-            {mayEdit && hasTotal && <MoveForm />}
+            {mayEdit && hasTotal && <MoveForm key={opened.count} />}
           </section>
-          <div className="grid items-start gap-3 min-[90rem]:grid-cols-[minmax(0,1fr)_372px] min-[106.25rem]:grid-cols-[minmax(0,1fr)_560px]">
+          {mayEdit && hasTotal && <MoveLine />}
+          <div className="grid items-start gap-3 [&_:is(input,button,[role=slider])]:scroll-my-36 lg:[&_:is(input,button,[role=slider])]:scroll-my-20 min-[90rem]:grid-cols-[minmax(0,1fr)_372px] min-[106.25rem]:grid-cols-[minmax(0,1fr)_560px]">
+            <ArticleTable key={opened.count} articles={articles} />
             <div className="flex min-w-0 flex-col gap-3">
-              <ArticleTable articles={articles} />
+              <Treemap />
               <OutsideSpending spending={taken} articles={articles} />
             </div>
-            <Treemap />
           </div>
         </PageBody>
       </section>

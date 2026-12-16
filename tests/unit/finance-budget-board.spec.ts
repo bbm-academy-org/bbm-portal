@@ -5,6 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import {
   openBoard,
   parseAmount,
+  sliverMarks,
   treemapCells,
   type BudgetWire,
   type SpendingWire,
@@ -93,6 +94,8 @@ const type = (field: HTMLInputElement, text: string) => {
   fireEvent.change(field, { target: { value: text } })
   fireEvent.keyDown(field, { key: 'Enter' })
 }
+const shareField = (name: string) =>
+  screen.getByRole<HTMLInputElement>('textbox', { name: `Процент: ${name}` })
 const pressed = (name: RegExp) =>
   screen.getAllByRole('button', { name }).filter((button) => button.ariaPressed === 'true')
 
@@ -155,7 +158,6 @@ describe('the keyboard (EARS-1010)', () => {
     await waitFor(() => expect(says('Контент')).toBe('440 000 ₽, 36,7 %'))
     fireEvent.click(screen.getByRole('button', { name: 'Отменить' }))
     expect(says('Контент')).toBe('420 000 ₽, 35 %')
-    expect(document.activeElement).toBe(within(form).getByRole('textbox', { name: 'Переместить' }))
   })
 
   it('EARS-1010: an amount the form cannot read is named and moves nothing', async () => {
@@ -170,7 +172,7 @@ describe('the keyboard (EARS-1010)', () => {
     fireEvent.submit(form)
     await act(async () => {})
     expect(says('Контент')).toBe('420 000 ₽, 35 %')
-    expect(screen.queryByText(/Последнее перемещение/)).toBeNull()
+    expect(screen.getByRole('button', { name: 'Отменить' }).ariaDisabled).toBe('true')
   })
 })
 
@@ -225,7 +227,222 @@ describe('one set of amounts in three views (EARS-1014)', () => {
   })
 })
 
+describe('every move shows both sides before and after (EARS-1007)', () => {
+  const moveLine = () => screen.getByRole('group', { name: 'Последнее перемещение' })
+  const heard = () => plain(within(moveLine()).getByRole('status').textContent)
+  const ribbonWidth = (container: HTMLElement) =>
+    Object.defineProperty(
+      container.querySelector('[data-segment]')!.parentElement!,
+      'clientWidth',
+      { value: 1200 },
+    )
+
+  it.each<[string, () => void, string[]]>([
+    [
+      'the slider',
+      () => fireEvent.keyDown(slider('Контент'), { key: 'ArrowRight' }),
+      ['Не распределено: 360 000 → 350 000 ₽', 'Контент: 420 000 → 430 000 ₽'],
+    ],
+    [
+      'the amount',
+      () => type(amountField('Эксперты'), '250 000'),
+      ['Эксперты: 300 000 → 250 000 ₽', 'Не распределено: 360 000 → 410 000 ₽'],
+    ],
+    [
+      'the percentage',
+      () => type(shareField('Эксперты'), '50'),
+      ['Не распределено: 360 000 → 60 000 ₽', 'Эксперты: 300 000 → 600 000 ₽'],
+    ],
+    [
+      'an edge of the ribbon',
+      () => fireEvent.keyDown(slider('Граница: Контент и Эксперты'), { key: 'ArrowRight' }),
+      ['Эксперты: 300 000 → 290 000 ₽', 'Контент: 420 000 → 430 000 ₽'],
+    ],
+  ])('EARS-1007: a move by %s', (_control, move, sides) => {
+    board()
+    move()
+    for (const side of sides) expect(plain(document.body.textContent)).toContain(side)
+  })
+
+  it('EARS-1007: a move by the form keeps its before and after once it is made', async () => {
+    board()
+    const form = screen.getByRole('form', { name: 'Переместить деньги' })
+    fireEvent.change(within(form).getByRole('textbox', { name: 'Переместить' }), {
+      target: { value: '20 000' },
+    })
+    fireEvent.submit(form)
+    await waitFor(() => expect(says('Контент')).toBe('440 000 ₽, 36,7 %'))
+    expect(plain(document.body.textContent)).toContain('Контент: 420 000 → 440 000 ₽')
+    expect(plain(document.body.textContent)).toContain('Не распределено: 360 000 → 340 000 ₽')
+  })
+
+  it('EARS-1007: a drag shows its sides as it goes and is heard once, when it settles', () => {
+    const { container } = board()
+    ribbonWidth(container)
+    expect(heard()).toBe('')
+    fireEvent.pointerDown(slider('Граница: Контент и Эксперты'), {
+      button: 0,
+      clientX: 420,
+      pointerId: 1,
+    })
+    fireEvent.pointerMove(window, { clientX: 450, pointerId: 1 })
+    fireEvent.pointerMove(window, { clientX: 470, pointerId: 1 })
+    expect(plain(moveLine().textContent)).toContain('Эксперты: 300 000 → 250 000 ₽')
+    expect(heard()).toBe('')
+    fireEvent.pointerUp(window, { pointerId: 1 })
+    expect(heard()).toBe(
+      'Перемещено 50 000 ₽. Эксперты: было 300 000 ₽, стало 250 000 ₽. ' +
+        'Контент: было 420 000 ₽, стало 470 000 ₽.',
+    )
+  })
+
+  it('EARS-1007: the place of the line is there before the first move, and after the undo', () => {
+    board()
+    const undo = within(moveLine()).getByRole('button', { name: 'Отменить' })
+    expect(undo.getAttribute('aria-disabled')).toBe('true')
+    fireEvent.keyDown(slider('Контент'), { key: 'ArrowRight' })
+    expect(undo.getAttribute('aria-disabled')).toBeNull()
+    act(() => undo.focus())
+    fireEvent.click(undo)
+    expect(says('Контент')).toBe('420 000 ₽, 35 %')
+    expect(document.activeElement).toBe(undo)
+    expect(heard()).toBe('Перемещение отменено.')
+  })
+})
+
+describe('an article too narrow for a label (EARS-1014)', () => {
+  const marks = (amounts: string[], width: number) =>
+    sliverMarks(
+      openBoard({
+        ...BUDGET.draft!,
+        total: '100000',
+        lines: amounts.map((amount, index) => line(index + 1, `Статья ${index + 1}`, amount)),
+      }).board,
+      width,
+    )
+
+  it('EARS-1014: its number stands under its segment, the wide and the empty have none', () => {
+    expect(marks(['50000', '1000', '0', '30000'], 1000)).toEqual([{ place: 2, at: 505 }])
+  })
+
+  it('EARS-1014: the numbers of neighbours do not cover each other or leave the ribbon', () => {
+    expect(marks(['50000', '400', '400'], 1000).map(({ at }) => at)).toEqual([502, 518])
+    expect(marks(['99200', '400', '400'], 1000).map(({ at }) => at)).toEqual([976, 992])
+  })
+})
+
+describe('one place keeps a refused entry (EARS-1009, 1011)', () => {
+  const text = () => plain(document.body.textContent)
+  const invalid = () =>
+    screen.getAllByRole('textbox').filter((field) => field.getAttribute('aria-invalid') === 'true')
+  const stale = async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(new Response('Черновик изменили.', { status: 409 }))
+      .mockResolvedValueOnce(Response.json({ budget: BUDGET, spending: SPENDING }))
+    type(amountField('Контент'), '430000')
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить черновик' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Загрузить сохранённый черновик' }))
+    await waitFor(() => expect(says('Контент')).toBe('420 000 ₽, 35 %'))
+  }
+
+  it('EARS-1011: reloading the saved draft clears the refused amount of a row', async () => {
+    board()
+    type(amountField('Эксперты'), '900 000')
+    await stale()
+    expect(plain(amountField('Эксперты').value)).toBe('300 000')
+    expect(invalid()).toEqual([])
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('EARS-1011: it clears a refused percentage, a refused total and the form too', async () => {
+    board()
+    type(shareField('Продвижение'), 'абв')
+    const field = (name: string) => screen.getByRole<HTMLInputElement>('textbox', { name })
+    type(field('Общая сумма'), '100 000')
+    fireEvent.change(field('Переместить'), { target: { value: '9 000 000' } })
+    expect(invalid()).toHaveLength(3)
+    await stale()
+    expect(shareField('Продвижение').value).toBe('10')
+    expect(plain(field('Общая сумма').value)).toBe('1 200 000')
+    expect(field('Переместить').value).toBe('')
+    expect(invalid()).toEqual([])
+  })
+
+  it('EARS-1009: a refusal stands under the field that was typed in', () => {
+    board()
+    type(shareField('Эксперты'), 'абв')
+    const alert = screen.getByRole('alert')
+    expect(alert.closest('td')).toBe(shareField('Эксперты').closest('td'))
+    expect(shareField('Эксперты').getAttribute('aria-describedby')).toBe(alert.id)
+    expect(amountField('Эксперты').getAttribute('aria-describedby')).toBeNull()
+    expect(invalid()).toEqual([shareField('Эксперты')])
+  })
+
+  it('EARS-1009: the offer clears a refused percentage also when the shown share stays', () => {
+    board({
+      budget: {
+        ...BUDGET,
+        draft: { ...BUDGET.draft!, lines: [line(1, 'Контент', '119999900')], undistributed: '100' },
+      },
+    })
+    type(shareField('Контент'), '101')
+    fireEvent.click(within(screen.getByRole('alert')).getByRole('button'))
+    expect(shareField('Контент').value).toBe('100')
+    expect(invalid()).toEqual([])
+  })
+
+  it('EARS-1009: a refused percentage is counted of the total as it is now', () => {
+    board()
+    type(shareField('Эксперты'), '60')
+    expect(text()).toContain('Не хватает 60 000 ₽.')
+    type(screen.getByRole('textbox', { name: 'Общая сумма' }), '2 000 000')
+    expect(shareField('Эксперты').value).toBe('60')
+    expect(text()).toContain('Теперь денег хватает: нажмите Enter в поле.')
+    fireEvent.keyDown(shareField('Эксперты'), { key: 'Enter' })
+    expect(says('Эксперты')).toBe('1 200 000 ₽, 60 %')
+    expect(invalid()).toEqual([])
+  })
+
+  it('EARS-1009: typing in the other field of the row gives the refused text up whole', () => {
+    board()
+    type(shareField('Эксперты'), '99')
+    fireEvent.change(amountField('Эксперты'), { target: { value: '1' } })
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(shareField('Эксперты').value).toBe('25')
+    expect(invalid()).toEqual([])
+  })
+
+  it('EARS-1011: «Всё сохранено» is not said while a refused entry is on the screen', () => {
+    board()
+    expect(text()).toContain('Всё сохранено')
+    type(shareField('Эксперты'), 'абв')
+    expect(text()).not.toContain('Всё сохранено')
+    expect(text()).toContain('Отклонённый ввод не сохранён')
+    fireEvent.keyDown(shareField('Эксперты'), { key: 'Escape' })
+    expect(text()).toContain('Всё сохранено')
+  })
+})
+
 describe('what the board says', () => {
+  it('a refusal of the server is shown without the id of its clause', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(
+      new Response('Загрузите черновик заново (EARS-1011).', { status: 409 }),
+    )
+    board()
+    type(amountField('Контент'), '430000')
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить черновик' }))
+    expect(await screen.findByText('Загрузите черновик заново.')).toBeTruthy()
+  })
+
+  it('an article that went to the archive is marked on its row', () => {
+    const draft = BUDGET.draft!
+    const [first, ...rest] = draft.lines
+    board({
+      budget: { ...BUDGET, draft: { ...draft, lines: [{ ...first!, archived: true }, ...rest] } },
+    })
+    expect(screen.getAllByText(/Статья в архиве/)).toHaveLength(1)
+  })
+
   it('a refused amount stays typed, names what is missing and offers the rest', () => {
     board()
     type(amountField('Эксперты'), '900 000')
@@ -243,7 +460,9 @@ describe('what the board says', () => {
   it('EARS-1012: an article below what it already took warns, and so does the total', () => {
     board()
     expect(plain(document.body.textContent)).toContain('Не хватает 20 000 ₽')
-    expect(plain(document.body.textContent)).toContain('Бюджет больше свободного на 200 000 ₽')
+    expect(plain(document.body.textContent)).toContain(
+      'Бюджет больше свободного в общем лимите на 200 000 ₽',
+    )
     expect(screen.getByRole('button', { name: 'Добавить статью «Переводы» в бюджет' })).toBeTruthy()
   })
 
