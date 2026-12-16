@@ -69,10 +69,16 @@ const TABLE = cn(
   '[&_td]:px-2 [&_td]:py-2 [&_td]:align-middle [&_tbody_td>div]:overflow-visible [&_tbody_td>div]:whitespace-normal',
   '[&_:is(th,td):first-child]:pl-4 [&_:is(th,td):last-child]:pr-4',
   '[&_tfoot]:border-line-strong [&_tfoot]:bg-transparent [&_tfoot_tr]:hover:bg-transparent',
+  '[&_tfoot_td:nth-child(3)]:text-right [&_tfoot_td:nth-child(4)]:text-right',
+  // The kit's widths add up to more than a laptop has, and the fields would scroll away.
+  'md:[&_table]:min-w-[46rem]!',
+  'md:[&_:is(th,td):nth-child(1)]:w-[28%]! md:[&_:is(th,td):nth-child(2)]:w-[24%]! md:[&_:is(th,td):nth-child(3)]:w-[17%]! md:[&_:is(th,td):nth-child(4)]:w-[12%]! md:[&_:is(th,td):nth-child(5)]:w-[19%]!',
+  'min-[106.25rem]:[&_:is(th,td):nth-child(1)]:w-[25%]! min-[106.25rem]:[&_:is(th,td):nth-child(2)]:w-[35%]! min-[106.25rem]:[&_:is(th,td):nth-child(3)]:w-[14%]! min-[106.25rem]:[&_:is(th,td):nth-child(4)]:w-[10%]! min-[106.25rem]:[&_:is(th,td):nth-child(5)]:w-[16%]!',
   // On a phone every row is a card: the name, the slider, then both fields.
   'max-md:[&_:is(table,tbody,tfoot)]:block max-md:[&_thead]:hidden',
   'max-md:[&_:is(tbody,tfoot)_tr]:grid max-md:[&_:is(tbody,tfoot)_tr]:grid-cols-[minmax(0,1fr)_112px] max-md:[&_:is(tbody,tfoot)_tr]:gap-x-2 max-md:[&_:is(tbody,tfoot)_tr]:gap-y-1.5 max-md:[&_:is(tbody,tfoot)_tr]:px-3.5 max-md:[&_:is(tbody,tfoot)_tr]:py-3',
   'max-md:[&_td]:block max-md:[&_td]:w-auto! max-md:[&_td]:p-0!',
+  'max-md:[&_tfoot_td:nth-child(-n+2)]:col-span-full max-md:[&_tfoot_td:nth-child(2)]:order-last max-md:[&_tfoot_td:nth-child(5)]:hidden',
   'max-md:[&_[data-slot=input-group]]:h-11',
 )
 

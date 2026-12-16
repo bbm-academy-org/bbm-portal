@@ -295,7 +295,7 @@ function DraftBoardScreen({
             {hasTotal && <Ribbon />}
             {mayEdit && hasTotal && <MoveForm />}
           </section>
-          <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_372px] min-[106.25rem]:grid-cols-[minmax(0,1fr)_560px]">
+          <div className="grid items-start gap-3 min-[90rem]:grid-cols-[minmax(0,1fr)_372px] min-[106.25rem]:grid-cols-[minmax(0,1fr)_560px]">
             <div className="flex min-w-0 flex-col gap-3">
               <ArticleTable articles={articles} />
               <OutsideSpending spending={taken} articles={articles} />

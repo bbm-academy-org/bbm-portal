@@ -21,14 +21,14 @@ const CELL_TEXT = cn(
 const CELL_NAME = cn(
   'hidden font-medium',
   '[@container(min-width:60px)_and_(min-height:50px)]:block',
-  '[@container(min-width:100px)_and_(min-height:20px)_and_(max-height:49.9px)]:block',
+  '[@container(min-width:100px)_and_(min-height:20px)_and_(max-height:49.9px)]:block [@container(min-width:100px)_and_(min-height:20px)_and_(max-height:49.9px)]:shrink!',
   '[@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:block [@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:min-h-0 [@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:shrink [@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:text-12 [@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:[writing-mode:vertical-rl]',
 )
 const CELL_SHARE = cn(
   'hidden text-12 tabular-nums',
   '[@container(min-width:60px)_and_(min-height:50px)]:block',
   '[@container(min-width:100px)_and_(min-height:20px)_and_(max-height:49.9px)]:block',
-  '[@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:hidden',
+  '[@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:hidden!',
 )
 
 /** Where most of the money goes: read and selected, never changed here (EARS-1014). */
@@ -48,7 +48,7 @@ export function Treemap({ className }: { className?: string }) {
       {cells.length === 0 ? (
         <p className="text-13 text-ink-2">Пока показывать нечего: общая сумма не задана.</p>
       ) : (
-        <div className="relative aspect-[1.25] overflow-hidden" data-treemap>
+        <div className="relative aspect-[1.25] max-w-[560px] overflow-hidden" data-treemap>
           {cells.map(({ place, left, top, width, height }) => {
             const amount = amountAt(board, place)
             const free = place === 'undistributed'

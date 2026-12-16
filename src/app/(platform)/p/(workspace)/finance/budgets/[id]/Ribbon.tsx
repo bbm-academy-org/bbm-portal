@@ -19,7 +19,7 @@ const SEGMENT_TEXT = cn(
 )
 const SEGMENT_NAME = cn(
   'hidden font-semibold @min-[84px]:block',
-  '@min-[20px]:@max-[84px]:block @min-[20px]:@max-[84px]:min-h-0 @min-[20px]:@max-[84px]:flex-[1_1_0] @min-[20px]:@max-[84px]:text-12 @min-[20px]:@max-[84px]:font-medium @min-[20px]:@max-[84px]:[writing-mode:vertical-rl]',
+  '@min-[26px]:@max-[84px]:block @min-[26px]:@max-[84px]:min-h-0 @min-[26px]:@max-[84px]:flex-[0_1_auto] @min-[26px]:@max-[84px]:text-12 @min-[26px]:@max-[84px]:font-medium @min-[26px]:@max-[84px]:[writing-mode:vertical-rl]',
 )
 
 /** The total as one bar: widths are amounts, «Не распределено» is last (EARS-1014). */
