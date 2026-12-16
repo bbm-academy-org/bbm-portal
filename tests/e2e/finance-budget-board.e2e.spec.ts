@@ -1,0 +1,461 @@
+import { randomUUID } from 'node:crypto'
+
+import {
+  expect,
+  test,
+  type APIRequestContext,
+  type Browser,
+  type Locator,
+  type Page,
+} from '@playwright/test'
+
+import { signInAsPlatformMember } from './support/platform-session'
+
+/**
+ * Spec 746 §A (issue #767): the draft board of a budget, acceptance scenario 1 figure by
+ * figure, the same with the keyboard alone, and the first part of scenario 14.
+ *
+ * What no lower tier can say: the unit tier has no layout, so there a drag and a click on a
+ * track have no width, and no Tab ever reaches a control. Only here do the pointer, the
+ * order of focus, the server and a reload agree on one set of amounts.
+ *
+ * Needs a stand of a branch database: `AUTH_SECRET` (to mint the sessions) and the members
+ * `pnpm dev:seed` writes. It WRITES there, through the portal's own addresses: three articles
+ * and one budget per test, with invented amounts. Afterwards the budget is deleted and the
+ * articles are archived. An overall limit has to be in force, as it is after the seed.
+ *
+ *   E2E_PORT=<your stand> pnpm test:e2e tests/e2e/finance-budget-board.e2e.spec.ts --workers=1
+ */
+const PATH = '/p/finance/budgets'
+const AUTHOR = {
+  email: 'seed-01@dev.bbm.invalid',
+  roles: ['platform-user', 'finance-approve', 'platform-admin'],
+}
+const REST = 'Не распределено'
+
+const ready = Boolean(process.env.AUTH_SECRET) && Boolean(process.env.PLATFORM_DATABASE_URL)
+
+const run = randomUUID().slice(0, 6)
+const CONTENT = `Контент ${run}`
+const EXPERTS = `Эксперты ${run}`
+const PROMOTION = `Продвижение ${run}`
+const ARTICLES = [CONTENT, EXPERTS, PROMOTION]
+
+/** The grouping of the portal's figures is a no-break space; a reader sees a space. */
+const plain = (text: string | null) => (text ?? '').replace(/\s+/g, ' ').trim()
+const grouped = (amount: number) => String(amount).replace(/\B(?=(\d{3})+$)/g, ' ')
+
+const ribbon = (page: Page) => page.getByRole('region', { name: 'Весь бюджет' })
+const table = (page: Page) => page.getByRole('region', { name: 'Статьи' })
+const treemap = (page: Page) => page.getByRole('region', { name: 'На что уходят деньги' })
+const totalField = (page: Page) => page.getByRole('textbox', { name: 'Общая сумма' })
+const amountField = (page: Page, article: string) =>
+  page.getByRole('textbox', { name: `Сумма: ${article}` })
+const shareField = (page: Page, article: string) =>
+  page.getByRole('textbox', { name: `Процент: ${article}` })
+const rowSlider = (page: Page, article: string) =>
+  table(page).getByRole('slider', { name: article })
+const edge = (page: Page, left: string, right: string) =>
+  page.getByRole('slider', { name: `Граница: ${left} и ${right}` })
+const row = (page: Page, article: string) =>
+  table(page).getByRole('row').filter({ hasText: article })
+
+type Amounts = { total: number; content: number; experts: number; promotion: number; rest: number }
+
+/** Every amount in every place the board shows it, and that together they make the total. */
+async function expectBoard(page: Page, amounts: Amounts) {
+  const { total, content, experts, promotion, rest } = amounts
+  expect(content + experts + promotion + rest, 'the expectation itself adds up').toBe(total)
+  const valueOf = async (field: Locator) => plain(await field.inputValue())
+  await expect.poll(() => valueOf(totalField(page))).toBe(grouped(total))
+  for (const [article, amount] of [
+    [CONTENT, content],
+    [EXPERTS, experts],
+    [PROMOTION, promotion],
+  ] as const) {
+    const share = String(Math.round((amount * 1000) / total) / 10).replace('.', ',')
+    const words = `${grouped(amount)} ₽, ${share} %`
+    await expect.poll(() => valueOf(amountField(page, article)), article).toBe(grouped(amount))
+    await expect.poll(() => valueOf(shareField(page, article)), article).toBe(share)
+    await expect
+      .poll(async () => plain(await rowSlider(page, article).getAttribute('aria-valuetext')))
+      .toBe(words)
+    for (const view of [ribbon(page), treemap(page)]) {
+      await expect
+        .poll(async () =>
+          plain(
+            (await view
+              .getByRole('button', { name: article })
+              .first()
+              .getAttribute('aria-label')) ?? '',
+          ),
+        )
+        .toBe(`${article}: ${words}`)
+    }
+  }
+  await expect
+    .poll(async () => plain(await table(page).locator('tfoot').innerText()))
+    .toContain(`${grouped(rest)} ₽`)
+  await expect
+    .poll(async () =>
+      plain(
+        await ribbon(page)
+          .getByRole('button', { name: `${REST}:` })
+          .getAttribute('aria-label'),
+      ),
+    )
+    .toContain(`${REST}: ${grouped(rest)} ₽`)
+}
+
+async function expectSays(target: Locator, words: string) {
+  await expect.poll(async () => plain(await target.innerText())).toContain(words)
+}
+
+/** The same article is marked in the ribbon, the table and the treemap, and no other. */
+async function expectSelected(page: Page, article: string) {
+  for (const view of [ribbon(page), table(page), treemap(page)]) {
+    const on = view.locator('[aria-pressed=true]')
+    await expect(on).toHaveCount(1)
+    await expect(on).toContainText(article)
+  }
+}
+
+async function refusal(response: { ok(): boolean; text(): Promise<string> }, what: string) {
+  expect(response.ok(), `${what}: ${response.ok() ? '' : await response.text()}`).toBe(true)
+}
+
+async function asAuthor<T>(
+  browser: Browser,
+  baseURL: string,
+  act: (request: APIRequestContext) => Promise<T>,
+): Promise<T> {
+  const context = await browser.newContext({ baseURL })
+  try {
+    await signInAsPlatformMember(context, baseURL, AUTHOR)
+    return await act(context.request)
+  } finally {
+    await context.close()
+  }
+}
+
+test.describe('the draft board of a budget (spec 746 §A, #767)', () => {
+  test.skip(!ready, 'AUTH_SECRET or PLATFORM_DATABASE_URL is not set for this stand')
+
+  const articleIds: number[] = []
+  let budgetId: string | null = null
+
+  test.beforeAll(async ({ browser, baseURL }) => {
+    await asAuthor(browser, baseURL as string, async (request) => {
+      for (const name of ARTICLES) {
+        const made = await request.post('/api/p/finance/admin/categories', {
+          data: { name, allocable: true },
+        })
+        await refusal(made, `the article «${name}»`)
+        articleIds.push(((await made.json()) as { id: number }).id)
+      }
+    })
+  })
+
+  test.afterAll(async ({ browser, baseURL }) => {
+    await asAuthor(browser, baseURL as string, async (request) => {
+      for (const id of articleIds) await request.delete(`/api/p/finance/admin/categories/${id}`)
+    })
+  })
+
+  test.beforeEach(async ({ context, baseURL, page }) => {
+    test.setTimeout(180_000)
+    await page.setViewportSize({ width: 2560, height: 1440 })
+    await signInAsPlatformMember(context, baseURL as string, AUTHOR)
+  })
+
+  test.afterEach(async ({ context }) => {
+    if (budgetId === null) return
+    const gone = await context.request.delete(`/p/finance/api/budgets/${budgetId}`)
+    budgetId = null
+    await refusal(gone, 'the budget of the test is deleted')
+  })
+
+  /** «Создать» on the list: the first project, a far year nobody plans (EARS-1002). */
+  async function createBudget(page: Page) {
+    const year = 2040 + Math.floor(Math.random() * 60)
+    await page.goto(PATH)
+    await page.getByRole('button', { name: 'Создать' }).click()
+    const sheet = page.getByRole('dialog', { name: 'Новый бюджет' })
+    await sheet.getByLabel('Название').fill(`Пример ${run}`)
+    await sheet.getByLabel('На что бюджет').click()
+    await page.getByRole('option').nth(1).click()
+    await sheet.getByLabel('Первый день').fill(`${year}-01-01`)
+    await sheet.getByLabel('Последний день').fill(`${year}-03-31`)
+    await sheet.getByRole('button', { name: 'Создать' }).click()
+    await expect(page).toHaveURL(/\/budgets\/\d+$/)
+    budgetId = /\d+$/.exec(page.url())![0]
+    await expect(page.getByRole('heading', { level: 1, name: `Пример ${run}` })).toBeVisible()
+  }
+
+  test('scenario 1: EARS-1005/1006/1007/1009/1013/1014 — a draft is distributed with the pointer', async ({
+    page,
+  }) => {
+    await createBudget(page)
+    await totalField(page).fill('1200000')
+    await totalField(page).press('Enter')
+    await expectSays(ribbon(page), 'Из общей суммы 1 200 000 ₽ Распределено 0₽')
+    for (const article of ARTICLES) {
+      await page.getByRole('combobox', { name: 'Добавить статью' }).click()
+      await page.getByRole('option', { name: article }).click()
+    }
+
+    // «Контент» with the slider: a click on its track at 420 000 of 1 200 000
+    const track = (await table(page).locator('[data-slot=slider-track]').first().boundingBox())!
+    await page.mouse.click(track.x + track.width * 0.35, track.y + track.height / 2)
+    await expect
+      .poll(async () => plain(await amountField(page, CONTENT).inputValue()))
+      .toBe('420 000')
+    // «Эксперты» by amount, «Продвижение» by percentage
+    await amountField(page, EXPERTS).fill('300000')
+    await amountField(page, EXPERTS).press('Enter')
+    await shareField(page, PROMOTION).fill('10')
+    await shareField(page, PROMOTION).press('Enter')
+    const start = {
+      total: 1_200_000,
+      content: 420_000,
+      experts: 300_000,
+      promotion: 120_000,
+      rest: 360_000,
+    }
+    await expectBoard(page, start)
+
+    // the edge between «Контент» and «Эксперты», 50 000 to the right
+    const bar = (await ribbon(page).locator('[data-segment]').first().locator('..').boundingBox())!
+    const handle = (await edge(page, CONTENT, EXPERTS).boundingBox())!
+    const [x, y] = [handle.x + handle.width / 2, handle.y + handle.height / 2]
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + (bar.width * 50_000) / 1_200_000, y, { steps: 8 })
+    await page.mouse.up()
+    const moved = { ...start, content: 470_000, experts: 250_000 }
+    await expectBoard(page, moved)
+    await expectSays(ribbon(page), `Последнее перемещение: 50 000 ₽ из «${EXPERTS}» в «${CONTENT}»`)
+    await ribbon(page).getByRole('button', { name: 'Отменить' }).click()
+    await expectBoard(page, start)
+
+    // the same move with the form
+    const form = page.getByRole('form', { name: 'Переместить деньги' })
+    await form.getByLabel('Откуда').click()
+    await page.getByRole('option', { name: EXPERTS }).click()
+    await form.getByLabel('Куда', { exact: true }).click()
+    await page.getByRole('option', { name: CONTENT }).click()
+    await form.getByRole('textbox', { name: 'Переместить' }).fill('50000')
+    await expectSays(form, `${EXPERTS}: 300 000 → 250 000 ₽; ${CONTENT}: 420 000 → 470 000 ₽`)
+    await form.getByRole('button', { name: 'Переместить' }).click()
+    await expectBoard(page, moved)
+
+    // «Контент» is the source of the table
+    await table(page).getByLabel('Разницу в строке брать из и возвращать в').click()
+    await page.getByRole('option', { name: CONTENT }).click()
+    await amountField(page, PROMOTION).fill('140000')
+    await amountField(page, PROMOTION).press('Enter')
+    const raised = { ...moved, content: 450_000, promotion: 140_000 }
+    await expectBoard(page, raised)
+
+    // more than it holds: refused, with what is missing, and what was typed stays
+    await amountField(page, PROMOTION).fill('700000')
+    await amountField(page, PROMOTION).press('Enter')
+    await expectSays(
+      row(page, PROMOTION).getByRole('alert'),
+      `${CONTENT}: есть 450 000 ₽, а нужно 560 000 ₽. Не хватает 110 000 ₽.`,
+    )
+    await expect(amountField(page, PROMOTION)).toHaveValue('700000')
+    await expect(amountField(page, PROMOTION)).toHaveAttribute('aria-invalid', 'true')
+    await amountField(page, PROMOTION).press('Escape')
+    await expectBoard(page, raised)
+
+    // the total: lowered, then refused below what is distributed
+    await totalField(page).fill('1000000')
+    await totalField(page).press('Enter')
+    const lowered = { ...raised, total: 1_000_000, rest: 160_000 }
+    await expectBoard(page, lowered)
+    await totalField(page).fill('800000')
+    await totalField(page).press('Enter')
+    await expectSays(
+      ribbon(page).getByRole('alert'),
+      `В статьях уже 840 000 ₽. Сначала верните 40 000 ₽ в «${REST}».`,
+    )
+    await expect(totalField(page)).toHaveValue('800000')
+    await totalField(page).press('Escape')
+    await expectBoard(page, lowered)
+
+    await treemap(page).getByRole('button', { name: EXPERTS }).click()
+    await expectSelected(page, EXPERTS)
+
+    await page.getByRole('button', { name: 'Сохранить черновик' }).click()
+    await expect(page.getByText('Всё сохранено')).toBeVisible()
+    await page.reload()
+    await expectBoard(page, lowered)
+  })
+
+  test('scenario 1: EARS-1010 — the same with the keyboard alone', async ({ page }) => {
+    await createBudget(page)
+
+    /** Tab, or Shift+Tab, until the control has the focus: a real order, not `focus()`. */
+    const reach = async (target: Locator, key: 'Tab' | 'Shift+Tab' = 'Tab') => {
+      await expect(target).toBeVisible()
+      for (let presses = 0; presses < 120; presses++) {
+        if (await target.evaluate((element) => element === document.activeElement)) return
+        await page.keyboard.press(key)
+      }
+      throw new Error(`the keyboard does not reach ${target}`)
+    }
+    const type = async (target: Locator, text: string) => {
+      await reach(target)
+      await page.keyboard.press('ControlOrMeta+a')
+      await page.keyboard.type(text)
+      await page.keyboard.press('Enter')
+    }
+    const choose = async (trigger: Locator, name: string) => {
+      await reach(trigger)
+      await page.keyboard.press('Enter')
+      const option = page.getByRole('option', { name })
+      await expect(option).toBeVisible()
+      await page.keyboard.press('Home')
+      for (let presses = 0; presses < 80; presses++) {
+        if (await option.evaluate((element) => element === document.activeElement)) break
+        await page.keyboard.press('ArrowDown')
+      }
+      await expect(option).toBeFocused()
+      await page.keyboard.press('Enter')
+      await expect(page.getByRole('listbox')).toHaveCount(0)
+    }
+    const press = async (key: string, times: number) => {
+      for (let count = 0; count < times; count++) await page.keyboard.press(key)
+    }
+
+    await type(totalField(page), '1200000')
+    for (const article of ARTICLES) {
+      await choose(page.getByRole('combobox', { name: 'Добавить статью' }), article)
+    }
+
+    // a step is 10 000: four pages and two arrows make 420 000
+    await reach(rowSlider(page, CONTENT))
+    await press('PageUp', 4)
+    await press('ArrowRight', 2)
+    await type(amountField(page, EXPERTS), '300000')
+    await type(shareField(page, PROMOTION), '10')
+    const start = {
+      total: 1_200_000,
+      content: 420_000,
+      experts: 300_000,
+      promotion: 120_000,
+      rest: 360_000,
+    }
+    await expectBoard(page, start)
+
+    // Home and End go to the ends of the reach
+    await reach(rowSlider(page, PROMOTION), 'Shift+Tab')
+    await press('End', 1)
+    await expect
+      .poll(async () => plain(await amountField(page, PROMOTION).inputValue()))
+      .toBe('480 000')
+    await press('Home', 1)
+    await expect.poll(async () => plain(await amountField(page, PROMOTION).inputValue())).toBe('0')
+    await press('PageUp', 1)
+    await press('ArrowRight', 2)
+    await expectBoard(page, start)
+
+    // the edge of the ribbon says both neighbours
+    await reach(edge(page, CONTENT, EXPERTS))
+    await press('ArrowRight', 5)
+    const moved = { ...start, content: 470_000, experts: 250_000 }
+    await expectBoard(page, moved)
+    await expect
+      .poll(async () => plain(await edge(page, CONTENT, EXPERTS).getAttribute('aria-valuetext')))
+      .toBe(`${CONTENT} 470 000 ₽, ${EXPERTS} 250 000 ₽`)
+    // each press is a move of its own, so the undo takes back the last one
+    await reach(ribbon(page).getByRole('button', { name: 'Отменить' }))
+    await page.keyboard.press('Enter')
+    await expectBoard(page, { ...start, content: 460_000, experts: 260_000 })
+    await reach(edge(page, CONTENT, EXPERTS))
+    await press('ArrowLeft', 4)
+    await expectBoard(page, start)
+
+    // the same move with the form, undone and made again
+    const form = page.getByRole('form', { name: 'Переместить деньги' })
+    const move = async () => {
+      await choose(form.getByRole('combobox', { name: 'Откуда' }), EXPERTS)
+      await choose(form.getByRole('combobox', { name: 'Куда', exact: true }), CONTENT)
+      await type(form.getByRole('textbox', { name: 'Переместить' }), '50000')
+      await expectBoard(page, moved)
+    }
+    await move()
+    await reach(ribbon(page).getByRole('button', { name: 'Отменить' }))
+    await page.keyboard.press('Enter')
+    await expectBoard(page, start)
+    await move()
+
+    await choose(
+      table(page).getByRole('combobox', { name: 'Разницу в строке брать из и возвращать в' }),
+      CONTENT,
+    )
+    await reach(rowSlider(page, PROMOTION))
+    await press('ArrowRight', 2)
+    const raised = { ...moved, content: 450_000, promotion: 140_000 }
+    await expectBoard(page, raised)
+
+    await type(amountField(page, PROMOTION), '700000')
+    await expectSays(row(page, PROMOTION).getByRole('alert'), 'Не хватает 110 000 ₽.')
+    await expect(amountField(page, PROMOTION)).toHaveValue('700000')
+    await page.keyboard.press('Escape')
+    await expectBoard(page, raised)
+
+    await type(totalField(page), '1000000')
+    const lowered = { ...raised, total: 1_000_000, rest: 160_000 }
+    await expectBoard(page, lowered)
+    await type(totalField(page), '800000')
+    await expectSays(ribbon(page).getByRole('alert'), `Сначала верните 40 000 ₽ в «${REST}».`)
+    await page.keyboard.press('Escape')
+    await expectBoard(page, lowered)
+
+    await reach(treemap(page).getByRole('button', { name: EXPERTS }))
+    await page.keyboard.press('Enter')
+    await expectSelected(page, EXPERTS)
+
+    const save = page.getByRole('button', { name: 'Сохранить черновик' })
+    await reach(save)
+    await page.keyboard.press('Enter')
+    await expect(page.getByText('Всё сохранено')).toBeVisible()
+    await expect(save, 'a save keeps the focus').toBeFocused()
+    await page.reload()
+    await expectBoard(page, lowered)
+  })
+
+  test('scenario 14: EARS-1011 — of two windows the second save is refused and keeps what was typed', async ({
+    page,
+    context,
+  }) => {
+    await createBudget(page)
+    const second = await context.newPage()
+    await second.setViewportSize({ width: 2560, height: 1440 })
+    await second.goto(page.url())
+    await expect(totalField(second)).toBeVisible()
+
+    await totalField(page).fill('900000')
+    await totalField(page).press('Enter')
+    await page.getByRole('button', { name: 'Сохранить черновик' }).click()
+    await expect(page.getByText('Всё сохранено')).toBeVisible()
+
+    await totalField(second).fill('700000')
+    await totalField(second).press('Enter')
+    await second.getByRole('button', { name: 'Сохранить черновик' }).click()
+    const refused = second.getByRole('alert').filter({ hasText: 'Черновик не сохранён' })
+    await expect(refused).toContainText('изменили после того, как вы его открыли')
+    await expect.poll(async () => plain(await totalField(second).inputValue())).toBe('700 000')
+    await expect(second.getByText('Есть несохранённые изменения')).toBeVisible()
+
+    // nothing was written over the first one, and the saved draft comes on the author's word
+    await page.reload()
+    await expect.poll(async () => plain(await totalField(page).inputValue())).toBe('900 000')
+    await refused.getByRole('button', { name: 'Загрузить сохранённый черновик' }).click()
+    await expect(refused).toHaveCount(0)
+    await expect.poll(async () => plain(await totalField(second).inputValue())).toBe('900 000')
+    await second.close()
+  })
+})
