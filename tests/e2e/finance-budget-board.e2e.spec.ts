@@ -21,8 +21,8 @@ import { signInAsPlatformMember } from './support/platform-session'
  *
  * Needs a stand of a branch database: `AUTH_SECRET` (to mint the sessions) and the members
  * `pnpm dev:seed` writes. It WRITES there, through the portal's own addresses: three articles
- * and one budget per test, with invented amounts. Afterwards the budget is deleted and the
- * articles are archived. An overall limit has to be in force, as it is after the seed.
+ * and one budget per test, with invented amounts, and deletes them afterwards. An overall
+ * limit has to be in force, as it is after the seed.
  *
  *   E2E_PORT=<your stand> pnpm test:e2e tests/e2e/finance-budget-board.e2e.spec.ts --workers=1
  */
@@ -120,7 +120,7 @@ async function expectSelected(page: Page, article: string) {
   }
 }
 
-async function refusal(response: { ok(): boolean; text(): Promise<string> }, what: string) {
+async function expectDone(response: { ok(): boolean; text(): Promise<string> }, what: string) {
   expect(response.ok(), `${what}: ${response.ok() ? '' : await response.text()}`).toBe(true)
 }
 
@@ -150,15 +150,18 @@ test.describe('the draft board of a budget (spec 746 §A, #767)', () => {
         const made = await request.post('/api/p/finance/admin/categories', {
           data: { name, allocable: true },
         })
-        await refusal(made, `the article «${name}»`)
-        articleIds.push(((await made.json()) as { id: number }).id)
+        await expectDone(made, `the article «${name}»`)
+        articleIds.push(((await made.json()) as { data: { id: number } }).data.id)
       }
     })
   })
 
   test.afterAll(async ({ browser, baseURL }) => {
     await asAuthor(browser, baseURL as string, async (request) => {
-      for (const id of articleIds) await request.delete(`/api/p/finance/admin/categories/${id}`)
+      for (const id of articleIds) {
+        const gone = await request.delete(`/api/p/finance/admin/categories/${id}`)
+        await expectDone(gone, `the article #${id} of the test is deleted`)
+      }
     })
   })
 
@@ -172,7 +175,7 @@ test.describe('the draft board of a budget (spec 746 §A, #767)', () => {
     if (budgetId === null) return
     const gone = await context.request.delete(`/p/finance/api/budgets/${budgetId}`)
     budgetId = null
-    await refusal(gone, 'the budget of the test is deleted')
+    await expectDone(gone, 'the budget of the test is deleted')
   })
 
   /** «Создать» on the list: the first project, a far year nobody plans (EARS-1002). */
