@@ -1,13 +1,13 @@
 # #767: the draft board of a budget
 
-The task's own stand (`next dev`, database `platform_767`) at commit `6db7c9d3`: every frame was taken anew on that
-code, after the fixes of the first review. Every budget, article and amount is invented, and the people are the dev
+The task's own stand (`next dev`, database `platform_767`) at commit `c0316cc0`: every frame was taken anew on that
+code, after the last polish of the board. Every budget, article and amount is invented, and the people are the dev
 seed's. The frames were taken by a one-off Playwright script; the dev server's own badge is hidden. The seed has approved requests in EUR and USDT without a rate, so «обещано» of one
 article is honestly «не посчитано».
 
 Each state has six frames, `<state>-{2560,1440,390}-{light,dark}.png`, at 2560x1440, 1440x900 and 390x844. Pages are
-shot whole, so a line that sticks to the edge of the window, as «Последнее перемещение» does after a move on a phone,
-stands in the middle of the picture; sheets, dialogs and the drag are shot as the window shows them.
+shot whole from their top, so «Последнее перемещение» stands in its place above the rows; in the window it stays in
+sight along them. Sheets, dialogs and the drag are shot as the window shows them.
 
 | State            | What it shows                                                                                            |
 | ---------------- | -------------------------------------------------------------------------------------------------------- |
@@ -22,7 +22,7 @@ stands in the middle of the picture; sheets, dialogs and the drag are shot as th
 | `no-lines`       | A total and no article yet                                                                               |
 | `one-line`       | One article that holds everything                                                                        |
 | `drag`           | An edge of the ribbon held in the middle of a drag: the treemap still stands at the old amounts          |
-| `moved`          | After a move: both sides before and after in «Последнее перемещение», with «Отменить», unsaved           |
+| `moved`          | After a move: both sides before and after in the toolbar of the table, with «Отменить», unsaved          |
 | `refusals`       | Four refusals at once, each under its own field: the total, a row's amount, a row's percentage, the form |
 | `over-limit`     | A total above the free rest of the overall limit: a warning, no refusal                                  |
 | `all-articles`   | Every article of the directory is in the budget                                                          |
