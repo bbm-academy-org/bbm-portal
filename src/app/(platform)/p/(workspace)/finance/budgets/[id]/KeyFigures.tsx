@@ -32,7 +32,7 @@ function Figure({
         size={big ? 'xl' : 'l'}
         text={text}
         className={cn(
-          'leading-8',
+          'h-8 leading-8',
           tone === 'warn' && 'text-warn [&_span]:text-warn',
           tone === 'pos' && 'text-pos [&_span]:text-pos',
         )}
