@@ -142,7 +142,7 @@ describe('the keyboard (EARS-1010)', () => {
     expect(amountField('Контент').value.replace(/\s/g, ' ')).toBe('430 000')
   })
 
-  it('EARS-1010: the form makes a move, says both sides before it, and undoes it', () => {
+  it('EARS-1010: the form makes a move, says both sides before it, and undoes it', async () => {
     board()
     const form = screen.getByRole('form', { name: 'Переместить деньги' })
     fireEvent.change(within(form).getByRole('textbox', { name: 'Переместить' }), {
@@ -152,10 +152,25 @@ describe('the keyboard (EARS-1010)', () => {
       'Не распределено: 360 000 → 340 000 ₽; Контент: 420 000 → 440 000 ₽',
     )
     fireEvent.submit(form)
-    expect(says('Контент')).toBe('440 000 ₽, 36,7 %')
+    await waitFor(() => expect(says('Контент')).toBe('440 000 ₽, 36,7 %'))
     fireEvent.click(screen.getByRole('button', { name: 'Отменить' }))
     expect(says('Контент')).toBe('420 000 ₽, 35 %')
     expect(document.activeElement).toBe(within(form).getByRole('textbox', { name: 'Переместить' }))
+  })
+
+  it('EARS-1010: an amount the form cannot read is named and moves nothing', async () => {
+    board()
+    const form = screen.getByRole('form', { name: 'Переместить деньги' })
+    const field = within(form).getByRole('textbox', { name: 'Переместить' })
+    fireEvent.change(field, { target: { value: 'двадцать' } })
+    await waitFor(() =>
+      expect(within(form).getByRole('status').textContent).toContain('Введите сумму числом'),
+    )
+    expect(field.getAttribute('aria-invalid')).toBe('true')
+    fireEvent.submit(form)
+    await act(async () => {})
+    expect(says('Контент')).toBe('420 000 ₽, 35 %')
+    expect(screen.queryByText(/Последнее перемещение/)).toBeNull()
   })
 })
 
