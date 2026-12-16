@@ -127,7 +127,7 @@ export function MoveLine() {
         ref={sides}
         hidden={!shown}
         aria-hidden
-        className="flex min-w-0 flex-col gap-x-4 min-[150rem]:flex-row min-[150rem]:items-baseline"
+        className="flex min-w-0 flex-col gap-x-4 [&[hidden]]:hidden min-[150rem]:flex-row min-[150rem]:items-baseline"
       >
         <span className="shrink-0 truncate text-ink-2">
           Последнее перемещение:{' '}

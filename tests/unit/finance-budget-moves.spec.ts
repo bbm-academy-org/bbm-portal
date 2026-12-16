@@ -6,6 +6,8 @@ import {
   changeTotal,
   edgeMove,
   moveMoney,
+  pointedAt,
+  pointerStep,
   reachOf,
   setLineAmount,
   shareText,
@@ -232,6 +234,27 @@ describe('the slider (spec 746 §A)', () => {
     [0, 1],
   ])('EARS-1009: of a total of %s the step is %s whole units', (total, step) => {
     expect(sliderStep(rub(total))).toBe(rub(step))
+  })
+
+  it.each([
+    [1_200_000, 2_260, 1_000],
+    [1_200_000, 1_200, 1_000],
+    [1_200_000, 1_199, 2_000],
+    [1_200_000, 300, 5_000],
+    [1_200_000, 60, 10_000],
+    [50, 2_260, 1],
+  ])('EARS-1009: of %s on %s pixels a pointer sets steps of %s', (total, pixels, step) => {
+    expect(pointerStep(rub(total), pixels)).toBe(rub(step))
+  })
+
+  it('EARS-1009: a pointer means whole steps, and at an end that end to the kopeck', () => {
+    const at = (exact: bigint) => pointedAt(exact, rub(1_000), -rub(5_000) - 37n, rub(5_000) + 37n)
+    expect(at(rub(1_499))).toBe(rub(1_000))
+    expect(at(rub(1_500))).toBe(rub(2_000))
+    expect(at(-rub(1_499))).toBe(-rub(1_000))
+    expect(at(-rub(1_500))).toBe(-rub(2_000))
+    expect(at(rub(9_000))).toBe(rub(5_000) + 37n)
+    expect(at(-rub(9_000))).toBe(-rub(5_000) - 37n)
   })
 
   it('EARS-1009: the reach is the amount of the line plus what the source holds', () => {

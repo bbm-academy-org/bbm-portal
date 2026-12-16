@@ -48,8 +48,8 @@ describe('the language tokens (src/ui/theme.css)', () => {
     const light = block(/^\[data-bbm-language\] \{/m)
     const dark = block(/^\.dark \[data-bbm-language\],\s*\[data-bbm-language\]\.dark \{/m)
     expect(roles(light)).toEqual(expect.arrayContaining(roles(dark)))
-    // 40 roles, and 17 colours of the articles of a budget (spec 746 EARS-1014)
-    expect(roles(dark)).toHaveLength(57)
+    // 40 roles, and 17 colours of the articles of a budget with 4 steps each (EARS-1014)
+    expect(roles(dark)).toHaveLength(108)
     for (const role of ['--bg-page', '--bg-panel', '--bg-raised', '--bg-hover', '--ink-1']) {
       expect(roles(light)).toContain(role)
     }

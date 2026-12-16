@@ -109,7 +109,6 @@ const Area = React.memo(function Area({ place, left, top, width, height }: Cell)
           cn(
             'z-1',
             CHOSEN,
-            !free && 'bg-(--article-on)',
             // In a flat or a narrow area the frame would cover the number: a bar at one side.
             '[@container(max-height:21.9px)]:after:shadow-[inset_3px_0_0_var(--brand)] [@container(max-width:21.9px)]:after:shadow-[inset_0_3px_0_var(--brand)]',
           ),

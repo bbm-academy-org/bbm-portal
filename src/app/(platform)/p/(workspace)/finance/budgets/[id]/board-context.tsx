@@ -124,10 +124,10 @@ export type Board = Pick<BoardStore, 'send' | 'drag' | 'drop'> & {
   spendingOf: (line: LineId) => ArticleMoneyView | null
 }
 
-/** A fill of the article's colour with a line around it, deeper where the article is selected. */
+/** A fill of the article's colour with a line around it. */
 export const FILL = 'bg-(--article) shadow-[inset_0_0_0_1px_var(--article-line)]'
 
-/** The selected place, over its own colour: a frame in the colour of every selection here. */
+/** The selected place: its own colour stays, in a frame of the colour of every selection here. */
 export const CHOSEN =
   'after:pointer-events-none after:absolute after:inset-0 after:shadow-[inset_0_0_0_2px_var(--brand)] focus-visible:after:inset-[5px]'
 

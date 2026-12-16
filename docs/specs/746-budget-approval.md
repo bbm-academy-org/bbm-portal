@@ -301,7 +301,12 @@ unnecessary. Not taken: share-weighted votes, tolerance thresholds, silence as c
   amount plus what the chosen source holds, and that reach shall be visible on the
   track. The step shall be the largest of
   1, 2 or 5 times a power of ten, in whole currency units, that does not exceed
-  one hundredth of the total, and never less than one unit. IF a typed amount needs
+  one hundredth of the total, and never less than one unit. WHILE a pointer drags a
+  slider or an edge of the ribbon, the thumb or the edge shall stand exactly under it, and
+  the amounts shown shall be whole steps of the pointer's own: the smallest of the same
+  series that is at least one pixel wide, never coarser than the step above. The amount
+  set is the one shown when the pointer is let go, and the whole drag is one move; a drag
+  the system cancels changes nothing (owner, 2026-12-16). IF a typed amount needs
   more than the source holds, THEN the field shall keep what was typed, the stored
   amounts shall not change and the line shall answer as EARS-1007 says.
 - **EARS-1010.** Every control of the board shall work from the keyboard and

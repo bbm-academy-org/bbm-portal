@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { createElement as h } from 'react'
+import { createElement as h, Profiler } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
@@ -197,28 +197,6 @@ describe('one set of amounts in three views (EARS-1014)', () => {
     expect(pressed(/Контент/)).toHaveLength(3)
   })
 
-  it('EARS-1014: a drag is one move, and the treemap waits for its end', () => {
-    const { container } = board()
-    const cell = () => container.querySelector('[data-cell="1"]')!
-    const edge = slider('Граница: Контент и Эксперты')
-    Object.defineProperty(
-      container.querySelector('[data-segment]')!.parentElement!,
-      'clientWidth',
-      {
-        value: 1200,
-      },
-    )
-    fireEvent.pointerDown(edge, { button: 0, clientX: 420, pointerId: 1 })
-    fireEvent.pointerMove(window, { clientX: 450, pointerId: 1 })
-    fireEvent.pointerMove(window, { clientX: 470, pointerId: 1 })
-    expect(says('Граница: Контент и Эксперты')).toBe('Контент 470 000 ₽, Эксперты 250 000 ₽')
-    expect(plain(cell().ariaLabel)).toContain('420 000 ₽')
-    fireEvent.pointerUp(window, { pointerId: 1 })
-    expect(plain(cell().ariaLabel)).toContain('470 000 ₽')
-    fireEvent.click(screen.getByRole('button', { name: 'Отменить' }))
-    expect(says('Граница: Контент и Эксперты')).toBe('Контент 420 000 ₽, Эксперты 300 000 ₽')
-  })
-
   it('EARS-1014: the areas of the treemap are the amounts, and an empty article has none', () => {
     const { board: draft } = openBoard({
       ...BUDGET.draft!,
@@ -235,12 +213,6 @@ describe('one set of amounts in three views (EARS-1014)', () => {
 describe('every move shows both sides before and after (EARS-1007)', () => {
   const moveLine = () => screen.getByRole('group', { name: 'Последнее перемещение' })
   const heard = () => plain(within(moveLine()).getByRole('status').textContent)
-  const ribbonWidth = (container: HTMLElement) =>
-    Object.defineProperty(
-      container.querySelector('[data-segment]')!.parentElement!,
-      'clientWidth',
-      { value: 1200 },
-    )
 
   it.each<[string, () => void, string[]]>([
     [
@@ -279,26 +251,6 @@ describe('every move shows both sides before and after (EARS-1007)', () => {
     await waitFor(() => expect(says('Контент')).toBe('440 000 ₽, 36,7 %'))
     expect(plain(document.body.textContent)).toContain('Контент: 420 000 → 440 000 ₽')
     expect(plain(document.body.textContent)).toContain('Не распределено: 360 000 → 340 000 ₽')
-  })
-
-  it('EARS-1007: a drag shows its sides as it goes and is heard once, when it settles', () => {
-    const { container } = board()
-    ribbonWidth(container)
-    expect(heard()).toBe('')
-    fireEvent.pointerDown(slider('Граница: Контент и Эксперты'), {
-      button: 0,
-      clientX: 420,
-      pointerId: 1,
-    })
-    fireEvent.pointerMove(window, { clientX: 450, pointerId: 1 })
-    fireEvent.pointerMove(window, { clientX: 470, pointerId: 1 })
-    expect(plain(moveLine().textContent)).toContain('Эксперты: 300 000 → 250 000 ₽')
-    expect(heard()).toBe('')
-    fireEvent.pointerUp(window, { pointerId: 1 })
-    expect(heard()).toBe(
-      'Перемещено 50 000 ₽. Эксперты: было 300 000 ₽, стало 250 000 ₽. ' +
-        'Контент: было 420 000 ₽, стало 470 000 ₽.',
-    )
   })
 
   it('EARS-1007: the line has its place before the first move, and after the undo', () => {
@@ -356,6 +308,8 @@ describe('every move shows both sides before and after (EARS-1007)', () => {
     expect(said).toContain('есть 10 000 ₽, а нужно 100 000 ₽')
     const undo = within(moveLine()).getByRole('button', { name: 'Отменить' })
     expect(undo.getAttribute('aria-disabled')).toBe('true')
+    const why = document.getElementById(undo.getAttribute('aria-describedby')!)
+    expect(why?.textContent).toContain('уже нельзя')
     fireEvent.click(undo)
     expect(plain(amountField('Контент').value)).toBe('320 000')
   })
@@ -476,14 +430,182 @@ describe('every article has its own colour (EARS-1014)', () => {
         new RegExp(`${token}: (#[0-9a-f]{6});`).exec(theme)?.[1] ?? expect.fail(token)
       const ink = luminance(valueOf('--ink-1'))
       const colours = [...coloursOf([...ids(1, ARTICLE_COLOURS), 'reserve'])].map((colour) =>
-        valueOf(colour.slice(4, -1)),
+        valueOf(colour),
       )
       expect(new Set(colours).size).toBe(ARTICLE_COLOURS + 1)
+      for (const colour of coloursOf(ids(1, ARTICLE_COLOURS))) {
+        colours.push(valueOf(`${colour}-on`))
+        valueOf(`${colour}-line`)
+        valueOf(`${colour}-mark`)
+      }
       for (const colour of colours) {
         const [high, low] = [ink, luminance(colour)].sort((a, b) => b - a)
         expect((high! + 0.05) / (low! + 0.05), colour).toBeGreaterThanOrEqual(4.5)
       }
     }
+  })
+})
+
+describe('a drag (EARS-1009)', () => {
+  const EDGE = 'Граница: Контент и Эксперты'
+  let frames: FrameRequestCallback[] = []
+  const frame = () => act(() => frames.splice(0).forEach((paint) => paint(0)))
+  const rendered = vi.fn()
+  const segment = (id: number) => document.querySelector<HTMLElement>(`[data-segment="${id}"]`)!
+  const status = () =>
+    within(screen.getByRole('group', { name: 'Последнее перемещение' })).getByRole('status')
+  const line = () => plain(status().parentElement!.textContent)
+  /** Every element as it is drawn, its own text and what a field holds; React counts its ids on. */
+  const page = () =>
+    [...document.body.querySelectorAll<HTMLElement>('*')].map((element) => [
+      element.tagName,
+      ...[...element.attributes]
+        .filter(({ value, name }) => name !== 'class' || value !== '')
+        .map(({ name, value }) => `${name}=${value.replace(/_r_\w+_/g, 'id')}`)
+        .sort(),
+      ...[...element.childNodes]
+        .filter((node) => node.nodeType === 3)
+        .map((node) => node.nodeValue),
+      (element as HTMLInputElement).value,
+    ])
+  /** The ribbon and the way of every thumb are 1,200 pixels, a thousand roubles each. */
+  const show = () => {
+    const { budget, spending } = { budget: BUDGET, spending: SPENDING }
+    render(
+      h(
+        Profiler,
+        { id: 'board', onRender: rendered },
+        h(BudgetBoard, {
+          budget,
+          spending,
+          articles: [],
+          precision: 2,
+          mayEdit: true,
+          appointees: null,
+        }),
+      ),
+    )
+  }
+  const press = (name: string, clientX: number) => {
+    fireEvent.pointerDown(slider(name), { button: 0, clientX, pointerId: 1 })
+    rendered.mockClear()
+  }
+  const move = (name: string, clientX: number) =>
+    fireEvent.pointerMove(slider(name), { clientX, pointerId: 1 })
+  const letGo = (name: string) => fireEvent.pointerUp(slider(name), { pointerId: 1 })
+
+  beforeEach(() => {
+    frames = []
+    vi.stubGlobal('requestAnimationFrame', (paint: FrameRequestCallback) => frames.push(paint))
+    vi.stubGlobal('cancelAnimationFrame', () => frames.splice(0))
+    HTMLElement.prototype.setPointerCapture = () => {}
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1_200)
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.dataset.slot === 'slider-thumb' ? 18 : 1_218
+    })
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      width: 1_218,
+    } as DOMRect)
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it.each([
+    ['an edge', EDGE],
+    ['a slider', 'Контент'],
+  ])('%s in hand renders nothing; let go it is one move and one render', (_what, name) => {
+    show()
+    press(name, 429)
+    for (const x of [440, 455, 470, 479.4]) {
+      move(name, x)
+      frame()
+    }
+    expect(rendered).not.toHaveBeenCalled()
+    expect(status().textContent).toBe('')
+    expect(says('Контент')).toBe('420 000 ₽, 35 %')
+    // and yet the page shows the drag: the figures to a step, the geometry to the pixel
+    expect(plain(amountField('Контент').value)).toBe('470 000')
+    expect(plain(shareField('Контент').value)).toBe('39,2')
+    expect(line()).toContain('Контент: 420 000 → 470 000 ₽')
+    expect(parseFloat(segment(1).style.width)).toBeCloseTo(470.4 / 12, 3)
+    expect(plain(segment(1).textContent)).toContain('470 000 ₽39,2 %')
+
+    letGo(name)
+    expect(rendered).toHaveBeenCalledOnce()
+    expect(says('Контент')).toBe('470 000 ₽, 39,2 %')
+    expect(parseFloat(segment(1).style.width)).toBeCloseTo(470 / 12, 3)
+    expect(plain(status().textContent)).toMatch(/^Перемещено 50 000 ₽\./)
+    fireEvent.click(screen.getByRole('button', { name: 'Отменить' }))
+    expect(says('Контент')).toBe('420 000 ₽, 35 %')
+    expect(screen.getByRole('button', { name: 'Отменить' }).ariaDisabled).toBe('true')
+  })
+
+  it('once let go the page is what React draws for the same move made without a pointer', () => {
+    show()
+    type(amountField('Контент'), '470000')
+    const expected = page()
+    cleanup()
+    show()
+    press('Контент', 429)
+    for (const x of [300, 900, 479]) {
+      move('Контент', x)
+      frame()
+    }
+    letGo('Контент')
+    expect(page()).toEqual(expected)
+  })
+
+  it.each([
+    ['an edge', EDGE],
+    ['a slider', 'Контент'],
+  ])('%s taken from the hand puts the whole page back', (_what, name) => {
+    show()
+    act(() => slider(name).focus())
+    const before = page()
+    press(name, 429)
+    for (const x of [300, 900]) {
+      move(name, x)
+      frame()
+    }
+    expect(page()).not.toEqual(before)
+    fireEvent.pointerCancel(slider(name), { pointerId: 1 })
+    expect(page()).toEqual(before)
+    expect(rendered).not.toHaveBeenCalled()
+    expect(frames).toHaveLength(0)
+  })
+
+  it('a lost pointer keeps what was shown, also the position no frame has painted yet', () => {
+    show()
+    press(EDGE, 420)
+    move(EDGE, 470)
+    fireEvent.lostPointerCapture(slider(EDGE), { pointerId: 1 })
+    expect(says(EDGE)).toBe('Контент 470 000 ₽, Эксперты 250 000 ₽')
+  })
+
+  it('EARS-1014: the treemap stands still until the pointer is let go', () => {
+    show()
+    const map = () => document.querySelector('[data-treemap]')!.outerHTML
+    const before = map()
+    press(EDGE, 420)
+    move(EDGE, 470)
+    frame()
+    expect(map()).toBe(before)
+    letGo(EDGE)
+    expect(map()).not.toBe(before)
+  })
+
+  it('an edge pushed past its neighbour stops where that one is empty', () => {
+    show()
+    press(EDGE, 420)
+    move(EDGE, 1_190)
+    frame()
+    expect(segment(2).style.display).toBe('none')
+    letGo(EDGE)
+    expect(says(EDGE)).toBe('Контент 720 000 ₽, Эксперты 0 ₽')
   })
 })
 

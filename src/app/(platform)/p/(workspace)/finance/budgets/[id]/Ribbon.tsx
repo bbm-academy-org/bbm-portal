@@ -144,7 +144,6 @@ const Segment = React.memo(function Segment({ place }: { place: Place }) {
         on &&
           cn(
             CHOSEN,
-            !free && 'bg-(--article-on)',
             '@max-[14px]:after:shadow-[inset_0_5px_0_var(--brand),inset_0_-5px_0_var(--brand)]',
           ),
       )}

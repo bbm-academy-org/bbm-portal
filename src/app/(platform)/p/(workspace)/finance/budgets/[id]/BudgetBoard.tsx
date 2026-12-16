@@ -160,7 +160,7 @@ function RibbonHint() {
         hidden
         aria-hidden
         data-in-hand
-        className="absolute inset-x-0 top-0 flex flex-col text-ink-1 tabular-nums md:hidden"
+        className="absolute inset-x-0 top-0 flex flex-col text-ink-1 tabular-nums md:hidden [&[hidden]]:hidden"
       >
         <MoveSideText side="from" onlyInHand />
         <MoveSideText side="to" onlyInHand />
