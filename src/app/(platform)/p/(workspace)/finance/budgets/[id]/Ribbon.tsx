@@ -1,0 +1,213 @@
+'use client'
+
+import React from 'react'
+
+import { edgeMove, shareText, type Place } from '@/lib/finance/approval/moves'
+import { cn } from '@/ui/utils'
+
+import { amountAt, widthOf } from '../board-view'
+
+import { useBoard } from './board-context'
+
+export const HATCH =
+  'bg-[repeating-linear-gradient(135deg,var(--bg-panel)_0_6px,var(--bg-sunken)_6px_12px)]'
+
+/** Shown by the width of the segment itself: nothing, the number, the name on its side, all. */
+const SEGMENT_TEXT = cn(
+  'flex h-full flex-col items-center gap-0.5 py-2 whitespace-nowrap *:max-w-full *:flex-none *:truncate',
+  '@min-[84px]:items-start @min-[84px]:pt-3 @min-[84px]:pr-2.5 @min-[84px]:pb-0 @min-[84px]:pl-3.5',
+)
+const SEGMENT_NAME = cn(
+  'hidden font-semibold @min-[84px]:block',
+  '@min-[20px]:@max-[84px]:block @min-[20px]:@max-[84px]:min-h-0 @min-[20px]:@max-[84px]:flex-[1_1_0] @min-[20px]:@max-[84px]:text-12 @min-[20px]:@max-[84px]:font-medium @min-[20px]:@max-[84px]:[writing-mode:vertical-rl]',
+)
+
+/** The total as one bar: widths are amounts, «Не распределено» is last (EARS-1014). */
+export function Ribbon() {
+  const { state, send, mayEdit, money, nameOf, numberOf } = useBoard()
+  const bar = React.useRef<HTMLDivElement>(null)
+  // An edge in hand keeps both neighbours in the bar also when one of them is emptied:
+  // otherwise the edge would disappear from under the pointer or the focus.
+  const [held, setHeld] = React.useState<readonly [Place, Place] | null>(null)
+  const { board } = state
+  const places: Place[] = board.lines
+    .filter(({ id, amount }) => amount > 0n || (mayEdit && held?.includes(id)))
+    .map(({ id }) => id)
+  places.push('undistributed')
+
+  return (
+    <div className="relative h-[120px] md:h-[152px] min-[106.25rem]:h-[168px]">
+      <div ref={bar} className="flex h-full overflow-hidden rounded-lg">
+        {places.map((place) => {
+          const amount = amountAt(board, place)
+          const free = place === 'undistributed'
+          const on = state.selected === place
+          if (free && amount === 0n) return null
+          return (
+            // primitives-first-ok: a segment of the bar, sized by its amount; the kit button has its own size and padding
+            <button
+              key={place}
+              type="button"
+              data-segment={place}
+              aria-pressed={on}
+              aria-label={`${nameOf(place)}: ${money.text(amount)}, ${shareText(amount, board.total)} %`}
+              title={`${nameOf(place)}: ${money.text(amount)}`}
+              onClick={() => send({ type: 'select', place })}
+              style={{ width: `${widthOf(amount, board.total)}%` }}
+              className={cn(
+                '@container relative h-full min-w-0 flex-none overflow-hidden text-left text-13 text-ink-1 shadow-[inset_0_0_0_1px_var(--line-strong)] hover:brightness-[1.06] focus-visible:z-1 focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-ring active:brightness-95 md:text-14',
+                free ? HATCH : 'border-r-2 border-panel bg-brand-soft',
+                on && !free && 'bg-brand text-primary-foreground shadow-none',
+                on && free && 'shadow-[inset_0_0_0_3px_var(--brand)]',
+                on && !free && 'focus-visible:outline-ink-1',
+              )}
+            >
+              <span className={SEGMENT_TEXT}>
+                {!free && (
+                  <span className="hidden text-12 @min-[11px]:block">{numberOf(place)}</span>
+                )}
+                <span className={cn(SEGMENT_NAME, free && 'rounded-sm bg-panel px-1')}>
+                  {nameOf(place)}
+                </span>
+                <span
+                  className={cn(
+                    'hidden font-medium tabular-nums @min-[84px]:block',
+                    free && 'rounded-sm bg-panel px-1',
+                  )}
+                >
+                  {money.text(amount)}
+                </span>
+                <span
+                  className={cn(
+                    'hidden text-12 tabular-nums @min-[84px]:block',
+                    free && 'rounded-sm bg-panel px-1',
+                  )}
+                >
+                  {shareText(amount, board.total)} %
+                </span>
+              </span>
+            </button>
+          )
+        })}
+      </div>
+      {mayEdit &&
+        places
+          .slice(0, -1)
+          .map((left, index) => (
+            <Edge
+              key={`${left}-${places[index + 1]}`}
+              left={left}
+              right={places[index + 1]!}
+              at={places
+                .slice(0, index + 1)
+                .reduce<number>(
+                  (sum, place) => sum + widthOf(amountAt(board, place), board.total),
+                  0,
+                )}
+              bar={bar}
+              onHold={setHeld}
+            />
+          ))}
+    </div>
+  )
+}
+
+/**
+ * The edge between two neighbours: what one of them gains, the other loses. It is a
+ * slider of the left one, so it has the slider's keys (EARS-1010).
+ */
+function Edge({
+  left,
+  right,
+  at,
+  bar,
+  onHold,
+}: {
+  left: Place
+  right: Place
+  at: number
+  bar: React.RefObject<HTMLDivElement | null>
+  onHold: (edge: readonly [Place, Place] | null) => void
+}) {
+  const { state, send, money, step, nameOf } = useBoard()
+  const { board } = state
+  const [before, after] = [amountAt(board, left), amountAt(board, right)]
+  const unit = 10 ** money.precision
+  const stop = React.useRef<(() => void) | null>(null)
+  React.useEffect(() => () => stop.current?.(), [])
+
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return
+    const by = {
+      ArrowRight: step,
+      ArrowUp: step,
+      ArrowLeft: -step,
+      ArrowDown: -step,
+      PageUp: 10n * step,
+      PageDown: -10n * step,
+      Home: -before,
+      End: after,
+    }[event.key]
+    if (by === undefined) return
+    event.preventDefault()
+    const move = edgeMove(board, left, right, by)
+    if (move.amount === 0n) return
+    send({ type: 'edge', left, right, by })
+    send({ type: 'settle' })
+  }
+
+  const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return
+    event.preventDefault()
+    event.currentTarget.focus()
+    const from = event.clientX
+    const pointer = event.pointerId
+    const width = bar.current?.clientWidth || 1
+    const move = (moved: PointerEvent) => {
+      if (moved.pointerId !== pointer) return
+      const steps = (((moved.clientX - from) / width) * Number(board.total)) / Number(step)
+      send({ type: 'edge', left, right, by: BigInt(Math.round(steps)) * step })
+    }
+    const end = (ended?: PointerEvent) => {
+      if (ended !== undefined && ended.pointerId !== pointer) return
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', end)
+      window.removeEventListener('pointercancel', end)
+      stop.current = null
+      send({ type: 'settle' })
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', end)
+    window.addEventListener('pointercancel', end)
+    stop.current = () => end()
+  }
+
+  const nearLeft = state.selected === left
+  const nearRight = state.selected === right
+  return (
+    <div
+      role="slider"
+      tabIndex={0}
+      data-edge={`${left}|${right}`}
+      aria-label={`Граница: ${nameOf(left)} и ${nameOf(right)}`}
+      aria-valuemin={0}
+      aria-valuemax={Number(before + after) / unit}
+      aria-valuenow={Number(before) / unit}
+      aria-valuetext={`${nameOf(left)} ${money.text(before)}, ${nameOf(right)} ${money.text(after)}`}
+      onFocus={() => onHold([left, right])}
+      onBlur={() => onHold(null)}
+      onKeyDown={onKeyDown}
+      onPointerDown={onPointerDown}
+      style={{ left: `${at}%` }}
+      className={cn(
+        'group/edge absolute inset-y-0 z-2 -ml-[13px] w-6 cursor-ew-resize touch-none place-items-center outline-none',
+        // On a phone only the edges of the selected article, one above the other.
+        nearLeft || nearRight ? 'grid max-md:-ml-[17px] max-md:w-8' : 'hidden md:grid',
+        nearLeft && 'max-md:top-1/2',
+        nearRight && 'max-md:bottom-1/2',
+      )}
+    >
+      <span className="h-9 w-1.5 rounded-[3px] bg-ink-1 shadow-[0_0_0_2px_var(--bg-panel)] transition-[height] group-hover/edge:h-12 group-hover/edge:bg-brand group-focus-visible/edge:h-12 group-focus-visible/edge:bg-brand group-focus-visible/edge:ring-3 group-focus-visible/edge:ring-ring/50 group-active/edge:bg-brand motion-reduce:transition-none md:h-11 md:group-hover/edge:h-[72px] md:group-focus-visible/edge:h-[72px]" />
+    </div>
+  )
+}

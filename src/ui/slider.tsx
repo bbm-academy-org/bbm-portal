@@ -152,6 +152,7 @@ function SliderInput({
   value,
   suffix,
   onCommit,
+  onTyping,
   describedBy,
   disabled,
   className,
@@ -161,6 +162,8 @@ function SliderInput({
   value: string
   suffix?: string
   onCommit: (typed: string) => boolean
+  /** The text is being corrected or given up: what was said about it no longer holds. */
+  onTyping?: () => void
   /** The id of the refusal shown for this row. */
   describedBy?: string
   disabled?: boolean
@@ -196,6 +199,7 @@ function SliderInput({
         onChange={(event) => {
           setTyped(event.target.value)
           setRefused(false)
+          onTyping?.()
         }}
         onBlur={() => {
           if (!refused) commit()
@@ -207,6 +211,7 @@ function SliderInput({
           } else if (event.key === 'Escape' && typed !== null) {
             event.stopPropagation()
             reset()
+            onTyping?.()
           }
         }}
       />

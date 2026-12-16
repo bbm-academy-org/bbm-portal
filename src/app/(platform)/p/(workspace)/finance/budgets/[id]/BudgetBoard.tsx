@@ -1,0 +1,280 @@
+'use client'
+
+import React from 'react'
+import { toast } from 'sonner'
+
+import { sliderStep, type LineId } from '@/lib/finance/approval/moves'
+import { Alert, AlertDescription, AlertTitle } from '@/ui/alert'
+import { Button } from '@/ui/button'
+import { KpiChip } from '@/ui/kpi-tile'
+import { Toaster } from '@/ui/sonner'
+
+import { PageBody, PageHead } from '../../PageHead'
+import {
+  act,
+  draftBody,
+  figureOf,
+  moneyOf,
+  openBoard,
+  periodText,
+  RESERVE,
+  STATE_WORDS,
+  undistributedOf,
+  UNDISTRIBUTED,
+  type ArticleMoneyView,
+  type BoardState,
+  type BudgetWire,
+  type SpendingWire,
+} from '../board-view'
+
+import { ArticleTable } from './ArticleTable'
+import { BoardContext, type Board } from './board-context'
+import { KeyFigures } from './KeyFigures'
+import { MoveForm } from './MoveForm'
+import { OutsideSpending } from './OutsideSpending'
+import { Ribbon } from './Ribbon'
+import { Treemap } from './Treemap'
+
+type BudgetBoardProps = {
+  budget: BudgetWire
+  spending: SpendingWire
+  /** The articles of the directory that a line may name. */
+  articles: { id: number; name: string }[]
+  precision: number
+  mayEdit: boolean
+}
+
+/** The draft board of a budget — spec 746 §A, `design-source/finance/budget-approval/`. */
+export function BudgetBoard(props: BudgetBoardProps) {
+  const { budget } = props
+  if (budget.draft !== null) return <DraftBoardScreen {...props} draft={budget.draft} />
+  return (
+    <section aria-labelledby="budget-heading">
+      <Head budget={budget} />
+      <PageBody>
+        <p className="rounded-lg border border-line bg-panel px-5 py-4 text-13 text-ink-2">
+          Черновика у этого бюджета нет: его уже выносили на голосование.
+        </p>
+      </PageBody>
+    </section>
+  )
+}
+
+function Head({ budget, actions }: { budget: BudgetWire; actions?: React.ReactNode }) {
+  return (
+    <PageHead
+      title={budget.name}
+      titleId="budget-heading"
+      back={{ href: '/p/finance/budgets', label: 'Бюджеты' }}
+      sub={
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <KpiChip tone="neutral">{STATE_WORDS[budget.state]}</KpiChip>
+          <span>
+            {budget.project.isFund ? 'BBM в целом' : budget.project.name},{' '}
+            {periodText(budget.startsOn, budget.endsOn)}, автор бюджета {budget.author.name}
+          </span>
+        </span>
+      }
+      actions={actions}
+    />
+  )
+}
+
+/** What to do with the ribbon now, in one line beside its title. */
+function ribbonHint({ board }: BoardState, mayEdit: boolean): string {
+  if (board.total === 0n) {
+    return mayEdit
+      ? 'Введите общую сумму, и она станет лентой, которую вы поделите между статьями'
+      : 'Автор ещё не указал общую сумму'
+  }
+  if (!mayEdit) return 'Ширина показывает сумму'
+  return undistributedOf(board) === board.total
+    ? 'Пока всё не распределено. Добавьте статью и переместите в неё первую сумму'
+    : 'Потяните границу: сколько прибавится одной статье, столько убавится у соседней'
+}
+
+function DraftBoardScreen({
+  budget,
+  draft,
+  spending,
+  articles,
+  precision,
+  mayEdit,
+}: BudgetBoardProps & { draft: NonNullable<BudgetWire['draft']> }) {
+  const [state, send] = React.useReducer(act, draft, openBoard)
+  const [version, setVersion] = React.useState(draft.version)
+  const [saved, setSaved] = React.useState(() => JSON.stringify(draftBody(openBoard(draft))))
+  const [taken, setTaken] = React.useState(spending)
+  const [busy, setBusy] = React.useState<'save' | 'reload' | null>(null)
+  const [refusal, setRefusal] = React.useState<{ stale: boolean; message: string } | null>(null)
+  const body = JSON.stringify(draftBody(state))
+  const dirty = body !== saved
+
+  React.useEffect(() => {
+    if (!dirty) return
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty])
+  // A drag may end where it began, and then the slider reports no end of it.
+  const dragging = state.still !== null
+  React.useEffect(() => {
+    if (!dragging) return
+    const settle = () => send({ type: 'settle' })
+    window.addEventListener('pointerup', settle)
+    window.addEventListener('pointercancel', settle)
+    return () => {
+      window.removeEventListener('pointerup', settle)
+      window.removeEventListener('pointercancel', settle)
+    }
+  }, [dragging])
+
+  async function save() {
+    setBusy('save')
+    setRefusal(null)
+    try {
+      const response = await fetch(`/p/finance/api/budgets/${budget.id}`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ version, ...draftBody(state) }),
+      })
+      if (!response.ok) {
+        setRefusal({
+          stale: response.status === 409,
+          message: (await response.text()) || 'Повторите попытку.',
+        })
+        return
+      }
+      const answer = (await response.json()) as { budget: BudgetWire }
+      if (answer.budget.draft !== null) setVersion(answer.budget.draft.version)
+      setSaved(body)
+      toast.success('Черновик сохранён')
+    } catch {
+      setRefusal({
+        stale: false,
+        message: 'Портал не ответил. Введённое осталось на экране, повторите попытку.',
+      })
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  /** The saved draft instead of what is on the screen: only on the author's word (EARS-1011). */
+  async function reload() {
+    setBusy('reload')
+    try {
+      const response = await fetch(`/p/finance/api/budgets/${budget.id}`, { cache: 'no-store' })
+      if (!response.ok) throw new Error(await response.text())
+      const answer = (await response.json()) as { budget: BudgetWire; spending: SpendingWire }
+      // It was put to the vote meanwhile: there is no draft to show.
+      if (answer.budget.draft === null) return window.location.reload()
+      const fresh = openBoard(answer.budget.draft)
+      send({ type: 'open', state: fresh })
+      setVersion(answer.budget.draft.version)
+      setSaved(JSON.stringify(draftBody(fresh)))
+      setTaken(answer.spending)
+      setRefusal(null)
+    } catch {
+      toast.error('Сохранённый черновик не загрузился. Повторите попытку.')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const shared = React.useMemo<Board>(() => {
+    const names = new Map<LineId, string>([['reserve', RESERVE]])
+    for (const { categoryId, articleName } of draft.lines) {
+      if (categoryId !== null) names.set(categoryId, articleName ?? `Статья ${categoryId}`)
+    }
+    for (const { categoryId, articleName } of taken.articles) names.set(categoryId, articleName)
+    for (const { id, name } of articles) names.set(id, name)
+    const spent = new Map<LineId, ArticleMoneyView>(
+      taken.articles.map((row) => [
+        row.categoryId,
+        { spent: figureOf(row.spent), promised: figureOf(row.promised) },
+      ]),
+    )
+    return {
+      state,
+      send,
+      mayEdit,
+      money: moneyOf(budget.currency, precision),
+      step: sliderStep(state.board.total, 10n ** BigInt(precision)),
+      nameOf: (place) =>
+        place === 'undistributed' ? UNDISTRIBUTED : (names.get(place) ?? `Статья ${place}`),
+      numberOf: (place) => state.board.lines.findIndex(({ id }) => id === place) + 1 || null,
+      spendingOf: (line) => spent.get(line) ?? null,
+    }
+  }, [state, mayEdit, taken, articles, draft, budget.currency, precision])
+  const hasTotal = state.board.total > 0n
+
+  return (
+    <BoardContext.Provider value={shared}>
+      <section aria-labelledby="budget-heading">
+        <Toaster position="bottom-right" richColors closeButton />
+        <Head
+          budget={budget}
+          actions={
+            mayEdit ? (
+              <>
+                <span className="text-12 text-ink-3" role="status">
+                  {dirty ? 'Есть несохранённые изменения' : 'Всё сохранено'}
+                </span>
+                <Button onClick={() => void save()} disabled={busy !== null || !dirty}>
+                  {busy === 'save' ? 'Сохраняем…' : 'Сохранить черновик'}
+                </Button>
+              </>
+            ) : (
+              <span className="text-12 text-ink-3">Черновик меняет только его автор</span>
+            )
+          }
+        />
+        <PageBody>
+          {refusal !== null && (
+            <Alert variant="destructive">
+              <AlertTitle>Черновик не сохранён</AlertTitle>
+              <AlertDescription>
+                <p>{refusal.message}</p>
+                {refusal.stale && (
+                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="text-ink-1"
+                      disabled={busy !== null}
+                      onClick={() => void reload()}
+                    >
+                      {busy === 'reload' ? 'Загружаем…' : 'Загрузить сохранённый черновик'}
+                    </Button>
+                    <span>То, что введено на этом экране, пропадёт.</span>
+                  </div>
+                )}
+              </AlertDescription>
+            </Alert>
+          )}
+          <section
+            aria-labelledby="budget-ribbon"
+            className="flex flex-col gap-3.5 rounded-lg border border-line bg-panel px-3.5 pt-3.5 pb-4 md:px-5 md:pt-4 md:pb-5"
+          >
+            <KeyFigures overallRest={taken.overallRest} />
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+              <h2 id="budget-ribbon" className="text-14 font-semibold text-ink-1">
+                Весь бюджет
+              </h2>
+              <span className="text-13 text-ink-2">{ribbonHint(state, mayEdit)}</span>
+            </div>
+            {hasTotal && <Ribbon />}
+            {mayEdit && hasTotal && <MoveForm />}
+          </section>
+          <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_372px] min-[106.25rem]:grid-cols-[minmax(0,1fr)_560px]">
+            <div className="flex min-w-0 flex-col gap-3">
+              <ArticleTable articles={articles} />
+              <OutsideSpending spending={taken} articles={articles} />
+            </div>
+            <Treemap />
+          </div>
+        </PageBody>
+      </section>
+    </BoardContext.Provider>
+  )
+}

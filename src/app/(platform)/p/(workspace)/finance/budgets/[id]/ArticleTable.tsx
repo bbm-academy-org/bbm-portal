@@ -1,0 +1,215 @@
+'use client'
+
+import { getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table'
+import React from 'react'
+
+import { shareText, type LineId, type Place } from '@/lib/finance/approval/moves'
+import { Label } from '@/ui/label'
+import { DataTable } from '@/ui/refine-ui/data-table/data-table'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/select'
+import { cn } from '@/ui/utils'
+
+import { RESERVE, undistributedOf, UNDISTRIBUTED } from '../board-view'
+
+import { ArticleCell, FieldCell, SliderCell, SpendingCell } from './article-cells'
+import { useBoard } from './board-context'
+import { PlaceSelect } from './MoveForm'
+
+type Row = { id: LineId }
+
+const FIGURE = 'text-right [&>div]:justify-end'
+
+// The cells read the board from its context, so the columns never change: TanStack mounts a
+// cell function as a component, and a new one would take the focus out of its field.
+const COLUMNS: ColumnDef<Row>[] = [
+  {
+    id: 'article',
+    header: 'Статья',
+    size: 400,
+    meta: { className: 'max-md:col-span-full' },
+    cell: ({ row }) => <ArticleCell line={row.original.id} />,
+    footer: () => UNDISTRIBUTED,
+  },
+  {
+    id: 'slider',
+    header: () => <SliderHead />,
+    size: 560,
+    meta: { className: 'max-md:col-span-full' },
+    cell: ({ row }) => <SliderCell line={row.original.id} />,
+    footer: () => <FooterText kind="distributed" />,
+  },
+  {
+    id: 'amount',
+    header: 'Сумма',
+    size: 230,
+    meta: { className: FIGURE },
+    cell: ({ row }) => <FieldCell line={row.original.id} kind="amount" />,
+    footer: () => <FooterText kind="amount" />,
+  },
+  {
+    id: 'share',
+    header: 'Процент',
+    size: 150,
+    meta: { className: FIGURE },
+    cell: ({ row }) => <FieldCell line={row.original.id} kind="share" />,
+    footer: () => <FooterText kind="share" />,
+  },
+  {
+    id: 'spending',
+    header: 'Потрачено и обещано',
+    size: 260,
+    meta: { className: cn(FIGURE, 'max-md:col-span-full max-md:text-left') },
+    cell: ({ row }) => <SpendingCell line={row.original.id} />,
+  },
+]
+
+const TABLE = cn(
+  '[&>div>div]:rounded-none [&>div>div]:border-0 [&_table]:text-13',
+  '[&_th]:h-8 [&_th]:text-12 [&_th]:font-normal [&_th]:text-ink-3',
+  '[&_td]:px-2 [&_td]:py-2 [&_td]:align-middle [&_tbody_td>div]:overflow-visible [&_tbody_td>div]:whitespace-normal',
+  '[&_:is(th,td):first-child]:pl-4 [&_:is(th,td):last-child]:pr-4',
+  '[&_tfoot]:border-line-strong [&_tfoot]:bg-transparent [&_tfoot_tr]:hover:bg-transparent',
+  // On a phone every row is a card: the name, the slider, then both fields.
+  'max-md:[&_:is(table,tbody,tfoot)]:block max-md:[&_thead]:hidden',
+  'max-md:[&_:is(tbody,tfoot)_tr]:grid max-md:[&_:is(tbody,tfoot)_tr]:grid-cols-[minmax(0,1fr)_112px] max-md:[&_:is(tbody,tfoot)_tr]:gap-x-2 max-md:[&_:is(tbody,tfoot)_tr]:gap-y-1.5 max-md:[&_:is(tbody,tfoot)_tr]:px-3.5 max-md:[&_:is(tbody,tfoot)_tr]:py-3',
+  'max-md:[&_td]:block max-md:[&_td]:w-auto! max-md:[&_td]:p-0!',
+  'max-md:[&_[data-slot=input-group]]:h-11',
+)
+
+/** The table of all articles with the three controls of each (EARS-1006, 1009, 1013). */
+export function ArticleTable({ articles }: { articles: { id: number; name: string }[] }) {
+  const { state, send, mayEdit } = useBoard()
+  const lines = state.board.lines
+  const ids = lines.map(({ id }) => id).join()
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- a row is its id: an amount never rebuilds the table
+  const rows = React.useMemo<Row[]>(() => lines.map(({ id }) => ({ id })), [ids])
+  // eslint-disable-next-line react-hooks/incompatible-library -- TanStack's table is not memoizable, as in every register here
+  const reactTable = useReactTable({
+    data: rows,
+    columns: COLUMNS,
+    getCoreRowModel: getCoreRowModel(),
+    getRowId: (row) => String(row.id),
+  })
+  const places: Place[] = ['undistributed', ...lines.map(({ id }) => id)]
+
+  return (
+    <section
+      aria-labelledby="budget-articles"
+      className="min-w-0 rounded-lg border border-line bg-panel"
+    >
+      <div className="flex flex-col gap-x-6 gap-y-2 px-4 pt-3 pb-2 md:flex-row md:items-center">
+        <h2 id="budget-articles" className="text-13 font-semibold text-ink-1">
+          Статьи
+        </h2>
+        {mayEdit && lines.length > 0 && (
+          <div className="flex min-w-0 flex-col gap-x-2.5 gap-y-[5px] md:ml-auto md:flex-row md:items-center">
+            <Label htmlFor="table-source" className="text-12 font-normal text-ink-2">
+              Разницу в строке брать из и возвращать в
+            </Label>
+            <PlaceSelect
+              id="table-source"
+              value={state.source}
+              places={places}
+              onChange={(place) => send({ type: 'source', place })}
+              className="text-13 max-md:h-11! md:w-[270px]"
+            />
+          </div>
+        )}
+      </div>
+      <div className={TABLE}>
+        <DataTable
+          paginated={false}
+          emptyTitle="В бюджете пока нет статей"
+          emptyDescription={
+            mayEdit
+              ? 'Добавьте первую статью и дайте ей сумму.'
+              : 'Автор ещё не начал распределять деньги.'
+          }
+          table={{
+            reactTable,
+            refineCore: {
+              tableQuery: { isLoading: false, data: { data: rows, total: rows.length } },
+              currentPage: 1,
+              setCurrentPage: () => undefined,
+              pageCount: 1,
+              pageSize: rows.length,
+              setPageSize: () => undefined,
+            },
+          }}
+          rowProps={({ original: { id } }) => ({
+            'aria-current': state.selected === id ? 'true' : undefined,
+            className: cn(
+              'group/line border-line hover:bg-raised',
+              state.selected === id &&
+                'bg-brand-soft hover:bg-brand-soft max-md:shadow-[inset_3px_0_0_var(--brand)] md:[&>td]:first:shadow-[inset_3px_0_0_var(--brand)]',
+            ),
+            onClick: ({ target }) => {
+              if (!(target as HTMLElement).closest('button, input')) {
+                send({ type: 'select', place: id })
+              }
+            },
+          })}
+        />
+      </div>
+      {mayEdit && <AddLine articles={articles} />}
+    </section>
+  )
+}
+
+function AddLine({ articles }: { articles: { id: number; name: string }[] }) {
+  const { state, send } = useBoard()
+  const taken = (line: LineId) => state.board.lines.some(({ id }) => id === line)
+  const free = articles.filter(({ id }) => !taken(id))
+  return (
+    <div className="border-t border-line px-4 py-3">
+      {free.length === 0 && taken('reserve') ? (
+        <p className="text-12 text-ink-3">Все статьи справочника уже в бюджете.</p>
+      ) : (
+        <Select
+          value=""
+          onValueChange={(key) => {
+            if (key !== '') {
+              send({ type: 'add', line: key === 'reserve' ? 'reserve' : Number(key) })
+            }
+          }}
+        >
+          <SelectTrigger
+            id="add-line"
+            aria-label="Добавить статью"
+            className="w-full max-md:h-11! md:w-[270px]"
+          >
+            <SelectValue placeholder="Добавить статью" />
+          </SelectTrigger>
+          <SelectContent position="popper">
+            {!taken('reserve') && (
+              <SelectItem value="reserve">{RESERVE}, на непредвиденное</SelectItem>
+            )}
+            {free.map(({ id, name }) => (
+              <SelectItem key={id} value={String(id)}>
+                {name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
+    </div>
+  )
+}
+
+function SliderHead() {
+  return useBoard().mayEdit ? 'Ползунок, шкала у всех одна' : 'Доля, шкала у всех одна'
+}
+
+function FooterText({ kind }: { kind: 'distributed' | 'amount' | 'share' }) {
+  const {
+    state: { board },
+    money,
+  } = useBoard()
+  const rest = undistributedOf(board)
+  const text = {
+    distributed: `Распределено ${money.text(board.total - rest)}`,
+    amount: money.text(rest),
+    share: `${shareText(rest, board.total)} %`,
+  }[kind]
+  return <span className="tabular-nums">{text}</span>
+}
