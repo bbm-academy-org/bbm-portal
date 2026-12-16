@@ -178,9 +178,18 @@ test.describe('the draft board of a budget (spec 746 §A, #767)', () => {
     await expectDone(gone, 'the budget of the test is deleted')
   })
 
-  /** «Создать» on the list: the first project, a far year nobody plans (EARS-1002). */
+  /** A far year nobody plans: the days of a project may be taken once (EARS-1002). */
+  const farYear = () => 2040 + Math.floor(Math.random() * 60)
+
+  async function expectCreated(page: Page) {
+    await expect(page).toHaveURL(/\/budgets\/\d+$/)
+    budgetId = /\d+$/.exec(page.url())![0]
+    await expect(page.getByRole('heading', { level: 1, name: `Пример ${run}` })).toBeVisible()
+  }
+
+  /** «Создать» on the list, with the first project. */
   async function createBudget(page: Page) {
-    const year = 2040 + Math.floor(Math.random() * 60)
+    const year = farYear()
     await page.goto(PATH)
     await page.getByRole('button', { name: 'Создать' }).click()
     const sheet = page.getByRole('dialog', { name: 'Новый бюджет' })
@@ -190,9 +199,7 @@ test.describe('the draft board of a budget (spec 746 §A, #767)', () => {
     await sheet.getByLabel('Первый день').fill(`${year}-01-01`)
     await sheet.getByLabel('Последний день').fill(`${year}-03-31`)
     await sheet.getByRole('button', { name: 'Создать' }).click()
-    await expect(page).toHaveURL(/\/budgets\/\d+$/)
-    budgetId = /\d+$/.exec(page.url())![0]
-    await expect(page.getByRole('heading', { level: 1, name: `Пример ${run}` })).toBeVisible()
+    await expectCreated(page)
   }
 
   test('scenario 1: EARS-1005/1006/1007/1009/1013/1014 — a draft is distributed with the pointer', async ({
@@ -297,8 +304,6 @@ test.describe('the draft board of a budget (spec 746 §A, #767)', () => {
   })
 
   test('scenario 1: EARS-1010 — the same with the keyboard alone', async ({ page }) => {
-    await createBudget(page)
-
     /** Tab, or Shift+Tab, until the control has the focus: a real order, not `focus()`. */
     const reach = async (target: Locator, key: 'Tab' | 'Shift+Tab' = 'Tab') => {
       await expect(target).toBeVisible()
@@ -314,14 +319,21 @@ test.describe('the draft board of a budget (spec 746 §A, #767)', () => {
       await page.keyboard.type(text)
       await page.keyboard.press('Enter')
     }
-    const choose = async (trigger: Locator, name: string) => {
+    /** By name, or the option at a place in the list. */
+    const choose = async (trigger: Locator, wanted: string | number) => {
       await reach(trigger)
       await page.keyboard.press('Enter')
-      const option = page.getByRole('option', { name })
+      const option =
+        typeof wanted === 'number'
+          ? page.getByRole('option').nth(wanted)
+          : page.getByRole('option', { name: wanted })
       await expect(option).toBeVisible()
       // The select moves its focus a moment after the key, so every step is waited for.
       const options = page.getByRole('option')
-      const at = (await options.allInnerTexts()).findIndex((text) => plain(text).includes(name))
+      const at =
+        typeof wanted === 'number'
+          ? wanted
+          : (await options.allInnerTexts()).findIndex((text) => plain(text).includes(wanted))
       await page.keyboard.press('Home')
       await expect(options.first()).toBeFocused()
       for (let index = 1; index <= at; index++) {
@@ -335,6 +347,43 @@ test.describe('the draft board of a budget (spec 746 §A, #767)', () => {
     const press = async (key: string, times: number) => {
       for (let count = 0; count < times; count++) await page.keyboard.press(key)
     }
+
+    /**
+     * The parts of a native date field stand in the order of the browser's own language,
+     * which a page cannot read, so the orders are tried until the field holds the date.
+     */
+    const typeDate = async (field: Locator, iso: string) => {
+      await reach(field)
+      const [year, month, day] = iso.split('-')
+      for (const parts of [
+        [day, month, year],
+        [month, day, year],
+        [year, month, day],
+      ]) {
+        for (const [place, part] of parts.entries()) {
+          await press('ArrowLeft', 2)
+          await press('ArrowRight', place)
+          await page.keyboard.type(part)
+        }
+        if ((await field.inputValue()) === iso) return
+      }
+      throw new Error(`the keyboard does not enter ${iso}`)
+    }
+
+    // the creation form: opened, filled and sent without the pointer
+    const year = farYear()
+    await page.goto(PATH)
+    await reach(page.getByRole('button', { name: 'Создать' }))
+    await page.keyboard.press('Enter')
+    const sheet = page.getByRole('dialog', { name: 'Новый бюджет' })
+    await reach(sheet.getByLabel('Название'))
+    await page.keyboard.type(`Пример ${run}`)
+    await choose(sheet.getByLabel('На что бюджет'), 1)
+    await typeDate(sheet.getByLabel('Первый день'), `${year}-01-01`)
+    await typeDate(sheet.getByLabel('Последний день'), `${year}-03-31`)
+    await reach(sheet.getByRole('button', { name: 'Создать' }))
+    await page.keyboard.press('Enter')
+    await expectCreated(page)
 
     await type(totalField(page), '1200000')
     for (const article of ARTICLES) {
