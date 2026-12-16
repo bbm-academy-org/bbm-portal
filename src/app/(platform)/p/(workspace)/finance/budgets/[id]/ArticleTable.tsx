@@ -12,7 +12,7 @@ import { cn } from '@/ui/utils'
 import { RESERVE, undistributedOf, UNDISTRIBUTED } from '../board-view'
 
 import { ArticleCell, FieldCell, SliderCell, SpendingCell } from './article-cells'
-import { useBoard } from './board-context'
+import { articleStyle, useBoard } from './board-context'
 import { PlaceSelect } from './MoveForm'
 import { MoveLine } from './MoveLine'
 
@@ -151,10 +151,11 @@ export function ArticleTable({ articles }: { articles: { id: number; name: strin
           }}
           rowProps={({ original: { id } }) => ({
             'aria-current': state.selected === id ? 'true' : undefined,
+            style: articleStyle(id),
             className: cn(
               'group/line border-line hover:bg-raised',
               state.selected === id &&
-                'bg-brand-soft hover:bg-brand-soft [&_.text-ink-3]:text-ink-2 max-md:shadow-[inset_3px_0_0_var(--brand)] md:[&>td]:first:shadow-[inset_3px_0_0_var(--brand)]',
+                'bg-brand-soft hover:bg-brand-soft [&_.text-ink-3]:text-ink-2 max-md:shadow-[inset_3px_0_0_var(--ink-1)] md:[&>td]:first:shadow-[inset_3px_0_0_var(--ink-1)]',
             ),
             onClick: ({ target }) => {
               if (!(target as HTMLElement).closest('button, input')) {

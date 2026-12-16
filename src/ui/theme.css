@@ -322,6 +322,26 @@
   --p-4: #977d14;
   --p-5: #8a57ec;
   --p-none: #8d95a2;
+  /* The fills of the articles of a budget (spec 746 EARS-1014): `--ink-1` is read on every
+     one. The order is the rule, not the hue: each is told from the next two also by a
+     reader with protanopia or deuteranopia. The reserve is quiet on purpose. */
+  --article-1: #eba857;
+  --article-2: #bbc4fc;
+  --article-3: #cf7759;
+  --article-4: #8f85da;
+  --article-5: #f7909e;
+  --article-6: #78e4f1;
+  --article-7: #c077a2;
+  --article-8: #ad9b2f;
+  --article-9: #8ce9ab;
+  --article-10: #cf9ae2;
+  --article-11: #5bab79;
+  --article-12: #e7cf8e;
+  --article-13: #70b5fa;
+  --article-14: #a4bf75;
+  --article-15: #fdbcd3;
+  --article-16: #569fbe;
+  --article-reserve: #ced3da;
   --tick: #14181e;
 
   /* The stock shadcn roles, mapped onto the language. They reference the
@@ -422,6 +442,23 @@
   --p-4: #a88e29;
   --p-5: #a06ffd;
   --p-none: #5d6573;
+  --article-1: #75461a;
+  --article-2: #5d60a2;
+  --article-3: #a14e3a;
+  --article-4: #342e73;
+  --article-5: #701e1e;
+  --article-6: #036d81;
+  --article-7: #4e2d49;
+  --article-8: #726607;
+  --article-9: #05462b;
+  --article-10: #68397b;
+  --article-11: #197544;
+  --article-12: #4b3700;
+  --article-13: #1e4e8c;
+  --article-14: #2f5a0b;
+  --article-15: #944e7c;
+  --article-16: #00415a;
+  --article-reserve: #414a57;
   --tick: #e7e9ed;
 }
 

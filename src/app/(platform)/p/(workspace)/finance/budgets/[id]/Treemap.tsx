@@ -8,13 +8,13 @@ import { cn } from '@/ui/utils'
 
 import { amountAt, treemapCells } from '../board-view'
 
-import { useBoard } from './board-context'
+import { articleStyle, CHOSEN, FOCUS_ON_FILL, useBoard } from './board-context'
 
 const ASPECT = 1.25
 
 /** What fits the cell: number, share, name; a tall narrow one turns the name on its side. */
 const CELL_TEXT = cn(
-  'flex h-full flex-col items-start overflow-hidden px-[3px] py-1 whitespace-nowrap *:max-w-full *:flex-none *:truncate',
+  'flex h-full flex-col items-start overflow-hidden px-[3px] py-1 whitespace-nowrap *:max-w-full *:flex-none *:truncate [@container(max-height:21.9px)]:justify-center [@container(max-height:21.9px)]:py-0',
   '[@container(min-width:60px)_and_(min-height:50px)]:pt-1.5 [@container(min-width:60px)_and_(min-height:50px)]:pl-2',
   '[@container(min-width:100px)_and_(min-height:20px)_and_(max-height:49.9px)]:flex-row [@container(min-width:100px)_and_(min-height:20px)_and_(max-height:49.9px)]:items-center [@container(min-width:100px)_and_(min-height:20px)_and_(max-height:49.9px)]:gap-1.5 [@container(min-width:100px)_and_(min-height:20px)_and_(max-height:49.9px)]:px-2 [@container(min-width:100px)_and_(min-height:20px)_and_(max-height:49.9px)]:py-0',
 )
@@ -23,6 +23,14 @@ const CELL_NAME = cn(
   '[@container(min-width:60px)_and_(min-height:50px)]:block',
   '[@container(min-width:100px)_and_(min-height:20px)_and_(max-height:49.9px)]:block [@container(min-width:100px)_and_(min-height:20px)_and_(max-height:49.9px)]:shrink!',
   '[@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:block [@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:min-h-0 [@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:shrink [@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:text-12 [@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:[writing-mode:vertical-rl]',
+)
+/** «Не распределено» is never cut: on its side, in two lines or in one, or not at all. */
+const FREE_NAME = cn(
+  'hidden font-medium',
+  '[@container(min-width:44px)_and_(max-width:107.9px)_and_(min-height:86px)_and_(max-height:115.9px)]:block [@container(min-width:44px)_and_(max-width:107.9px)_and_(min-height:86px)_and_(max-height:115.9px)]:-my-[3px] [@container(min-width:44px)_and_(max-width:107.9px)_and_(min-height:86px)_and_(max-height:115.9px)]:max-h-[calc(100%+6px)] [@container(min-width:44px)_and_(max-width:107.9px)_and_(min-height:86px)_and_(max-height:115.9px)]:text-11 [@container(min-width:44px)_and_(max-width:107.9px)_and_(min-height:86px)_and_(max-height:115.9px)]:leading-[15px] [@container(min-width:44px)_and_(max-width:107.9px)_and_(min-height:86px)_and_(max-height:115.9px)]:whitespace-normal [@container(min-width:44px)_and_(max-width:107.9px)_and_(min-height:86px)_and_(max-height:115.9px)]:[writing-mode:vertical-rl]',
+  '[@container(min-width:34px)_and_(max-width:107.9px)_and_(min-height:116px)]:block [@container(min-width:34px)_and_(max-width:107.9px)_and_(min-height:116px)]:text-12 [@container(min-width:34px)_and_(max-width:107.9px)_and_(min-height:116px)]:[writing-mode:vertical-rl]',
+  '[@container(min-width:108px)_and_(min-height:62px)]:block [@container(min-width:108px)_and_(min-height:62px)]:whitespace-normal',
+  '[@container(min-width:190px)_and_(min-height:20px)_and_(max-height:61.9px)]:block',
 )
 const CELL_SHARE = cn(
   'hidden text-12 tabular-nums',
@@ -70,24 +78,24 @@ export function Treemap({ className }: { className?: string }) {
                   top: `${top}%`,
                   width: `${width}%`,
                   height: `${height}%`,
+                  ...(!free && articleStyle(place)),
                 }}
                 className={cn(
-                  'absolute [container-type:size] overflow-hidden border-r-2 border-b-2 border-panel text-left text-13 leading-[17px] text-ink-1 transition-[left,top,width,height] duration-200 hover:brightness-[1.08] focus-visible:z-2 focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-ring active:brightness-95 motion-reduce:transition-none',
+                  'absolute [container-type:size] overflow-hidden border-r-2 border-b-2 border-panel text-left text-13 leading-[17px] text-ink-1 transition-[left,top,width,height] duration-200 hover:brightness-[1.08] focus-visible:z-2 active:brightness-95 motion-reduce:transition-none',
+                  FOCUS_ON_FILL,
                   free
                     ? 'bg-[repeating-linear-gradient(135deg,color-mix(in_srgb,var(--p-none)_34%,var(--bg-panel))_0_6px,var(--bg-panel)_6px_12px)]'
-                    : place === 'reserve'
-                      ? 'bg-[color-mix(in_srgb,var(--p-none)_34%,var(--bg-panel))]'
-                      : 'bg-[color-mix(in_srgb,var(--p-1)_34%,var(--bg-panel))]',
-                  on && 'z-1 outline-3 -outline-offset-4 outline-brand',
+                    : 'bg-(--article)',
+                  on && cn('z-1', CHOSEN),
                 )}
               >
                 <span className={CELL_TEXT}>
                   {!free && (
-                    <span className="hidden text-11 leading-[14px] [@container(min-width:14px)]:block">
+                    <span className="hidden text-11 leading-[14px] [@container(max-height:17px)]:leading-[10px] [@container(min-width:14px)]:block">
                       {numberOf(place)}
                     </span>
                   )}
-                  <span className={cn(CELL_NAME, plate)}>{nameOf(place)}</span>
+                  <span className={cn(free ? FREE_NAME : CELL_NAME, plate)}>{nameOf(place)}</span>
                   <span className={cn(CELL_SHARE, plate)}>{share}</span>
                 </span>
               </button>

@@ -1,8 +1,12 @@
+import { readFileSync } from 'node:fs'
+
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createElement as h } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
+  ARTICLE_COLOURS,
+  articleColour,
   openBoard,
   parseAmount,
   refusalText,
@@ -342,12 +346,107 @@ describe('every move shows both sides before and after (EARS-1007)', () => {
     },
   )
 
+  it('EARS-1007: a move that can no longer be undone is not offered for it', () => {
+    board()
+    type(amountField('Контент'), '320 000')
+    type(screen.getByRole<HTMLInputElement>('textbox', { name: 'Общая сумма' }), '750 000')
+    const said = plain(moveLine().textContent)
+    expect(said).not.toContain('Можно вернуть')
+    expect(said).toContain('Вернуть 100 000 ₽ в «Контент» уже нельзя')
+    expect(said).toContain('есть 10 000 ₽, а нужно 100 000 ₽')
+    const undo = within(moveLine()).getByRole('button', { name: 'Отменить' })
+    expect(undo.getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(undo)
+    expect(plain(amountField('Контент').value)).toBe('320 000')
+  })
+
   it('EARS-1007: a move that named the removed line is gone from the line', () => {
     board()
     type(amountField('Эксперты'), '310 000')
     fireEvent.click(screen.getByRole('button', { name: /^Убрать.*Эксперты/ }))
     expect(plain(moveLine().textContent)).not.toContain('Эксперты')
     expect(within(moveLine()).queryByRole('button')).toBeNull()
+  })
+})
+
+describe('every article has its own colour (EARS-1014)', () => {
+  const colourAt = (selector: string) => {
+    const place = document.querySelector<HTMLElement>(selector)!
+    return place.closest<HTMLElement>('[style*="--article"]')!.style.getPropertyValue('--article')
+  }
+  const inThreeViews = (id: number | 'reserve', name: string) => [
+    colourAt(`[data-segment="${id}"]`),
+    colourAt(`[data-cell="${id}"]`),
+    screen
+      .getByRole('button', { name })
+      .closest<HTMLElement>('tr')!
+      .style.getPropertyValue('--article'),
+  ]
+  const lines = [...BUDGET.draft!.lines, line(null, null, '6000000')]
+  const withReserve = { ...BUDGET, draft: { ...BUDGET.draft!, lines } }
+
+  it.each([true, false])('EARS-1014: one colour in the three views, author: %s', (mayEdit) => {
+    board({ budget: withReserve, mayEdit })
+    const all = [
+      inThreeViews(1, 'Контент'),
+      inThreeViews(2, 'Эксперты'),
+      inThreeViews(3, 'Продвижение'),
+      inThreeViews('reserve', 'Резерв'),
+    ]
+    for (const views of all) expect(new Set(views).size).toBe(1)
+    expect(new Set(all.map(([colour]) => colour)).size).toBe(4)
+    for (const view of ['segment', 'cell']) {
+      const free = document.querySelector<HTMLElement>(`[data-${view}="undistributed"]`)!
+      expect(free.style.getPropertyValue('--article'), 'neutral').toBe('')
+    }
+  })
+
+  it('EARS-1014: it stays when amounts change, a line before it goes and the page reloads', () => {
+    board()
+    const before = inThreeViews(3, 'Продвижение')
+    type(amountField('Продвижение'), '300 000')
+    fireEvent.click(screen.getByRole('button', { name: /^Убрать.*Контент/ }))
+    expect(inThreeViews(3, 'Продвижение')).toEqual(before)
+    cleanup()
+    const left = { ...BUDGET.draft!, lines: BUDGET.draft!.lines.slice(2) }
+    board({ budget: { ...BUDGET, draft: left } })
+    expect(inThreeViews(3, 'Продвижение')).toEqual(before)
+  })
+
+  it('EARS-1014: articles in a row of the directory differ, and a repeat is as far as can be', () => {
+    const run = Array.from({ length: 3 * ARTICLE_COLOURS }, (_, index) => articleColour(index + 1))
+    for (let from = 0; from + ARTICLE_COLOURS <= run.length; from++) {
+      expect(new Set(run.slice(from, from + ARTICLE_COLOURS)).size).toBe(ARTICLE_COLOURS)
+    }
+    expect(ARTICLE_COLOURS).toBeGreaterThanOrEqual(13)
+    expect(run).not.toContain(articleColour('reserve'))
+  })
+
+  it('every colour is declared in both themes and carries its text at 4.5 or more', () => {
+    const css = readFileSync('src/ui/theme.css', 'utf8')
+    const [light, dark] = css
+      .slice(css.indexOf('\n[data-bbm-language] {'))
+      .split('\n.dark [data-bbm-language]')
+    const luminance = (hex: string) => {
+      const [r, g, b] = [1, 3, 5]
+        .map((at) => parseInt(hex.slice(at, at + 2), 16) / 255)
+        .map((part) => (part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4))
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
+    }
+    for (const theme of [light!, dark!]) {
+      const valueOf = (token: string) =>
+        new RegExp(`${token}: (#[0-9a-f]{6});`).exec(theme)?.[1] ?? expect.fail(token)
+      const ink = luminance(valueOf('--ink-1'))
+      const colours = [
+        ...Array.from({ length: ARTICLE_COLOURS }, (_, index) => articleColour(index + 1)),
+        articleColour('reserve'),
+      ].map((colour) => valueOf(colour.slice(4, -1)))
+      expect(new Set(colours).size).toBe(ARTICLE_COLOURS + 1)
+      for (const colour of colours) {
+        const [high, low] = [ink, luminance(colour)].sort((a, b) => b - a)
+        expect((high! + 0.05) / (low! + 0.05), colour).toBeGreaterThanOrEqual(4.5)
+      }
+    }
   })
 })
 

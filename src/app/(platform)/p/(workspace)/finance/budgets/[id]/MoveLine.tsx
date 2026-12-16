@@ -2,13 +2,7 @@
 
 import React from 'react'
 
-import {
-  amountAt,
-  shortageText,
-  undoLastMove,
-  type DraftBoard,
-  type MoveSide,
-} from '@/lib/finance/approval/moves'
+import { amountAt, shortageText, undoLastMove, type MoveSide } from '@/lib/finance/approval/moves'
 import { Button } from '@/ui/button'
 
 import { useBoard } from './board-context'
@@ -30,16 +24,12 @@ export function MoveLine() {
     [lastMove.sides.from, lastMove.sides.to].some(
       ({ place, after }) => amountAt(board, place) !== after,
     )
-  const [refusal, setRefusal] = React.useState<{ board: DraftBoard; message: string } | null>(null)
-  const refused = refusal?.board === board ? refusal.message : null
-
-  const undo = () => {
-    const back = undoLastMove(board)
-    if (back === null) return
-    if (back.ok) return send({ type: 'undo' })
-    const { message } = shortageText(back.shortage, { name: nameOf, money: money.text })
-    setRefusal({ board, message })
-  }
+  // The side that received the money may hold less of it by now.
+  const back = undoLastMove(board)
+  const lost =
+    back === null || back.ok
+      ? null
+      : shortageText(back.shortage, { name: nameOf, money: money.text }).message
 
   // Heard once, when the move has settled: a drag in progress says nothing.
   let heard = ''
@@ -59,15 +49,15 @@ export function MoveLine() {
       <p role="status" className="sr-only">
         {heard}
       </p>
-      {refused !== null ? (
-        <p role="alert" className="min-w-0 text-neg">
-          Отменить нельзя. {refused}
-        </p>
-      ) : lastMove === null ? (
+      {lastMove === null ? (
         <p aria-hidden={undone || undefined} className="min-w-0 text-ink-2">
           {undone
             ? 'Перемещение отменено'
             : 'Двигайте ползунок, вводите сумму или процент: здесь будет видно, сколько было и сколько стало'}
+        </p>
+      ) : lost !== null ? (
+        <p className="min-w-0">
+          Вернуть {money.text(lastMove.amount)} в «{nameOf(lastMove.from)}» уже нельзя. {lost}
         </p>
       ) : outdated ? (
         <p className="min-w-0">
@@ -103,9 +93,11 @@ export function MoveLine() {
           type="button"
           variant="outline"
           size="sm"
-          aria-disabled={lastMove === null || undefined}
+          aria-disabled={!back?.ok || undefined}
           className="shrink-0 aria-disabled:cursor-default aria-disabled:opacity-50 max-md:h-11"
-          onClick={undo}
+          onClick={() => {
+            if (back?.ok) send({ type: 'undo' })
+          }}
         >
           Отменить
         </Button>

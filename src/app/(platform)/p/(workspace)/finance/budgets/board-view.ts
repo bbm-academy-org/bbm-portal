@@ -34,6 +34,20 @@ export type BudgetRow = BudgetListBody['budgets'][number]
 export const UNDISTRIBUTED = 'Не распределено'
 export const RESERVE = 'Резерв'
 
+/** How many `--article-…` colours `src/ui/theme.css` has; then they begin again. */
+export const ARTICLE_COLOURS = 16
+
+/**
+ * The colour of an article (EARS-1014). It hangs on the article alone, so nothing on the board
+ * can change it: no amount, no other line, no reload, no reader. Articles that follow each
+ * other in the directory differ, and the same colour comes back only after all the others.
+ */
+export function articleColour(line: LineId): string {
+  return line === 'reserve'
+    ? 'var(--article-reserve)'
+    : `var(--article-${(line % ARTICLE_COLOURS) + 1})`
+}
+
 export const STATE_WORDS: Record<BudgetRow['state'], string> = {
   draft: 'Черновик',
   in_approval: 'На согласовании',

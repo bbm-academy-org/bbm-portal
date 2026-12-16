@@ -51,13 +51,26 @@ export function PlaceSelect({
         if (place !== undefined) onChange(place)
       }}
     >
-      <SelectTrigger id={id} {...control} className={cn('w-full min-w-0', className)}>
+      <SelectTrigger
+        id={id}
+        {...control} // The name gives way, the amount never: in the trigger and in the list on a phone.
+        className={cn(
+          'w-full min-w-0 *:data-[slot=select-value]:flex! *:data-[slot=select-value]:min-w-0',
+          className,
+        )}
+      >
         <SelectValue />
       </SelectTrigger>
-      <SelectContent position="popper">
+      <SelectContent position="popper" className="max-w-[calc(100vw-1.5rem)]">
         {places.map((place) => (
           <SelectItem key={placeKey(place)} value={placeKey(place)}>
-            {nameOf(place)} · {money.text(amountAt(state.board, place))}
+            <span className="flex min-w-0" title={nameOf(place)}>
+              <span className="truncate">{nameOf(place)}</span>
+              <span className="shrink-0 whitespace-pre tabular-nums">
+                {' '}
+                · {money.text(amountAt(state.board, place))}
+              </span>
+            </span>
           </SelectItem>
         ))}
       </SelectContent>

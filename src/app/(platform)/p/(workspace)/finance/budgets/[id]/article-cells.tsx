@@ -43,7 +43,9 @@ export function ArticleCell({ line }: { line: LineId }) {
   }
   return (
     <div className="flex items-start gap-1">
-      <span className="mr-2 w-4 shrink-0 leading-8 text-ink-3 tabular-nums">{numberOf(line)}</span>
+      <span className="mt-1.5 mr-2 grid size-5 shrink-0 place-items-center rounded-sm bg-(--article) text-11 text-ink-1 tabular-nums">
+        {numberOf(line)}
+      </span>
       <div className="min-w-0 flex-1">
         <Button
           variant="link"
@@ -120,6 +122,13 @@ export function ArticleCell({ line }: { line: LineId }) {
   )
 }
 
+// Some of the fills are close to the panel: on a thin bar a darker edge of the same hue shows
+// where the amount ends.
+const FILL = cn(
+  '[--slider-fill:var(--article)]',
+  '[&_[data-slot=slider-range]]:shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--article)_55%,var(--ink-1))]',
+)
+
 export function SliderCell({ line }: { line: LineId }) {
   const { state, send, mayEdit, money, step, nameOf, spendingOf } = useBoard()
   const { board, source } = state
@@ -128,7 +137,7 @@ export function SliderCell({ line }: { line: LineId }) {
   const counted = spending === null ? 0n : countedOf(spending)
   if (!mayEdit) {
     return (
-      <div className="flex h-8 items-center *:w-full max-md:h-3">
+      <div className={cn('flex h-8 items-center *:w-full max-md:h-3', FILL)}>
         <SliderReadout value={amount} max={board.total} />
       </div>
     )
@@ -148,7 +157,10 @@ export function SliderCell({ line }: { line: LineId }) {
       }
       onValueChange={(value) => send({ type: 'set', line, amount: value })}
       onValueCommit={() => send({ type: 'settle' })}
-      className="h-8 max-md:h-9 max-md:[&_[data-slot=slider-thumb]]:size-6 max-md:[&_[data-slot=slider-track]]:mx-3"
+      className={cn(
+        'h-8 max-md:h-9 max-md:[&_[data-slot=slider-thumb]]:size-6 max-md:[&_[data-slot=slider-track]]:mx-3',
+        FILL,
+      )}
     />
   )
 }

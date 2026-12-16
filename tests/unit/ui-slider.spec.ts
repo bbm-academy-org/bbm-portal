@@ -192,6 +192,17 @@ describe('the track of the slider', () => {
       expect(onValueCommit).not.toHaveBeenCalled()
     })
 
+    it.each([
+      ['left', 5n, -8, -2, 15n],
+      ['right', 1_195n, 1_226, 1_220, 1_185n],
+    ])(
+      'taken past the %s end and pulled inwards it goes with the pointer, never to that end',
+      (_end, start, from, to, expected) => {
+        hold(show({ start, reach: 1_200n }), from, [to])
+        expect(onValueChange.mock.calls).toEqual([[expected]])
+      },
+    )
+
     it('dragged past an end it goes to that end, however near to it it was taken', () => {
       hold(show({ start: 5n }), 1, [-2, -9])
       expect(onValueChange.mock.calls).toEqual([[0n]])

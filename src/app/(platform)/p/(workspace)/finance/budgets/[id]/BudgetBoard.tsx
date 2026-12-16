@@ -9,6 +9,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/ui/alert'
 import { Button } from '@/ui/button'
 import { KpiChip } from '@/ui/kpi-tile'
 import { Toaster } from '@/ui/sonner'
+import { cn } from '@/ui/utils'
 
 import { PageBody, PageHead } from '../../PageHead'
 import {
@@ -30,7 +31,7 @@ import {
 } from '../board-view'
 
 import { ArticleTable } from './ArticleTable'
-import { BoardContext, type Board } from './board-context'
+import { BoardContext, useBoard, type Board } from './board-context'
 import { AppointAuthor, DeleteDraft } from './BudgetActs'
 import { KeyFigures } from './KeyFigures'
 import { MoveForm } from './MoveForm'
@@ -125,6 +126,37 @@ function ribbonHint({ board }: BoardState, mayEdit: boolean): string {
   return undistributedOf(board) === board.total
     ? 'Пока всё не распределено. Добавьте статью и переместите в неё первую сумму'
     : 'Потяните границу: сколько прибавится одной статье, столько убавится у соседней'
+}
+
+/**
+ * On a phone the line of the last move is far below the ribbon, so while an edge is in hand
+ * both its sides stand here, in the two lines of the hint: nothing moves under the finger.
+ */
+function RibbonHint() {
+  const { state, mayEdit, money, nameOf } = useBoard()
+  const { still, board } = state
+  const sides = still === null || board.lastMove === null ? null : board.lastMove.sides
+  return (
+    <span className="relative text-13 text-ink-2 max-md:min-h-10 max-md:w-full">
+      <span className={cn(sides !== null && 'max-md:invisible')}>{ribbonHint(state, mayEdit)}</span>
+      {sides !== null && (
+        <span
+          aria-hidden
+          data-in-hand
+          className="absolute inset-x-0 top-0 flex flex-col text-ink-1 tabular-nums md:hidden"
+        >
+          {[sides.from, sides.to].map(({ place, before, after }) => (
+            <span key={place} className="flex min-w-0">
+              <span className="truncate">{nameOf(place)}</span>
+              <span className="shrink-0 whitespace-pre">
+                : {money.field(before)} → <span className="font-medium">{money.text(after)}</span>
+              </span>
+            </span>
+          ))}
+        </span>
+      )}
+    </span>
+  )
 }
 
 function DraftBoardScreen({
@@ -333,7 +365,7 @@ function DraftBoardScreen({
               <h2 id="budget-ribbon" className="text-14 font-semibold text-ink-1">
                 Весь бюджет
               </h2>
-              <span className="text-13 text-ink-2">{ribbonHint(state, mayEdit)}</span>
+              <RibbonHint />
             </div>
             {hasTotal && <Ribbon />}
             {mayEdit && hasTotal && (

@@ -7,7 +7,7 @@ import { cn } from '@/ui/utils'
 
 import { amountAt, sliverMarks, widthOf } from '../board-view'
 
-import { useBoard } from './board-context'
+import { articleStyle, CHOSEN, FOCUS_ON_FILL, useBoard } from './board-context'
 
 export const HATCH =
   'bg-[repeating-linear-gradient(135deg,var(--bg-panel)_0_6px,var(--bg-sunken)_6px_12px)]'
@@ -21,6 +21,22 @@ const SEGMENT_NAME = cn(
   'hidden font-semibold @min-[84px]:block',
   '@min-[26px]:@max-[84px]:block @min-[26px]:@max-[84px]:min-h-0 @min-[26px]:@max-[84px]:flex-[0_1_auto] @min-[26px]:@max-[84px]:text-12 @min-[26px]:@max-[84px]:font-medium @min-[26px]:@max-[84px]:[writing-mode:vertical-rl]',
 )
+
+/** «Не распределено» is never cut: it lies on its side until the bar is as wide as its name. */
+const FREE_NAME = cn(
+  'hidden rounded-sm bg-panel px-1 font-semibold @min-[26px]:block',
+  '@min-[26px]:@max-[154px]:text-12 @min-[26px]:@max-[154px]:font-medium @min-[26px]:@max-[154px]:[writing-mode:vertical-rl]',
+)
+
+/** An amount is shown whole or not at all: from the width its own length needs. */
+function amountRoom(text: string): string {
+  if (text.length <= 8) return '@min-[84px]:block'
+  if (text.length <= 9) return '@min-[96px]:block'
+  if (text.length <= 11) return '@min-[110px]:block'
+  if (text.length <= 12) return '@min-[118px]:block'
+  if (text.length <= 14) return '@min-[132px]:block'
+  return '@min-[164px]:block'
+}
 
 /** The total as one bar: widths are amounts, «Не распределено» is last (EARS-1014). */
 export function Ribbon() {
@@ -61,34 +77,43 @@ export function Ribbon() {
                 aria-label={`${nameOf(place)}: ${money.text(amount)}, ${shareText(amount, board.total)} %`}
                 title={`${nameOf(place)}: ${money.text(amount)}`}
                 onClick={() => send({ type: 'select', place })}
-                style={{ width: `${widthOf(amount, board.total)}%` }}
+                style={{
+                  width: `${widthOf(amount, board.total)}%`,
+                  ...(!free && articleStyle(place)),
+                }}
                 className={cn(
-                  '@container relative h-full min-w-0 flex-none overflow-hidden text-left text-13 text-ink-1 shadow-[inset_0_0_0_1px_var(--line-strong)] hover:brightness-[1.06] focus-visible:z-1 focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-ring active:brightness-95 md:text-14',
-                  free ? HATCH : 'border-r-2 border-panel bg-brand-soft',
-                  on && !free && 'bg-brand text-primary-foreground shadow-none',
-                  on && free && 'shadow-[inset_0_0_0_3px_var(--brand)]',
-                  on && !free && 'focus-visible:outline-ink-1',
+                  '@container relative h-full min-w-0 flex-none overflow-hidden text-left text-13 text-ink-1 hover:brightness-[1.06] focus-visible:z-1 active:brightness-95 md:text-14',
+                  FOCUS_ON_FILL,
+                  free
+                    ? cn(HATCH, 'shadow-[inset_0_0_0_1px_var(--line-strong)]')
+                    : 'border-r-2 border-panel bg-(--article)',
+                  // A sliver would be all frame: it has the ink only at its top and foot.
+                  on &&
+                    cn(
+                      CHOSEN,
+                      '@max-[14px]:after:shadow-[inset_0_5px_0_var(--ink-1),inset_0_-5px_0_var(--ink-1)]',
+                    ),
                 )}
               >
                 <span className={SEGMENT_TEXT}>
                   {!free && (
                     <span className="hidden text-12 @min-[11px]:block">{numberOf(place)}</span>
                   )}
-                  <span className={cn(SEGMENT_NAME, free && 'rounded-sm bg-panel px-1')}>
-                    {nameOf(place)}
-                  </span>
+                  <span className={free ? FREE_NAME : SEGMENT_NAME}>{nameOf(place)}</span>
                   <span
                     className={cn(
-                      'hidden font-medium tabular-nums @min-[84px]:block',
-                      free && 'rounded-sm bg-panel px-1',
+                      'hidden font-medium tabular-nums',
+                      free
+                        ? 'rounded-sm bg-panel px-1 @min-[164px]:block'
+                        : amountRoom(money.text(amount)),
                     )}
                   >
                     {money.text(amount)}
                   </span>
                   <span
                     className={cn(
-                      'hidden text-12 tabular-nums @min-[84px]:block',
-                      free && 'rounded-sm bg-panel px-1',
+                      'hidden text-12 tabular-nums',
+                      free ? 'rounded-sm bg-panel px-1 @min-[154px]:block' : '@min-[84px]:block',
                     )}
                   >
                     {shareText(amount, board.total)} %
@@ -132,10 +157,10 @@ export function Ribbon() {
             key={place}
             data-sliver={place}
             title={nameOf(place)}
-            style={{ left: at }}
+            style={{ left: at, ...articleStyle(place) }}
             className={cn(
-              'absolute top-1.5 -translate-x-1/2',
-              state.selected === place && 'font-semibold text-brand',
+              'absolute top-1.5 -translate-x-1/2 rounded-[2px] bg-(--article) px-px text-ink-1',
+              state.selected === place && 'font-semibold ring-2 ring-ink-1',
             )}
           >
             {numberOf(place)}

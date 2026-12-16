@@ -50,7 +50,8 @@ const shareOf = (amount: bigint, max: bigint) =>
   max === 0n ? 0 : Number((atMost(amount, max) * 1_000_000n) / max) / 10_000
 
 const TRACK = 'relative h-1.5 rounded-full bg-sunken ring-1 ring-line ring-inset'
-const RANGE = 'absolute h-full rounded-full bg-series-1'
+// A row with a colour of its own gives it as `--slider-fill`.
+const RANGE = 'absolute h-full rounded-full bg-(--slider-fill,var(--series-1))'
 
 const STEPS: Partial<Record<string, bigint>> = {
   ArrowRight: 1n,
@@ -121,8 +122,12 @@ function Slider({
       if (!held.moved && Math.abs(held.now - held.x) < SLACK) return
       held.moved = true
     }
-    // Beyond either end of the track the pointer means that end, wherever it holds the thumb.
-    if (held !== null && travel > 0 && position > 0 && position < end) {
+    // Past an end of the track the pointer means that end, wherever it holds the thumb, but
+    // only on its way out: taken there by its touch area, a thumb can also be pulled inwards.
+    const past =
+      held !== null &&
+      ((position <= 0 && held.now < held.x) || (position >= end && held.now > held.x))
+    if (held !== null && travel > 0 && !past) {
       const steps = BigInt(Math.round((((held.now - held.x) / travel) * end) / Number(step)))
       const next = atMost(held.from + steps * step, reach)
       change(next < 0n ? 0n : next)
@@ -162,7 +167,7 @@ function Slider({
       >
         <span
           data-slot="slider-reach"
-          className="absolute inset-y-0 rounded-r-full bg-series-1/40"
+          className="absolute inset-y-0 rounded-r-full bg-(--slider-fill,var(--series-1)) opacity-40"
           style={{ left: `${share(value)}%`, width: `${share(reach) - share(value)}%` }}
         />
         <SliderPrimitive.Range data-slot="slider-range" className={RANGE} />
