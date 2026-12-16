@@ -50,6 +50,15 @@ type BudgetBoardProps = {
 /** The draft board of a budget — spec 746 §A, `design-source/finance/budget-approval/`. */
 export function BudgetBoard(props: BudgetBoardProps) {
   const { budget, appointees } = props
+  const author = React.useRef(budget.author.id)
+  React.useEffect(() => {
+    if (author.current === budget.author.id) return
+    author.current = budget.author.id
+    // The new board has new buttons: the one the focus would return to is gone.
+    const heading = document.getElementById('budget-heading')
+    heading?.setAttribute('tabindex', '-1')
+    heading?.focus()
+  }, [budget.author.id])
   return (
     <>
       <Toaster position="bottom-right" richColors closeButton />

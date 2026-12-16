@@ -13,7 +13,9 @@ import { cn } from '@/ui/utils'
  *  - amounts are bigint: the primitive only draws them, every new value is counted here;
  *  - it stops at `reach`, which the track shows, while its scale runs on to `max`;
  *  - an arrow moves exactly one step also from an amount off the grid of steps, which the
- *    primitive would round.
+ *    primitive would round;
+ *  - the pointer is counted along the track the thumb travels: the primitive counts it
+ *    along the whole root, so a press on a thumb standing at an end would move it.
  */
 type SliderProps = {
   /** What is being set, for a screen reader. */
@@ -62,6 +64,7 @@ function Slider({
   onValueCommit,
 }: SliderProps) {
   const latest = React.useRef(value)
+  const root = React.useRef<HTMLSpanElement>(null)
   React.useEffect(() => {
     latest.current = value
   }, [value])
@@ -86,7 +89,12 @@ function Slider({
     if (change(next)) onValueCommit?.(next)
   }
   const onPointer = ([position]: number[]) => {
-    const pointed = BigInt(Math.round(position))
+    const width = root.current?.offsetWidth ?? 0
+    const thumb = root.current?.querySelector<HTMLElement>('[data-slot=slider-thumb]')?.offsetWidth
+    const travel = width - (thumb ?? 0)
+    const end = Number(max)
+    const along = travel > 0 ? (position * width - (end * (thumb ?? 0)) / 2) / travel : position
+    const pointed = BigInt(Math.round(Math.min(Math.max(along, 0), end)))
     change(pointed >= reach ? reach : atMost(((pointed + step / 2n) / step) * step, reach))
   }
   const share = (amount: bigint) =>
@@ -94,6 +102,7 @@ function Slider({
 
   return (
     <SliderPrimitive.Root
+      ref={root}
       data-slot="slider"
       data-size={size}
       value={[Number(value)]}
@@ -217,7 +226,7 @@ function SliderInput({
       />
       {suffix !== undefined && (
         <InputGroupAddon align="inline-end">
-          <InputGroupText>{suffix}</InputGroupText>
+          <InputGroupText className="text-ink-2">{suffix}</InputGroupText>
         </InputGroupAddon>
       )}
     </InputGroup>

@@ -13,6 +13,10 @@ import { LEDGER_TABLE } from '../FinanceSheet'
 
 import { moneyOf, periodText, STATE_WORDS, type BudgetRow } from './board-view'
 
+function StateChip({ state }: { state: BudgetRow['state'] }) {
+  return <KpiChip tone={state === 'in_approval' ? 'warn' : 'neutral'}>{STATE_WORDS[state]}</KpiChip>
+}
+
 /** The plain list of #767; what waits for the member comes with #770. */
 export function BudgetsList({
   budgets,
@@ -25,7 +29,7 @@ export function BudgetsList({
 }) {
   const columns = React.useMemo<ColumnDef<BudgetRow>[]>(() => {
     const money = (row: BudgetRow) => moneyOf(row.currency, precisions[row.currency] ?? 2)
-    const wide = { className: 'max-md:hidden' }
+    const wide = { className: 'max-lg:hidden' }
     const figure = 'text-right max-sm:hidden [&>div]:justify-end'
     return [
       {
@@ -36,15 +40,18 @@ export function BudgetsList({
           <div className="flex flex-col gap-0.5">
             <Link
               href={`/p/finance/budgets/${row.id}`}
-              className="truncate rounded-sm font-medium text-ink-1 underline-offset-2 group-hover/row:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:text-brand"
+              className="line-clamp-2 rounded-sm font-medium break-words whitespace-normal text-ink-1 underline-offset-2 group-hover/row:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:text-brand"
             >
               {row.name}
             </Link>
             <span className="truncate text-12 text-ink-3">
               {row.project.isFund ? 'BBM в целом' : row.project.name}
             </span>
-            <span className="truncate text-12 text-ink-3 md:hidden">
+            <span className="truncate text-12 text-ink-3 lg:hidden">
               {periodText(row.startsOn, row.endsOn)}
+            </span>
+            <span className="mt-1 sm:hidden">
+              <StateChip state={row.state} />
             </span>
           </div>
         ),
@@ -53,11 +60,8 @@ export function BudgetsList({
         id: 'state',
         header: 'Состояние',
         size: 130,
-        cell: ({ row: { original: row } }) => (
-          <KpiChip tone={row.state === 'in_approval' ? 'warn' : 'neutral'}>
-            {STATE_WORDS[row.state]}
-          </KpiChip>
-        ),
+        meta: { className: 'max-sm:hidden' },
+        cell: ({ row: { original: row } }) => <StateChip state={row.state} />,
       },
       {
         id: 'period',
@@ -111,6 +115,10 @@ export function BudgetsList({
         'rounded-lg border border-line bg-panel px-4 py-2',
         LEDGER_TABLE,
         '[&_td>div]:overflow-visible',
+        // The kit's widths add up to more than a laptop has: the money would scroll away.
+        '[&_table]:min-w-0! [&_:is(th,td)]:w-auto! lg:[&_table]:min-w-[44rem]!',
+        'sm:[&_:is(th,td):nth-child(1)]:w-[34%]! lg:[&_:is(th,td):nth-child(1)]:w-[26%]!',
+        'lg:[&_:is(th,td):nth-child(3)]:w-[21%]!',
       )}
     >
       <DataTable

@@ -144,7 +144,7 @@ export function SliderCell({ line }: { line: LineId }) {
       }
       onValueChange={(value) => send({ type: 'set', line, amount: value })}
       onValueCommit={() => send({ type: 'settle' })}
-      className="max-md:h-9 max-md:[&_[data-slot=slider-thumb]]:size-6"
+      className="max-md:h-9 max-md:[&_[data-slot=slider-thumb]]:size-6 max-md:[&_[data-slot=slider-track]]:mx-3"
     />
   )
 }
@@ -217,10 +217,23 @@ function Refusal({ line, asked }: { line: LineId; asked: Asked }) {
     }
   }
   return (
-    <div id={`refusal-${line}`} role="alert" className="mt-1 text-left text-12 text-neg">
+    <div
+      id={`refusal-${line}`}
+      role="alert"
+      className="mt-1 rounded-sm bg-panel px-1.5 py-1 text-left text-12 text-neg"
+    >
       {message}
       {offer !== null && (
-        <Button variant="outline" size="sm" className="mt-1 flex text-ink-1" onClick={offer.take}>
+        <Button
+          variant="outline"
+          size="sm"
+          className="mt-1 flex text-ink-1 max-md:h-11"
+          onClick={({ currentTarget }) => {
+            // The button goes away with the refusal: the focus returns to the field it was about.
+            currentTarget.closest('td')?.querySelector('input')?.focus()
+            offer.take()
+          }}
+        >
           {offer.label}
         </Button>
       )}

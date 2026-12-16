@@ -147,7 +147,7 @@ export function ArticleTable({ articles }: { articles: { id: number; name: strin
             className: cn(
               'group/line border-line hover:bg-raised',
               state.selected === id &&
-                'bg-brand-soft hover:bg-brand-soft max-md:shadow-[inset_3px_0_0_var(--brand)] md:[&>td]:first:shadow-[inset_3px_0_0_var(--brand)]',
+                'bg-brand-soft hover:bg-brand-soft [&_.text-ink-3]:text-ink-2 max-md:shadow-[inset_3px_0_0_var(--brand)] md:[&>td]:first:shadow-[inset_3px_0_0_var(--brand)]',
             ),
             onClick: ({ target }) => {
               if (!(target as HTMLElement).closest('button, input')) {
@@ -166,10 +166,20 @@ function AddLine({ articles }: { articles: { id: number; name: string }[] }) {
   const { state, send } = useBoard()
   const taken = (line: LineId) => state.board.lines.some(({ id }) => id === line)
   const free = articles.filter(({ id }) => !taken(id))
+  const full = free.length === 0 && taken('reserve')
+  const was = React.useRef(full)
+  // The select and the sentence replace each other under the focus: it passes on.
+  React.useEffect(() => {
+    if (was.current === full) return
+    was.current = full
+    if (document.activeElement === document.body) document.getElementById('add-line')?.focus()
+  }, [full])
   return (
     <div className="border-t border-line px-4 py-3">
-      {free.length === 0 && taken('reserve') ? (
-        <p className="text-12 text-ink-3">Все статьи справочника уже в бюджете.</p>
+      {full ? (
+        <p id="add-line" tabIndex={-1} className="text-12 text-ink-3 outline-none">
+          Все статьи справочника уже в бюджете.
+        </p>
       ) : (
         <Select
           value=""
@@ -182,7 +192,7 @@ function AddLine({ articles }: { articles: { id: number; name: string }[] }) {
           <SelectTrigger
             id="add-line"
             aria-label="Добавить статью"
-            className="w-full max-md:h-11! md:w-[270px]"
+            className="w-full data-placeholder:text-ink-2 max-md:h-11! md:w-[270px]"
           >
             <SelectValue placeholder="Добавить статью" />
           </SelectTrigger>

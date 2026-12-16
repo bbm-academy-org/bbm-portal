@@ -131,14 +131,16 @@ export function MoveForm() {
               className="font-medium tabular-nums"
             />
             <InputGroupAddon align="inline-end">
-              <InputGroupText>{money.symbol}</InputGroupText>
-              <InputGroupButton
-                disabled={held === 0n}
-                className="text-brand"
-                onClick={() => setTyped(money.field(held))}
-              >
-                всё
-              </InputGroupButton>
+              <InputGroupText className="text-ink-2">{money.symbol}</InputGroupText>
+              {/* Not a disabled button: the kit greys the whole field for one. */}
+              {held > 0n && (
+                <InputGroupButton
+                  className="text-brand"
+                  onClick={() => setTyped(money.field(held))}
+                >
+                  всё
+                </InputGroupButton>
+              )}
             </InputGroupAddon>
           </InputGroup>
         </div>
@@ -202,7 +204,7 @@ export function MoveForm() {
             Последнее перемещение: {money.text(board.lastMove.amount)} из «
             {nameOf(board.lastMove.from)}» в «{nameOf(board.lastMove.to)}»
           </span>
-          <Button type="button" variant="outline" size="sm" onClick={undo}>
+          <Button type="button" variant="outline" size="sm" className="max-md:h-11" onClick={undo}>
             Отменить
           </Button>
           {undoRefusal !== null && (

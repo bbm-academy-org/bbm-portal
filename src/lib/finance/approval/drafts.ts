@@ -310,8 +310,8 @@ async function assertDaysFree(
     const { state, limit } = await evaluateStored(tx, other.id, now)
     if (state === 'closed' && limit === null) continue
     throw new FinanceRefusal(
-      `Эти дни уже занимает бюджет «${other.name}» на «${project.name}»: с ${other.startsOn} по ` +
-        `${other.endsOn}. Выберите период без общих с ним дней (EARS-1002).`,
+      `Эти дни уже занимает бюджет «${other.name}» на ${project.isFund ? 'BBM в целом' : `«${project.name}»`}: ` +
+        `с ${other.startsOn} по ${other.endsOn}. Выберите период без общих с ним дней (EARS-1002).`,
     )
   }
 }
