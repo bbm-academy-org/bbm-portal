@@ -1,0 +1,220 @@
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { createElement as h, useState } from 'react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import { Slider, SliderInput } from '@/ui/slider'
+
+/**
+ * The slider of the budget board — spec 746, «The slider» (issue #767). Its keys and
+ * its words are what EARS-1010 asks of the control; the board around it is tested
+ * with the board.
+ */
+afterEach(cleanup)
+
+const onValueChange = vi.fn()
+const onValueCommit = vi.fn()
+
+function Row({ start = 420n, reach = 780n }: { start?: bigint; reach?: bigint }) {
+  const [value, setValue] = useState(start)
+  return h(Slider, {
+    label: 'Контент',
+    valueText: `${value} ₽`,
+    value,
+    max: 1_200n,
+    step: 10n,
+    reach,
+    onValueChange: (next: bigint) => {
+      onValueChange(next)
+      setValue(next)
+    },
+    onValueCommit,
+  })
+}
+
+function show(props: Parameters<typeof Row>[0] = {}) {
+  onValueChange.mockClear()
+  onValueCommit.mockClear()
+  render(h(Row, props))
+  return screen.getByRole('slider')
+}
+
+describe('the keys of the slider', () => {
+  it.each([
+    ['ArrowRight', 430n],
+    ['ArrowUp', 430n],
+    ['ArrowLeft', 410n],
+    ['ArrowDown', 410n],
+    ['PageUp', 520n],
+    ['PageDown', 320n],
+    ['Home', 0n],
+    ['End', 780n],
+  ])('%s sets %s, and it is one finished change', (key, value) => {
+    const slider = show()
+    fireEvent.keyDown(slider, { key })
+    expect(onValueChange.mock.calls).toEqual([[value]])
+    expect(onValueCommit.mock.calls).toEqual([[value]])
+  })
+
+  it('moves exactly one step from an amount that is off the grid', () => {
+    const slider = show({ start: 423n })
+    fireEvent.keyDown(slider, { key: 'ArrowRight' })
+    expect(onValueChange).toHaveBeenCalledWith(433n)
+  })
+
+  it('stops at the reach and at zero, and then says nothing', () => {
+    const slider = show({ start: 775n })
+    fireEvent.keyDown(slider, { key: 'ArrowRight' })
+    fireEvent.keyDown(slider, { key: 'ArrowRight' })
+    expect(onValueChange.mock.calls).toEqual([[780n]])
+    cleanup()
+    fireEvent.keyDown(show({ start: 4n }), { key: 'PageDown' })
+    expect(onValueChange.mock.calls).toEqual([[0n]])
+  })
+
+  it('leaves other keys and shortcuts to the browser', () => {
+    const slider = show()
+    expect(fireEvent.keyDown(slider, { key: 'Tab' })).toBe(true)
+    expect(fireEvent.keyDown(slider, { key: 'ArrowLeft', altKey: true })).toBe(true)
+    expect(onValueChange).not.toHaveBeenCalled()
+  })
+
+  it('keeps amounts exact beyond what a float holds', () => {
+    const start = 2n ** 60n + 1n
+    const change = vi.fn()
+    render(
+      h(Slider, {
+        label: 'X',
+        valueText: 'X',
+        value: start,
+        max: 2n ** 61n,
+        step: 100n,
+        reach: 2n ** 61n,
+        onValueChange: change,
+      }),
+    )
+    fireEvent.keyDown(screen.getByRole('slider'), { key: 'ArrowRight' })
+    expect(change).toHaveBeenCalledWith(start + 100n)
+  })
+})
+
+describe('the track of the slider', () => {
+  /** The track is 1,200 pixels wide, one for each unit. */
+  function press(slider: HTMLElement, clientX: number, more: number[] = []) {
+    const root = slider.closest<HTMLElement>('[data-slot="slider"]')!
+    root.getBoundingClientRect = () => ({ left: 0, width: 1_200, top: 0, height: 28 }) as DOMRect
+    Object.assign(root, {
+      setPointerCapture: () => {},
+      hasPointerCapture: () => true,
+      releasePointerCapture: () => {},
+    })
+    const at = (type: string, x: number) =>
+      act(() => {
+        root.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x }))
+      })
+    at('pointerdown', clientX)
+    for (const x of more) at('pointermove', x)
+    at('pointerup', more.at(-1) ?? clientX)
+  }
+
+  it('a click sets the nearest step', () => {
+    press(show(), 604)
+    expect(onValueChange.mock.calls).toEqual([[600n]])
+    expect(onValueCommit.mock.calls).toEqual([[600n]])
+  })
+
+  it('a drag stops at the reach and is committed once', () => {
+    press(show({ reach: 785n }), 500, [700, 900, 1_100])
+    expect(onValueChange.mock.calls).toEqual([[500n], [700n], [785n]])
+    expect(onValueCommit.mock.calls).toEqual([[785n]])
+  })
+
+  it('shows how far the source reaches, and a mark', () => {
+    const { container } = render(
+      h(Slider, {
+        label: 'Контент',
+        valueText: '300 ₽',
+        value: 300n,
+        max: 1_200n,
+        step: 10n,
+        reach: 900n,
+        mark: { value: 600n, title: 'Потрачено и обещано' },
+        onValueChange,
+      }),
+    )
+    const part = (slot: string) => container.querySelector<HTMLElement>(`[data-slot="${slot}"]`)!
+    expect(part('slider-reach').style).toMatchObject({ left: '25%', width: '50%' })
+    expect(part('slider-mark').style.left).toBe('50%')
+    expect(part('slider-mark').title).toBe('Потрачено и обещано')
+  })
+})
+
+describe('what the slider announces', () => {
+  it('names the article and says the amount and the share, not a bare number', () => {
+    const slider = show()
+    expect(slider.getAttribute('aria-label')).toBe('Контент')
+    expect(slider.getAttribute('aria-valuetext')).toBe('420 ₽')
+    expect(slider.getAttribute('aria-valuemin')).toBe('0')
+    expect(slider.getAttribute('aria-valuemax')).toBe('1200')
+  })
+
+  it('without a total there is nothing to set, and it cannot be focused', () => {
+    render(
+      h(Slider, {
+        label: 'X',
+        valueText: '0',
+        value: 0n,
+        max: 0n,
+        step: 1n,
+        reach: 0n,
+        onValueChange,
+      }),
+    )
+    expect(screen.getByRole('slider').hasAttribute('tabindex')).toBe(false)
+  })
+})
+
+describe('the field beside the slider', () => {
+  const onCommit = vi.fn<(typed: string) => boolean>()
+  function field(accepted: boolean, value = '420 000') {
+    onCommit.mockReset().mockReturnValue(accepted)
+    render(h(SliderInput, { label: 'Контент, сумма', value, suffix: '₽', onCommit }))
+    return screen.getByRole('textbox') as HTMLInputElement
+  }
+
+  it('hands over what was typed on Enter or on leaving, once', () => {
+    const input = field(true)
+    fireEvent.change(input, { target: { value: '430 000' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    fireEvent.blur(input)
+    expect(onCommit.mock.calls).toEqual([['430 000']])
+    expect(input.value).toBe('420 000')
+  })
+
+  it('keeps what was typed when it is refused; Escape brings the amount back', () => {
+    const input = field(false)
+    fireEvent.change(input, { target: { value: '9 000 000' } })
+    fireEvent.blur(input)
+    expect(input.value).toBe('9 000 000')
+    expect(input.getAttribute('aria-invalid')).toBe('true')
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(input.value).toBe('420 000')
+    expect(input.getAttribute('aria-invalid')).toBeNull()
+  })
+
+  it('a refused text gives way when the value is set another way', () => {
+    onCommit.mockReset().mockReturnValue(false)
+    const props = { label: 'X', onCommit }
+    const { rerender } = render(h(SliderInput, { ...props, value: '1' }))
+    const input = screen.getByRole('textbox') as HTMLInputElement
+    fireEvent.change(input, { target: { value: '9' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    rerender(h(SliderInput, { ...props, value: '5' }))
+    expect(input.value).toBe('5')
+    expect(input.getAttribute('aria-invalid')).toBeNull()
+  })
+
+  it('a field nobody typed in changes nothing', () => {
+    fireEvent.blur(field(true))
+    expect(onCommit).not.toHaveBeenCalled()
+  })
+})
