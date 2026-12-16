@@ -835,14 +835,15 @@ numbers: they follow from his requirement and their wording is `agent-proposed`.
 **What #747 cannot show alone.** Its slices (#765 to #775) build the function of EARS-1031
 and the board. The rest of these clauses comes with other issues:
 
-| Clause                                           | Built by | Waits for                                                                             |
-| ------------------------------------------------ | -------- | ------------------------------------------------------------------------------------- |
-| 1001, the budget of a part of a project          | #706     | #766 and #705 (the parts); until then a budget is for a project or for BBM as a whole |
-| 1014, colours and sums by group                  | #738     | the groups of articles; until then one colour                                         |
-| 1050, the plan on the plan-against-actual screen | #740     | #768                                                                                  |
-| 1051, the project's limit on the dashboard       | #706     | #772 (the voted budgets) and #705 (the tree its selector lists)                       |
-| 1052, the carving                                | #706     | #772 and #705                                                                         |
-| 1012, the warning about the uncarved rest        | #767     | nothing; until #706 the rest is the overall limit less the voted limits               |
+| Clause                                           | Built by | Waits for                                                                                  |
+| ------------------------------------------------ | -------- | ------------------------------------------------------------------------------------------ |
+| 1001, the budget of a part of a project          | #706     | #766 and #705 (the parts); until then a budget is for a project or for BBM as a whole      |
+| 1008, refusing a group of articles               | #738     | the groups of articles: until then the directory holds none, so there is nothing to refuse |
+| 1014, colours and sums by group                  | #738     | the groups of articles; until then one colour                                              |
+| 1050, the plan on the plan-against-actual screen | #740     | #768                                                                                       |
+| 1051, the project's limit on the dashboard       | #706     | #772 (the voted budgets) and #705 (the tree its selector lists)                            |
+| 1052, the carving                                | #706     | #772 and #705                                                                              |
+| 1012, the warning about the uncarved rest        | #767     | nothing; until #706 the rest is the overall limit less the voted limits                    |
 
 Today the code accepts a limit on BBM as a whole only. #705 and #706
 build no direct limit on any other node, so none is ever there to replace, and #706 waits
@@ -928,6 +929,7 @@ for #772: before the first voted budget no project has a limit for its selector 
 | a change cuts the total by more than is undistributed                             | opening is refused, saying what is missing after the moves                                                                                                                                                           | 1015             |
 | two open changes need the same undistributed money                                | the first holds it; the second sees only the rest                                                                                                                                                                    | 1037             |
 | an article is archived between the draft and the round                            | opening is refused, naming it                                                                                                                                                                                        | 1015             |
+| a draft is saved with an archived article, also when the draft already had it     | refused on every save, naming the article; the line is taken out or the article is brought back in the directory                                                                                                     | 1008             |
 | spending lands on an article the budget does not have                             | shown against a plan of zero                                                                                                                                                                                         | 1050             |
 | the new amount is below what is spent and promised                                | a warning with the excess; allowed                                                                                                                                                                                   | 1012             |
 | a cost in another currency                                                        | an estimate in the budget's currency; the actual is valued by spec 338                                                                                                                                               | 1003             |
