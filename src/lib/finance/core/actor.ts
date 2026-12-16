@@ -48,7 +48,7 @@
  * needs no journal of its own (spec 338, Accounting policy ruling 2).
  */
 import type { AuditContext } from '@/lib/platform/db/transaction'
-import { hasClaim, PLATFORM_ADMIN_ROLE } from '@/lib/platform/authGate'
+import { hasClaim, PLATFORM_ADMIN_ROLE, PLATFORM_USER_ROLE } from '@/lib/platform/authGate'
 
 import { FinanceAccessRefusal } from './errors'
 
@@ -289,6 +289,44 @@ export function assertFinanceParticipationAccess(actor: FinanceActor): void {
         'от них зависит, кто голосует за бюджет, поэтому тот, кто задаёт лимиты или вносит ' +
         `деньги, их не выбирает. У ${actor.email} этой роли нет. Роль выдаёт администратор ` +
         'рабочего пространства.',
+    )
+  }
+}
+
+/**
+ * Budgets approved by vote — reading one, a draft included (spec 746 EARS-1044):
+ * every signed-in member, and nobody without `platform-user`. Every act on such a
+ * budget asks this first, because it answers with the budget.
+ */
+export function assertVotedBudgetReadAccess(actor: FinanceActor): void {
+  assertAttributable(actor)
+  if (!holds(actor, PLATFORM_USER_ROLE)) {
+    throw new FinanceAccessRefusal(
+      `Бюджеты и их черновики читает участник платформы — роль «${PLATFORM_USER_ROLE}» ` +
+        `(EARS-1044). У ${actor.email} её нет. Роль выдаёт администратор рабочего пространства.`,
+    )
+  }
+}
+
+/** Creating a budget approved by vote (spec 746 EARS-1042): a draft decides nothing yet. */
+export function assertVotedBudgetCreateAccess(actor: FinanceActor): void {
+  assertVotedBudgetReadAccess(actor)
+  if (!holds(actor, FINANCE_APPROVE_ROLE) && !holds(actor, PLATFORM_ADMIN_ROLE)) {
+    throw new FinanceAccessRefusal(
+      `Бюджет создаёт роль «${FINANCE_APPROVE_ROLE}» или «${PLATFORM_ADMIN_ROLE}» (EARS-1042). ` +
+        `У ${actor.email} нет ни одной из них. Составлять бюджет может любой участник, ` +
+        'которого при создании назвали его автором.',
+    )
+  }
+}
+
+/** Appointing another author of a budget (spec 746 EARS-1042): `platform-admin` alone. */
+export function assertBudgetAuthorAccess(actor: FinanceActor): void {
+  assertVotedBudgetReadAccess(actor)
+  if (!holds(actor, PLATFORM_ADMIN_ROLE)) {
+    throw new FinanceAccessRefusal(
+      `Другого автора бюджета назначает роль «${PLATFORM_ADMIN_ROLE}» (EARS-1042). ` +
+        `У ${actor.email} её нет.`,
     )
   }
 }
