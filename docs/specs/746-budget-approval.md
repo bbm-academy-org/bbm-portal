@@ -338,11 +338,19 @@ unnecessary. Not taken: share-weighted votes, tolerance thresholds, silence as c
   2. the **table** of all articles below it: the row controls in a draft, the named
      answers, the count and the state in a vote, the result and its reason
      afterwards;
-  3. the **treemap**, an extra view of where the money goes: areas are amounts,
-     colours are the directory's groups of articles, with the sum and share of each
-     group; until the directory has groups (#738) all areas have one colour and there
-     are no group sums. It is read and used to select an article, never to change an
-     amount. It stands still during a drag and is redrawn when the drag ends.
+  3. the **treemap**, an extra view of where the money goes: areas are amounts. It is
+     read and used to select an article, never to change an amount. It stands still
+     during a drag and is redrawn when the drag ends. The directory's groups of
+     articles, with the sum and share of each group, come with #738.
+
+  In a draft every article has its own colour, the same in the three views, for the
+  author and for a reader (owner, 2026-12-16). It hangs on the set of articles in the
+  budget, so no amount and no reload changes it. An article has the colour of its
+  directory id; where two want the same one, the lower id has it and the higher takes
+  the next free. Up to 16 articles never share a colour; past 16 a colour comes back,
+  but never on neighbours in the order of the lines. «Резерв» has a quiet colour of its
+  own, «Не распределено» is hatched and neutral. Colour is never the only sign: the
+  number and the name stand with it.
 
   The three views are the owner's pick; what each shows in detail is
   `agent-proposed`.
@@ -839,7 +847,7 @@ and the board. The rest of these clauses comes with other issues:
 | ------------------------------------------------ | -------- | ------------------------------------------------------------------------------------------ |
 | 1001, the budget of a part of a project          | #706     | #766 and #705 (the parts); until then a budget is for a project or for BBM as a whole      |
 | 1008, refusing a group of articles               | #738     | the groups of articles: until then the directory holds none, so there is nothing to refuse |
-| 1014, colours and sums by group                  | #738     | the groups of articles; until then one colour                                              |
+| 1014, groups and their sums                      | #738     | the groups of articles; until then colours by article and no group sums                    |
 | 1050, the plan on the plan-against-actual screen | #740     | #768                                                                                       |
 | 1051, the project's limit on the dashboard       | #706     | #772 (the voted budgets) and #705 (the tree its selector lists)                            |
 | 1052, the carving                                | #706     | #772 and #705                                                                              |

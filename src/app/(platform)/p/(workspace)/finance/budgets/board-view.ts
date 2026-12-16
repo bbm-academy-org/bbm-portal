@@ -38,14 +38,42 @@ export const RESERVE = 'Резерв'
 export const ARTICLE_COLOURS = 16
 
 /**
- * The colour of an article (EARS-1014). It hangs on the article alone, so nothing on the board
- * can change it: no amount, no other line, no reload, no reader. Articles that follow each
- * other in the directory differ, and the same colour comes back only after all the others.
+ * The colours of the articles of one budget (EARS-1014). They hang on the set of articles
+ * alone, never on amounts, the reader or the visit. An article has the colour of its id; where
+ * two want the same one, the lower id has it and the higher takes the next that no article of
+ * the budget has. Past `ARTICLE_COLOURS` articles a colour comes back, always the one that
+ * stands the farthest away in the order of the lines: at least eight lines, so never beside
+ * itself.
  */
-export function articleColour(line: LineId): string {
-  return line === 'reserve'
-    ? 'var(--article-reserve)'
-    : `var(--article-${(line % ARTICLE_COLOURS) + 1})`
+export function articleColours(lines: readonly LineId[]): Map<LineId, string> {
+  const ids = lines.filter((line) => line !== 'reserve').sort((a, b) => a - b)
+  const taken = new Map<LineId, number>()
+  const isTaken = (colour: number) => [...taken.values()].includes(colour)
+  const homeOf = (id: number) => id % ARTICLE_COLOURS
+  for (const id of ids) if (!isTaken(homeOf(id))) taken.set(id, homeOf(id))
+
+  /** How many lines away the nearest article of this colour stands; nowhere is the farthest. */
+  const distance = (colour: number, from: LineId) =>
+    Math.min(
+      ...[...taken].flatMap(([line, its]) =>
+        its === colour ? [Math.abs(lines.indexOf(line) - lines.indexOf(from))] : [],
+      ),
+    )
+  for (const id of ids) {
+    if (taken.has(id)) continue
+    const inTurn = Array.from(
+      { length: ARTICLE_COLOURS },
+      (_, step) => (homeOf(id) + step) % ARTICLE_COLOURS,
+    )
+    taken.set(
+      id,
+      inTurn.reduce((best, next) => (distance(next, id) > distance(best, id) ? next : best)),
+    )
+  }
+  return new Map<LineId, string>([
+    ...[...taken].map(([id, colour]) => [id, `var(--article-${colour + 1})`] as const),
+    ['reserve', 'var(--article-reserve)'],
+  ])
 }
 
 export const STATE_WORDS: Record<BudgetRow['state'], string> = {

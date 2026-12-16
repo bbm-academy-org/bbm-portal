@@ -7,7 +7,7 @@ import { cn } from '@/ui/utils'
 
 import { amountAt, sliverMarks, widthOf } from '../board-view'
 
-import { articleStyle, CHOSEN, FOCUS_ON_FILL, useBoard } from './board-context'
+import { CHOSEN, FOCUS_ON_FILL, useBoard } from './board-context'
 
 export const HATCH =
   'bg-[repeating-linear-gradient(135deg,var(--bg-panel)_0_6px,var(--bg-sunken)_6px_12px)]'
@@ -40,7 +40,7 @@ function amountRoom(text: string): string {
 
 /** The total as one bar: widths are amounts, «Не распределено» is last (EARS-1014). */
 export function Ribbon() {
-  const { state, send, mayEdit, money, nameOf, numberOf } = useBoard()
+  const { state, send, mayEdit, money, nameOf, numberOf, colourOf } = useBoard()
   const bar = React.useRef<HTMLDivElement>(null)
   // An edge in hand keeps both neighbours in the bar also when one of them is emptied:
   // otherwise the edge would disappear from under the pointer or the focus.
@@ -79,7 +79,7 @@ export function Ribbon() {
                 onClick={() => send({ type: 'select', place })}
                 style={{
                   width: `${widthOf(amount, board.total)}%`,
-                  ...(!free && articleStyle(place)),
+                  ...(!free && colourOf(place)),
                 }}
                 className={cn(
                   '@container relative h-full min-w-0 flex-none overflow-hidden text-left text-13 text-ink-1 hover:brightness-[1.06] focus-visible:z-1 active:brightness-95 md:text-14',
@@ -157,7 +157,7 @@ export function Ribbon() {
             key={place}
             data-sliver={place}
             title={nameOf(place)}
-            style={{ left: at, ...articleStyle(place) }}
+            style={{ left: at, ...colourOf(place) }}
             className={cn(
               'absolute top-1.5 -translate-x-1/2 rounded-[2px] bg-(--article) px-px text-ink-1',
               state.selected === place && 'font-semibold ring-2 ring-ink-1',

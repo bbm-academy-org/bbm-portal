@@ -15,6 +15,7 @@ import { PageBody, PageHead } from '../../PageHead'
 import {
   act,
   draftBody,
+  articleColours,
   figureOf,
   moneyOf,
   openBoard,
@@ -278,6 +279,7 @@ function DraftBoardScreen({
         line.archived && line.categoryId !== null ? [line.categoryId] : [],
       ),
     )
+    const colours = articleColours(state.board.lines.map(({ id }) => id))
     return {
       state,
       send,
@@ -287,6 +289,7 @@ function DraftBoardScreen({
       nameOf: (place) =>
         place === 'undistributed' ? UNDISTRIBUTED : (names.get(place) ?? `Статья ${place}`),
       numberOf: (place) => state.board.lines.findIndex(({ id }) => id === place) + 1 || null,
+      colourOf: (line) => ({ '--article': colours.get(line) }) as React.CSSProperties,
       archived: (line) => archived.has(line),
       spendingOf: (line) => spent.get(line) ?? null,
     }

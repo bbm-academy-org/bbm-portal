@@ -6,7 +6,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 
 import {
   ARTICLE_COLOURS,
-  articleColour,
+  articleColours,
   openBoard,
   parseAmount,
   refusalText,
@@ -413,14 +413,52 @@ describe('every article has its own colour (EARS-1014)', () => {
     expect(inThreeViews(3, 'Продвижение')).toEqual(before)
   })
 
-  it('EARS-1014: articles in a row of the directory differ, and a repeat is as far as can be', () => {
-    const run = Array.from({ length: 3 * ARTICLE_COLOURS }, (_, index) => articleColour(index + 1))
-    for (let from = 0; from + ARTICLE_COLOURS <= run.length; from++) {
-      expect(new Set(run.slice(from, from + ARTICLE_COLOURS)).size).toBe(ARTICLE_COLOURS)
-    }
-    expect(ARTICLE_COLOURS).toBeGreaterThanOrEqual(13)
-    expect(run).not.toContain(articleColour('reserve'))
+  const coloursOf = (ids: (number | 'reserve')[]) => {
+    const colours = articleColours(ids)
+    return ids.map((id) => colours.get(id)!)
+  }
+  const ids = (from: number, to: number) =>
+    Array.from({ length: to - from + 1 }, (_, index) => from + index)
+
+  it('EARS-1014: of two articles with one colour, the higher id takes the next free one', () => {
+    const [low, next, high] = coloursOf([1, 2, 17])
+    expect([low, next]).toEqual(coloursOf([1, 2]))
+    expect(high).toBe(coloursOf([3])[0])
+    expect(coloursOf([17, 2, 1]), 'in any order of the lines').toEqual([high, next, low])
+    expect(coloursOf([15, 31]), 'after the last colour comes the first').toEqual([
+      coloursOf([15])[0],
+      coloursOf([16])[0],
+    ])
   })
+
+  it('EARS-1014: up to sixteen articles never share a colour, whatever their ids', () => {
+    expect(ARTICLE_COLOURS).toBe(16)
+    for (const set of [ids(5, 20), ids(1, 16).map((id) => id * 16), [3, 19, 35, 4, 20, 5]]) {
+      const colours = coloursOf([...set, 'reserve'])
+      expect(new Set(colours).size).toBe(set.length + 1)
+    }
+  })
+
+  it('EARS-1014: beyond sixteen a colour comes back only far from its first place', () => {
+    for (const set of [ids(1, 40), ids(1, 40).map((id) => id * 16), ids(1, 40).reverse()]) {
+      const colours = coloursOf(set)
+      for (const [at, colour] of colours.entries()) {
+        expect(colours.slice(at + 1, at + 8)).not.toContain(colour)
+      }
+      expect(new Set(colours).size).toBe(ARTICLE_COLOURS)
+    }
+  })
+
+  it.each([true, false])(
+    'EARS-1014: ids sixteen apart differ on the board, author: %s',
+    (mayEdit) => {
+      const twins = [line(1, 'Контент', '10000000'), line(17, 'Съёмка', '10000000')]
+      board({ budget: { ...BUDGET, draft: { ...BUDGET.draft!, lines: twins } }, mayEdit })
+      const [first, second] = [inThreeViews(1, 'Контент'), inThreeViews(17, 'Съёмка')]
+      for (const views of [first, second]) expect(new Set(views).size).toBe(1)
+      expect(first[0]).not.toBe(second[0])
+    },
+  )
 
   it('every colour is declared in both themes and carries its text at 4.5 or more', () => {
     const css = readFileSync('src/ui/theme.css', 'utf8')
@@ -437,10 +475,9 @@ describe('every article has its own colour (EARS-1014)', () => {
       const valueOf = (token: string) =>
         new RegExp(`${token}: (#[0-9a-f]{6});`).exec(theme)?.[1] ?? expect.fail(token)
       const ink = luminance(valueOf('--ink-1'))
-      const colours = [
-        ...Array.from({ length: ARTICLE_COLOURS }, (_, index) => articleColour(index + 1)),
-        articleColour('reserve'),
-      ].map((colour) => valueOf(colour.slice(4, -1)))
+      const colours = [...coloursOf([...ids(1, ARTICLE_COLOURS), 'reserve'])].map((colour) =>
+        valueOf(colour.slice(4, -1)),
+      )
       expect(new Set(colours).size).toBe(ARTICLE_COLOURS + 1)
       for (const colour of colours) {
         const [high, low] = [ink, luminance(colour)].sort((a, b) => b - a)

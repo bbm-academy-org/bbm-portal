@@ -4,13 +4,7 @@ import { createContext, useContext, type CSSProperties } from 'react'
 
 import type { LineId, Place } from '@/lib/finance/approval/moves'
 
-import {
-  articleColour,
-  type ArticleMoneyView,
-  type BoardAct,
-  type BoardState,
-  type Money,
-} from '../board-view'
+import type { ArticleMoneyView, BoardAct, BoardState, Money } from '../board-view'
 
 /** What the three views and the form share: one set of amounts and one selection (EARS-1014). */
 export type Board = {
@@ -22,14 +16,12 @@ export type Board = {
   nameOf: (place: Place) => string
   /** The article's number, the same in every view; null for «Не распределено». */
   numberOf: (place: Place) => number | null
+  /** Gives everything inside an element the colour of its article, as `--article`. */
+  colourOf: (line: LineId) => CSSProperties
   /** The article went to the archive after the line was added. */
   archived: (line: LineId) => boolean
   spendingOf: (line: LineId) => ArticleMoneyView | null
 }
-
-/** Gives everything inside an element the colour of its article, as `--article`. */
-export const articleStyle = (line: LineId) =>
-  ({ '--article': articleColour(line) }) as CSSProperties
 
 /** The selected place, over its own colour: a frame in ink, which no article has. */
 export const CHOSEN =

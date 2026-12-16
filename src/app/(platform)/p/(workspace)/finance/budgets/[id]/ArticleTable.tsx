@@ -12,7 +12,7 @@ import { cn } from '@/ui/utils'
 import { RESERVE, undistributedOf, UNDISTRIBUTED } from '../board-view'
 
 import { ArticleCell, FieldCell, SliderCell, SpendingCell } from './article-cells'
-import { articleStyle, useBoard } from './board-context'
+import { useBoard } from './board-context'
 import { PlaceSelect } from './MoveForm'
 import { MoveLine } from './MoveLine'
 
@@ -86,7 +86,7 @@ const TABLE = cn(
 
 /** The table of all articles with the three controls of each (EARS-1006, 1009, 1013). */
 export function ArticleTable({ articles }: { articles: { id: number; name: string }[] }) {
-  const { state, send, mayEdit } = useBoard()
+  const { state, send, mayEdit, colourOf } = useBoard()
   const lines = state.board.lines
   const ids = lines.map(({ id }) => id).join()
   // eslint-disable-next-line react-hooks/exhaustive-deps -- a row is its id: an amount never rebuilds the table
@@ -151,7 +151,7 @@ export function ArticleTable({ articles }: { articles: { id: number; name: strin
           }}
           rowProps={({ original: { id } }) => ({
             'aria-current': state.selected === id ? 'true' : undefined,
-            style: articleStyle(id),
+            style: colourOf(id),
             className: cn(
               'group/line border-line hover:bg-raised',
               state.selected === id &&

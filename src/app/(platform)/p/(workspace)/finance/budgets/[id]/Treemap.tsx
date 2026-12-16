@@ -8,7 +8,7 @@ import { cn } from '@/ui/utils'
 
 import { amountAt, treemapCells } from '../board-view'
 
-import { articleStyle, CHOSEN, FOCUS_ON_FILL, useBoard } from './board-context'
+import { CHOSEN, FOCUS_ON_FILL, useBoard } from './board-context'
 
 const ASPECT = 1.25
 
@@ -41,7 +41,7 @@ const CELL_SHARE = cn(
 
 /** Where most of the money goes: read and selected, never changed here (EARS-1014). */
 export function Treemap({ className }: { className?: string }) {
-  const { state, send, money, nameOf, numberOf } = useBoard()
+  const { state, send, money, nameOf, numberOf, colourOf } = useBoard()
   // During a drag it keeps showing the amounts from before it.
   const board = state.still ?? state.board
   const cells = React.useMemo(() => treemapCells(board, ASPECT), [board])
@@ -78,7 +78,7 @@ export function Treemap({ className }: { className?: string }) {
                   top: `${top}%`,
                   width: `${width}%`,
                   height: `${height}%`,
-                  ...(!free && articleStyle(place)),
+                  ...(!free && colourOf(place)),
                 }}
                 className={cn(
                   'absolute [container-type:size] overflow-hidden border-r-2 border-b-2 border-panel text-left text-13 leading-[17px] text-ink-1 transition-[left,top,width,height] duration-200 hover:brightness-[1.08] focus-visible:z-2 active:brightness-95 motion-reduce:transition-none',
