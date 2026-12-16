@@ -321,7 +321,7 @@ function DraftBoardScreen({
             aria-labelledby="budget-ribbon"
             className="flex flex-col gap-3.5 rounded-lg border border-line bg-panel px-3.5 pt-3.5 pb-4 md:px-5 md:pt-4 md:pb-5"
           >
-            <KeyFigures key={opened.count} overallRest={taken.overallRest} />
+            <KeyFigures key={`figures-${opened.count}`} overallRest={taken.overallRest} />
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
               <h2 id="budget-ribbon" className="text-14 font-semibold text-ink-1">
                 Весь бюджет
@@ -329,7 +329,7 @@ function DraftBoardScreen({
               <span className="text-13 text-ink-2">{ribbonHint(state, mayEdit)}</span>
             </div>
             {hasTotal && <Ribbon />}
-            {mayEdit && hasTotal && <MoveForm key={opened.count} />}
+            {mayEdit && hasTotal && <MoveForm key={`form-${opened.count}`} />}
           </section>
           {mayEdit && hasTotal && <MoveLine />}
           <div className="grid items-start gap-3 [&_:is(input,button,[role=slider])]:scroll-my-36 lg:[&_:is(input,button,[role=slider])]:scroll-my-20 min-[90rem]:grid-cols-[minmax(0,1fr)_372px] min-[106.25rem]:grid-cols-[minmax(0,1fr)_560px]">
