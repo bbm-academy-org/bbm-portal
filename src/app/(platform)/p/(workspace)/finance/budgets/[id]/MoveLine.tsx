@@ -3,26 +3,33 @@
 import React from 'react'
 
 import {
+  amountAt,
   shortageText,
   undoLastMove,
   type DraftBoard,
   type MoveSide,
 } from '@/lib/finance/approval/moves'
 import { Button } from '@/ui/button'
-import { cn } from '@/ui/utils'
 
 import { useBoard } from './board-context'
 
 /**
  * The last move, whichever control made it: both sides before and after (EARS-1007), and
- * its undo. It stands under the ribbon and, once there is a move, stays at the edge of the
- * window; before that it covers nothing below the fold. It has its place before the first move too, and one line for each side, so a
- * move never pushes the rows from under the pointer.
+ * its undo. It belongs to the toolbar of the table. Where the toolbar has no room for it, it
+ * is a line above the rows and stays in sight along them. Its height is the same before and
+ * after a move, so a drag never pushes the rows from under the pointer.
  */
 export function MoveLine() {
   const { state, send, money, nameOf } = useBoard()
   const { board, still, undone } = state
   const { lastMove } = board
+  // A new total or a removed line changes «Не распределено» with no move: the amounts of the
+  // move are history then, and only what its undo would do is still true.
+  const outdated =
+    lastMove !== null &&
+    [lastMove.sides.from, lastMove.sides.to].some(
+      ({ place, after }) => amountAt(board, place) !== after,
+    )
   const [refusal, setRefusal] = React.useState<{ board: DraftBoard; message: string } | null>(null)
   const refused = refusal?.board === board ? refusal.message : null
 
@@ -36,7 +43,7 @@ export function MoveLine() {
 
   // Heard once, when the move has settled: a drag in progress says nothing.
   let heard = ''
-  if (still === null && lastMove !== null) {
+  if (still === null && lastMove !== null && !outdated) {
     const said = ({ place, before, after }: MoveSide) =>
       `${nameOf(place)}: было ${money.text(before)}, стало ${money.text(after)}.`
     const { from, to } = lastMove.sides
@@ -47,53 +54,62 @@ export function MoveLine() {
     <div
       role="group"
       aria-label="Последнее перемещение"
-      className={cn(
-        lastMove !== null && 'bottom-2',
-        'sticky top-14 z-5 grid min-h-[78px] grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-3 rounded-lg border border-line bg-panel px-3.5 py-2 text-13 text-ink-1 tabular-nums shadow-sm max-md:text-12 md:top-2 md:gap-x-5 md:px-5 lg:min-h-12 lg:grid-cols-[17rem_minmax(0,24rem)_minmax(0,24rem)_auto] lg:justify-start',
-      )}
+      className="sticky top-12 z-5 flex min-h-[68px] items-center gap-x-4 border-b border-line bg-panel px-4 py-1.5 text-12 text-ink-1 tabular-nums md:top-0 md:min-h-14 md:text-13 min-[150rem]:static min-[150rem]:col-span-1! min-[150rem]:col-start-2! min-[150rem]:row-start-1 min-[150rem]:min-h-0 min-[150rem]:border-b-0 min-[150rem]:pt-3 min-[150rem]:pb-2"
     >
       <p role="status" className="sr-only">
         {heard}
       </p>
-      <span aria-hidden className="truncate text-ink-2 max-lg:col-start-1">
-        Последнее перемещение
-        {lastMove !== null && (
-          <>
-            : <span className="font-medium text-ink-1">{money.text(lastMove.amount)}</span>
-          </>
-        )}
-      </span>
       {refused !== null ? (
-        <span role="alert" className="text-neg max-lg:col-start-1 lg:col-span-2">
+        <p role="alert" className="min-w-0 text-neg">
           Отменить нельзя. {refused}
-        </span>
+        </p>
       ) : lastMove === null ? (
-        <span aria-hidden className="text-ink-3 max-lg:col-start-1 max-lg:text-12 lg:col-span-2">
-          {undone ? 'Отменено' : 'Здесь будет видно, сколько было и сколько стало у обеих сторон'}
-        </span>
+        <p aria-hidden={undone || undefined} className="min-w-0 text-ink-2">
+          {undone
+            ? 'Перемещение отменено'
+            : 'Двигайте ползунок, вводите сумму или процент: здесь будет видно, сколько было и сколько стало'}
+        </p>
+      ) : outdated ? (
+        <p className="min-w-0">
+          Можно вернуть <span className="font-medium">{money.text(lastMove.amount)}</span>: из «
+          {nameOf(lastMove.to)}» в «{nameOf(lastMove.from)}»
+        </p>
       ) : (
-        [lastMove.sides.from, lastMove.sides.to].map(({ place, before, after }, index) => (
-          <span key={index} aria-hidden className="flex min-w-0 max-lg:col-start-1">
-            <span className="truncate" title={nameOf(place)}>
-              {nameOf(place)}
-            </span>
-            <span className="shrink-0 whitespace-pre">
-              : {money.field(before)} → <span className="font-medium">{money.text(after)}</span>
-            </span>
+        <div
+          aria-hidden
+          className="flex min-w-0 flex-col gap-x-4 min-[150rem]:flex-row min-[150rem]:items-baseline"
+        >
+          <span className="shrink-0 truncate text-ink-2">
+            Последнее перемещение:{' '}
+            <span className="font-medium text-ink-1">{money.text(lastMove.amount)}</span>
           </span>
-        ))
+          <div className="flex min-w-0 flex-col gap-x-4 md:flex-row">
+            {[lastMove.sides.from, lastMove.sides.to].map(({ place, before, after }, index) => (
+              <span key={index} className="flex min-w-0">
+                <span className="truncate" title={nameOf(place)}>
+                  {nameOf(place)}
+                </span>
+                <span className="shrink-0 whitespace-pre">
+                  : {money.field(before)} → <span className="font-medium">{money.text(after)}</span>
+                </span>
+              </span>
+            ))}
+          </div>
+        </div>
       )}
       {/* Not `disabled`: the focus of the keyboard stays on it after the undo. */}
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        aria-disabled={lastMove === null || undefined}
-        className="aria-disabled:cursor-default aria-disabled:opacity-50 max-lg:col-start-2 max-lg:row-span-3 max-lg:row-start-1 max-md:h-11"
-        onClick={undo}
-      >
-        Отменить
-      </Button>
+      {(lastMove !== null || undone) && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          aria-disabled={lastMove === null || undefined}
+          className="shrink-0 aria-disabled:cursor-default aria-disabled:opacity-50 max-md:h-11"
+          onClick={undo}
+        >
+          Отменить
+        </Button>
+      )}
     </div>
   )
 }

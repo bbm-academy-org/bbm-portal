@@ -80,8 +80,11 @@ const schemaOf = (precision: number) =>
   })
 type Values = z.infer<ReturnType<typeof schemaOf>>
 
-/** «Переместить / Откуда / Куда»: any move without dragging. */
-export function MoveForm() {
+/**
+ * «Переместить / Откуда / Куда»: any move without dragging. `onRefused` hears whether the
+ * amount in it is one that cannot be moved.
+ */
+export function MoveForm({ onRefused }: { onRefused: (refused: boolean) => void }) {
   const { state, send, money, nameOf } = useBoard()
   const { board } = state
   const schema = React.useMemo(() => schemaOf(money.precision), [money.precision])
@@ -99,14 +102,21 @@ export function MoveForm() {
   const others = all.filter((place) => place !== source)
   const usual = others[source === 'undistributed' ? 0 : 1] ?? others[0]
   const destination = to !== null && others.includes(to) ? to : usual
+  const amount = parseAmount(typed, money.precision)
+  const result =
+    amount === null || amount === 0n || destination === undefined
+      ? null
+      : moveMoney(board, { from: source, to: destination, amount })
+  const refused =
+    destination !== undefined && (unreadable !== undefined || (result !== null && !result.ok))
+  React.useEffect(() => {
+    if (!refused) return
+    onRefused(true)
+    return () => onRefused(false)
+  }, [refused, onRefused])
   if (destination === undefined) return null
 
   const held = amountAt(board, source)
-  const amount = parseAmount(typed, money.precision)
-  const result =
-    amount === null || amount === 0n
-      ? null
-      : moveMoney(board, { from: source, to: destination, amount })
   const words = { name: nameOf, money: money.text }
   const shortage = result !== null && !result.ok ? shortageText(result.shortage, words) : null
 

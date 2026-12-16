@@ -141,12 +141,7 @@ describe('the track of the slider', () => {
     }
   })
 
-  it('a thumb held off its centre stays until the pointer really moves, then goes with it', () => {
-    const width = vi
-      .spyOn(HTMLElement.prototype, 'offsetWidth', 'get')
-      .mockImplementation(function (this: HTMLElement) {
-        return { slider: 1_218, 'slider-thumb': 18 }[this.dataset.slot ?? ''] ?? 0
-      })
+  describe('a thumb in hand', () => {
     /** The way of the thumb is 1,200 pixels: the thumb at 425 stands at 434 of the root. */
     const hold = (slider: HTMLElement, from: number, to: number[]) => {
       const root = slider.closest<HTMLElement>('[data-slot="slider"]')!
@@ -166,15 +161,44 @@ describe('the track of the slider', () => {
       for (const x of to) at('pointermove', x)
       at('pointerup', to.at(-1) ?? from)
     }
-    try {
+    beforeEach(() => {
+      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        return { slider: 1_218, 'slider-thumb': 18 }[this.dataset.slot ?? ''] ?? 0
+      })
+    })
+    afterEach(() => {
+      vi.restoreAllMocks()
+    })
+
+    it('held off its centre it stays until the pointer really moves, then goes with it', () => {
       hold(show({ start: 425n }), 441, [442, 440])
       expect(onValueChange).not.toHaveBeenCalled()
       cleanup()
       hold(show({ start: 425n }), 441, [442, 471])
       expect(onValueChange.mock.calls).toEqual([[455n]])
-    } finally {
-      width.mockRestore()
-    }
+    })
+
+    // The touch area of the thumb goes 8 pixels past it, so near an end it leaves the track.
+    it.each([
+      ['left', 5n, -3],
+      ['left, to the pixel', 5n, 0],
+      ['right', 1_195n, 1_220],
+      ['right, to the pixel', 1_195n, 1_218],
+    ])('a tap on its outer edge at the %s end moves nothing', (_end, start, x) => {
+      hold(show({ start, reach: 1_200n }), x, [x + 1, x - 1])
+      expect(onValueChange).not.toHaveBeenCalled()
+      expect(onValueCommit).not.toHaveBeenCalled()
+    })
+
+    it('dragged past an end it goes to that end, however near to it it was taken', () => {
+      hold(show({ start: 5n }), 1, [-2, -9])
+      expect(onValueChange.mock.calls).toEqual([[0n]])
+      cleanup()
+      hold(show({ start: 1_195n, reach: 1_200n }), 1_217, [1_221, 1_230])
+      expect(onValueChange.mock.calls).toEqual([[1_200n]])
+    })
   })
 
   it('a drag stops at the reach and is committed once', () => {

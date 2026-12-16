@@ -5,6 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import {
   openBoard,
   parseAmount,
+  refusalText,
   sliverMarks,
   treemapCells,
   type BudgetWire,
@@ -172,7 +173,7 @@ describe('the keyboard (EARS-1010)', () => {
     fireEvent.submit(form)
     await act(async () => {})
     expect(says('Контент')).toBe('420 000 ₽, 35 %')
-    expect(screen.getByRole('button', { name: 'Отменить' }).ariaDisabled).toBe('true')
+    expect(screen.queryByRole('button', { name: 'Отменить' })).toBeNull()
   })
 })
 
@@ -296,17 +297,57 @@ describe('every move shows both sides before and after (EARS-1007)', () => {
     )
   })
 
-  it('EARS-1007: the place of the line is there before the first move, and after the undo', () => {
+  it('EARS-1007: the line has its place before the first move, and after the undo', () => {
     board()
-    const undo = within(moveLine()).getByRole('button', { name: 'Отменить' })
-    expect(undo.getAttribute('aria-disabled')).toBe('true')
+    const undoButton = () => within(moveLine()).queryByRole('button', { name: 'Отменить' })
+    expect(undoButton()).toBeNull()
+    expect(screen.getByRole('region', { name: 'Статьи' }).contains(moveLine())).toBe(true)
     fireEvent.keyDown(slider('Контент'), { key: 'ArrowRight' })
+    const undo = undoButton()!
     expect(undo.getAttribute('aria-disabled')).toBeNull()
     act(() => undo.focus())
     fireEvent.click(undo)
     expect(says('Контент')).toBe('420 000 ₽, 35 %')
+    expect(undo.getAttribute('aria-disabled')).toBe('true')
     expect(document.activeElement).toBe(undo)
     expect(heard()).toBe('Перемещение отменено.')
+  })
+
+  it('EARS-1007: with nothing to move between there is no line', () => {
+    board({ budget: { ...BUDGET, draft: { ...BUDGET.draft!, lines: [] } } })
+    expect(screen.queryByRole('group', { name: 'Последнее перемещение' })).toBeNull()
+  })
+
+  it.each<[string, () => void]>([
+    [
+      'the total changed',
+      () => type(screen.getByRole<HTMLInputElement>('textbox', { name: 'Общая сумма' }), '1500000'),
+    ],
+    [
+      'another line was removed',
+      () => fireEvent.click(screen.getByRole('button', { name: /^Убрать.*Эксперты/ })),
+    ],
+  ])(
+    'EARS-1007: after %s the line shows no outdated amounts, and the undo is left',
+    (_, change) => {
+      board()
+      type(amountField('Контент'), '430 000')
+      expect(plain(moveLine().textContent)).toContain('Не распределено: 360 000 → 350 000 ₽')
+      change()
+      expect(plain(moveLine().textContent)).not.toContain('→')
+      expect(plain(moveLine().textContent)).toContain('10 000 ₽')
+      expect(heard()).toBe('')
+      fireEvent.click(within(moveLine()).getByRole('button', { name: 'Отменить' }))
+      expect(plain(amountField('Контент').value)).toBe('420 000')
+    },
+  )
+
+  it('EARS-1007: a move that named the removed line is gone from the line', () => {
+    board()
+    type(amountField('Эксперты'), '310 000')
+    fireEvent.click(screen.getByRole('button', { name: /^Убрать.*Эксперты/ }))
+    expect(plain(moveLine().textContent)).not.toContain('Эксперты')
+    expect(within(moveLine()).queryByRole('button')).toBeNull()
   })
 })
 
@@ -322,12 +363,25 @@ describe('an article too narrow for a label (EARS-1014)', () => {
     )
 
   it('EARS-1014: its number stands under its segment, the wide and the empty have none', () => {
-    expect(marks(['50000', '1000', '0', '30000'], 1000)).toEqual([{ place: 2, at: 505 }])
+    expect(marks(['50000', '1000', '0', '30000'], 1000)).toEqual([
+      { place: 2, at: 505, under: 505 },
+    ])
   })
 
-  it('EARS-1014: the numbers of neighbours do not cover each other or leave the ribbon', () => {
-    expect(marks(['50000', '400', '400'], 1000).map(({ at }) => at)).toEqual([502, 518])
-    expect(marks(['99200', '400', '400'], 1000).map(({ at }) => at)).toEqual([976, 992])
+  it('EARS-1014: the numbers of neighbours do not cover each other or leave the card', () => {
+    expect(marks(['50000', '400', '400'], 1000).map(({ at }) => at)).toEqual([499, 509])
+    expect(marks(['99200', '400', '400'], 1000).map(({ at }) => at)).toEqual([991, 1001])
+    expect(marks(['99900', '50', '50'], 1000).map(({ at }) => at)).toEqual([993, 1003])
+  })
+
+  it('EARS-1014: on a phone a run of slivers has its numbers around it, not to the right of it', () => {
+    const run = marks(['70000', '3000', '2000', '500', '400', '300'], 330)
+    const off = run.map(({ at, under }) => at - under)
+    expect(Math.abs(off.reduce((sum, by) => sum + by, 0)), 'centred').toBeLessThan(1)
+    expect(run.map(({ under }) => Math.round(under))).toEqual([236, 244, 248, 250, 251])
+    for (const [index, { at }] of run.slice(1).entries()) {
+      expect(at - run[index]!.at).toBeGreaterThanOrEqual(10)
+    }
   })
 })
 
@@ -421,9 +475,32 @@ describe('one place keeps a refused entry (EARS-1009, 1011)', () => {
     fireEvent.keyDown(shareField('Эксперты'), { key: 'Escape' })
     expect(text()).toContain('Всё сохранено')
   })
+
+  it.each(['9 000 000', 'абв'])(
+    'EARS-1011: nor beside the amount «%s» refused in the move form',
+    async (typed) => {
+      board()
+      const field = screen.getByRole<HTMLInputElement>('textbox', { name: 'Переместить' })
+      fireEvent.change(field, { target: { value: typed } })
+      await waitFor(() => expect(text()).toContain('Отклонённый ввод не сохранён'))
+      expect(text()).not.toContain('Всё сохранено')
+      fireEvent.change(field, { target: { value: '20 000' } })
+      await waitFor(() => expect(text()).toContain('Всё сохранено'))
+    },
+  )
 })
 
 describe('what the board says', () => {
+  it('a refusal of the server names its days as the list does', () => {
+    expect(
+      refusalText(
+        'У проекта уже есть бюджет «Пример» с 2026-01-01 по 2027-03-31. Выберите другой период (EARS-1002).',
+      ),
+    ).toBe(
+      'У проекта уже есть бюджет «Пример» с 1 января 2026 по 31 марта 2027. Выберите другой период.',
+    )
+  })
+
   it('a refusal of the server is shown without the id of its clause', async () => {
     vi.mocked(fetch).mockResolvedValueOnce(
       new Response('Загрузите черновик заново (EARS-1011).', { status: 409 }),

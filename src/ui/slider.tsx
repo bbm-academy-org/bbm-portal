@@ -77,7 +77,7 @@ function Slider({
 }: SliderProps) {
   const latest = React.useRef(value)
   const root = React.useRef<HTMLSpanElement>(null)
-  const grip = React.useRef<{ x: number; from: bigint; moved: boolean } | null>(null)
+  const grip = React.useRef<{ x: number; now: number; from: bigint; moved: boolean } | null>(null)
   React.useEffect(() => {
     latest.current = value
   }, [value])
@@ -103,8 +103,11 @@ function Slider({
   }
   const onPointerDown = (event: React.PointerEvent<HTMLElement>) => {
     const onThumb = (event.target as Element).closest('[data-slot=slider-thumb]') !== null
-    const { left } = event.currentTarget.getBoundingClientRect()
-    grip.current = onThumb ? { x: event.clientX - left, from: latest.current, moved: false } : null
+    const x = event.clientX
+    grip.current = onThumb ? { x, now: x, from: latest.current, moved: false } : null
+  }
+  const onPointerMove = (event: React.PointerEvent<HTMLElement>) => {
+    if (grip.current !== null) grip.current.now = event.clientX
   }
   const onPointer = ([position]: number[]) => {
     const width = root.current?.offsetWidth ?? 0
@@ -112,12 +115,15 @@ function Slider({
     const travel = width - (thumb ?? 0)
     const end = Number(max)
     const held = grip.current
+    // Asked of the pointer itself: the primitive's position stops at the ends of the root,
+    // and the touch area of a thumb standing there goes past them.
+    if (held !== null) {
+      if (!held.moved && Math.abs(held.now - held.x) < SLACK) return
+      held.moved = true
+    }
     // Beyond either end of the track the pointer means that end, wherever it holds the thumb.
     if (held !== null && travel > 0 && position > 0 && position < end) {
-      const by = (position * width) / end - held.x
-      if (!held.moved && Math.abs(by) < SLACK) return
-      held.moved = true
-      const steps = BigInt(Math.round(((by / travel) * end) / Number(step)))
+      const steps = BigInt(Math.round((((held.now - held.x) / travel) * end) / Number(step)))
       const next = atMost(held.from + steps * step, reach)
       change(next < 0n ? 0n : next)
       return
@@ -139,6 +145,7 @@ function Slider({
       step={1}
       disabled={disabled || max === 0n}
       onPointerDownCapture={onPointerDown}
+      onPointerMoveCapture={onPointerMove}
       onValueChange={onPointer}
       onValueCommit={() => onValueCommit?.(latest.current)}
       className={cn(

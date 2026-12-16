@@ -325,6 +325,22 @@ test.describe('the draft board of a budget (spec 746 §A, #767)', () => {
     await totalField(page).press('Enter')
     const lowered = { ...raised, total: 1_000_000, rest: 160_000 }
     await expectBoard(page, lowered)
+    // no article changed, so the last move is still what it was
+    await expectMoved(page, 20_000, [CONTENT, 470_000, 450_000], [PROMOTION, 120_000, 140_000])
+    // a move of «Не распределено» is outdated by a new total: only its undo is still offered
+    await table(page).getByLabel('Разницу в строке брать из и возвращать в').click()
+    await page.getByRole('option', { name: REST }).click()
+    await amountField(page, PROMOTION).fill('150000')
+    await amountField(page, PROMOTION).press('Enter')
+    await expectMoved(page, 10_000, [REST, 160_000, 150_000], [PROMOTION, 140_000, 150_000])
+    await totalField(page).fill('1100000')
+    await totalField(page).press('Enter')
+    await expectSays(lastMove(page), `Можно вернуть 10 000 ₽: из «${PROMOTION}» в «${REST}»`)
+    await expect(lastMove(page)).not.toContainText('→')
+    await lastMove(page).getByRole('button', { name: 'Отменить' }).click()
+    await totalField(page).fill('1000000')
+    await totalField(page).press('Enter')
+    await expectBoard(page, lowered)
     await totalField(page).fill('800000')
     await totalField(page).press('Enter')
     await expectSays(
@@ -340,6 +356,9 @@ test.describe('the draft board of a budget (spec 746 §A, #767)', () => {
 
     await page.getByRole('button', { name: 'Сохранить черновик' }).click()
     await expect(page.getByText('Всё сохранено')).toBeVisible()
+    await form.getByRole('textbox', { name: 'Переместить' }).fill('9000000')
+    await expect(page.getByText('Отклонённый ввод не сохранён')).toBeVisible()
+    await expect(page.getByText('Всё сохранено')).toHaveCount(0)
     await page.reload()
     await expectBoard(page, lowered)
   })

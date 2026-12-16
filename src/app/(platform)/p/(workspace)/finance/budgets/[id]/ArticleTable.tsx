@@ -14,6 +14,7 @@ import { RESERVE, undistributedOf, UNDISTRIBUTED } from '../board-view'
 import { ArticleCell, FieldCell, SliderCell, SpendingCell } from './article-cells'
 import { useBoard } from './board-context'
 import { PlaceSelect } from './MoveForm'
+import { MoveLine } from './MoveLine'
 
 type Row = { id: LineId }
 
@@ -102,14 +103,18 @@ export function ArticleTable({ articles }: { articles: { id: number; name: strin
   return (
     <section
       aria-labelledby="budget-articles"
-      className="min-w-0 rounded-lg border border-line bg-panel"
+      // The last move is a child of the section itself, so that it sticks along all the rows.
+      className="grid min-w-0 grid-cols-[minmax(0,1fr)] rounded-lg border border-line bg-panel *:col-span-full md:grid-cols-[auto_minmax(0,1fr)] min-[150rem]:grid-cols-[auto_minmax(0,1fr)_auto]"
     >
-      <div className="flex flex-col gap-x-6 gap-y-2 px-4 pt-3 pb-2 md:flex-row md:items-center">
-        <h2 id="budget-articles" className="text-13 font-semibold text-ink-1">
-          Статьи
-        </h2>
-        {mayEdit && lines.length > 0 && (
-          <div className="flex min-w-0 flex-col gap-x-2.5 gap-y-[5px] md:ml-auto md:flex-row md:items-center">
+      <h2
+        id="budget-articles"
+        className="self-center px-4 pt-3 pb-2 text-13 font-semibold text-ink-1 md:col-span-1!"
+      >
+        Статьи
+      </h2>
+      {mayEdit && lines.length > 0 && (
+        <>
+          <div className="flex min-w-0 flex-col gap-x-2.5 gap-y-[5px] px-4 pb-2 md:col-span-1! md:flex-row md:items-center md:justify-self-end md:pt-3 min-[150rem]:col-start-3! min-[150rem]:row-start-1">
             <Label htmlFor="table-source" className="text-12 font-normal text-ink-2">
               Разницу в строке брать из и возвращать в
             </Label>
@@ -121,8 +126,9 @@ export function ArticleTable({ articles }: { articles: { id: number; name: strin
               className="text-13 max-md:h-11! md:w-[270px]"
             />
           </div>
-        )}
-      </div>
+          {state.board.total > 0n && <MoveLine />}
+        </>
+      )}
       <div className={TABLE}>
         <DataTable
           paginated={false}

@@ -40,6 +40,7 @@ export function Ribbon() {
     .filter(({ id, amount }) => amount > 0n || (mayEdit && held?.includes(id)))
     .map(({ id }) => id)
   places.push('undistributed')
+  const marks = sliverMarks(board, width)
 
   return (
     <div>
@@ -117,15 +118,23 @@ export function Ribbon() {
             ))}
       </div>
       {/* Always there: an article turned into a sliver by a drag must not push the table. */}
-      <div aria-hidden className="relative mt-1 h-4 text-11 leading-4 text-ink-2 tabular-nums">
-        {sliverMarks(board, width).map(({ place, at }) => (
+      <div
+        aria-hidden
+        className="relative mt-0.5 h-[22px] text-11 leading-4 text-ink-2 tabular-nums"
+      >
+        <svg className="absolute inset-x-0 top-0 h-1.5 w-full overflow-visible stroke-ink-3">
+          {marks.map(({ place, at, under }) => (
+            <line key={place} x1={under} y1={0} x2={at} y2={6} />
+          ))}
+        </svg>
+        {marks.map(({ place, at }) => (
           <span
             key={place}
             data-sliver={place}
             title={nameOf(place)}
             style={{ left: at }}
             className={cn(
-              'absolute -translate-x-1/2',
+              'absolute top-1.5 -translate-x-1/2',
               state.selected === place && 'font-semibold text-brand',
             )}
           >

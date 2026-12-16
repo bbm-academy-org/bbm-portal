@@ -90,9 +90,14 @@ export function askedOf({ field, typed }: Refused, total: bigint, precision: num
   return field === 'amount' ? parseAmount(typed, precision) : amountOfPercentage(total, typed)
 }
 
-/** The ids of the clauses in a refusal of the server are for its log, not for the reader. */
+/**
+ * A refusal of the server as the reader gets it: without the ids of the clauses, which are
+ * for the log, and with its days written as everywhere on these screens.
+ */
 export function refusalText(message: string): string {
-  return message.replace(/\s*\(EARS-[^)]*\)/g, '')
+  return message
+    .replace(/\s*\(EARS-[^)]*\)/g, '')
+    .replace(/\b\d{4}-(?:0[1-9]|1[0-2])-\d{2}\b/g, longDate)
 }
 
 export type BoardState = {
@@ -183,7 +188,8 @@ export function act(state: BoardState, action: BoardAct): BoardState {
     }
     case 'total': {
       const result = changeTotal(state.board, action.amount)
-      return result.ok ? { ...state, board: result.board, refusedTotal: null } : state
+      if (!result.ok) return state
+      return { ...state, board: result.board, refusedTotal: null, undone: false }
     }
     case 'refuse': {
       const refused = { ...state.refused }
@@ -259,30 +265,51 @@ export function spendingText(figure: SpendingFigure, money: Money): string {
 
 /** A segment narrower than this shows nothing of its own, in pixels. */
 const SLIVER = 13
-const MARK = 16
+/** How far a number may stand past the end of the ribbon, inside the padding of its card. */
+const PAST_END = 8
+
+/** A sliver's number: the middle of its segment, and where the number itself stands. */
+export type SliverMark = { place: LineId; under: number; at: number }
 
 /**
  * Where the numbers of the slivers stand under a ribbon `width` pixels wide: each below its
- * segment, or beside the number before it where they would cover each other.
+ * segment. Where they would cover each other, the whole run is spread around the middle of
+ * its segments, so none drifts off to one side.
  */
-export function sliverMarks(board: DraftBoard, width: number): { place: LineId; at: number }[] {
-  const marks: { place: LineId; at: number }[] = []
-  if (width === 0) return marks
+export function sliverMarks(board: DraftBoard, width: number): SliverMark[] {
+  if (width === 0) return []
+  // A number keeps its place in the order, so each is first moved back by the room of those
+  // before it (`room`); what is left is only to keep them from going backwards.
+  const marks: { place: LineId; under: number; room: number; half: number }[] = []
   let start = 0
-  for (const { id, amount } of board.lines) {
+  for (const [index, { id, amount }] of board.lines.entries()) {
     const size = (widthOf(amount, board.total) / 100) * width
     if (amount > 0n && size < SLIVER) {
-      const least = marks.length === 0 ? MARK / 2 : marks.at(-1)!.at + MARK
-      marks.push({ place: id, at: Math.max(start + size / 2, least) })
+      const half = index < 9 ? 5 : 8
+      const last = marks.at(-1)
+      const room = last === undefined ? 0 : last.room + last.half + half
+      marks.push({ place: id, under: start + size / 2, room, half })
     }
     start += size
   }
-  let most = width - MARK / 2
-  for (const mark of [...marks].reverse()) {
-    mark.at = Math.min(mark.at, most)
-    most = mark.at - MARK
+  const first = marks[0]
+  const last = marks.at(-1)
+  if (first === undefined || last === undefined) return []
+  const runs: { sum: number; count: number }[] = []
+  for (const { under, room } of marks) {
+    let run = { sum: under - room, count: 1 }
+    for (let left = runs.at(-1); left && left.sum / left.count > run.sum / run.count;) {
+      run = { sum: run.sum + left.sum, count: run.count + left.count }
+      runs.pop()
+      left = runs.at(-1)
+    }
+    runs.push(run)
   }
-  return marks
+  const most = width + PAST_END - last.half - last.room
+  const places = runs.flatMap(({ sum, count }) =>
+    Array<number>(count).fill(Math.max(first.half - PAST_END, Math.min(sum / count, most))),
+  )
+  return marks.map(({ place, under, room }, index) => ({ place, under, at: places[index]! + room }))
 }
 
 // ── the treemap ──────────────────────────────────────────────────────────────

@@ -32,7 +32,8 @@ function Figure({
         size={big ? 'xl' : 'l'}
         text={text}
         className={cn(
-          'h-8 leading-8',
+          // 36 px and its line, as the accepted draft sets its first figure.
+          big ? 'h-[42px] text-4xl leading-[42px]' : 'h-8 leading-8',
           tone === 'warn' && 'text-warn [&_span]:text-warn',
           tone === 'pos' && 'text-pos [&_span]:text-pos',
         )}

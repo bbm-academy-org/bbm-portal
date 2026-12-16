@@ -2,6 +2,7 @@
 
 import React from 'react'
 import { toast } from 'sonner'
+import { CircleAlertIcon } from 'lucide-react'
 
 import { sliderStep, type LineId } from '@/lib/finance/approval/moves'
 import { Alert, AlertDescription, AlertTitle } from '@/ui/alert'
@@ -33,7 +34,6 @@ import { BoardContext, type Board } from './board-context'
 import { AppointAuthor, DeleteDraft } from './BudgetActs'
 import { KeyFigures } from './KeyFigures'
 import { MoveForm } from './MoveForm'
-import { MoveLine } from './MoveLine'
 import { OutsideSpending } from './OutsideSpending'
 import { Ribbon } from './Ribbon'
 import { Treemap } from './Treemap'
@@ -146,7 +146,10 @@ function DraftBoardScreen({
   const [refusal, setRefusal] = React.useState<{ stale: boolean; message: string } | null>(null)
   const body = JSON.stringify(draftBody(state))
   const dirty = body !== saved
-  const refusedEntry = state.refusedTotal !== null || Object.keys(state.refused).length > 0
+  // The form is a preview and no part of the draft, so only its refusal is known here.
+  const [refusedMove, setRefusedMove] = React.useState(false)
+  const refusedEntry =
+    refusedMove || state.refusedTotal !== null || Object.keys(state.refused).length > 0
   const saveButton = React.useRef<HTMLButtonElement>(null)
   const idle = busy !== null || !dirty
 
@@ -296,9 +299,13 @@ function DraftBoardScreen({
         />
         <PageBody>
           {refusal !== null && (
-            <Alert variant="destructive">
-              <AlertTitle>Черновик не сохранён</AlertTitle>
-              <AlertDescription className="text-neg!">
+            <Alert
+              variant="destructive"
+              className="border-neg bg-[color-mix(in_srgb,var(--neg)_14%,var(--bg-panel))] px-3.5 py-3 text-14 text-ink-1"
+            >
+              <CircleAlertIcon aria-hidden className="text-neg!" />
+              <AlertTitle className="font-semibold">Черновик не сохранён</AlertTitle>
+              <AlertDescription className="text-14 text-ink-1!">
                 <p>{refusal.message}</p>
                 {refusal.stale && (
                   <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -329,9 +336,10 @@ function DraftBoardScreen({
               <span className="text-13 text-ink-2">{ribbonHint(state, mayEdit)}</span>
             </div>
             {hasTotal && <Ribbon />}
-            {mayEdit && hasTotal && <MoveForm key={`form-${opened.count}`} />}
+            {mayEdit && hasTotal && (
+              <MoveForm key={`form-${opened.count}`} onRefused={setRefusedMove} />
+            )}
           </section>
-          {mayEdit && hasTotal && <MoveLine />}
           <div className="grid items-start gap-3 [&_:is(input,button,[role=slider])]:scroll-my-36 lg:[&_:is(input,button,[role=slider])]:scroll-my-20 min-[90rem]:grid-cols-[minmax(0,1fr)_372px] min-[106.25rem]:grid-cols-[minmax(0,1fr)_560px]">
             <ArticleTable key={opened.count} articles={articles} />
             <div className="flex min-w-0 flex-col gap-3">
