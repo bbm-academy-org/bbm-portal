@@ -77,7 +77,7 @@ const TABLE = cn(
   // On a phone every row is a card: the name, the slider, then both fields.
   'max-md:[&_:is(table,tbody,tfoot)]:block max-md:[&_thead]:hidden',
   'max-md:[&_:is(tbody,tfoot)_tr]:grid max-md:[&_:is(tbody,tfoot)_tr]:grid-cols-[minmax(0,1fr)_112px] max-md:[&_:is(tbody,tfoot)_tr]:gap-x-2 max-md:[&_:is(tbody,tfoot)_tr]:gap-y-1.5 max-md:[&_:is(tbody,tfoot)_tr]:px-3.5 max-md:[&_:is(tbody,tfoot)_tr]:py-3',
-  'max-md:[&_td]:block max-md:[&_td]:w-auto! max-md:[&_td]:p-0!',
+  'max-md:[&_td]:block max-md:[&_td]:w-auto! max-md:[&_td]:p-0! max-md:[&_tbody_td[colspan]]:col-span-full',
   'max-md:[&_tfoot_td:nth-child(-n+2)]:col-span-full max-md:[&_tfoot_td:nth-child(2)]:order-last max-md:[&_tfoot_td:nth-child(5)]:hidden',
   'max-md:[&_[data-slot=input-group]]:h-11',
 )
