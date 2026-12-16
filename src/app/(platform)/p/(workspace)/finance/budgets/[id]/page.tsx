@@ -8,8 +8,8 @@ import {
   listCurrencies,
   type FinanceActor,
 } from '@/lib/finance'
-import { findMemberByEmail } from '@/lib/member'
-import { PLATFORM_USER_ROLE, resolveClaimGate } from '@/lib/platform/authGate'
+import { findMemberByEmail, listMembers } from '@/lib/member'
+import { PLATFORM_ADMIN_ROLE, PLATFORM_USER_ROLE, resolveClaimGate } from '@/lib/platform/authGate'
 
 import { toWire } from '../../api/budgets/budget-contract'
 import { budgetIdOf } from '../../api/budgets/budget-utils'
@@ -45,6 +45,13 @@ export default async function BudgetPage({ params }: { params: Promise<{ id: str
     findMemberByEmail(actor.email),
   ])
   if (budget === null || spending === null) notFound()
+  // The server refuses everyone else on its own (EARS-1042); this only hides the control.
+  const appointees = actor.roles.includes(PLATFORM_ADMIN_ROLE)
+    ? (await listMembers())
+        .filter((member) => member.status === 'active')
+        .map(({ id: memberId, name }) => ({ id: memberId, name }))
+        .sort((a, b) => a.name.localeCompare(b.name, 'ru'))
+    : null
   return (
     <BudgetBoard
       budget={toWire(budget)}
@@ -54,6 +61,7 @@ export default async function BudgetPage({ params }: { params: Promise<{ id: str
         .sort((a, b) => a.name.localeCompare(b.name, 'ru'))}
       precision={currencies.find((row) => row.code === budget.currency)?.precision ?? 2}
       mayEdit={reader !== null && reader.id === budget.author.id}
+      appointees={appointees}
     />
   )
 }

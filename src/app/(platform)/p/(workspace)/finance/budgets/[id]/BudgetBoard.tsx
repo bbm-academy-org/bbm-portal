@@ -29,6 +29,7 @@ import {
 
 import { ArticleTable } from './ArticleTable'
 import { BoardContext, type Board } from './board-context'
+import { AppointAuthor, DeleteDraft } from './BudgetActs'
 import { KeyFigures } from './KeyFigures'
 import { MoveForm } from './MoveForm'
 import { OutsideSpending } from './OutsideSpending'
@@ -42,15 +43,37 @@ type BudgetBoardProps = {
   articles: { id: number; name: string }[]
   precision: number
   mayEdit: boolean
+  /** The active members, for whoever may appoint another author; null for everyone else. */
+  appointees: { id: number; name: string }[] | null
 }
 
 /** The draft board of a budget — spec 746 §A, `design-source/finance/budget-approval/`. */
 export function BudgetBoard(props: BudgetBoardProps) {
-  const { budget } = props
-  if (budget.draft !== null) return <DraftBoardScreen {...props} draft={budget.draft} />
+  const { budget, appointees } = props
+  return (
+    <>
+      <Toaster position="bottom-right" richColors closeButton />
+      {budget.draft !== null ? (
+        // Another author is another board: what the former one has not saved goes with them.
+        <DraftBoardScreen key={budget.author.id} {...props} draft={budget.draft} />
+      ) : (
+        <NoDraftScreen budget={budget} appointees={appointees} />
+      )}
+    </>
+  )
+}
+
+function NoDraftScreen({ budget, appointees }: Pick<BudgetBoardProps, 'budget' | 'appointees'>) {
   return (
     <section aria-labelledby="budget-heading">
-      <Head budget={budget} />
+      <Head
+        budget={budget}
+        actions={
+          appointees === null || budget.state === 'closed' ? undefined : (
+            <AppointAuthor budget={budget} members={appointees} />
+          )
+        }
+      />
       <PageBody>
         <p className="rounded-lg border border-line bg-panel px-5 py-4 text-13 text-ink-2">
           Черновика у этого бюджета нет: его уже выносили на голосование.
@@ -100,6 +123,7 @@ function DraftBoardScreen({
   articles,
   precision,
   mayEdit,
+  appointees,
 }: BudgetBoardProps & { draft: NonNullable<BudgetWire['draft']> }) {
   const [state, send] = React.useReducer(act, draft, openBoard)
   const [version, setVersion] = React.useState(draft.version)
@@ -211,22 +235,27 @@ function DraftBoardScreen({
   return (
     <BoardContext.Provider value={shared}>
       <section aria-labelledby="budget-heading">
-        <Toaster position="bottom-right" richColors closeButton />
         <Head
           budget={budget}
           actions={
-            mayEdit ? (
-              <>
-                <span className="text-12 text-ink-3" role="status">
-                  {dirty ? 'Есть несохранённые изменения' : 'Всё сохранено'}
-                </span>
+            <>
+              {mayEdit && budget.state === 'draft' && <DeleteDraft budget={budget} />}
+              {appointees !== null && (
+                <AppointAuthor budget={budget} members={appointees} unsaved={mayEdit && dirty} />
+              )}
+              <span className="px-1 text-12 text-ink-3" role={mayEdit ? 'status' : undefined}>
+                {!mayEdit
+                  ? 'Черновик меняет только его автор'
+                  : dirty
+                    ? 'Есть несохранённые изменения'
+                    : 'Всё сохранено'}
+              </span>
+              {mayEdit && (
                 <Button onClick={() => void save()} disabled={busy !== null || !dirty}>
                   {busy === 'save' ? 'Сохраняем…' : 'Сохранить черновик'}
                 </Button>
-              </>
-            ) : (
-              <span className="text-12 text-ink-3">Черновик меняет только его автор</span>
-            )
+              )}
+            </>
           }
         />
         <PageBody>

@@ -11,6 +11,9 @@ import {
 } from '@/app/(platform)/p/(workspace)/finance/budgets/board-view'
 import { BudgetBoard } from '@/app/(platform)/p/(workspace)/finance/budgets/[id]/BudgetBoard'
 
+const router = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn() }))
+vi.mock('next/navigation', () => ({ useRouter: () => router }))
+
 /**
  * The draft board — spec 746 EARS-1010, 1011, 1012, 1014 (issue #767). The moves are tested
  * in finance-budget-moves.spec.ts, the slider in ui-slider.spec.ts; here they meet on the
@@ -76,6 +79,7 @@ const board = (props: Partial<Parameters<typeof BudgetBoard>[0]> = {}) =>
       ],
       precision: 2,
       mayEdit: true,
+      appointees: null,
       ...props,
     }),
   )
@@ -260,5 +264,51 @@ describe('what the board says', () => {
     ['много', null],
   ])('«%s» reads as %s minor units', (typed, amount) => {
     expect(parseAmount(typed, 2)).toBe(amount)
+  })
+})
+
+describe('deleting a draft and appointing another author (EARS-1042)', () => {
+  const MEMBERS = [
+    { id: 5, name: 'Игорь Набросков' },
+    { id: 6, name: 'Ольга Черновикова' },
+  ]
+  const remove = () => screen.queryByRole('button', { name: 'Удалить черновик' })
+  const appoint = () => screen.queryByRole('button', { name: 'Сменить автора' })
+
+  it.each([
+    ['its author', { mayEdit: true, appointees: null }, true, false],
+    ['an administrator', { mayEdit: false, appointees: MEMBERS }, false, true],
+    ['any other member', { mayEdit: false, appointees: null }, false, false],
+  ])('EARS-1042: %s sees only what they may do', (_who, props, deletes, appoints) => {
+    board(props)
+    expect(remove() !== null).toBe(deletes)
+    expect(appoint() !== null).toBe(appoints)
+  })
+
+  it('EARS-1042: a budget that was put to the vote has nothing to delete', () => {
+    board({ budget: { ...BUDGET, state: 'in_approval', draft: null }, appointees: MEMBERS })
+    expect(remove()).toBeNull()
+    expect(appoint()).not.toBeNull()
+  })
+
+  it('EARS-1042: the confirmation names the budget, a refusal stays in it, a success leaves', async () => {
+    const answers = [
+      new Response('Бюджет уже выносился.', { status: 422 }),
+      new Response(null, { status: 204 }),
+    ]
+    vi.mocked(fetch).mockImplementation(async () => answers.shift()!)
+    board()
+    fireEvent.click(remove()!)
+    const dialog = screen.getByRole('alertdialog', { name: 'Удалить черновик «Весенний цикл»?' })
+    expect(fetch).not.toHaveBeenCalled()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Удалить' }))
+    expect(await within(dialog).findByText('Бюджет уже выносился.')).toBeTruthy()
+    expect(router.replace).not.toHaveBeenCalled()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Удалить' }))
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/p/finance/budgets'))
+    expect(vi.mocked(fetch).mock.calls).toEqual([
+      ['/p/finance/api/budgets/7', { method: 'DELETE' }],
+      ['/p/finance/api/budgets/7', { method: 'DELETE' }],
+    ])
   })
 })
