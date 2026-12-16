@@ -6,9 +6,10 @@ import { shareText } from '@/lib/finance/approval/moves'
 import { Panel } from '@/ui/panel'
 import { cn } from '@/ui/utils'
 
-import { amountAt, treemapCells } from '../board-view'
+import { amountAt, drawnBoard, treemapArrangement, treemapCells, type Cell } from '../board-view'
 
-import { CHOSEN, FOCUS_ON_FILL, useBoard } from './board-context'
+import { CHOSEN, FILL, FOCUS_ON_FILL, useBoard, useBoardState } from './board-context'
+import { HATCH } from './Ribbon'
 
 const ASPECT = 1.25
 
@@ -40,12 +41,20 @@ const CELL_SHARE = cn(
 )
 
 /** Where most of the money goes: read and selected, never changed here (EARS-1014). */
-export function Treemap({ className }: { className?: string }) {
-  const { state, send, money, nameOf, numberOf, colourOf } = useBoard()
-  // During a drag it keeps showing the amounts from before it.
-  const board = state.still ?? state.board
-  const cells = React.useMemo(() => treemapCells(board, ASPECT), [board])
-  const empty = board.lines.filter(({ amount }) => amount === 0n).map(({ id }) => nameOf(id))
+export const Treemap = React.memo(function Treemap({ className }: { className?: string }) {
+  const { lines, nameOf } = useBoard()
+  // The arrangement is that of the last settled amounts: while a drag goes on the areas follow
+  // it in their places, and they are put in order anew when it ends.
+  const settled = useBoardState(({ still, board }) => still ?? board)
+  const arrangement = React.useMemo(() => treemapArrangement(settled, ASPECT), [settled])
+  const cells = treemapCells(useBoardState(drawnBoard), ASPECT, arrangement)
+  const dragging = useBoardState(({ still }) => still !== null)
+  const empty = useBoardState(({ board }) =>
+    lines
+      .filter((line) => amountAt(board, line) === 0n)
+      .map(nameOf)
+      .join(', '),
+  )
   return (
     <Panel
       title="На что уходят деньги"
@@ -56,54 +65,75 @@ export function Treemap({ className }: { className?: string }) {
       {cells.length === 0 ? (
         <p className="text-13 text-ink-2">Пока показывать нечего: общая сумма не задана.</p>
       ) : (
-        <div className="relative aspect-[1.25] max-w-[560px] overflow-hidden" data-treemap>
-          {cells.map(({ place, left, top, width, height }) => {
-            const amount = amountAt(board, place)
-            const free = place === 'undistributed'
-            const on = state.selected === place
-            const share = `${shareText(amount, board.total)} %`
-            const plate = free && 'rounded-sm bg-panel px-1'
-            return (
-              // primitives-first-ok: an area of the treemap, placed and sized by its amount
-              <button
-                key={place}
-                type="button"
-                data-cell={place}
-                aria-pressed={on}
-                aria-label={`${nameOf(place)}: ${money.text(amount)}, ${share}`}
-                title={`${nameOf(place)}: ${money.text(amount)}, ${share}`}
-                onClick={() => send({ type: 'select', place })}
-                style={{
-                  left: `${left}%`,
-                  top: `${top}%`,
-                  width: `${width}%`,
-                  height: `${height}%`,
-                  ...(!free && colourOf(place)),
-                }}
-                className={cn(
-                  'absolute [container-type:size] overflow-hidden border-r-2 border-b-2 border-panel text-left text-13 leading-[17px] text-ink-1 transition-[left,top,width,height] duration-200 hover:brightness-[1.08] focus-visible:z-2 active:brightness-95 motion-reduce:transition-none',
-                  FOCUS_ON_FILL,
-                  free
-                    ? 'bg-[repeating-linear-gradient(135deg,color-mix(in_srgb,var(--p-none)_34%,var(--bg-panel))_0_6px,var(--bg-panel)_6px_12px)]'
-                    : 'bg-(--article)',
-                  on && cn('z-1', CHOSEN),
-                )}
-              >
-                <span className={CELL_TEXT}>
-                  {!free && (
-                    <span className="hidden text-11 leading-[14px] [@container(max-height:17px)]:leading-[10px] [@container(min-width:14px)]:block">
-                      {numberOf(place)}
-                    </span>
-                  )}
-                  <span className={cn(free ? FREE_NAME : CELL_NAME, plate)}>{nameOf(place)}</span>
-                  <span className={cn(CELL_SHARE, plate)}>{share}</span>
-                </span>
-              </button>
-            )
-          })}
+        <div
+          className={cn(
+            'relative aspect-[1.25] max-w-[560px] overflow-hidden',
+            // After a drag and after a typed amount the areas go to their new places; under a
+            // pointer an animation would only lag behind it.
+            !dragging &&
+              '*:transition-[left,top,width,height] *:duration-200 motion-reduce:*:transition-none',
+          )}
+          data-treemap
+        >
+          {cells.map((cell) => (
+            <Area key={cell.place} {...cell} />
+          ))}
         </div>
       )}
-      {empty.length > 0 && <p className="mt-3 text-12 text-ink-3">Без суммы: {empty.join(', ')}</p>}
+      {empty !== '' && <p className="mt-3 text-12 text-ink-3">Без суммы: {empty}</p>}
     </Panel>
   )
-}
+})
+
+const Area = React.memo(function Area({ place, left, top, width, height }: Cell) {
+  const { send, total, money, nameOf, numberOf, colourOf } = useBoard()
+  const amount = useBoardState(({ board }) => amountAt(board, place))
+  const on = useBoardState(({ selected }) => selected === place)
+  const free = place === 'undistributed'
+  const share = `${shareText(amount, total)} %`
+  const label = `${nameOf(place)}: ${money.text(amount)}, ${share}`
+  const plate = free && 'rounded-sm bg-panel px-1'
+  return (
+    // primitives-first-ok: an area of the treemap, placed and sized by its amount
+    <button
+      type="button"
+      data-cell={place}
+      aria-pressed={on}
+      aria-label={label}
+      title={label}
+      onClick={() => send({ type: 'select', place })}
+      style={{
+        left: `${left}%`,
+        top: `${top}%`,
+        width: `${width}%`,
+        height: `${height}%`,
+        ...(!free && colourOf(place)),
+      }}
+      className={cn(
+        'absolute [container-type:size] overflow-hidden border-r-2 border-b-2 border-panel text-left text-13 leading-[17px] text-ink-1 focus-visible:z-2',
+        free
+          ? cn(HATCH, 'shadow-[inset_0_0_0_1px_var(--line-strong)]')
+          : cn(FILL, 'hover:bg-(--article-on) active:bg-(--article-line)'),
+        FOCUS_ON_FILL,
+        on &&
+          cn(
+            'z-1',
+            CHOSEN,
+            !free && 'bg-(--article-on)',
+            // In a flat or a narrow area the frame would cover the number: a bar at one side.
+            '[@container(max-height:21.9px)]:after:shadow-[inset_3px_0_0_var(--brand)] [@container(max-width:21.9px)]:after:shadow-[inset_0_3px_0_var(--brand)]',
+          ),
+      )}
+    >
+      <span className={CELL_TEXT}>
+        {!free && (
+          <span className="hidden text-11 leading-[14px] text-ink-2 [@container(max-height:17px)]:leading-[10px] [@container(min-width:14px)]:block">
+            {numberOf(place)}
+          </span>
+        )}
+        <span className={cn(free ? FREE_NAME : CELL_NAME, plate)}>{nameOf(place)}</span>
+        <span className={cn(CELL_SHARE, plate)}>{share}</span>
+      </span>
+    </button>
+  )
+})

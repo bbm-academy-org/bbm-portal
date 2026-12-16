@@ -14,28 +14,34 @@ import { articleWarning } from '@/lib/finance/approval/warnings'
 import { Amount } from '@/ui/amount'
 import { Button } from '@/ui/button'
 import { Input } from '@/ui/input'
-import { Slider, SliderInput, SliderReadout } from '@/ui/slider'
+import { Slider, SliderInput, SliderReach, SliderReadout } from '@/ui/slider'
 import { cn } from '@/ui/utils'
 
 import {
   amountAt,
   askedOf,
   countedOf,
+  drawnBoard,
   spendingText,
   UNDISTRIBUTED,
+  widthOf,
   type Refused,
 } from '../board-view'
 
-import { useBoard } from './board-context'
+import { useBoard, useBoardState } from './board-context'
 
 /** Quiet until its row is in hand; always there on a touch screen. */
 const ON_ROW = 'md:opacity-0 md:group-focus-within/line:opacity-100 md:group-hover/line:opacity-100'
 
-export function ArticleCell({ line }: { line: LineId }) {
-  const { state, send, mayEdit, nameOf, numberOf, archived } = useBoard()
+// Each cell is remembered by its line and reads what it shows itself: a drag renders the two
+// rows whose money it moves, and a new selection none of the cells but the names.
+export const ArticleCell = React.memo(function ArticleCell({ line }: { line: LineId }) {
+  const selected = useBoardState((state) => state.selected === line)
+  const saved = useBoardState(({ notes }) => notes[line])
+  const { send, mayEdit, nameOf, numberOf, archived } = useBoard()
   const [editing, setEditing] = React.useState<string | null>(null)
   const noteButton = React.useRef<HTMLButtonElement>(null)
-  const note = state.notes[line]?.trim() ?? ''
+  const note = saved?.trim() ?? ''
   const name = nameOf(line)
   const close = (save: boolean) => {
     if (save && editing !== null) send({ type: 'note', line, note: editing })
@@ -43,13 +49,13 @@ export function ArticleCell({ line }: { line: LineId }) {
   }
   return (
     <div className="flex items-start gap-1">
-      <span className="mt-1.5 mr-2 grid size-5 shrink-0 place-items-center rounded-sm bg-(--article) text-11 text-ink-1 tabular-nums">
+      <span className="mt-1.5 mr-2 grid size-5 shrink-0 place-items-center rounded-sm bg-(--article-on) text-11 text-ink-1 tabular-nums">
         {numberOf(line)}
       </span>
       <div className="min-w-0 flex-1">
         <Button
           variant="link"
-          aria-pressed={state.selected === line}
+          aria-pressed={selected}
           onClick={() => send({ type: 'select', place: line })}
           className="block h-auto max-w-full rounded-sm px-0 py-1.5 text-left text-13 leading-5 font-medium break-words whitespace-normal text-ink-1 active:text-brand max-md:text-14"
         >
@@ -120,56 +126,80 @@ export function ArticleCell({ line }: { line: LineId }) {
       )}
     </div>
   )
+})
+
+/**
+ * How far the slider of a row can go: its amount and what the source holds. In a drag that is
+ * the only thing the rows out of hand show anew, so it is drawn apart from them.
+ */
+function ReachBar({ line }: { line: LineId }) {
+  const { total } = useBoard()
+  const from = useBoardState((state) => widthOf(amountAt(drawnBoard(state), line), total))
+  const to = useBoardState((state) =>
+    widthOf(reachOf(drawnBoard(state), line, state.source), total),
+  )
+  return <SliderReach from={from} to={to} />
 }
 
-// Some of the fills are close to the panel: on a thin bar a darker edge of the same hue shows
-// where the amount ends.
-const FILL = cn(
-  '[--slider-fill:var(--article)]',
-  '[&_[data-slot=slider-range]]:shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--article)_55%,var(--ink-1))]',
-)
+/** On a thin bar the light fills of the areas would not be seen: it has the mark's colour. */
+const BAR = '[--slider-fill:var(--article-mark)]'
 
-export function SliderCell({ line }: { line: LineId }) {
-  const { state, send, mayEdit, money, step, nameOf, spendingOf } = useBoard()
-  const { board, source } = state
-  const amount = amountAt(board, line)
+export const SliderCell = React.memo(function SliderCell({ line }: { line: LineId }) {
+  const { drag, send, total, mayEdit, money, step, pointerStep, nameOf, spendingOf } = useBoard()
+  const amount = useBoardState(({ board }) => amountAt(board, line))
+  const drawn = useBoardState((state) => amountAt(drawnBoard(state), line))
+  // What a row and the source hold together, no drag of this row changes.
+  const reach = useBoardState(({ still, board, source }) => reachOf(still ?? board, line, source))
   const spending = spendingOf(line)
   const counted = spending === null ? 0n : countedOf(spending)
   if (!mayEdit) {
     return (
-      <div className={cn('flex h-8 items-center *:w-full max-md:h-3', FILL)}>
-        <SliderReadout value={amount} max={board.total} />
+      <div className={cn('flex h-8 items-center *:w-full max-md:h-3', BAR)}>
+        <SliderReadout value={amount} max={total} />
       </div>
     )
   }
   return (
     <Slider
       label={nameOf(line)}
-      valueText={`${money.text(amount)}, ${shareText(amount, board.total)} %`}
+      valueText={`${money.text(amount)}, ${shareText(amount, total)} %`}
       value={amount}
-      max={board.total}
+      drawn={drawn}
+      max={total}
       step={step}
-      reach={reachOf(board, line, source)}
+      pointerStep={pointerStep}
+      reach={reach}
+      reachBar={<ReachBar line={line} />}
       mark={
         counted > 0n
           ? { value: counted, title: `Потрачено и обещано: ${money.text(counted)}` }
           : undefined
       }
-      onValueChange={(value) => send({ type: 'set', line, amount: value })}
+      onValueChange={(value, pointer) =>
+        pointer === undefined
+          ? send({ type: 'set', line, amount: value })
+          : drag({ type: 'set', line, amount: value, drawn: pointer })
+      }
       onValueCommit={() => send({ type: 'settle' })}
       className={cn(
         'h-8 max-md:h-9 max-md:[&_[data-slot=slider-thumb]]:size-6 max-md:[&_[data-slot=slider-track]]:mx-3',
-        FILL,
+        BAR,
       )}
     />
   )
-}
+})
 
-export function FieldCell({ line, kind }: { line: LineId; kind: 'amount' | 'share' }) {
-  const { state, send, mayEdit, money, nameOf } = useBoard()
-  const { board, source } = state
-  const amount = amountAt(board, line)
-  const shown = kind === 'amount' ? money.field(amount) : shareText(amount, board.total)
+export const FieldCell = React.memo(function FieldCell({
+  line,
+  kind,
+}: {
+  line: LineId
+  kind: 'amount' | 'share'
+}) {
+  const { store, send, total, mayEdit, money, nameOf } = useBoard()
+  const amount = useBoardState(({ board }) => amountAt(board, line))
+  const entry = useBoardState(({ refused }) => refused[line])
+  const shown = kind === 'amount' ? money.field(amount) : shareText(amount, total)
   if (!mayEdit) {
     return kind === 'amount' ? (
       <Amount size="s" text={money.text(amount)} className="leading-8" />
@@ -178,6 +208,7 @@ export function FieldCell({ line, kind }: { line: LineId; kind: 'amount' | 'shar
     )
   }
   const commit = (typed: string) => {
+    const { board, source } = store.get()
     const entry: Refused = { field: kind, typed }
     const asked = askedOf(entry, board.total, money.precision)
     if (asked !== null && setLineAmount(board, line, asked, source).ok) {
@@ -188,7 +219,6 @@ export function FieldCell({ line, kind }: { line: LineId; kind: 'amount' | 'shar
       send({ type: 'refuse', line, refused: entry })
     }
   }
-  const entry = state.refused[line]
   const own = entry?.field === kind ? entry : undefined
   return (
     <>
@@ -204,13 +234,15 @@ export function FieldCell({ line, kind }: { line: LineId; kind: 'amount' | 'shar
       {own !== undefined && <Refusal line={line} refused={own} />}
     </>
   )
-}
+})
 
 /** EARS-1007, 1009: what is missing, and the offer to take what is there. */
 function Refusal({ line, refused }: { line: LineId; refused: Refused }) {
-  const { state, send, money, nameOf } = useBoard()
-  const asked = askedOf(refused, state.board.total, money.precision)
-  const result = asked === null ? null : setLineAmount(state.board, line, asked, state.source)
+  const { send, money, nameOf } = useBoard()
+  const board = useBoardState((state) => state.board)
+  const source = useBoardState((state) => state.source)
+  const asked = askedOf(refused, board.total, money.precision)
+  const result = asked === null ? null : setLineAmount(board, line, asked, source)
   let message = 'Введите число.'
   let offer: { label: string; take: () => void } | null = null
   if (result?.ok) message = 'Теперь денег хватает: нажмите Enter в поле.'
@@ -261,8 +293,9 @@ function Refusal({ line, refused }: { line: LineId; refused: Refused }) {
 }
 
 /** Spent and promised, and the warning that refuses nothing (EARS-1012). */
-export function SpendingCell({ line }: { line: LineId }) {
-  const { state, money, spendingOf } = useBoard()
+export const SpendingCell = React.memo(function SpendingCell({ line }: { line: LineId }) {
+  const { money, spendingOf } = useBoard()
+  const amount = useBoardState(({ board }) => amountAt(board, line))
   const spending = spendingOf(line)
   const nothing =
     spending === null ||
@@ -270,7 +303,7 @@ export function SpendingCell({ line }: { line: LineId }) {
       spending.spent.status === 'known' &&
       spending.promised.status === 'known')
   if (nothing) return <span className="text-12 leading-8 text-ink-3">трат нет</span>
-  const warning = articleWarning(amountAt(state.board, line), spending)
+  const warning = articleWarning(amount, spending)
   return (
     <div className="text-12 leading-4 text-ink-2 tabular-nums">
       <div>потрачено {spendingText(spending.spent, money)}</div>
@@ -283,4 +316,4 @@ export function SpendingCell({ line }: { line: LineId }) {
       )}
     </div>
   )
-}
+})

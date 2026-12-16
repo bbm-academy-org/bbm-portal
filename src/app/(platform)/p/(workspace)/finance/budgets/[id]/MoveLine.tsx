@@ -5,7 +5,7 @@ import React from 'react'
 import { amountAt, shortageText, undoLastMove, type MoveSide } from '@/lib/finance/approval/moves'
 import { Button } from '@/ui/button'
 
-import { useBoard } from './board-context'
+import { useBoard, useBoardState } from './board-context'
 
 /**
  * The last move, whichever control made it: both sides before and after (EARS-1007), and
@@ -14,8 +14,10 @@ import { useBoard } from './board-context'
  * after a move, so a drag never pushes the rows from under the pointer.
  */
 export function MoveLine() {
-  const { state, send, money, nameOf } = useBoard()
-  const { board, still, undone } = state
+  const { send, money, nameOf } = useBoard()
+  const board = useBoardState((state) => state.board)
+  const still = useBoardState((state) => state.still)
+  const undone = useBoardState((state) => state.undone)
   const { lastMove } = board
   // A new total or a removed line changes «Не распределено» with no move: the amounts of the
   // move are history then, and only what its undo would do is still true.
@@ -40,6 +42,7 @@ export function MoveLine() {
     heard = `Перемещено ${money.text(lastMove.amount)}. ${said(from)} ${said(to)}`
   } else if (undone) heard = 'Перемещение отменено.'
 
+  const lostId = React.useId()
   return (
     <div
       role="group"
@@ -56,7 +59,7 @@ export function MoveLine() {
             : 'Двигайте ползунок, вводите сумму или процент: здесь будет видно, сколько было и сколько стало'}
         </p>
       ) : lost !== null ? (
-        <p className="min-w-0">
+        <p id={lostId} className="min-w-0">
           Вернуть {money.text(lastMove.amount)} в «{nameOf(lastMove.from)}» уже нельзя. {lost}
         </p>
       ) : outdated ? (
@@ -94,6 +97,7 @@ export function MoveLine() {
           variant="outline"
           size="sm"
           aria-disabled={!back?.ok || undefined}
+          aria-describedby={lost === null ? undefined : lostId}
           className="shrink-0 aria-disabled:cursor-default aria-disabled:opacity-50 max-md:h-11"
           onClick={() => {
             if (back?.ok) send({ type: 'undo' })

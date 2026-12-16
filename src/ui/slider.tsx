@@ -17,7 +17,9 @@ import { cn } from '@/ui/utils'
  *  - the pointer is counted along the track the thumb travels: the primitive counts it
  *    along the whole root, so a press on a thumb standing at an end would move it;
  *  - a thumb goes by as much as the pointer that holds it, and only once that has really
- *    moved: a finger put on it off its centre changes no amount.
+ *    moved: a finger put on it off its centre changes no amount;
+ *  - a pointer sets whole steps of its own, finer than those of the keys, while the thumb
+ *    stands exactly under it (`drawn`).
  */
 type SliderProps = {
   /** What is being set, for a screen reader. */
@@ -25,17 +27,27 @@ type SliderProps = {
   /** The value in words: the amount and the share. */
   valueText: string
   value: bigint
+  /** Where the thumb stands while a pointer holds it: the value it means before rounding. */
+  drawn?: bigint
   /** The end of the scale. */
   max: bigint
+  /** The step of the keys, and of a pointer without one of its own. */
   step: bigint
+  /** The step of a pointer on a scale that is `pixels` long. */
+  pointerStep?: (pixels: number) => bigint
   /** The largest value that can be set now. */
   reach: bigint
+  /** Its own `SliderReach`, if the owner draws the reach more often than the slider. */
+  reachBar?: React.ReactNode
   mark?: { value: bigint; title: string }
   size?: 'default' | 'lg'
   disabled?: boolean
   className?: string
-  /** Each new value, while dragging too; pass it back as `value`. */
-  onValueChange: (value: bigint) => void
+  /**
+   * Each new value, while dragging too; pass it back as `value`. From a pointer it comes with
+   * the value before rounding: pass that back as `drawn` until the change ends.
+   */
+  onValueChange: (value: bigint, drawn?: bigint) => void
   /** The end of one change: a key, a click or a whole drag. */
   onValueCommit?: (value: bigint) => void
 }
@@ -62,13 +74,27 @@ const STEPS: Partial<Record<string, bigint>> = {
   PageDown: -10n,
 }
 
+/** The part of the track between the value and the reach, in percent of the scale. */
+function SliderReach({ from, to }: { from: number; to: number }) {
+  return (
+    <span
+      data-slot="slider-reach"
+      className="absolute inset-y-0 rounded-r-full bg-(--slider-fill,var(--series-1)) opacity-35"
+      style={{ left: `${from}%`, width: `${Math.max(0, to - from)}%` }}
+    />
+  )
+}
+
 function Slider({
   label,
   valueText,
   value,
+  drawn = value,
   max,
   step,
+  pointerStep,
   reach,
+  reachBar,
   mark,
   size = 'default',
   disabled = false,
@@ -78,10 +104,13 @@ function Slider({
 }: SliderProps) {
   const latest = React.useRef(value)
   const root = React.useRef<HTMLSpanElement>(null)
-  const grip = React.useRef<{ x: number; now: number; from: bigint; moved: boolean } | null>(null)
-  React.useEffect(() => {
-    latest.current = value
-  }, [value])
+  // The pointer that is down: how long its scale is, read once, and the thumb it was put on.
+  const hand = React.useRef<{
+    travel: number
+    width: number
+    exact: bigint | null
+    grip: { x: number; now: number; from: bigint; moved: boolean } | null
+  } | null>(null)
 
   const change = (next: bigint): boolean => {
     if (next === latest.current) return false
@@ -105,17 +134,39 @@ function Slider({
   const onPointerDown = (event: React.PointerEvent<HTMLElement>) => {
     const onThumb = (event.target as Element).closest('[data-slot=slider-thumb]') !== null
     const x = event.clientX
-    grip.current = onThumb ? { x, now: x, from: latest.current, moved: false } : null
-  }
-  const onPointerMove = (event: React.PointerEvent<HTMLElement>) => {
-    if (grip.current !== null) grip.current.now = event.clientX
-  }
-  const onPointer = ([position]: number[]) => {
     const width = root.current?.offsetWidth ?? 0
     const thumb = root.current?.querySelector<HTMLElement>('[data-slot=slider-thumb]')?.offsetWidth
-    const travel = width - (thumb ?? 0)
+    hand.current = {
+      travel: width - (thumb ?? 0),
+      width,
+      exact: null,
+      grip: onThumb ? { x, now: x, from: latest.current, moved: false } : null,
+    }
+  }
+  const onPointerMove = (event: React.PointerEvent<HTMLElement>) => {
+    const held = hand.current?.grip
+    if (held) held.now = event.clientX
+  }
+  // Not left to the primitive: it commits what it has drawn, and the owner may draw later.
+  const onPointerEnd = () => {
+    const moved = hand.current !== null && hand.current.exact !== null
+    hand.current = null
+    if (moved) onValueCommit?.(latest.current)
+  }
+  const onPointer = ([position]: number[]) => {
+    const { current } = hand
+    if (current === null) return
+    const { travel, width, grip: held } = current
     const end = Number(max)
-    const held = grip.current
+    const grid = (travel > 0 && pointerStep?.(travel)) || step
+    const take = (exact: bigint, whole: bigint) => {
+      const at = exact <= 0n ? 0n : atMost(exact, reach)
+      if (at === current.exact) return
+      current.exact = at
+      // At an end the amount is that end to the minor unit, not the last whole step before it.
+      latest.current = at === 0n || at === reach ? at : atMost(whole < 0n ? 0n : whole, reach)
+      onValueChange(latest.current, at)
+    }
     // Asked of the pointer itself: the primitive's position stops at the ends of the root,
     // and the touch area of a thumb standing there goes past them.
     if (held !== null) {
@@ -128,15 +179,18 @@ function Slider({
       held !== null &&
       ((position <= 0 && held.now < held.x) || (position >= end && held.now > held.x))
     if (held !== null && travel > 0 && !past) {
-      const steps = BigInt(Math.round((((held.now - held.x) / travel) * end) / Number(step)))
-      const next = atMost(held.from + steps * step, reach)
-      change(next < 0n ? 0n : next)
-      return
+      const by = ((held.now - held.x) / travel) * end
+      const steps = BigInt(Math.round(by / Number(grid)))
+      return take(held.from + BigInt(Math.round(by)), held.from + steps * grid)
     }
-    const along = travel > 0 ? (position * width - (end * (thumb ?? 0)) / 2) / travel : position
+    const along = travel > 0 ? (position * width - (end * (width - travel)) / 2) / travel : position
     const pointed = BigInt(Math.round(Math.min(Math.max(along, 0), end)))
-    change(pointed >= reach ? reach : atMost(((pointed + step / 2n) / step) * step, reach))
+    take(pointed, ((pointed + grid / 2n) / grid) * grid)
   }
+  React.useEffect(() => {
+    // The owner may draw a drag later than it is heard: an older value is no news then.
+    if (hand.current === null) latest.current = value
+  }, [value])
   const share = (amount: bigint) => shareOf(amount, max)
 
   return (
@@ -144,15 +198,17 @@ function Slider({
       ref={root}
       data-slot="slider"
       data-size={size}
-      value={[Number(value)]}
+      value={[Number(drawn)]}
       min={0}
       max={max === 0n ? 1 : Number(max)}
       step={1}
       disabled={disabled || max === 0n}
       onPointerDownCapture={onPointerDown}
       onPointerMoveCapture={onPointerMove}
+      onLostPointerCapture={onPointerEnd}
+      onPointerUp={onPointerEnd}
+      onPointerCancel={onPointerEnd}
       onValueChange={onPointer}
-      onValueCommit={() => onValueCommit?.(latest.current)}
       className={cn(
         'group/slider relative flex h-7 w-full min-w-0 cursor-pointer touch-none items-center select-none data-disabled:cursor-not-allowed data-disabled:opacity-50 data-[size=lg]:h-9',
         className,
@@ -165,11 +221,7 @@ function Slider({
           'mx-[9px] grow group-data-[size=lg]/slider:mx-3 group-data-[size=lg]/slider:h-2.5',
         )}
       >
-        <span
-          data-slot="slider-reach"
-          className="absolute inset-y-0 rounded-r-full bg-(--slider-fill,var(--series-1)) opacity-40"
-          style={{ left: `${share(value)}%`, width: `${share(reach) - share(value)}%` }}
-        />
+        {reachBar ?? <SliderReach from={share(drawn)} to={share(reach)} />}
         <SliderPrimitive.Range data-slot="slider-range" className={RANGE} />
         {mark !== undefined && (
           <span
@@ -184,6 +236,7 @@ function Slider({
         data-slot="slider-thumb"
         aria-label={label}
         aria-valuetext={valueText}
+        aria-valuenow={Number(value)}
         onKeyDown={onKeyDown}
         className="block size-[18px] shrink-0 rounded-full border-2 border-brand bg-panel ring-ring/50 transition-[color,box-shadow] outline-none select-none after:absolute after:-inset-2 hover:ring-3 focus-visible:ring-3 active:ring-3 group-data-[size=lg]/slider:size-6"
       />
@@ -283,4 +336,4 @@ function SliderInput({
   )
 }
 
-export { Slider, SliderInput, SliderReadout }
+export { Slider, SliderInput, SliderReach, SliderReadout }

@@ -20,11 +20,28 @@ import { cn } from '@/ui/utils'
 
 import { amountAt, parseAmount } from '../board-view'
 
-import { useBoard } from './board-context'
+import { useBoard, useBoardState } from './board-context'
 
 const placeKey = (place: Place) => String(place)
 
-/** A select of the places money can be in, each with what it holds. */
+/** The name gives way, the amount never: in the trigger and in the list on a phone. */
+function PlaceText({ place, live }: { place: Place; live: boolean }) {
+  const { money, nameOf } = useBoard()
+  const amount = useBoardState(({ still, board }) =>
+    amountAt(live ? board : (still ?? board), place),
+  )
+  return (
+    <span className="flex min-w-0" title={nameOf(place)}>
+      <span className="truncate">{nameOf(place)}</span>
+      <span className="shrink-0 whitespace-pre tabular-nums"> · {money.text(amount)}</span>
+    </span>
+  )
+}
+
+/**
+ * A select of the places money can be in, each with what it holds. Its closed list is told
+ * the amounts when a drag ends; the place in sight follows it.
+ */
 export function PlaceSelect({
   id,
   value,
@@ -42,7 +59,6 @@ export function PlaceSelect({
   onChange: (place: Place) => void
   className?: string
 }) {
-  const { state, money, nameOf } = useBoard()
   return (
     <Select
       value={placeKey(value)}
@@ -53,13 +69,15 @@ export function PlaceSelect({
     >
       <SelectTrigger
         id={id}
-        {...control} // The name gives way, the amount never: in the trigger and in the list on a phone.
+        {...control}
         className={cn(
           'w-full min-w-0 *:data-[slot=select-value]:flex! *:data-[slot=select-value]:min-w-0',
           className,
         )}
       >
-        <SelectValue />
+        <SelectValue>
+          <PlaceText place={value} live />
+        </SelectValue>
       </SelectTrigger>
       <SelectContent position="popper" className="max-w-[calc(100vw-1.5rem)]">
         {places.map((place) => (
@@ -68,13 +86,7 @@ export function PlaceSelect({
             value={placeKey(place)}
             className="*:[span]:last:min-w-0"
           >
-            <span className="flex min-w-0" title={nameOf(place)}>
-              <span className="truncate">{nameOf(place)}</span>
-              <span className="shrink-0 whitespace-pre tabular-nums">
-                {' '}
-                · {money.text(amountAt(state.board, place))}
-              </span>
-            </span>
+            <PlaceText place={place} live={false} />
           </SelectItem>
         ))}
       </SelectContent>
@@ -101,9 +113,12 @@ type Values = z.infer<ReturnType<typeof schemaOf>>
  * «Переместить / Откуда / Куда»: any move without dragging. `onRefused` hears whether the
  * amount in it is one that cannot be moved.
  */
-export function MoveForm({ onRefused }: { onRefused: (refused: boolean) => void }) {
-  const { state, send, money, nameOf } = useBoard()
-  const { board } = state
+export const MoveForm = React.memo(function MoveForm({
+  onRefused,
+}: {
+  onRefused: (refused: boolean) => void
+}) {
+  const { store, send, lines, money, nameOf } = useBoard()
   const schema = React.useMemo(() => schemaOf(money.precision), [money.precision])
   const form = useForm<Values>({
     resolver: zodResolver(schema),
@@ -114,14 +129,17 @@ export function MoveForm({ onRefused }: { onRefused: (refused: boolean) => void 
   const unreadable = form.formState.errors.amount?.message
   const setTyped = (text: string) => form.setValue('amount', text, { shouldValidate: true })
 
-  const all: Place[] = ['undistributed', ...board.lines.map(({ id }) => id)]
+  const all: Place[] = ['undistributed', ...lines]
   const source = all.includes(from) ? from : 'undistributed'
   const others = all.filter((place) => place !== source)
   const usual = others[source === 'undistributed' ? 0 : 1] ?? others[0]
   const destination = to !== null && others.includes(to) ? to : usual
   const amount = parseAmount(typed, money.precision)
+  // Without an amount in it the form shows nothing that a drag changes.
+  const board = useBoardState((state) => (amount === null || amount === 0n ? null : state.board))
+  const empty = useBoardState((state) => amountAt(state.board, source) === 0n)
   const result =
-    amount === null || amount === 0n || destination === undefined
+    board === null || amount === null || destination === undefined
       ? null
       : moveMoney(board, { from: source, to: destination, amount })
   const refused =
@@ -133,7 +151,6 @@ export function MoveForm({ onRefused }: { onRefused: (refused: boolean) => void 
   }, [refused, onRefused])
   if (destination === undefined) return null
 
-  const held = amountAt(board, source)
   const words = { name: nameOf, money: money.text }
   const shortage = result !== null && !result.ok ? shortageText(result.shortage, words) : null
 
@@ -173,10 +190,10 @@ export function MoveForm({ onRefused }: { onRefused: (refused: boolean) => void 
                   <InputGroupAddon align="inline-end">
                     <InputGroupText className="text-ink-2">{money.symbol}</InputGroupText>
                     {/* Not a disabled button: the kit greys the whole field for one. */}
-                    {held > 0n && (
+                    {!empty && (
                       <InputGroupButton
                         className="text-brand"
-                        onClick={() => setTyped(money.field(held))}
+                        onClick={() => setTyped(money.field(amountAt(store.get().board, source)))}
                       >
                         всё
                       </InputGroupButton>
@@ -245,7 +262,7 @@ export function MoveForm({ onRefused }: { onRefused: (refused: boolean) => void 
               <span className="text-neg">{unreadable}</span>
             ) : (
               <span className="text-ink-3">
-                {held === 0n
+                {empty
                   ? `«${nameOf(source)}»: пусто, выберите другой источник.`
                   : 'Введите сумму, и здесь будет видно, что станет с обеими сторонами.'}
               </span>
@@ -255,4 +272,4 @@ export function MoveForm({ onRefused }: { onRefused: (refused: boolean) => void 
       </Form>
     </div>
   )
-}
+})

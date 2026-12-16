@@ -194,6 +194,36 @@ export function sliderStep(total: bigint, unit = 100n): bigint {
   return step * unit
 }
 
+/**
+ * The step of a pointer on a scale of the total `pixels` long (EARS-1009): the smallest of
+ * 1, 2 or 5 times a power of ten that is at least one pixel wide, never coarser than
+ * `sliderStep`. A finer one could not be aimed at.
+ */
+export function pointerStep(total: bigint, pixels: number, unit = 100n): bigint {
+  const most = sliderStep(total, unit)
+  const wide = BigInt(Math.max(1, Math.floor(pixels)))
+  for (let power = unit; power < most; power *= 10n) {
+    for (const digit of [1n, 2n, 5n]) {
+      const step = digit * power
+      if (step >= most) return most
+      if (step * wide >= total) return step
+    }
+  }
+  return most
+}
+
+/**
+ * What a pointer that has gone by `exact` means: whole steps from where the amount was, and
+ * at either end of its way, between `least` and `most`, that end to the minor unit.
+ */
+export function pointedAt(exact: bigint, step: bigint, least: bigint, most: bigint): bigint {
+  if (exact <= least) return least
+  if (exact >= most) return most
+  const half = exact < 0n ? -step / 2n : step / 2n
+  const rounded = ((exact + half) / step) * step
+  return rounded < least ? least : rounded > most ? most : rounded
+}
+
 /** Where the slider of a line stops: its amount plus what the chosen source holds. */
 export function reachOf(board: DraftBoard, line: LineId, source: Place): bigint {
   return amountAt(board, line) + amountAt(board, sourceFor(line, source))

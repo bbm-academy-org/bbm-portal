@@ -4,7 +4,7 @@ import React from 'react'
 import { toast } from 'sonner'
 import { CircleAlertIcon } from 'lucide-react'
 
-import { sliderStep, type LineId } from '@/lib/finance/approval/moves'
+import { pointerStep, sliderStep, type LineId } from '@/lib/finance/approval/moves'
 import { Alert, AlertDescription, AlertTitle } from '@/ui/alert'
 import { Button } from '@/ui/button'
 import { KpiChip } from '@/ui/kpi-tile'
@@ -13,7 +13,6 @@ import { cn } from '@/ui/utils'
 
 import { PageBody, PageHead } from '../../PageHead'
 import {
-  act,
   draftBody,
   articleColours,
   figureOf,
@@ -32,7 +31,14 @@ import {
 } from '../board-view'
 
 import { ArticleTable } from './ArticleTable'
-import { BoardContext, useBoard, type Board } from './board-context'
+import {
+  BoardContext,
+  createBoardStore,
+  useBoard,
+  useBoardState,
+  useStoreState,
+  type Board,
+} from './board-context'
 import { AppointAuthor, DeleteDraft } from './BudgetActs'
 import { KeyFigures } from './KeyFigures'
 import { MoveForm } from './MoveForm'
@@ -117,7 +123,7 @@ function Head({ budget, actions }: { budget: BudgetWire; actions?: React.ReactNo
 }
 
 /** What to do with the ribbon now, in one line beside its title. */
-function ribbonHint({ board }: BoardState, mayEdit: boolean): string {
+function ribbonHint({ board }: Pick<BoardState, 'board'>, mayEdit: boolean): string {
   if (board.total === 0n) {
     return mayEdit
       ? 'Введите общую сумму, и она станет лентой, которую вы поделите между статьями'
@@ -134,12 +140,14 @@ function ribbonHint({ board }: BoardState, mayEdit: boolean): string {
  * both its sides stand here, in the two lines of the hint: nothing moves under the finger.
  */
 function RibbonHint() {
-  const { state, mayEdit, money, nameOf } = useBoard()
-  const { still, board } = state
-  const sides = still === null || board.lastMove === null ? null : board.lastMove.sides
+  const { mayEdit, money, nameOf } = useBoard()
+  const hint = useBoardState((state) => ribbonHint(state, mayEdit))
+  const sides = useBoardState(({ still, board }) =>
+    still === null || board.lastMove === null ? null : board.lastMove.sides,
+  )
   return (
     <span className="relative text-13 text-ink-2 max-md:min-h-10 max-md:w-full">
-      <span className={cn(sides !== null && 'max-md:invisible')}>{ribbonHint(state, mayEdit)}</span>
+      <span className={cn(sides !== null && 'max-md:invisible')}>{hint}</span>
       {sides !== null && (
         <span
           aria-hidden
@@ -169,7 +177,8 @@ function DraftBoardScreen({
   mayEdit,
   appointees,
 }: BudgetBoardProps & { draft: NonNullable<BudgetWire['draft']> }) {
-  const [state, send] = React.useReducer(act, draft, openBoard)
+  const [store] = React.useState(() => createBoardStore(openBoard(draft)))
+  const { send } = store
   const [version, setVersion] = React.useState(draft.version)
   const [saved, setSaved] = React.useState(() => JSON.stringify(draftBody(openBoard(draft))))
   const [taken, setTaken] = React.useState(spending)
@@ -177,12 +186,14 @@ function DraftBoardScreen({
   const [opened, setOpened] = React.useState({ lines: draft.lines, count: 0 })
   const [busy, setBusy] = React.useState<'save' | 'reload' | null>(null)
   const [refusal, setRefusal] = React.useState<{ stale: boolean; message: string } | null>(null)
-  const body = JSON.stringify(draftBody(state))
-  const dirty = body !== saved
+  const dirty = useStoreState(store, (state) => JSON.stringify(draftBody(state)) !== saved)
   // The form is a preview and no part of the draft, so only its refusal is known here.
   const [refusedMove, setRefusedMove] = React.useState(false)
   const refusedEntry =
-    refusedMove || state.refusedTotal !== null || Object.keys(state.refused).length > 0
+    useStoreState(
+      store,
+      ({ refusedTotal, refused }) => refusedTotal !== null || Object.keys(refused).length > 0,
+    ) || refusedMove
   const saveButton = React.useRef<HTMLButtonElement>(null)
   const idle = busy !== null || !dirty
 
@@ -193,7 +204,7 @@ function DraftBoardScreen({
     return () => window.removeEventListener('beforeunload', warn)
   }, [dirty])
   // A drag may end where it began, and then the slider reports no end of it.
-  const dragging = state.still !== null
+  const dragging = useStoreState(store, ({ still }) => still !== null)
   React.useEffect(() => {
     if (!dragging) return
     const settle = () => send({ type: 'settle' })
@@ -203,16 +214,17 @@ function DraftBoardScreen({
       window.removeEventListener('pointerup', settle)
       window.removeEventListener('pointercancel', settle)
     }
-  }, [dragging])
+  }, [dragging, send])
 
   async function save() {
     setBusy('save')
     setRefusal(null)
+    const sent = draftBody(store.get())
     try {
       const response = await fetch(`/p/finance/api/budgets/${budget.id}`, {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ version, ...draftBody(state) }),
+        body: JSON.stringify({ version, ...sent }),
       })
       if (!response.ok) {
         setRefusal({
@@ -223,7 +235,7 @@ function DraftBoardScreen({
       }
       const answer = (await response.json()) as { budget: BudgetWire }
       if (answer.budget.draft !== null) setVersion(answer.budget.draft.version)
-      setSaved(body)
+      setSaved(JSON.stringify(sent))
       toast.success('Черновик сохранён')
     } catch {
       setRefusal({
@@ -261,6 +273,12 @@ function DraftBoardScreen({
     }
   }
 
+  const order = useStoreState(store, ({ board }) => board.lines.map(({ id }) => id).join())
+  const total = useStoreState(store, ({ board }) => board.total)
+  const lines = React.useMemo<LineId[]>(
+    () => (order === '' ? [] : order.split(',').map((id) => (id === 'reserve' ? id : Number(id)))),
+    [order],
+  )
   const shared = React.useMemo<Board>(() => {
     const names = new Map<LineId, string>([['reserve', RESERVE]])
     for (const { categoryId, articleName } of opened.lines) {
@@ -279,22 +297,35 @@ function DraftBoardScreen({
         line.archived && line.categoryId !== null ? [line.categoryId] : [],
       ),
     )
-    const colours = articleColours(state.board.lines.map(({ id }) => id))
+    const unit = 10n ** BigInt(precision)
+    const colours = articleColours(lines)
     return {
-      state,
-      send,
+      store,
+      send: store.send,
+      drag: store.drag,
+      lines,
+      total,
       mayEdit,
       money: moneyOf(budget.currency, precision),
-      step: sliderStep(state.board.total, 10n ** BigInt(precision)),
+      step: sliderStep(total, unit),
+      pointerStep: (pixels) => pointerStep(total, pixels, unit),
       nameOf: (place) =>
         place === 'undistributed' ? UNDISTRIBUTED : (names.get(place) ?? `Статья ${place}`),
-      numberOf: (place) => state.board.lines.findIndex(({ id }) => id === place) + 1 || null,
-      colourOf: (line) => ({ '--article': colours.get(line) }) as React.CSSProperties,
+      numberOf: (place) => lines.indexOf(place as LineId) + 1 || null,
+      colourOf: (line) => {
+        const its = colours.get(line)
+        return {
+          '--article': `var(${its})`,
+          '--article-on': `var(${its}-on)`,
+          '--article-line': `var(${its}-line)`,
+          '--article-mark': `var(${its}-mark)`,
+        } as React.CSSProperties
+      },
       archived: (line) => archived.has(line),
       spendingOf: (line) => spent.get(line) ?? null,
     }
-  }, [state, mayEdit, taken, articles, opened, budget.currency, precision])
-  const hasTotal = state.board.total > 0n
+  }, [store, lines, total, mayEdit, taken, articles, opened, budget.currency, precision])
+  const hasTotal = total > 0n
 
   return (
     <BoardContext.Provider value={shared}>

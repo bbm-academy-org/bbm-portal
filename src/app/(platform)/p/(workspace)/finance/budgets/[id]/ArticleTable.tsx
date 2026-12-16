@@ -12,7 +12,7 @@ import { cn } from '@/ui/utils'
 import { RESERVE, undistributedOf, UNDISTRIBUTED } from '../board-view'
 
 import { ArticleCell, FieldCell, SliderCell, SpendingCell } from './article-cells'
-import { useBoard } from './board-context'
+import { useBoard, useBoardState } from './board-context'
 import { PlaceSelect } from './MoveForm'
 import { MoveLine } from './MoveLine'
 
@@ -84,13 +84,23 @@ const TABLE = cn(
   'max-md:[&_[data-slot=input-group]]:h-11',
 )
 
+/** The row of the selected article is known by its pressed name, so no selection draws the table. */
+const ROW = cn(
+  'group/line border-line hover:bg-raised',
+  'has-[button[aria-pressed=true]]:bg-brand-soft has-[button[aria-pressed=true]]:[&_.text-ink-3]:text-ink-2',
+  'max-md:has-[button[aria-pressed=true]]:shadow-[inset_3px_0_0_var(--brand)] md:has-[button[aria-pressed=true]]:[&>td]:first:shadow-[inset_3px_0_0_var(--brand)]',
+)
+
 /** The table of all articles with the three controls of each (EARS-1006, 1009, 1013). */
-export function ArticleTable({ articles }: { articles: { id: number; name: string }[] }) {
-  const { state, send, mayEdit, colourOf } = useBoard()
-  const lines = state.board.lines
-  const ids = lines.map(({ id }) => id).join()
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- a row is its id: an amount never rebuilds the table
-  const rows = React.useMemo<Row[]>(() => lines.map(({ id }) => ({ id })), [ids])
+export const ArticleTable = React.memo(function ArticleTable({
+  articles,
+}: {
+  articles: { id: number; name: string }[]
+}) {
+  const { send, lines, total, mayEdit, colourOf } = useBoard()
+  const source = useBoardState((state) => state.source)
+  // A row is its id: an amount never rebuilds the table, its cells read it themselves.
+  const rows = React.useMemo<Row[]>(() => lines.map((id) => ({ id })), [lines])
   // eslint-disable-next-line react-hooks/incompatible-library -- TanStack's table is not memoizable, as in every register here
   const reactTable = useReactTable({
     data: rows,
@@ -98,7 +108,7 @@ export function ArticleTable({ articles }: { articles: { id: number; name: strin
     getCoreRowModel: getCoreRowModel(),
     getRowId: (row) => String(row.id),
   })
-  const places: Place[] = ['undistributed', ...lines.map(({ id }) => id)]
+  const places: Place[] = ['undistributed', ...lines]
 
   return (
     <section
@@ -120,13 +130,13 @@ export function ArticleTable({ articles }: { articles: { id: number; name: strin
             </Label>
             <PlaceSelect
               id="table-source"
-              value={state.source}
+              value={source}
               places={places}
               onChange={(place) => send({ type: 'source', place })}
               className="text-13 max-md:h-11! md:w-[270px]"
             />
           </div>
-          {state.board.total > 0n && <MoveLine />}
+          {total > 0n && <MoveLine />}
         </>
       )}
       <div className={TABLE}>
@@ -150,13 +160,8 @@ export function ArticleTable({ articles }: { articles: { id: number; name: strin
             },
           }}
           rowProps={({ original: { id } }) => ({
-            'aria-current': state.selected === id ? 'true' : undefined,
             style: colourOf(id),
-            className: cn(
-              'group/line border-line hover:bg-raised',
-              state.selected === id &&
-                'bg-brand-soft hover:bg-brand-soft [&_.text-ink-3]:text-ink-2 max-md:shadow-[inset_3px_0_0_var(--ink-1)] md:[&>td]:first:shadow-[inset_3px_0_0_var(--ink-1)]',
-            ),
+            className: ROW,
             onClick: ({ target }) => {
               if (!(target as HTMLElement).closest('button, input')) {
                 send({ type: 'select', place: id })
@@ -168,11 +173,11 @@ export function ArticleTable({ articles }: { articles: { id: number; name: strin
       {mayEdit && <AddLine articles={articles} />}
     </section>
   )
-}
+})
 
 function AddLine({ articles }: { articles: { id: number; name: string }[] }) {
-  const { state, send } = useBoard()
-  const taken = (line: LineId) => state.board.lines.some(({ id }) => id === line)
+  const { lines, send } = useBoard()
+  const taken = (line: LineId) => lines.includes(line)
   const free = articles.filter(({ id }) => !taken(id))
   const full = free.length === 0 && taken('reserve')
   const was = React.useRef(full)
@@ -225,15 +230,12 @@ function SliderHead() {
 }
 
 function FooterText({ kind }: { kind: 'distributed' | 'amount' | 'share' }) {
-  const {
-    state: { board },
-    money,
-  } = useBoard()
-  const rest = undistributedOf(board)
+  const { total, money } = useBoard()
+  const rest = useBoardState(({ board }) => undistributedOf(board))
   const text = {
-    distributed: `Распределено ${money.text(board.total - rest)}`,
+    distributed: `Распределено ${money.text(total - rest)}`,
     amount: money.text(rest),
-    share: `${shareText(rest, board.total)} %`,
+    share: `${shareText(rest, total)} %`,
   }[kind]
   return <span className="tabular-nums">{text}</span>
 }

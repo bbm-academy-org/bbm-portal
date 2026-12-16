@@ -1,6 +1,7 @@
 'use client'
 
 import { TriangleAlertIcon } from 'lucide-react'
+import React from 'react'
 
 import { changeTotal, shareText } from '@/lib/finance/approval/moves'
 import { totalWarning } from '@/lib/finance/approval/warnings'
@@ -10,9 +11,9 @@ import { cn } from '@/ui/utils'
 
 import { parseAmount, undistributedOf, UNDISTRIBUTED } from '../board-view'
 
-import { useBoard } from './board-context'
+import { useBoard, useBoardState } from './board-context'
 
-function Figure({
+const Figure = React.memo(function Figure({
   label,
   text,
   note,
@@ -41,50 +42,67 @@ function Figure({
       <span className="text-12 text-ink-2">{note}</span>
     </div>
   )
+})
+
+/** The two figures that a move between the articles and «Не распределено» changes. */
+function Distribution() {
+  const { total, money } = useBoard()
+  const rest = useBoardState(({ board }) => undistributedOf(board))
+  return (
+    <>
+      <Figure
+        big
+        label={UNDISTRIBUTED}
+        text={money.text(rest)}
+        tone={total === 0n ? undefined : rest === 0n ? 'pos' : 'warn'}
+        note={
+          total === 0n
+            ? 'Общая сумма не задана'
+            : rest === 0n
+              ? 'Все деньги разложены по статьям'
+              : `Из общей суммы ${money.text(total)}`
+        }
+      />
+      <Figure
+        label="Распределено"
+        text={money.text(total - rest)}
+        note={`${shareText(total - rest, total)} % от общей суммы`}
+      />
+    </>
+  )
 }
 
 /** The three figures of the draft and its total, which only the author's own act changes. */
-export function KeyFigures({ overallRest }: { overallRest: string | null }) {
-  const { state, send, mayEdit, money } = useBoard()
-  const { board, refusedTotal } = state
-  const rest = undistributedOf(board)
+export const KeyFigures = React.memo(function KeyFigures({
+  overallRest,
+}: {
+  overallRest: string | null
+}) {
+  const { store, send, total, mayEdit, money } = useBoard()
+  const refusedTotal = useBoardState((state) => state.refusedTotal)
+  // Only a refusal is counted of the amounts; without one they are not even read.
+  const refusedOf = useBoardState((state) => (state.refusedTotal === null ? null : state.board))
   const free = overallRest === null ? null : BigInt(overallRest)
-  const over = totalWarning(board.total, free)
+  const over = totalWarning(total, free)
   const commit = (typed: string) => {
     const amount = parseAmount(typed, money.precision)
-    if (amount !== null && changeTotal(board, amount).ok) send({ type: 'total', amount })
+    if (amount !== null && changeTotal(store.get().board, amount).ok)
+      send({ type: 'total', amount })
     else send({ type: 'refuse-total', typed })
   }
   let says: string | null = null
   const asked = refusedTotal === null ? null : parseAmount(refusedTotal, money.precision)
   if (refusedTotal !== null && asked === null) {
     says = 'Введите сумму числом, например 1 200 000.'
-  } else if (asked !== null) {
-    const result = changeTotal(board, asked)
+  } else if (asked !== null && refusedOf !== null) {
+    const result = changeTotal(refusedOf, asked)
     says = result.ok
       ? 'Теперь эта сумма подходит: нажмите Enter в поле.'
       : `В статьях уже ${money.text(result.distributed)}. Сначала верните ${money.text(result.toReturn)} в «${UNDISTRIBUTED}».`
   }
   return (
     <div className="grid grid-cols-2 items-end gap-3 md:flex md:flex-wrap md:gap-x-8 min-[106.25rem]:gap-x-12">
-      <Figure
-        big
-        label={UNDISTRIBUTED}
-        text={money.text(rest)}
-        tone={board.total === 0n ? undefined : rest === 0n ? 'pos' : 'warn'}
-        note={
-          board.total === 0n
-            ? 'Общая сумма не задана'
-            : rest === 0n
-              ? 'Все деньги разложены по статьям'
-              : `Из общей суммы ${money.text(board.total)}`
-        }
-      />
-      <Figure
-        label="Распределено"
-        text={money.text(board.total - rest)}
-        note={`${shareText(board.total - rest, board.total)} % от общей суммы`}
-      />
+      <Distribution />
       <Figure
         label="Свободно в общем лимите"
         text={free === null ? 'нет лимита' : money.text(free)}
@@ -101,7 +119,7 @@ export function KeyFigures({ overallRest }: { overallRest: string | null }) {
         {mayEdit ? (
           <SliderInput
             label="Общая сумма"
-            value={money.field(board.total)}
+            value={money.field(total)}
             suffix={money.symbol}
             onCommit={commit}
             refused={refusedTotal ?? undefined}
@@ -110,7 +128,7 @@ export function KeyFigures({ overallRest }: { overallRest: string | null }) {
             className="h-11 md:h-[38px] [&_input]:text-left [&_input]:text-20 [&_input]:font-medium"
           />
         ) : (
-          <Amount size="l" text={money.text(board.total)} />
+          <Amount size="l" text={money.text(total)} />
         )}
       </div>
       {says !== null && (
@@ -138,4 +156,4 @@ export function KeyFigures({ overallRest }: { overallRest: string | null }) {
       </div>
     </div>
   )
-}
+})

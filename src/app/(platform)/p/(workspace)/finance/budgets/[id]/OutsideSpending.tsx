@@ -1,5 +1,7 @@
 'use client'
 
+import React from 'react'
+
 import { Button } from '@/ui/button'
 
 import {
@@ -13,17 +15,17 @@ import {
 import { useBoard } from './board-context'
 
 /** Money that went past the articles of this budget: nothing else on the board shows it. */
-export function OutsideSpending({
+export const OutsideSpending = React.memo(function OutsideSpending({
   spending,
   articles,
 }: {
   spending: SpendingWire
   articles: { id: number; name: string }[]
 }) {
-  const { state, send, mayEdit, money, nameOf } = useBoard()
+  const { lines, send, mayEdit, money, nameOf } = useBoard()
   const rows: { id: number | null; name: string; money: ArticleMoneyView }[] = [
     ...spending.articles
-      .filter(({ categoryId }) => !state.board.lines.some(({ id }) => id === categoryId))
+      .filter(({ categoryId }) => !lines.includes(categoryId))
       .map((row) => ({
         id: row.categoryId,
         name: nameOf(row.categoryId),
@@ -81,4 +83,4 @@ export function OutsideSpending({
       </ul>
     </section>
   )
-}
+})
