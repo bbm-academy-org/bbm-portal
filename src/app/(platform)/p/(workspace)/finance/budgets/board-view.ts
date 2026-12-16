@@ -38,12 +38,13 @@ export const RESERVE = 'Резерв'
 export const ARTICLE_COLOURS = 16
 
 /**
- * The colours of the articles of one budget (EARS-1014). They hang on the set of articles
- * alone, never on amounts, the reader or the visit. An article has the colour of its id; where
- * two want the same one, the lower id has it and the higher takes the next that no article of
- * the budget has. Past `ARTICLE_COLOURS` articles a colour comes back, always the one that
- * stands the farthest away in the order of the lines: at least eight lines, so never beside
- * itself.
+ * The colours of the articles of one budget (EARS-1014). They never hang on amounts, the
+ * reader or the visit; up to `ARTICLE_COLOURS` articles they hang on the set of articles alone.
+ * An article has the colour of its id; where two want the same one, the lower id has it and the
+ * higher takes the next that no article of the budget has. Past that number a colour comes
+ * back, always the one that stands the farthest away in the order of the lines: at least eight
+ * lines. So there the order counts too, and the treemap, ordered by amount, can have two of one
+ * colour side by side.
  */
 export function articleColours(lines: readonly LineId[]): Map<LineId, string> {
   const ids = lines.filter((line) => line !== 'reserve').sort((a, b) => a - b)

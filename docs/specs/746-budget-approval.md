@@ -352,10 +352,12 @@ unnecessary. Not taken: share-weighted votes, tolerance thresholds, silence as c
   author and for a reader (owner, 2026-12-16). It hangs on the set of articles in the
   budget, so no amount and no reload changes it. An article has the colour of its
   directory id; where two want the same one, the lower id has it and the higher takes
-  the next free. Up to 16 articles never share a colour; past 16 a colour comes back,
-  but never on neighbours in the order of the lines. «Резерв» has a quiet colour of its
-  own, «Не распределено» is hatched and neutral. Colour is never the only sign: the
-  number and the name stand with it.
+  the next free. Up to 16 articles never share a colour. Past 16 a colour comes back, at
+  least eight lines away in the order of the lines, so there a colour hangs on that order
+  too, and in the treemap, which is ordered by amount, two areas of one colour can touch.
+  «Резерв» has a quiet colour of its own, «Не распределено» is hatched and neutral.
+  Colour is never the only sign: the number and the name stand with it, and where an area
+  is too small for them its tooltip and accessible name give the name.
 
   The three views are the owner's pick; what each shows in detail is
   `agent-proposed`.

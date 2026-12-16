@@ -428,19 +428,24 @@ describe('every article has its own colour (EARS-1014)', () => {
     for (const theme of [light!, dark!]) {
       const valueOf = (token: string) =>
         new RegExp(`${token}: (#[0-9a-f]{6});`).exec(theme)?.[1] ?? expect.fail(token)
-      const ink = luminance(valueOf('--ink-1'))
       const colours = [...coloursOf([...ids(1, ARTICLE_COLOURS), 'reserve'])].map((colour) =>
         valueOf(colour),
       )
       expect(new Set(colours).size).toBe(ARTICLE_COLOURS + 1)
+      const fills = [...colours]
       for (const colour of coloursOf(ids(1, ARTICLE_COLOURS))) {
-        colours.push(valueOf(`${colour}-on`))
-        valueOf(`${colour}-line`)
+        colours.push(valueOf(`${colour}-on`), valueOf(`${colour}-line`))
         valueOf(`${colour}-mark`)
       }
-      for (const colour of colours) {
-        const [high, low] = [ink, luminance(colour)].sort((a, b) => b - a)
-        expect((high! + 0.05) / (low! + 0.05), colour).toBeGreaterThanOrEqual(4.5)
+      // the quieter ink of the number is read on the fill at rest only
+      for (const [ink, under] of [
+        ['--ink-1', colours],
+        ['--ink-2', fills],
+      ] as const) {
+        for (const colour of under) {
+          const [high, low] = [luminance(valueOf(ink)), luminance(colour)].sort((a, b) => b - a)
+          expect((high! + 0.05) / (low! + 0.05), `${ink} on ${colour}`).toBeGreaterThanOrEqual(4.5)
+        }
       }
     }
   })

@@ -705,6 +705,10 @@ test.describe('the draft board of a budget (spec 746 §A, #767)', () => {
         .filter((layer) => layer.some((length) => length !== 0)),
     )
     expect(marks, 'the selection is one bar at the left').toEqual([[3, 0, 0, 0]])
+    const ink = (one: Locator) => one.evaluate((element) => getComputedStyle(element).color)
+    expect(await ink(number), 'under the pointer the number is as dark as the name').toBe(
+      await ink(flat),
+    )
     const [area, figure] = [(await flat.boundingBox())!, (await number.boundingBox())!]
     expect(figure.x - area.x, 'the number starts after the bar').toBeGreaterThanOrEqual(3)
     expect(figure.y, 'and is not cut above').toBeGreaterThanOrEqual(area.y)

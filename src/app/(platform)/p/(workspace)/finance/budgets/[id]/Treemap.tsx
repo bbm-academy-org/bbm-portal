@@ -116,7 +116,7 @@ const Area = React.memo(function Area({ place, left, top, width, height }: Cell)
     >
       <span className={CELL_TEXT}>
         {!free && (
-          <span className="hidden text-11 leading-[14px] text-ink-2 [@container(max-height:17px)]:leading-[10px] [@container(min-width:14px)]:block">
+          <span className="hidden text-11 leading-[14px] text-ink-2 [@container(max-height:17px)]:leading-[10px] [@container(min-width:14px)]:block [button:hover_&]:text-ink-1">
             {numberOf(place)}
           </span>
         )}

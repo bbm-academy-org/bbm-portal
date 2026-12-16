@@ -150,7 +150,9 @@ const Segment = React.memo(function Segment({ place }: { place: Place }) {
     >
       <span className={SEGMENT_TEXT}>
         {!free && (
-          <span className="hidden text-12 text-ink-2 @min-[11px]:block">{numberOf(place)}</span>
+          <span className="hidden text-12 text-ink-2 @min-[11px]:block [button:hover_&]:text-ink-1">
+            {numberOf(place)}
+          </span>
         )}
         <span className={free ? FREE_NAME : SEGMENT_NAME}>{nameOf(place)}</span>
         <LiveText data-amount="" className={amountClass(room)} read={amountOf} />
