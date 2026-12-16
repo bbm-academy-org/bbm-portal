@@ -145,10 +145,10 @@ async function expectSelected(page: Page, article: string) {
   }
 }
 
-/** The colour an article is painted with in the ribbon, the table and the treemap. */
+/** The colour of an article in the ribbon, the table and the treemap; its chip is a step deeper. */
 async function coloursOf(page: Page, article: string) {
   const painted = (one: Locator) =>
-    one.evaluate((element) => getComputedStyle(element).backgroundColor)
+    one.evaluate((element) => getComputedStyle(element).getPropertyValue('--article'))
   return [
     await painted(ribbon(page).locator('[data-segment]').filter({ hasText: article })),
     await painted(row(page, article).getByText(/^\d+$/).first()),
