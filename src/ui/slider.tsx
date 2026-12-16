@@ -40,6 +40,13 @@ type SliderProps = {
 
 const atMost = (value: bigint, limit: bigint) => (value < limit ? value : limit)
 
+/** How much of the scale an amount takes, in percent. */
+const shareOf = (amount: bigint, max: bigint) =>
+  max === 0n ? 0 : Number((atMost(amount, max) * 1_000_000n) / max) / 10_000
+
+const TRACK = 'relative h-1.5 rounded-full bg-sunken ring-1 ring-line ring-inset'
+const RANGE = 'absolute h-full rounded-full bg-series-1'
+
 const STEPS: Partial<Record<string, bigint>> = {
   ArrowRight: 1n,
   ArrowUp: 1n,
@@ -97,8 +104,7 @@ function Slider({
     const pointed = BigInt(Math.round(Math.min(Math.max(along, 0), end)))
     change(pointed >= reach ? reach : atMost(((pointed + step / 2n) / step) * step, reach))
   }
-  const share = (amount: bigint) =>
-    max === 0n ? 0 : Number((atMost(amount, max) * 1_000_000n) / max) / 10_000
+  const share = (amount: bigint) => shareOf(amount, max)
 
   return (
     <SliderPrimitive.Root
@@ -119,17 +125,17 @@ function Slider({
     >
       <SliderPrimitive.Track
         data-slot="slider-track"
-        className="relative mx-[9px] h-1.5 grow rounded-full bg-sunken ring-1 ring-line ring-inset group-data-[size=lg]/slider:mx-3 group-data-[size=lg]/slider:h-2.5"
+        className={cn(
+          TRACK,
+          'mx-[9px] grow group-data-[size=lg]/slider:mx-3 group-data-[size=lg]/slider:h-2.5',
+        )}
       >
         <span
           data-slot="slider-reach"
           className="absolute inset-y-0 rounded-r-full bg-brand-soft"
           style={{ left: `${share(value)}%`, width: `${share(reach) - share(value)}%` }}
         />
-        <SliderPrimitive.Range
-          data-slot="slider-range"
-          className="absolute h-full rounded-full bg-series-1"
-        />
+        <SliderPrimitive.Range data-slot="slider-range" className={RANGE} />
         {mark !== undefined && (
           <span
             data-slot="slider-mark"
@@ -147,6 +153,22 @@ function Slider({
         className="block size-[18px] shrink-0 rounded-full border-2 border-brand bg-panel ring-ring/50 transition-[color,box-shadow] outline-none select-none after:absolute after:-inset-2 hover:ring-3 focus-visible:ring-3 active:ring-3 group-data-[size=lg]/slider:size-6"
       />
     </SliderPrimitive.Root>
+  )
+}
+
+/**
+ * The slider for a reader who may not set it: the same track on the same scale, without
+ * a thumb. It is hidden from assistive technology, so the amount must stand beside it as text.
+ */
+function SliderReadout({ value, max }: Pick<SliderProps, 'value' | 'max'>) {
+  return (
+    <div aria-hidden data-slot="slider-readout" className={TRACK}>
+      <span
+        data-slot="slider-range"
+        className={cn(RANGE, 'left-0')}
+        style={{ width: `${shareOf(value, max)}%` }}
+      />
+    </div>
   )
 }
 
@@ -233,4 +255,4 @@ function SliderInput({
   )
 }
 
-export { Slider, SliderInput }
+export { Slider, SliderInput, SliderReadout }

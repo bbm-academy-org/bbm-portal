@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { createElement as h, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { Slider, SliderInput } from '@/ui/slider'
+import { Slider, SliderInput, SliderReadout } from '@/ui/slider'
 
 /**
  * The slider of the budget board — spec 746, «The slider» (issue #767). Its keys and
@@ -164,6 +164,30 @@ describe('the track of the slider', () => {
     expect(part('slider-reach').style).toMatchObject({ left: '25%', width: '50%' })
     expect(part('slider-mark').style.left).toBe('50%')
     expect(part('slider-mark').title).toBe('Потрачено и обещано')
+  })
+})
+
+describe('the slider for a reader who may not set it', () => {
+  function readout(value: bigint, max: bigint) {
+    const { container } = render(h(SliderReadout, { value, max }))
+    return container.querySelector<HTMLElement>('[data-slot="slider-readout"]')!
+  }
+  const filled = (track: HTMLElement) =>
+    track.querySelector<HTMLElement>('[data-slot="slider-range"]')!.style.width
+
+  it('fills the track to the share of the whole scale', () => {
+    expect(filled(readout(300n, 1_200n))).toBe('25%')
+    cleanup()
+    expect(filled(readout(1_200n, 1_200n))).toBe('100%')
+    cleanup()
+    expect(filled(readout(0n, 0n))).toBe('0%')
+  })
+
+  it('is no control and is hidden from a screen reader: the amount stands beside it as text', () => {
+    const track = readout(300n, 1_200n)
+    expect(track.getAttribute('aria-hidden')).toBe('true')
+    expect(screen.queryByRole('slider', { hidden: true })).toBeNull()
+    expect(track.querySelector('[tabindex], button, input')).toBeNull()
   })
 })
 

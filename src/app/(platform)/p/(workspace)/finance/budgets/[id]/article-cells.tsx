@@ -15,7 +15,7 @@ import { articleWarning } from '@/lib/finance/approval/warnings'
 import { Amount } from '@/ui/amount'
 import { Button } from '@/ui/button'
 import { Input } from '@/ui/input'
-import { Slider, SliderInput } from '@/ui/slider'
+import { Slider, SliderInput, SliderReadout } from '@/ui/slider'
 import { cn } from '@/ui/utils'
 
 import {
@@ -24,7 +24,6 @@ import {
   parseAmount,
   spendingText,
   UNDISTRIBUTED,
-  widthOf,
   type Asked,
 } from '../board-view'
 
@@ -116,19 +115,7 @@ export function SliderCell({ line }: { line: LineId }) {
   const amount = amountAt(board, line)
   const spending = spendingOf(line)
   const counted = spending === null ? 0n : countedOf(spending)
-  if (!mayEdit) {
-    return (
-      <div
-        aria-hidden
-        className="relative h-1.5 rounded-full bg-sunken ring-1 ring-line ring-inset"
-      >
-        <span
-          className="absolute inset-y-0 left-0 rounded-full bg-series-1"
-          style={{ width: `${widthOf(amount, board.total)}%` }}
-        />
-      </div>
-    )
-  }
+  if (!mayEdit) return <SliderReadout value={amount} max={board.total} />
   return (
     <Slider
       label={nameOf(line)}
