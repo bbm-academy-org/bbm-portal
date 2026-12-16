@@ -47,6 +47,7 @@ const grouped = (amount: number) => String(amount).replace(/\B(?=(\d{3})+$)/g, '
 
 const ribbon = (page: Page) => page.getByRole('region', { name: 'Весь бюджет' })
 const table = (page: Page) => page.getByRole('region', { name: 'Статьи' })
+const lastMove = (page: Page) => page.getByRole('group', { name: 'Последнее перемещение' })
 const treemap = (page: Page) => page.getByRole('region', { name: 'На что уходят деньги' })
 const totalField = (page: Page) => page.getByRole('textbox', { name: 'Общая сумма' })
 const amountField = (page: Page, article: string) =>
@@ -110,6 +111,30 @@ async function expectBoard(page: Page, amounts: Amounts) {
 async function expectSays(target: Locator, words: string) {
   await expect.poll(async () => plain(await target.innerText())).toContain(words)
 }
+
+type Side = [place: string, before: number, after: number]
+
+/** EARS-1007: the last move names both sides, before and after, to the eye and to the ear. */
+async function expectMoved(page: Page, amount: number, from: Side, to: Side) {
+  const seen = ([place, before, after]: Side) =>
+    `${place}: ${grouped(before)} → ${grouped(after)} ₽`
+  const heard = ([place, before, after]: Side) =>
+    `${place}: было ${grouped(before)} ₽, стало ${grouped(after)} ₽.`
+  const text = async () => plain(await lastMove(page).textContent())
+  await expect.poll(text).toContain(`Последнее перемещение: ${grouped(amount)} ₽`)
+  await expect.poll(text).toContain(seen(from) + seen(to))
+  await expect
+    .poll(async () => plain(await lastMove(page).getByRole('status').textContent()))
+    .toBe(`Перемещено ${grouped(amount)} ₽. ${heard(from)} ${heard(to)}`)
+}
+
+/** Where the rows stand on the page, to see that a drag does not push them. */
+const rowTops = (page: Page) =>
+  table(page)
+    .getByRole('row')
+    .evaluateAll((rows) =>
+      rows.map((one) => Math.round(one.getBoundingClientRect().top + window.scrollY)),
+    )
 
 /** The same article is marked in the ribbon, the table and the treemap, and no other. */
 async function expectSelected(page: Page, article: string) {
@@ -214,17 +239,28 @@ test.describe('the draft board of a budget (spec 746 §A, #767)', () => {
       await page.getByRole('option', { name: article }).click()
     }
 
-    // «Контент» with the slider: a click on its track at 420 000 of 1 200 000
+    // «Контент» with the slider: pressed on its track and dragged to 420 000 of 1 200 000
     const track = (await table(page).locator('[data-slot=slider-track]').first().boundingBox())!
-    await page.mouse.click(track.x + track.width * 0.35, track.y + track.height / 2)
+    const level = track.y + track.height / 2
+    const tops = await rowTops(page)
+    await page.mouse.move(track.x + track.width * 0.2, level)
+    await page.mouse.down()
+    await page.mouse.move(track.x + track.width * 0.35, level, { steps: 6 })
     await expect
       .poll(async () => plain(await amountField(page, CONTENT).inputValue()))
       .toBe('420 000')
+    expect(await rowTops(page), 'a drag does not push the rows').toEqual(tops)
+    await expect(lastMove(page).getByRole('status'), 'a drag in progress is silent').toBeEmpty()
+    await page.mouse.up()
+    await expectMoved(page, 420_000, [REST, 1_200_000, 780_000], [CONTENT, 0, 420_000])
+    expect(await rowTops(page), 'a settled move does not push the rows').toEqual(tops)
     // «Эксперты» by amount, «Продвижение» by percentage
     await amountField(page, EXPERTS).fill('300000')
     await amountField(page, EXPERTS).press('Enter')
+    await expectMoved(page, 300_000, [REST, 780_000, 480_000], [EXPERTS, 0, 300_000])
     await shareField(page, PROMOTION).fill('10')
     await shareField(page, PROMOTION).press('Enter')
+    await expectMoved(page, 120_000, [REST, 480_000, 360_000], [PROMOTION, 0, 120_000])
     const start = {
       total: 1_200_000,
       content: 420_000,
@@ -244,8 +280,12 @@ test.describe('the draft board of a budget (spec 746 §A, #767)', () => {
     await page.mouse.up()
     const moved = { ...start, content: 470_000, experts: 250_000 }
     await expectBoard(page, moved)
-    await expectSays(ribbon(page), `Последнее перемещение: 50 000 ₽ из «${EXPERTS}» в «${CONTENT}»`)
-    await ribbon(page).getByRole('button', { name: 'Отменить' }).click()
+    const sides: [Side, Side] = [
+      [EXPERTS, 300_000, 250_000],
+      [CONTENT, 420_000, 470_000],
+    ]
+    await expectMoved(page, 50_000, ...sides)
+    await lastMove(page).getByRole('button', { name: 'Отменить' }).click()
     await expectBoard(page, start)
 
     // the same move with the form
@@ -258,6 +298,7 @@ test.describe('the draft board of a budget (spec 746 §A, #767)', () => {
     await expectSays(form, `${EXPERTS}: 300 000 → 250 000 ₽; ${CONTENT}: 420 000 → 470 000 ₽`)
     await form.getByRole('button', { name: 'Переместить' }).click()
     await expectBoard(page, moved)
+    await expectMoved(page, 50_000, ...sides)
 
     // «Контент» is the source of the table
     await table(page).getByLabel('Разницу в строке брать из и возвращать в').click()
@@ -426,10 +467,14 @@ test.describe('the draft board of a budget (spec 746 §A, #767)', () => {
       .poll(async () => plain(await edge(page, CONTENT, EXPERTS).getAttribute('aria-valuetext')))
       .toBe(`${CONTENT} 470 000 ₽, ${EXPERTS} 250 000 ₽`)
     // each press is a move of its own, so the undo takes back the last one
-    await reach(ribbon(page).getByRole('button', { name: 'Отменить' }))
+    await reach(lastMove(page).getByRole('button', { name: 'Отменить' }))
     await page.keyboard.press('Enter')
     await expectBoard(page, { ...start, content: 460_000, experts: 260_000 })
-    await reach(edge(page, CONTENT, EXPERTS))
+    await expect(
+      lastMove(page).getByRole('button', { name: 'Отменить' }),
+      'an undo keeps the focus',
+    ).toBeFocused()
+    await reach(edge(page, CONTENT, EXPERTS), 'Shift+Tab')
     await press('ArrowLeft', 4)
     await expectBoard(page, start)
 
@@ -442,7 +487,7 @@ test.describe('the draft board of a budget (spec 746 §A, #767)', () => {
       await expectBoard(page, moved)
     }
     await move()
-    await reach(ribbon(page).getByRole('button', { name: 'Отменить' }))
+    await reach(lastMove(page).getByRole('button', { name: 'Отменить' }))
     await page.keyboard.press('Enter')
     await expectBoard(page, start)
     await move()
@@ -488,6 +533,14 @@ test.describe('the draft board of a budget (spec 746 §A, #767)', () => {
     context,
   }) => {
     await createBudget(page)
+    await totalField(page).fill('500000')
+    await totalField(page).press('Enter')
+    for (const article of [CONTENT, EXPERTS]) {
+      await page.getByRole('combobox', { name: 'Добавить статью' }).click()
+      await page.getByRole('option', { name: article }).click()
+    }
+    await page.getByRole('button', { name: 'Сохранить черновик' }).click()
+    await expect(page.getByText('Всё сохранено')).toBeVisible()
     const second = await context.newPage()
     await second.setViewportSize({ width: 2560, height: 1440 })
     await second.goto(page.url())
@@ -506,12 +559,30 @@ test.describe('the draft board of a budget (spec 746 §A, #767)', () => {
     await expect.poll(async () => plain(await totalField(second).inputValue())).toBe('700 000')
     await expect(second.getByText('Есть несохранённые изменения')).toBeVisible()
 
+    // three entries the board refuses, each of which keeps what was typed
+    await amountField(second, CONTENT).fill('9000000')
+    await amountField(second, CONTENT).press('Enter')
+    await shareField(second, EXPERTS).fill('абв')
+    await shareField(second, EXPERTS).press('Enter')
+    await totalField(second).fill('где')
+    await totalField(second).press('Enter')
+    await expect(row(second, CONTENT).getByRole('alert')).toContainText('Не хватает')
+    await expect(row(second, EXPERTS).getByRole('alert')).toHaveText('Введите число.')
+    const invalid = second.locator('main [aria-invalid=true]')
+    await expect(invalid).toHaveCount(3)
+
     // nothing was written over the first one, and the saved draft comes on the author's word
     await page.reload()
     await expect.poll(async () => plain(await totalField(page).inputValue())).toBe('900 000')
     await refused.getByRole('button', { name: 'Загрузить сохранённый черновик' }).click()
     await expect(refused).toHaveCount(0)
     await expect.poll(async () => plain(await totalField(second).inputValue())).toBe('900 000')
+    // nothing of what was refused outlives the draft it was typed into
+    await expect(invalid).toHaveCount(0)
+    await expect(amountField(second, CONTENT)).toHaveValue('0')
+    await expect(shareField(second, EXPERTS)).toHaveValue('0')
+    await expect(row(second, CONTENT).getByRole('alert')).toHaveCount(0)
+    await expect(second.getByText('Всё сохранено')).toBeVisible()
     await second.close()
   })
 })
