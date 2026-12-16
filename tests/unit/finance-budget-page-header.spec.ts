@@ -7,9 +7,13 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import BudgetDashboardPage from '@/app/(platform)/p/(workspace)/finance/reports/budget/page'
+import type { BudgetFigure } from '@/lib/finance'
+import { buildBudgetDashboard } from '@/lib/finance/budget/dashboard'
+import type { BudgetItem, BudgetReading } from '@/lib/finance/budget/replay'
 
 const authMock = vi.hoisted(() => vi.fn())
 const getLiveBudgetMock = vi.hoisted(() => vi.fn())
+const getBudgetDashboardMock = vi.hoisted(() => vi.fn())
 
 vi.mock('@/auth', () => ({ auth: authMock }))
 vi.mock('next/navigation', () => ({
@@ -19,11 +23,16 @@ vi.mock('next/navigation', () => ({
   usePathname: () => '/p/finance/reports/budget',
   useSearchParams: () => new URLSearchParams(),
 }))
+// The breakdown brings the Refine router along; nothing here reads it.
+vi.mock('@/app/(platform)/p/(workspace)/finance/reports/budget/BudgetBreakdown', () => ({
+  BudgetBreakdown: () => null,
+}))
 vi.mock('@/lib/finance', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/finance')>()
   return {
     ...actual,
     getLiveBudget: getLiveBudgetMock,
+    getBudgetDashboard: getBudgetDashboardMock,
     getFirstOperationOn: async () => '2026-01-01',
     listCurrencies: async () => [],
   }
@@ -47,5 +56,62 @@ describe('/p/finance/reports/budget header', () => {
     expect(back![1]).toContain('Финансы')
     // the back link comes before the page title
     expect(html.indexOf('data-testid="budget-back"')).toBeLessThan(html.indexOf('Бюджет BBM'))
+  })
+})
+
+describe('«Как посчитано»', () => {
+  it('EARS-733: writes «одобрено к оплате» with the kopecks the header shows', async () => {
+    const known = (amount: bigint): BudgetFigure => ({ status: 'known', amount })
+    const spend = {
+      kind: 'expense',
+      operationId: 1,
+      occurredOn: '2026-05-05',
+      currency: 'RUB',
+      quantity: 100_000_00n,
+      value: known(100_000_00n),
+      provisional: false,
+      projectId: null,
+      categoryId: null,
+    } as BudgetItem
+    const reading = {
+      currency: 'RUB',
+      startsOn: '2026-01-01',
+      limit: 1_000_000_00n,
+      spent: known(100_000_00n),
+      remaining: known(900_000_00n),
+      contributed: known(0n),
+      income: known(0n),
+      owed: known(0n),
+      owedProvisional: false,
+      owedParts: [],
+      cashAtCost: known(0n),
+      provisional: null,
+      reconciles: true,
+      opaque: [],
+      items: [spend],
+    } as unknown as BudgetReading
+    authMock.mockResolvedValue({ user: { email: 'member@bbm.local', roles: ['platform-user'] } })
+    getLiveBudgetMock.mockResolvedValue({ id: 1, name: 'Бюджет', startsOn: '2026-01-01' })
+    getBudgetDashboardMock.mockResolvedValue({
+      ...buildBudgetDashboard({
+        reading,
+        today: '2026-06-15',
+        period: 'all',
+        committed: known(200_000_05n),
+        operations: new Map(),
+        names: { projects: new Map(), categories: new Map(), counterparties: new Map() },
+      }),
+      candidates: [],
+      precisions: new Map([['RUB', 2]]),
+    })
+
+    const host = document.createElement('div')
+    host.innerHTML = renderToStaticMarkup(
+      await BudgetDashboardPage({ searchParams: Promise.resolve({}) }),
+    )
+    const text = (testId: string) =>
+      (host.querySelector(`[data-testid="${testId}"]`)?.textContent ?? '').replace(/\s/g, ' ')
+    expect(text('budget-money')).toContain('одобрено к оплате200 000,05')
+    expect(text('budget-method-runway')).toContain('одобрено к оплате 200 000,05 ₽')
   })
 })

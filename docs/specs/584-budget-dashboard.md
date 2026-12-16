@@ -764,9 +764,8 @@ the investment, debts and balances, the net result in red, a runway less
 optimistic. The owner's answers of 2026-12-09/10 on the PR are folded in,
 and the owner gave the go on the amended text on 2026-12-10. The header's
 composition is the owner's pick of variant «Б» of the #704 draft (2026-12-14);
-Q7 and Q8 are built as that draft shows them: lead reading of the owner's
-pick of variant «Б»; the owner confirms or changes it at the live-stand
-acceptance (spec 338 → «Open questions — §E»)._
+Q7 and Q8 are built as that draft shows them: confirmed by the owner, 2026-12-16, on the live stand
+(spec 338 → «Open questions — §E»)._
 
 - **EARS-730.** The header shall offer a **project selector** listing the
   root «Фонд BBM» and every node that carries an unretired budget (spec 338
@@ -828,10 +827,8 @@ acceptance (spec 338 → «Open questions — §E»)._
   currency switch the net result is a flow figure (EARS-722 item 1). Every figure follows
   the currency switch (EARS-722) and carries the provisional
   and withheld marks of §F. _(owner, meeting 2026-12-03: the five figures
-  and the net result as a loss in red. Lead reading of the owner's pick
-  of variant «Б»; the owner confirms or changes it at the live-stand
-  acceptance — Q8 in spec 338 §E: what «debts» is, and «одобрено к оплате»
-  beside it)_
+  and the net result as a loss in red. Q8 in spec 338 §E — what «debts»
+  is, and «одобрено к оплате» beside it — confirmed by the owner, 2026-12-16, on the live stand)_
 
 - **EARS-734.** Runway shall be (remaining − **committed**) ÷ **burn**, in
   months, one decimal, rounded toward zero, labelled «≈ N мес. при текущем
@@ -865,9 +862,8 @@ acceptance (spec 338 → «Open questions — §E»)._
 
   This supersedes EARS-707's numerator, divisor and case list; EARS-707's
   rounding, provisional mark, independence from the period selector and
-  net-burn cash view stand. _(owner: a less optimistic runway. Lead reading of
-  the owner's pick of variant «Б»; the owner confirms or changes it at the
-  live-stand acceptance — Q7 in spec 338 §E: this rule)_
+  net-burn cash view stand. _(owner: a less optimistic runway. This rule, Q7 in
+  spec 338 §E: confirmed by the owner, 2026-12-16, on the live stand)_
 
 - **EARS-735.** The breakdown's project grouping shall show one line per
   child of the selected node with its subtree's attributed parts, plus one
@@ -946,8 +942,8 @@ _New 2026-12-15 (#704). On the live stand the owner asked the page to say at a
 glance whether BBM moves in a positive or a negative direction and whether
 something has to change, and picked «Вывод словами» — a verdict band above the
 first row — over a coloured main panel and month scales. **Agent-proposed and
-not confirmed by the owner in words, like Q7 and Q8 (spec 338 → «Open
-questions — §E»); confirmed or changed at the live-stand acceptance:** Q11 —
+confirmed by the owner, 2026-12-16, on the live stand, like Q7 and Q8
+(spec 338 → «Open questions — §E»):** Q11 —
 the thresholds and state names of EARS-744; Q12 — that income stops the loss
 but does not move the end of the limit (EARS-743)._
 
@@ -995,7 +991,7 @@ but does not move the end of the limit (EARS-743)._
 
   Income never refills the limit (EARS-342, EARS-707): it stops the loss and
   does **not** move the end of the limit; only less spend or a higher limit
-  does. _(Q12: the owner has not confirmed this consequence in words.)_
+  does. _(Q12: confirmed by the owner, 2026-12-16, on the live stand.)_
 
 - **EARS-744.** The **state** shall be exactly one of three, decided in `B`:
 
@@ -1012,7 +1008,7 @@ but does not move the end of the limit (EARS-743)._
   months that is not shown, so a losing budget is red, and the sentence says
   the trend is not visible yet. The three rows are total and exclusive: every
   pace is below zero or not, and each half is split by one condition and its
-  negation. _(Q11: agent-proposed.)_
+  negation. _(Q11: confirmed by the owner, 2026-12-16, on the live stand.)_
 
 - **EARS-745.** The result chart shall continue the cumulative net result as
   one dashed straight line from today to the end of the limit, at most three

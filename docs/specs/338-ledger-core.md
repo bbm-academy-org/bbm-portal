@@ -2226,19 +2226,16 @@ Until they are recorded on #701, EARS-347 accepts any non-empty unique code;
   who switches status with payouts on both sides of the switch, or the start
   of the circles/membership module — whichever comes first.
 
-**Shown on the #704 header draft, not yet confirmed by the owner.** Q7 — the sober
+**Shown on the #704 header draft, confirmed by the owner, 2026-12-16, on the live stand.** Q7 — the sober
 runway (spec 584 EARS-734): the remaining limit minus approved-but-unpaid
 expense requests, divided by the higher of the last complete month's spend
 and the trailing average. Q8 — «debts» in the header (spec 584 EARS-733):
 money owed to members (EARS-343), with the approved-but-unpaid requests shown
 beside it as a separate labelled figure. The owner picked variant «Б» of the
-#704 header draft (2026-12-14), which shows both this way: lead reading of the
-owner's pick of variant «Б»; the owner confirms or changes it at the
-live-stand acceptance. A different answer there is folded into spec 584.
-Two more wait for the same acceptance (2026-12-15): Q11 — the thresholds and
+#704 header draft (2026-12-14), which shows both this way.
+Two more were confirmed at the same acceptance: Q11 — the thresholds and
 names of the verdict's three states (spec 584 EARS-744), shown to the owner
-beside the picked approach «Вывод словами» and neither objected to nor
-confirmed in words; Q12 — that income stops the loss but does not move the end
+beside the picked approach «Вывод словами»; Q12 — that income stops the loss but does not move the end
 of the limit (spec 584 EARS-743).
 
 **Answered on this amendment's PR (#712, 2026-12-09/10).** Q1 (a request on

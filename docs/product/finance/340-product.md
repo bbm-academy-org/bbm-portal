@@ -295,14 +295,12 @@ the two that decide the rest.
   a month, when the limit ends and what would fix it. The colour follows that
   verdict: red for a loss that is not under control, amber for one that is
   levelling out or a limit running short, calm otherwise. _(owner, meeting
-  2026-12-03 and live stand 2026-12-15, #704; the thresholds are
-  agent-proposed — Q11 in spec 338 §E)_
+  2026-12-03 and live stand 2026-12-15, #704; the thresholds —
+  Q11 in spec 338 §E — confirmed by the owner, 2026-12-16, on the live stand)_
 - **US-33** — As a member, the runway is sober: it takes off what is
   already approved but not yet paid and divides by the faster of the last
   month and the recent average. _(owner asked for «less optimistic»; the
-  rule is the lead reading of the owner's pick of variant «Б» of the #704
-  header draft; the owner confirms or changes it at the live-stand
-  acceptance — Q7 in spec 338 §E)_
+  rule — Q7 in spec 338 §E — confirmed by the owner, 2026-12-16, on the live stand)_
 - **US-34** — As a member, I see what goes to the team — payees linked to a
   portal member — and what goes to contractors as two separate lines.
   _(owner, 2026-12-08 and 2026-12-10, #701)_

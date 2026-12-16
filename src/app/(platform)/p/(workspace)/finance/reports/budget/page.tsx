@@ -392,8 +392,8 @@ function Method({ view }: { view: View }) {
         {dashboard.runway.n > 0 && (
           <MethodLine testId="budget-method-runway">
             «Лимит закончится через» = (остаток лимита − одобрено к оплате{' '}
-            {view.money(dashboard.runway.committed)}) ÷ больший из двух расходов: последний полный
-            месяц
+            {view.money(dashboard.runway.committed, true)}) ÷ больший из двух расходов: последний
+            полный месяц
             {dashboard.runway.last !== null &&
               ` (${monthName(dashboard.runway.last.month)}, ${view.money(dashboard.runway.last.gross)})`}{' '}
             или среднее за {monthsText(dashboard.runway.n)} (
