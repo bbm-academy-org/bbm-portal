@@ -422,6 +422,10 @@ export {
 } from './approval/drafts'
 export type { CreateVotedBudgetInput, SaveBudgetDraftInput } from './approval/drafts'
 export { getVotedBudget, listVotedBudgets } from './approval/views'
+// The moves and the warnings are pure: a client component imports
+// `@/lib/finance/approval/moves` and `@/lib/finance/approval/warnings`.
+export { getBudgetSpending } from './approval/spending'
+export type { BudgetSpending } from './approval/spending'
 export type {
   BudgetDraftLine,
   BudgetDraftView,
