@@ -67,6 +67,11 @@ open it draws the options as local HTML files and shows those. When the owner dr
 himself, hand him the material (content contract, flows, the open question) in his
 own terms, naming who does what in which app, never as a bare tool-name verb.
 
+**One frame per screen, never one per combination** (owner, 2026-12-14). Variant, theme and
+width switch in place through the canvas's native tweaks: entries with an `editor` in the
+`data-props` JSON of the frame's `data-dc-script`, read in `renderVals()` as
+`this.props[…]`. A frame cannot resize by a tweak, so each width is laid out inside it.
+
 **4. Ask, and record.** Put the choice to the owner as an explicit question and
 **record the answer in the issue** (a comment — that is the artifact). No pick,
 no markup. A handoff's "already approved" is a hypothesis, not the pick — re-ask

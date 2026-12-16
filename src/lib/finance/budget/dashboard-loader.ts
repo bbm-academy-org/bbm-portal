@@ -34,7 +34,7 @@ export async function getBudgetDashboard(
 ): Promise<BudgetDashboardView | null> {
   const loaded = await getBudgetDisplayReading(actor, options.currency)
   if (loaded === null) return null
-  const { reading, today, display, candidates } = loaded
+  const { reading, committed, today, display, candidates } = loaded
   const db = getPlatformDb()
   const [operationRows, projectRows, categoryRows, counterpartyRows] = await Promise.all([
     db.execute(sql`
@@ -64,6 +64,7 @@ export async function getBudgetDashboard(
     )
   const dashboard = buildBudgetDashboard({
     reading,
+    committed,
     today,
     display,
     period: options.period,

@@ -13,7 +13,9 @@
  * provisional value of a member's open foreign-currency debt — the EARS-552
  * lookup, the EARS-551 rule for USD-pegged stablecoins, through RUB — and
  * injects it into the replay as a function. No rate reaches the replay any
- * other way, and no stored amount is computed from one. The EARS-553 isolation
+ * other way, and no stored amount is computed from one. Spec 584 EARS-733 item 4 adds
+ * one more reading of the store here: the approved and not yet posted expense
+ * items, valued in `B` as the payment queue values them (EARS-550). The EARS-553 isolation
  * test allowlists this path and nothing else under `src/lib/finance/budget/`.
  *
  * Reading is open to every platform member (EARS-339, spec 339 EARS-530).
@@ -23,8 +25,16 @@ import { sql } from 'drizzle-orm'
 import { getPlatformDb } from '@/lib/platform/db/client'
 
 import { assertFinancePlatformMember, type FinanceActor } from '../core/actor'
-import { marketQuoteCurrency, pickMarketRate } from '../fx/market'
-import { convertAtRubRates, moscowToday, pickRateOn, type FxRate } from '../fx/rates'
+import { displayRateBasis } from '../fx/display-rate'
+import { addExact, marketQuoteCurrency, pickMarketRate } from '../fx/market'
+import {
+  convertAtRubRates,
+  moscowToday,
+  pickRateOn,
+  roundExact,
+  type ExactAmount,
+  type FxRate,
+} from '../fx/rates'
 import { latestRateDate, rateSeries } from '../fx/store'
 import { getLiveBudget } from './budgets'
 import type { BudgetDisplayInput } from './dashboard'
@@ -37,6 +47,7 @@ import {
 } from './display-currency'
 import {
   replayBudget,
+  type BudgetFigure,
   type BudgetOperationFact,
   type BudgetReading,
   type ProvisionalValuer,
@@ -192,10 +203,77 @@ async function currencyPrecisions(codes: readonly string[]): Promise<Map<string,
   )
 }
 
+// ── spec 584 §I — «одобрено к оплате» ───────────────────────────────────────
+
+/** An approved and not yet posted `expense` item, as EARS-733 item 4 counts it. */
+export type CommittedItem = {
+  currency: string
+  amount: bigint
+  alreadyPaid: boolean
+  occurredOn: string | null
+}
+
+async function committedItems(): Promise<CommittedItem[]> {
+  const result = await getPlatformDb().execute(sql`
+    select currency, amount::text as amount, already_paid, occurred_on::text as occurred_on
+      from core.finance_intake_item
+     where kind = 'expense' and status = 'approved' and operation_id is null
+     order by id
+  `)
+  return (result.rows as Record<string, unknown>[]).map((row) => ({
+    currency: String(row.currency),
+    amount: BigInt(String(row.amount)),
+    alreadyPaid: Boolean(row.already_paid),
+    occurredOn: row.occurred_on === null ? null : String(row.occurred_on).slice(0, 10),
+  }))
+}
+
+/**
+ * EARS-733 item 4 — the items in `B`, each at the rate the payment queue shows it
+ * at (`displayRateBasis`), summed exactly and rounded once, as the queue's own
+ * total is (spec 339 EARS-549). One item without a rate withholds the sum.
+ */
+export function committedToPay(
+  items: readonly CommittedItem[],
+  context: {
+    B: string
+    series: readonly FxRate[]
+    precisions: ReadonlyMap<string, number>
+    today: string
+  },
+): BudgetFigure {
+  const { B, series, precisions, today } = context
+  let sum: ExactAmount = { numerator: 0n, denominator: 1n }
+  const missing = new Set<string>()
+  for (const item of items) {
+    const basis = displayRateBasis({ ...item, status: 'approved', posting: null }, B, today)
+    if (basis.kind === 'same_currency') {
+      sum = addExact(sum, { numerator: item.amount, denominator: 1n })
+      continue
+    }
+    const date = basis.kind === 'cbr' ? basis.date : today
+    const from = pickRateOn(series, marketQuoteCurrency(item.currency), date)
+    const to = pickRateOn(series, marketQuoteCurrency(B), date)
+    const precisionFrom = precisions.get(item.currency)
+    const precisionTo = precisions.get(B)
+    if (from === null || precisionFrom === undefined) missing.add(item.currency)
+    if (to === null || precisionTo === undefined) missing.add(B)
+    if (from === null || to === null || precisionFrom === undefined || precisionTo === undefined) {
+      continue
+    }
+    sum = addExact(sum, convertAtRubRates(item.amount, from, to, precisionFrom, precisionTo).exact)
+  }
+  return missing.size > 0
+    ? { status: 'withheld', currencies: [...missing].sort() }
+    : { status: 'known', amount: roundExact(sum) }
+}
+
 // ── spec 584 §G — the dashboard's reporting currency ─────────────────────────
 
 export type BudgetDisplayReading = {
   reading: BudgetReading
+  /** EARS-733 item 4 — «одобрено к оплате», in `B`. */
+  committed: BudgetFigure
   /** Moscow today — the date every rate rule of §G is applied to. */
   today: string
   /** EARS-721 — the switch's candidates, the chosen `D`, and what converts it. */
@@ -234,10 +312,20 @@ export async function budgetDisplayReadingOf(
 ): Promise<BudgetDisplayReading> {
   const today = moscowToday()
   const B = budget.currency
-  const operations = await budgetOperationFacts()
+  const [operations, toPay] = await Promise.all([budgetOperationFacts(), committedItems()])
   const [provisionalValue, series, registered, newest] = await Promise.all([
     provisionalValuer(B, operations),
-    rateSeries([...new Set(['USD', 'EUR', marketQuoteCurrency(B)])], '0001-01-01', today),
+    rateSeries(
+      [
+        ...new Set([
+          'USD',
+          'EUR',
+          ...[B, ...toPay.map((i) => i.currency)].map(marketQuoteCurrency),
+        ]),
+      ],
+      '0001-01-01',
+      today,
+    ),
     allCurrencyPrecisions(),
     latestRateDate(),
   ])
@@ -283,6 +371,7 @@ export async function budgetDisplayReadingOf(
   const latestProbe = at(0n, today)
   return {
     reading,
+    committed: committedToPay(toPay, { B, series, precisions: registered, today }),
     today,
     candidates,
     display: {

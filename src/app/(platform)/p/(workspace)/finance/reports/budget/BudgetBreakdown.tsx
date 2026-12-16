@@ -134,6 +134,7 @@ function Breakdown({ groupings, periodCaption }: BreakdownProps) {
               key: line.key,
               name: line.name,
               value: line.value,
+              withheld: line.amount === null,
               share: line.share,
               magnitude: line.amount ?? 0,
               color: line.slot === null ? REST : (SLOTS[line.slot] ?? REST),

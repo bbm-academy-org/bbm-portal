@@ -469,4 +469,11 @@ export type {
 export { getOperationCard } from './register/card'
 export type { OperationCard, OperationCardLink, OperationCardStep } from './register/card'
 export type { RegisterCell, RegisterSum, RegisterWithheld } from './register/values'
+export type {
+  BudgetVerdict,
+  KnownVerdict,
+  LimitEnd,
+  VerdictProjection,
+  VerdictState,
+} from './budget/verdict'
 export type { MarketChainFact, MarketChainLeg, MarketIntakeFact } from './market-facts'

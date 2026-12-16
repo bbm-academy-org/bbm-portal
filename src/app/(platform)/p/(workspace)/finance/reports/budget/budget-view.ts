@@ -4,7 +4,7 @@
  * (EARS-702) — it formats minor units, names withheld currencies and turns a
  * figure into a chart coordinate.
  */
-import type { BudgetFigure } from '@/lib/finance'
+import type { BudgetDashboardView, BudgetFigure } from '@/lib/finance'
 
 const SIGN: Record<string, string> = { RUB: '₽', USD: '$', EUR: '€' }
 
@@ -89,6 +89,45 @@ export function figureValue(figure: BudgetFigure, precision: number): number | n
   return Number(figure.amount) / 10 ** precision
 }
 
+/** What every block of the page reads: the dashboard and how its figures are written. */
+export type BudgetScreen = {
+  dashboard: BudgetDashboardView
+  /** The decimals of `D`, which every shown figure is in. */
+  precision: number
+  fig: (figure: BudgetFigure | null, cents?: boolean) => FigureText
+  money: (figure: BudgetFigure | null, cents?: boolean) => string
+  /** «с 1 марта 2026» — where everything above the period switch is counted from. */
+  since: string
+}
+
+export function budgetScreen(dashboard: BudgetDashboardView): BudgetScreen {
+  const D = dashboard.display.currency
+  const precision = dashboard.precisions.get(D) ?? 2
+  const fig = (figure: BudgetFigure | null, cents = false) =>
+    figureText(figure, D, precision, { cents })
+  return {
+    dashboard,
+    precision,
+    fig,
+    money: (figure, cents) => fig(figure, cents).text,
+    since: `с ${longDate(dashboard.startsOn)}`,
+  }
+}
+
+const MONTHS_NOMINATIVE = [
+  'январь',
+  'февраль',
+  'март',
+  'апрель',
+  'май',
+  'июнь',
+  'июль',
+  'август',
+  'сентябрь',
+  'октябрь',
+  'ноябрь',
+  'декабрь',
+]
 const MONTHS_SHORT = [
   'янв',
   'фев',
@@ -121,6 +160,24 @@ const MONTHS_GENITIVE = [
 /** `2026-03` → «мар». */
 export function monthShort(month: string): string {
   return MONTHS_SHORT[Number(month.slice(5, 7)) - 1] ?? month
+}
+
+/** `2026-03` → «март». */
+export function monthName(month: string): string {
+  return MONTHS_NOMINATIVE[Number(month.slice(5, 7)) - 1] ?? month
+}
+
+/** `2026-03` → «марта». */
+export function monthGenitive(month: string): string {
+  return MONTHS_GENITIVE[Number(month.slice(5, 7)) - 1] ?? month
+}
+
+/** The averaged months as «сен–ноя». */
+export function monthRange(months: readonly string[]): string {
+  if (months.length === 0) return ''
+  const first = monthShort(months[0]!)
+  const last = monthShort(months.at(-1)!)
+  return first === last ? first : `${first}–${last}`
 }
 
 /** `2026-03-01` → «1 марта 2026». */

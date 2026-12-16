@@ -11,6 +11,7 @@ import {
   createIntakeItem,
   createProject,
   createPurpose,
+  createReimbursementTransfer,
   FinanceAccessRefusal,
   FinanceRefusal,
   getBudgetReading,
@@ -431,5 +432,62 @@ describe('the dashboard in a reporting currency the ledger does not register (sp
     expect(loaded?.display.latest?.convert(100_000n)).toBe(1_000n)
     expect(loaded?.display.fallback(100_000n, today)).toEqual({ amount: 1_000n, rateDate: today })
     expect(loaded?.display.precisions.get('EUR')).toBe(2)
+  })
+})
+
+describe('«одобрено к оплате» (spec 584 §I, #704)', () => {
+  it('EARS-733: counts approved and not yet posted expense items only', async () => {
+    const refs = await seedRefs()
+    await contribute(refs, 100_000n)
+    const committed = async () => (await getBudgetDisplayReading(MEMBER, 'RUB'))?.committed
+    expect(await committed()).toEqual(known(0n))
+
+    await submitted(request(refs, { amount: 1_000n }))
+    expect(await committed()).toEqual(known(0n))
+
+    const unpaid = await submitted(request(refs, { amount: 10_000n }))
+    await approveExpenseRequest(APPROVER, unpaid.id)
+    expect(await committed()).toEqual(known(10_000n))
+
+    await paid(request(refs, { amount: 30_000n }), '2026-02-02', refs.bankId)
+    expect(await committed()).toEqual(known(10_000n))
+  })
+
+  it('EARS-733: never counts a debt twice, and counts an approved item already paid and not posted', async () => {
+    const refs = await seedRefs()
+    await contribute(refs, 100_000n)
+    const own = { projectId: refs.fundId, alreadyPaid: true, personalFunds: true }
+    const figures = async () => {
+      const loaded = await getBudgetDisplayReading(MEMBER, 'RUB')
+      return { committed: loaded?.committed, owed: loaded?.reading.owed }
+    }
+    const debt = await paid(
+      request(refs, { ...own, amount: 5_000n, occurredOn: '2026-02-03' }),
+      '2026-02-03',
+    )
+    expect(await figures()).toEqual({ committed: known(0n), owed: known(5_000n) })
+
+    const transfer = await createReimbursementTransfer(ENTRY, {
+      occurredOn: '2026-02-05',
+      accountId: refs.bankId,
+      amount: 5_000n,
+      currency: 'RUB',
+      memberId: refs.memberMemberId,
+      projectId: refs.fundId,
+      settlesItemId: debt.id,
+    })
+    await transitionIntakeItem(ENTRY, transfer.id, 'submit')
+    await transitionIntakeItem(APPROVER, transfer.id, 'approve')
+    const stored = await db.execute(sql`
+      select kind, status, operation_id from core.finance_intake_item where id = ${transfer.id}
+    `)
+    expect(stored.rows).toEqual([{ kind: 'transfer', status: 'approved', operation_id: null }])
+    expect(await figures()).toEqual({ committed: known(0n), owed: known(5_000n) })
+
+    const unposted = await submitted(
+      request(refs, { ...own, amount: 7_000n, occurredOn: '2026-02-06' }),
+    )
+    await approveExpenseRequest(APPROVER, unposted.id)
+    expect(await figures()).toEqual({ committed: known(7_000n), owed: known(5_000n) })
   })
 })

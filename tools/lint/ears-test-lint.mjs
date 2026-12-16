@@ -268,8 +268,6 @@ const DEFERRALS_BY_ISSUE = {
       'EARS-702',
       'EARS-703',
       'EARS-704',
-      'EARS-706',
-      'EARS-708',
       'EARS-709',
       'EARS-714',
       'EARS-718',
@@ -348,9 +346,9 @@ const DEFERRALS_BY_ISSUE = {
       'spec 633 slice 10d (the derived fog: revealed ground, walked frontiers, roads clipped to revealed cells). The list is EMPTY because #671 landed: EARS-808/834/835 and the fog parts of EARS-868/882 are asserted in tests/unit/world-fog.spec.ts against `revealedGround`, `buildScene`, `worldPanels` and `worldProblems`.',
   },
   704: {
-    ids: ['EARS-733', 'EARS-734'],
+    ids: [],
     reason:
-      "spec 584 §I — the header's first row (investment, income, spent, debts with approved-unpaid beside them, account balances, the net result as a loss) and the revised runway, added by the #701 amendment (dashboard v2 methodology, umbrella #700), written before any code like spec 338 §D; the issue builds it with tests named after these ids and drops them from this list.",
+      "spec 584 §I — the header's first row, the net result as a loss and the revised runway. The list is EMPTY because #704 landed: EARS-733/734 are asserted in tests/unit/finance-budget-header.spec.ts and tests/unit/finance-budget-header-view.spec.ts.",
   },
   705: {
     ids: ['EARS-346', 'EARS-347', 'EARS-348', 'EARS-349', 'EARS-350', 'EARS-977'],
