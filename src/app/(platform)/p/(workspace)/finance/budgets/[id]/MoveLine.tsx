@@ -49,7 +49,7 @@ export function MoveLine() {
       aria-label="Последнее перемещение"
       className={cn(
         lastMove !== null && 'bottom-2',
-        'sticky top-14 z-5 grid min-h-[78px] grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-3 rounded-lg border border-line bg-panel px-3.5 py-2 text-13 text-ink-1 tabular-nums shadow-sm md:top-2 md:gap-x-5 md:px-5 lg:min-h-12 lg:grid-cols-[17rem_minmax(0,24rem)_minmax(0,24rem)_auto] lg:justify-start',
+        'sticky top-14 z-5 grid min-h-[78px] grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-3 rounded-lg border border-line bg-panel px-3.5 py-2 text-13 text-ink-1 tabular-nums shadow-sm max-md:text-12 md:top-2 md:gap-x-5 md:px-5 lg:min-h-12 lg:grid-cols-[17rem_minmax(0,24rem)_minmax(0,24rem)_auto] lg:justify-start',
       )}
     >
       <p role="status" className="sr-only">
@@ -73,7 +73,7 @@ export function MoveLine() {
         </span>
       ) : (
         [lastMove.sides.from, lastMove.sides.to].map(({ place, before, after }, index) => (
-          <span key={index} aria-hidden className="flex min-w-0 max-lg:col-start-1 max-md:text-12">
+          <span key={index} aria-hidden className="flex min-w-0 max-lg:col-start-1">
             <span className="truncate" title={nameOf(place)}>
               {nameOf(place)}
             </span>
