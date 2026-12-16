@@ -190,18 +190,9 @@ const DEFERRALS_BY_ISSUE = {
       'spec 338 §D (budget and funding: the equity kind, the contribution operation, the budget record and the budget cost-basis reading), spec 339 §K (the contribution intake kind) and spec 339 EARS-568 (the cross-currency reimbursement through a payment agent), added by the #581 amendment (PR #591). The list is EMPTY because #593 landed: EARS-335…345/567/568 are asserted in tests/unit/finance-budget-replay.spec.ts, finance-equity-contribution.spec.ts, finance-contribution-intake.spec.ts, finance-intake-account-placement.spec.ts and tests/int/platform/finance-budget.int.spec.ts, finance-budget-reading.int.spec.ts and finance-payment-queue.int.spec.ts.',
   },
   766: {
-    ids: [
-      'EARS-1001',
-      'EARS-1002',
-      'EARS-1003',
-      'EARS-1005',
-      'EARS-1008',
-      'EARS-1011',
-      'EARS-1042',
-      'EARS-1044',
-    ],
+    ids: [],
     reason:
-      'spec 746 — create a budget and keep its draft, server side; written before any code. #766, a slice of #747, builds these clauses with tests named after these ids and drops them from this list.',
+      'spec 746 — create a budget and keep its draft, server side. The list is EMPTY because #766 landed: EARS-1001/1002/1003/1005/1008/1011/1042/1044 are asserted in tests/int/platform/finance-budget-draft.int.spec.ts. The part of EARS-1001 about parts of a project is built by #706; refusing a GROUP of articles (EARS-1008) waits for #738, which gives the directory its groups.',
   },
   767: {
     ids: [

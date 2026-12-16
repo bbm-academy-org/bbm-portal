@@ -179,11 +179,14 @@ export async function retireBudget(actor: FinanceActor, id: number): Promise<Fin
 /**
  * The fund's live budget, or null when none is recorded. Every platform member
  * reads it (EARS-339); the actor is taken so the read names its reader like
- * every other module surface does.
+ * every other module surface does. Pass a transaction in `db` to read inside it.
  */
-export async function getLiveBudget(actor: FinanceActor): Promise<FinanceBudgetView | null> {
+export async function getLiveBudget(
+  actor: FinanceActor,
+  options: { db?: PlatformTx } = {},
+): Promise<FinanceBudgetView | null> {
   assertFinancePlatformMember(actor)
-  const [row] = await getPlatformDb()
+  const [row] = await (options.db ?? getPlatformDb())
     .select({ budget: financeBudget })
     .from(financeBudget)
     .innerJoin(financeProject, eq(financeProject.id, financeBudget.projectId))
