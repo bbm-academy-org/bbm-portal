@@ -67,6 +67,7 @@ export function OutsideSpending({
               <Button
                 variant="outline"
                 size="sm"
+                className="max-md:h-11"
                 aria-label={`Добавить статью «${name}» в бюджет`}
                 onClick={() => send({ type: 'add', line: id })}
               >

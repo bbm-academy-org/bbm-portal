@@ -142,6 +142,8 @@ function DraftBoardScreen({
   const [refusal, setRefusal] = React.useState<{ stale: boolean; message: string } | null>(null)
   const body = JSON.stringify(draftBody(state))
   const dirty = body !== saved
+  const saveButton = React.useRef<HTMLButtonElement>(null)
+  const idle = busy !== null || !dirty
 
   React.useEffect(() => {
     if (!dirty) return
@@ -207,6 +209,8 @@ function DraftBoardScreen({
       setSaved(JSON.stringify(draftBody(fresh)))
       setTaken(answer.spending)
       setRefusal(null)
+      // The button that was pressed goes away with the refusal.
+      saveButton.current?.focus()
     } catch {
       toast.error('Сохранённый черновик не загрузился. Повторите попытку.')
     } finally {
@@ -260,7 +264,15 @@ function DraftBoardScreen({
                     : 'Всё сохранено'}
               </span>
               {mayEdit && (
-                <Button onClick={() => void save()} disabled={busy !== null || !dirty}>
+                // Not `disabled`: after each save that would drop the focus of the keyboard.
+                <Button
+                  ref={saveButton}
+                  aria-disabled={idle || undefined}
+                  className="aria-disabled:cursor-default aria-disabled:opacity-50 aria-disabled:hover:bg-primary"
+                  onClick={() => {
+                    if (!idle) void save()
+                  }}
+                >
                   {busy === 'save' ? 'Сохраняем…' : 'Сохранить черновик'}
                 </Button>
               )}
@@ -271,14 +283,14 @@ function DraftBoardScreen({
           {refusal !== null && (
             <Alert variant="destructive">
               <AlertTitle>Черновик не сохранён</AlertTitle>
-              <AlertDescription>
+              <AlertDescription className="text-neg">
                 <p>{refusal.message}</p>
                 {refusal.stale && (
                   <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
                     <Button
                       variant="outline"
                       size="sm"
-                      className="text-ink-1"
+                      className="text-ink-1 max-md:h-11"
                       disabled={busy !== null}
                       onClick={() => void reload()}
                     >

@@ -122,6 +122,25 @@ describe('the track of the slider', () => {
     expect(onValueCommit.mock.calls).toEqual([[600n]])
   })
 
+  it('counts along the way of the thumb, so a press on a thumb at an end leaves it there', () => {
+    const size = (element: HTMLElement) =>
+      element.dataset.slot === 'slider' ? 1_200 : element.dataset.slot === 'slider-thumb' ? 18 : 0
+    const width = vi
+      .spyOn(HTMLElement.prototype, 'offsetWidth', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        return size(this)
+      })
+    try {
+      press(show({ start: 0n }), 9)
+      expect(onValueChange).not.toHaveBeenCalled()
+      cleanup()
+      press(show({ start: 0n, reach: 1_200n }), 1_191)
+      expect(onValueChange.mock.calls).toEqual([[1_200n]])
+    } finally {
+      width.mockRestore()
+    }
+  })
+
   it('a drag stops at the reach and is committed once', () => {
     press(show({ reach: 785n }), 500, [700, 900, 1_100])
     expect(onValueChange.mock.calls).toEqual([[500n], [700n], [785n]])
