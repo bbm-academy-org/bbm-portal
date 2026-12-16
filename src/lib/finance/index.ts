@@ -413,6 +413,21 @@ export type {
 } from './approval/result'
 export { APPROVAL_SETTINGS, DEFAULT_APPROVAL_SETTINGS } from './approval/settings'
 export type { ApprovalSettingName, ApprovalSettings } from './approval/settings'
+export {
+  appointBudgetAuthor,
+  createVotedBudget,
+  deleteBudgetDraft,
+  FinanceStaleDraftRefusal,
+  saveBudgetDraft,
+} from './approval/drafts'
+export type { CreateVotedBudgetInput, SaveBudgetDraftInput } from './approval/drafts'
+export { getVotedBudget, listVotedBudgets } from './approval/views'
+export type {
+  BudgetDraftLine,
+  BudgetDraftView,
+  VotedBudgetSummary,
+  VotedBudgetView,
+} from './approval/views'
 
 // ── participation roles and who may vote (spec 748) ──────────────────────────
 export {

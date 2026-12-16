@@ -1,7 +1,6 @@
 // @vitest-environment node
 import { execFileSync } from 'node:child_process'
-import { readdirSync, readFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { resolve } from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
@@ -11,6 +10,7 @@ import {
   parseParticipationFile,
   votingDay,
 } from '../../tools/platform/finance-participation'
+import { webMentions } from '../helpers/web-mentions'
 
 /**
  * Participation roles (spec 748, #748) — the half that needs no database: the
@@ -19,21 +19,6 @@ import {
  * real table in `tests/int/platform/finance-participation.int.spec.ts`.
  */
 const ROOT = resolve(__dirname, '../..')
-
-function sources(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const path = join(dir, entry.name)
-    if (entry.isDirectory()) return sources(path)
-    return /\.(ts|tsx)$/.test(entry.name) ? [path] : []
-  })
-}
-
-/** Every file of the web layer that names a participation function. */
-function webMentions(pattern: RegExp): string[] {
-  return [join(ROOT, 'src/app'), join(ROOT, 'src/modules')]
-    .flatMap(sources)
-    .filter((path) => pattern.test(readFileSync(path, 'utf8')))
-}
 
 describe('no web address (spec 748 §C)', () => {
   it('EARS-1120: no route, page or action changes a participation', () => {
