@@ -189,87 +189,87 @@ const DEFERRALS_BY_ISSUE = {
     reason:
       'spec 338 §D (budget and funding: the equity kind, the contribution operation, the budget record and the budget cost-basis reading), spec 339 §K (the contribution intake kind) and spec 339 EARS-568 (the cross-currency reimbursement through a payment agent), added by the #581 amendment (PR #591). The list is EMPTY because #593 landed: EARS-335…345/567/568 are asserted in tests/unit/finance-budget-replay.spec.ts, finance-equity-contribution.spec.ts, finance-contribution-intake.spec.ts, finance-intake-account-placement.spec.ts and tests/int/platform/finance-budget.int.spec.ts, finance-budget-reading.int.spec.ts and finance-payment-queue.int.spec.ts.',
   },
-  747: {
+  766: {
     ids: [
       'EARS-1001',
       'EARS-1002',
       'EARS-1003',
-      'EARS-1004',
       'EARS-1005',
+      'EARS-1008',
+      'EARS-1011',
+      'EARS-1042',
+      'EARS-1044',
+    ],
+    reason:
+      'spec 746 — create a budget and keep its draft, server side; written before any code. #766, a slice of #747, builds these clauses with tests named after these ids and drops them from this list.',
+  },
+  767: {
+    ids: [
       'EARS-1006',
       'EARS-1007',
-      'EARS-1008',
       'EARS-1009',
       'EARS-1010',
-      'EARS-1011',
       'EARS-1012',
       'EARS-1013',
       'EARS-1014',
+    ],
+    reason:
+      'spec 746 — the draft board with the ribbon, the article table and the treemap; written before any code. #767, a slice of #747, builds these clauses with tests named after these ids and drops them from this list.',
+  },
+  768: {
+    ids: [
       'EARS-1015',
       'EARS-1016',
       'EARS-1017',
       'EARS-1018',
-      'EARS-1019',
       'EARS-1020',
       'EARS-1021',
-      'EARS-1025',
-      'EARS-1026',
-      'EARS-1027',
-      'EARS-1028',
-      'EARS-1029',
-      'EARS-1030',
-      'EARS-1031',
-      'EARS-1035',
-      'EARS-1036',
-      'EARS-1037',
-      'EARS-1038',
-      'EARS-1039',
-      'EARS-1040',
       'EARS-1041',
-      'EARS-1042',
       'EARS-1043',
-      'EARS-1044',
-      'EARS-1045',
-      'EARS-1046',
-      'EARS-1047',
       'EARS-1048',
-      'EARS-1053',
-      'EARS-1054',
-      'EARS-1055',
     ],
     reason:
-      'spec 746 (budget approval: the draft board, rounds and ballots, the pass rule, changes and versions, access, the rules on the page, the settings of the vote, spending beyond the plan, the overall limit under the vote) was written before any code. #747 builds these clauses with tests named after these ids and drops them from this list. EARS-1050 is keyed to #740, EARS-1051 and EARS-1052 to #706.',
+      'spec 746 — open a round, vote, object and reply, server side; written before any code. #768, a slice of #747, builds these clauses with tests named after these ids and drops them from this list. #768 also builds the open-vote half of EARS-1134 of spec 748 (the stored voter list does not change, in a repeat round too); #748 tests only the half that asks who may vote.',
+  },
+  769: {
+    ids: ['EARS-1019'],
+    reason:
+      'spec 746 — the vote and its result on the board; written before any code. #769, a slice of #747, builds these clauses with tests named after these ids and drops them from this list.',
+  },
+  770: {
+    ids: ['EARS-1004', 'EARS-1030', 'EARS-1045'],
+    reason:
+      'spec 746 — the repeat round, starting over, and what waits for each member; written before any code. #770, a slice of #747, builds these clauses with tests named after these ids and drops them from this list.',
+  },
+  771: {
+    ids: ['EARS-1047'],
+    reason:
+      'spec 746 — the settings of the vote in the administration section; written before any code. #771, a slice of #747, builds these clauses with tests named after these ids and drops them from this list.',
+  },
+  772: {
+    ids: ['EARS-1036', 'EARS-1037', 'EARS-1038', 'EARS-1040', 'EARS-1053'],
+    reason:
+      'spec 746 — change or close an approved budget by vote; written before any code. #772, a slice of #747, builds these clauses with tests named after these ids and drops them from this list.',
+  },
+  773: {
+    ids: ['EARS-1039'],
+    reason:
+      'spec 746 — compare two versions of a budget; written before any code. #773, a slice of #747, builds these clauses with tests named after these ids and drops them from this list.',
+  },
+  774: {
+    ids: ['EARS-1054'],
+    reason:
+      'spec 746 — the overall limit by vote; written before any code. #774, a slice of #747, builds these clauses with tests named after these ids and drops them from this list.',
+  },
+  775: {
+    ids: ['EARS-1046', 'EARS-1055'],
+    reason:
+      'spec 746 — release the vote, its rules on the dashboard and the end of direct limits; written before any code. #775, a slice of #747, builds these clauses with tests named after these ids and drops them from this list.',
   },
   740: {
     ids: ['EARS-1050'],
     reason:
-      'spec 746 §F — the approved budget is the plan the plan-against-actual screen reads; written before any code. #740 builds that screen after #747, with a test named after this id, and drops it from this list.',
-  },
-  748: {
-    ids: [
-      'EARS-1101',
-      'EARS-1102',
-      'EARS-1103',
-      'EARS-1104',
-      'EARS-1105',
-      'EARS-1106',
-      'EARS-1110',
-      'EARS-1112',
-      'EARS-1113',
-      'EARS-1120',
-      'EARS-1121',
-      'EARS-1125',
-      'EARS-1126',
-      'EARS-1127',
-      'EARS-1128',
-      'EARS-1130',
-      'EARS-1131',
-      'EARS-1132',
-      'EARS-1133',
-      'EARS-1134',
-    ],
-    reason:
-      'spec 748 (participation roles: the assignment, its history, who may assign, the supervised command, who may vote on a project on a day) was written before any code. #748 builds it with tests named after these ids and drops them from this list.',
+      'spec 746 §F — the approved budget is the plan the plan-against-actual screen reads; written before any code. #740 builds that screen after #768, with a test named after this id, and drops it from this list.',
   },
   586: {
     ids: [
@@ -376,7 +376,7 @@ const DEFERRALS_BY_ISSUE = {
       'EARS-1052',
     ],
     reason:
-      'spec 338 §E and spec 584 §I — budgets on any node, per-node readings, the project selector, the carve-out display and the per-node project breakdown, added by the #701 amendment (dashboard v2 methodology, umbrella #700), written before any code like spec 338 §D; the issue builds it with tests named after these ids and drops them from this list. EARS-1051 and EARS-1052 (spec 746 §F, the voted limit of a project and its carving) are built here after #747, which brings the voted budgets they read.',
+      'spec 338 §E and spec 584 §I — budgets on any node, per-node readings, the project selector, the carve-out display and the per-node project breakdown, added by the #701 amendment (dashboard v2 methodology, umbrella #700), written before any code like spec 338 §D; the issue builds it with tests named after these ids and drops them from this list. EARS-1051 and EARS-1052 (spec 746 §F, the voted limit of a project and its carving) are built here after #772, the last slice that changes a voted budget.',
   },
   707: {
     ids: [

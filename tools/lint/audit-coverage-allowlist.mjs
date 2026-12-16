@@ -53,6 +53,20 @@ export const AUDIT_TABLE_ALLOWLIST = {
 export const AUDIT_COLUMN_EXCLUSIONS = {
   'member_alias.value': 'ПДн — ст. 5 ч. 5 152-ФЗ',
   'member_alias.note': 'ПДн — ст. 5 ч. 5 152-ФЗ',
+  'finance_participation.basis':
+    'free text that may carry personal details — the journal says only that it changed (spec 748)',
+  'finance_participation.cancel_reason':
+    'free text that may carry personal details — the journal says only that it changed (spec 748)',
+  'finance_budget.close_reason':
+    'free text that may carry personal details — the journal says only that it changed (spec 746)',
+  'finance_budget_proposal.reason':
+    'free text that may carry personal details — the journal says only that it changed (spec 746)',
+  'finance_budget_line.note':
+    'free text that may carry personal details — the journal says only that it changed (spec 746)',
+  'finance_budget_vote.comment':
+    'free text that may carry personal details — the journal says only that it changed (spec 746)',
+  'finance_budget_reply.body':
+    'free text that may carry personal details — the journal says only that it changed (spec 746)',
   // The two WRITE-side audit columns of `auditColumns()` (#516), excluded on
   // EVERY audited table through the `*.` form rather than 21 identical rows.
   // Both are row bookkeeping the capture function drops from the diff entirely
@@ -214,7 +228,7 @@ const DOMAIN_VALUE_WHITELIST = {
   finance_fx_rate: ['id', 'source', 'currency', 'rate_date', 'nominal', 'value_rub'],
   // The BBM budget limit (spec 338 §D EARS-338/339, #593, migration
   // `0021_finance_budget_funding`): the journal IS the limit's history, so every
-  // column is recorded by value.
+  // column of a direct limit is recorded by value.
   finance_budget: [
     'id',
     'project_id',
@@ -223,6 +237,86 @@ const DOMAIN_VALUE_WHITELIST = {
     'currency',
     'starts_on',
     'retired_at',
+    // A voted budget (spec 746, #765); `close_reason` is excluded above.
+    'mode',
+    'ends_on',
+    'author_member_id',
+    'closed_on',
+  ],
+  // Budget approval (spec 746, #765, migration `0024_finance_budget_approval`).
+  // Votes are named and visible to every member (EARS-1020), so who answered what
+  // is recorded by value; the free texts are excluded above.
+  finance_approval_settings: [
+    'id',
+    'voting_days',
+    'min_voting_days',
+    'reply_days',
+    'reaction_days',
+    'min_voters',
+  ],
+  finance_budget_proposal: [
+    'id',
+    'kind',
+    'budget_id',
+    'project_id',
+    'author_member_id',
+    'total_amount',
+    'total_change',
+    'closes_budget',
+    'limit_amount',
+    'currency',
+    'starts_on',
+    'voting_days',
+    'min_voting_days',
+    'reply_days',
+    'reaction_days',
+    'min_voters',
+  ],
+  finance_budget_round: [
+    'id',
+    'proposal_id',
+    'round_number',
+    'version_number',
+    'opened_at',
+    'deadline_on',
+    'project_id',
+    'starts_on',
+    'ends_on',
+    'withdrawn_at',
+    'given_up_at',
+  ],
+  finance_budget_line: [
+    'id',
+    'proposal_id',
+    'round_id',
+    'category_id',
+    'article_name',
+    'amount',
+    'amount_before',
+  ],
+  finance_budget_move: [
+    'id',
+    'proposal_id',
+    'source_side',
+    'source_category_id',
+    'target_side',
+    'target_category_id',
+    'amount',
+  ],
+  finance_budget_voter: ['id', 'proposal_id', 'member_id', 'roles'],
+  finance_budget_vote: ['id', 'round_id', 'line_id', 'voter_id', 'answer', 'voted_at'],
+  finance_budget_reply: ['id', 'vote_id', 'author_member_id', 'replied_at'],
+  finance_budget_reaction: ['id', 'vote_id', 'reply_id', 'kind', 'reacted_at'],
+  // Participation roles (spec 748, #748): who holds which role, when, and the
+  // moment of a cancellation. The two free-text columns are excluded above.
+  finance_participation: [
+    'id',
+    'member_id',
+    'project_id',
+    'kind',
+    'starts_on',
+    'ends_on',
+    'cancelled_at',
   ],
   // The vote module (#575, migration `0020_vote`). Non-anonymous by design — the
   // facilitator shows who voted for what — so the voter and the answer are

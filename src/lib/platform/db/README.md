@@ -148,7 +148,50 @@ pnpm platform:world:status-seed docs/world-seeds/2026-12-11-bbm.json          # 
 pnpm platform:world:status-seed docs/world-seeds/2026-12-11-bbm.json --apply  # writes
 ```
 
-All five carry the repo's `pre*` Node-22 guard (`node scripts/require-node.mjs`),
+Participation roles — who is an investor, author, co-author or contractor on a
+project, and so who may vote on its budget (spec
+[`748`](../../../../docs/specs/748-participation-roles.md)) — are assigned by a
+command until the screen of #760 exists:
+
+```bash
+pnpm platform:finance:participation <name>.participation.jsonl          # dry run
+pnpm platform:finance:participation <name>.participation.jsonl --apply  # writes
+pnpm platform:finance:participation --list                              # roles, and who may vote today
+```
+
+The file holds one JSON object per line. The first line names the active member on
+whose word the changes are made and holds nothing else, every other line is one change
+(invented people):
+
+```json
+{"decidedBy": "anna@example.test"}
+{"act": "add", "member": "boris@example.test", "project": "Проект X", "role": "investor", "from": "2027-01-01", "basis": "решение владельца, 2026-12-15"}
+{"act": "add", "member": "vera@example.test", "project": "Проект X", "role": "author", "from": "2027-01-01", "to": "2027-02-28", "basis": "решение владельца, 2026-12-15"}
+{"act": "end", "number": 12, "lastDay": "2027-04-30"}
+{"act": "cancel", "number": 13, "reason": "не тот проект"}
+```
+
+- `role` is `investor`, `author`, `co_author` or `contractor`. `to` is the last day,
+  which still belongs to the period; leave it out for «until further notice».
+- `project` is the exact name in the directory, `number` is the one `--list` shows.
+- All changes are made or none: a refusal names its line. A dry run is the same
+  transaction rolled back, so it refuses what the real run would.
+- **Running a file again adds its roles again.** The second copy gives no second vote,
+  but ending only one copy leaves the vote in place. If you are not sure that an
+  `--apply` went through, look at `--list` before you run the file again; an extra copy
+  is cancelled. The command points out a role that is already recorded with the same
+  days («такая же роль уже записана: №…») and does not refuse it. It says nothing about
+  a role that has been ended or cancelled since: the file would give that role again.
+- **A real file is never committed**: it holds addresses and the repository is public.
+  The command reads only `*.participation.jsonl`, the name `.gitignore` covers. Its
+  output holds names and addresses too, so it does not go into an issue or a PR.
+- The command cannot check that the member of `decidedBy` is a `platform-admin`:
+  that role lives in the identity provider, and whoever runs the command answers for it.
+
+On the prod box it runs in the `migrate` tooling container, with the file mounted
+read-only from outside the checkout (`-v <file>:/tmp/<name>.participation.jsonl:ro`).
+
+All six carry the repo's `pre*` Node-22 guard (`node scripts/require-node.mjs`),
 like the Payload `migrate*` scripts next to them in `package.json`, and run through
 `tsx` rather than as plain `.mjs`, because they go through the module APIs
 (`@/lib/member`, `@/lib/hours`, `@/lib/finance`, `@/lib/world`) instead of SQL of their own — see

@@ -46,6 +46,12 @@ export function truncateAsFixture(statement: string): Promise<void> {
     }
     try {
       await client.query(statement)
+      // The settings of the vote point at `core.member` through their audit columns,
+      // so every `… core.member cascade` empties them too. They are never absent in a
+      // migrated database (migration `0024`), so the reset puts the defaults back.
+      await client.query(`insert into core.finance_approval_settings
+        (id, voting_days, min_voting_days, reply_days, reaction_days, min_voters)
+        values (1, 7, 1, 3, 2, 2) on conflict (id) do nothing`)
     } finally {
       for (const trigger of FACT_CORE_TRUNCATE_GUARDS) {
         await client.query(`alter table ${trigger.table} enable trigger ${trigger.name}`)

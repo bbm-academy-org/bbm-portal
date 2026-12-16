@@ -1,0 +1,16 @@
+/** The four roles in the owner's words, and which of them vote (spec 748). */
+import type { FinanceParticipationKind } from '@/lib/platform/db/schema/finance/finance-participation'
+
+export const FINANCE_PARTICIPATION_LABELS: Record<FinanceParticipationKind, string> = {
+  investor: 'Инвестор',
+  author: 'Автор',
+  co_author: 'Соавтор',
+  contractor: 'Исполнитель',
+}
+
+/** A contractor has no vote; the other three have (owner, 2026-12-15; EARS-1130/1131). */
+export const FINANCE_VOTING_KINDS = [
+  'investor',
+  'author',
+  'co_author',
+] as const satisfies readonly FinanceParticipationKind[]

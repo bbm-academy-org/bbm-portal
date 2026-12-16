@@ -13,6 +13,10 @@
  * project exists (EARS-338) — the second rule backed by the partial unique index
  * `finance_budget_one_live_per_project`, so a concurrent second create is the
  * same readable refusal, not a constraint name.
+ *
+ * Everything here reads and writes `direct` rows only. A `voted` row of the same
+ * table is a budget approved by vote (spec 746): it has no stored amount, it is
+ * never the overall limit, and its id is refused here.
  */
 import { and, eq, isNull } from 'drizzle-orm'
 import { z } from 'zod'
@@ -183,7 +187,13 @@ export async function getLiveBudget(actor: FinanceActor): Promise<FinanceBudgetV
     .select({ budget: financeBudget })
     .from(financeBudget)
     .innerJoin(financeProject, eq(financeProject.id, financeBudget.projectId))
-    .where(and(eq(financeProject.isFund, true), isNull(financeBudget.retiredAt)))
+    .where(
+      and(
+        eq(financeProject.isFund, true),
+        eq(financeBudget.mode, 'direct'),
+        isNull(financeBudget.retiredAt),
+      ),
+    )
   return row === undefined ? null : toView(row.budget)
 }
 
@@ -191,7 +201,13 @@ async function liveBudgetOf(tx: PlatformTx, projectId: number): Promise<FinanceB
   const [row] = await tx
     .select()
     .from(financeBudget)
-    .where(and(eq(financeBudget.projectId, projectId), isNull(financeBudget.retiredAt)))
+    .where(
+      and(
+        eq(financeBudget.projectId, projectId),
+        eq(financeBudget.mode, 'direct'),
+        isNull(financeBudget.retiredAt),
+      ),
+    )
   return row === undefined ? null : toView(row)
 }
 
@@ -202,6 +218,12 @@ async function requireLiveBudgetRow(
 ): Promise<FinanceBudgetRow> {
   const [row] = await tx.select().from(financeBudget).where(eq(financeBudget.id, id)).for('update')
   if (row === undefined) throw new FinanceRefusal(`Бюджета #${id} нет (EARS-338).`)
+  if (row.mode !== 'direct') {
+    throw new FinanceRefusal(
+      `Бюджет «${row.name}» утверждается голосованием — его нельзя ${act} как общий лимит ` +
+        '(EARS-1040).',
+    )
+  }
   if (row.retiredAt !== null) {
     throw new FinanceRefusal(
       `Бюджет «${row.name}» уже выведен из обращения — его нельзя ${act}; заведите новый ` +
@@ -232,6 +254,7 @@ function isConstraint(error: unknown, constraint: string): boolean {
 }
 
 function toView(row: FinanceBudgetRow): FinanceBudgetView {
+  if (row.limitAmount === null) throw new Error(`Budget #${row.id} has no limit of its own.`)
   return {
     id: row.id,
     projectId: row.projectId,

@@ -398,6 +398,33 @@ export type {
   UpdateFinanceBudgetInput,
 } from './budget/budgets'
 export { getBudgetReading } from './budget/reading'
+
+// ── approving a budget by vote (spec 746) ────────────────────────────────────
+export { loadBudgetFacts } from './approval/facts'
+export { evaluateBudget, evaluateProposal, votesNeeded } from './approval/result'
+export type {
+  BudgetFacts,
+  BudgetMoney,
+  BudgetResult,
+  ItemResult,
+  ProposalFacts,
+  ProposalResult,
+  RoundResult,
+} from './approval/result'
+export { APPROVAL_SETTINGS, DEFAULT_APPROVAL_SETTINGS } from './approval/settings'
+export type { ApprovalSettingName, ApprovalSettings } from './approval/settings'
+
+// ── participation roles and who may vote (spec 748) ──────────────────────────
+export {
+  changeParticipations,
+  FinanceParticipationRefusal,
+  listParticipations,
+} from './participation/participations'
+export type { ParticipationOutcome, ParticipationView } from './participation/participations'
+export { FINANCE_PARTICIPATION_LABELS } from './participation/kinds'
+export { eligibleVoters } from './participation/voters'
+export type { EligibleVoter, VotingRole } from './participation/voters'
+export type { FinanceParticipationKind } from '@/lib/platform/db/schema/finance/finance-participation'
 export type { BudgetFigure, BudgetReading } from './budget/replay'
 export { getBudgetDashboard, getFirstOperationOn } from './budget/dashboard-loader'
 export type { BudgetDashboardView } from './budget/dashboard-loader'
