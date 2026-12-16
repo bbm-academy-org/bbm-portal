@@ -669,4 +669,45 @@ test.describe('the draft board of a budget (spec 746 §A, #767)', () => {
     await page.mouse.up()
     await expect(inHand).toBeHidden()
   })
+
+  test('scenario 1: EARS-1014 — a flat area of the treemap shows its number and that it is selected', async ({
+    page,
+  }) => {
+    await createBudget(page)
+    await totalField(page).fill('1200000')
+    await totalField(page).press('Enter')
+    for (const [article, amount] of [
+      [CONTENT, '900000'],
+      [EXPERTS, '290000'],
+      [PROMOTION, '10000'],
+    ] as const) {
+      await page.getByRole('combobox', { name: 'Добавить статью' }).click()
+      await page.getByRole('option', { name: article }).click()
+      await amountField(page, article).fill(amount)
+      await amountField(page, article).press('Enter')
+    }
+    const flat = treemap(page).locator('[data-cell]').filter({ hasText: PROMOTION })
+    await expect
+      .poll(async () => (await flat.boundingBox())!.height, 'the area is a flat one')
+      .toBeLessThan(22)
+    await flat.click()
+    await expectSelected(page, PROMOTION)
+    const number = flat.getByText(/^\d+$/)
+    await expect(number).toBeVisible()
+    // «x y blur spread» of each layer: a spread is a frame all round, and it would cover the number
+    const marks = await flat.evaluate((area) =>
+      [
+        ...getComputedStyle(area, '::after').boxShadow.matchAll(
+          /(-?[\d.]+)px (-?[\d.]+)px (-?[\d.]+)px (-?[\d.]+)px/g,
+        ),
+      ]
+        .map((layer) => layer.slice(1).map(Number))
+        .filter((layer) => layer.some((length) => length !== 0)),
+    )
+    expect(marks, 'the selection is one bar at the left').toEqual([[3, 0, 0, 0]])
+    const [area, figure] = [(await flat.boundingBox())!, (await number.boundingBox())!]
+    expect(figure.x - area.x, 'the number starts after the bar').toBeGreaterThanOrEqual(3)
+    expect(figure.y, 'and is not cut above').toBeGreaterThanOrEqual(area.y)
+    expect(figure.y + figure.height, 'nor below').toBeLessThanOrEqual(area.y + area.height)
+  })
 })
