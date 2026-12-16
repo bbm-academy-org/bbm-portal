@@ -11,23 +11,24 @@ import { cn } from '@/ui/utils'
 
 import { parseAmount, undistributedOf, UNDISTRIBUTED } from '../board-view'
 
-import { useBoard, useBoardState } from './board-context'
+import { useBoard, useBoardState, useLive } from './board-context'
 
-const Figure = React.memo(function Figure({
+type FigureText = { text: string; note: string; tone?: 'warn' | 'pos' }
+
+function Figure({
   label,
   text,
   note,
   tone,
   big = false,
-}: {
-  label: string
-  text: string
-  note: string
-  tone?: 'warn' | 'pos'
-  big?: boolean
-}) {
+  ref,
+}: FigureText & { label: string; big?: boolean; ref?: React.Ref<HTMLDivElement> }) {
   return (
-    <div className={cn('flex min-w-0 flex-col gap-px', big && 'max-md:col-span-full')}>
+    <div
+      ref={ref}
+      data-tone={tone}
+      className={cn('group/figure flex min-w-0 flex-col gap-px', big && 'max-md:col-span-full')}
+    >
       <span className="text-12 text-ink-2">{label}</span>
       <Amount
         size={big ? 'xl' : 'l'}
@@ -35,41 +36,41 @@ const Figure = React.memo(function Figure({
         className={cn(
           // 36 px and its line, as the accepted draft sets its first figure.
           big ? 'h-[42px] text-4xl leading-[42px]' : 'h-8 leading-8',
-          tone === 'warn' && 'text-warn [&_span]:text-warn',
-          tone === 'pos' && 'text-pos [&_span]:text-pos',
+          'group-data-[tone=warn]/figure:text-warn group-data-[tone=warn]/figure:[&_span]:text-warn',
+          'group-data-[tone=pos]/figure:text-pos group-data-[tone=pos]/figure:[&_span]:text-pos',
         )}
       />
       <span className="text-12 text-ink-2">{note}</span>
     </div>
   )
-})
+}
 
-/** The two figures that a move between the articles and «Не распределено» changes. */
-function Distribution() {
-  const { total, money } = useBoard()
-  const rest = useBoardState(({ board }) => undistributedOf(board))
-  return (
-    <>
-      <Figure
-        big
-        label={UNDISTRIBUTED}
-        text={money.text(rest)}
-        tone={total === 0n ? undefined : rest === 0n ? 'pos' : 'warn'}
-        note={
-          total === 0n
-            ? 'Общая сумма не задана'
-            : rest === 0n
-              ? 'Все деньги разложены по статьям'
-              : `Из общей суммы ${money.text(total)}`
-        }
-      />
-      <Figure
-        label="Распределено"
-        text={money.text(total - rest)}
-        note={`${shareText(total - rest, total)} % от общей суммы`}
-      />
-    </>
+/** One of the two figures that a move between the articles and «Не распределено» changes. */
+function LiveFigure({
+  label,
+  big,
+  of,
+}: {
+  label: string
+  big?: boolean
+  of: (rest: bigint) => FigureText
+}) {
+  const { money } = useBoard()
+  const ref = React.useRef<HTMLDivElement>(null)
+  const rest = useLive(
+    ({ state }) => undistributedOf(state.board),
+    (next) => {
+      if (ref.current === null) return
+      const { text, note, tone } = of(next)
+      const [, amount, under] = ref.current.children
+      // The amount stands before its symbol, which `Amount` draws apart.
+      amount!.firstChild!.nodeValue = text.slice(0, -money.symbol.length).trimEnd()
+      under!.textContent = note
+      if (tone === undefined) delete ref.current.dataset.tone
+      else ref.current.dataset.tone = tone
+    },
   )
+  return <Figure ref={ref} label={label} big={big} {...of(rest)} />
 }
 
 /** The three figures of the draft and its total, which only the author's own act changes. */
@@ -102,7 +103,27 @@ export const KeyFigures = React.memo(function KeyFigures({
   }
   return (
     <div className="grid grid-cols-2 items-end gap-3 md:flex md:flex-wrap md:gap-x-8 min-[106.25rem]:gap-x-12">
-      <Distribution />
+      <LiveFigure
+        big
+        label={UNDISTRIBUTED}
+        of={(rest) => ({
+          text: money.text(rest),
+          tone: total === 0n ? undefined : rest === 0n ? 'pos' : 'warn',
+          note:
+            total === 0n
+              ? 'Общая сумма не задана'
+              : rest === 0n
+                ? 'Все деньги разложены по статьям'
+                : `Из общей суммы ${money.text(total)}`,
+        })}
+      />
+      <LiveFigure
+        label="Распределено"
+        of={(rest) => ({
+          text: money.text(total - rest),
+          note: `${shareText(total - rest, total)} % от общей суммы`,
+        })}
+      />
       <Figure
         label="Свободно в общем лимите"
         text={free === null ? 'нет лимита' : money.text(free)}

@@ -20,28 +20,25 @@ import { cn } from '@/ui/utils'
 
 import { amountAt, parseAmount } from '../board-view'
 
-import { useBoard, useBoardState } from './board-context'
+import { LiveText, useBoard, useBoardState } from './board-context'
 
 const placeKey = (place: Place) => String(place)
 
 /** The name gives way, the amount never: in the trigger and in the list on a phone. */
-function PlaceText({ place, live }: { place: Place; live: boolean }) {
+function PlaceText({ place }: { place: Place }) {
   const { money, nameOf } = useBoard()
-  const amount = useBoardState(({ still, board }) =>
-    amountAt(live ? board : (still ?? board), place),
-  )
   return (
     <span className="flex min-w-0" title={nameOf(place)}>
       <span className="truncate">{nameOf(place)}</span>
-      <span className="shrink-0 whitespace-pre tabular-nums"> · {money.text(amount)}</span>
+      <LiveText
+        className="shrink-0 whitespace-pre tabular-nums"
+        read={({ state }) => ` · ${money.text(amountAt(state.board, place))}`}
+      />
     </span>
   )
 }
 
-/**
- * A select of the places money can be in, each with what it holds. Its closed list is told
- * the amounts when a drag ends; the place in sight follows it.
- */
+/** A select of the places money can be in, each with what it holds. */
 export function PlaceSelect({
   id,
   value,
@@ -76,7 +73,7 @@ export function PlaceSelect({
         )}
       >
         <SelectValue>
-          <PlaceText place={value} live />
+          <PlaceText place={value} />
         </SelectValue>
       </SelectTrigger>
       <SelectContent position="popper" className="max-w-[calc(100vw-1.5rem)]">
@@ -86,7 +83,7 @@ export function PlaceSelect({
             value={placeKey(place)}
             className="*:[span]:last:min-w-0"
           >
-            <PlaceText place={place} live={false} />
+            <PlaceText place={place} />
           </SelectItem>
         ))}
       </SelectContent>
@@ -135,7 +132,7 @@ export const MoveForm = React.memo(function MoveForm({
   const usual = others[source === 'undistributed' ? 0 : 1] ?? others[0]
   const destination = to !== null && others.includes(to) ? to : usual
   const amount = parseAmount(typed, money.precision)
-  // Without an amount in it the form shows nothing that a drag changes.
+  // Without an amount in it the form shows nothing that a move changes.
   const board = useBoardState((state) => (amount === null || amount === 0n ? null : state.board))
   const empty = useBoardState((state) => amountAt(state.board, source) === 0n)
   const result =

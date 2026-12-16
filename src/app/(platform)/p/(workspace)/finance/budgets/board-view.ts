@@ -149,16 +149,6 @@ export type BoardState = {
   selected: Place | null
   /** Whom the table takes the difference from and gives it back to (EARS-1013). */
   source: Place
-  /**
-   * The board as it was when the drag began. Every position of a drag is counted from it,
-   * so the whole drag is one move, and the treemap keeps its arrangement until the drag ends.
-   */
-  still: DraftBoard | null
-  /**
-   * The same drag without the rounding to a step: the amounts as the pointer has them. Only
-   * the geometry reads it, so an edge and a thumb stand exactly under the pointer.
-   */
-  drawn: DraftBoard | null
   /** The refused entries of the rows, one for each, and of the total (EARS-1009). */
   refused: Partial<Record<LineId, Refused>>
   refusedTotal: string | null
@@ -167,9 +157,8 @@ export type BoardState = {
 }
 
 export type BoardAct =
-  | { type: 'set'; line: LineId; amount: bigint; drawn?: bigint }
-  | { type: 'edge'; left: Place; right: Place; by: bigint; drawn?: bigint }
-  | { type: 'settle' }
+  | { type: 'set'; line: LineId; amount: bigint }
+  | { type: 'edge'; left: Place; right: Place; by: bigint }
   | { type: 'move'; move: Move }
   | { type: 'undo' }
   | { type: 'total'; amount: bigint }
@@ -194,16 +183,11 @@ export function openBoard(draft: NonNullable<BudgetWire['draft']>): BoardState {
     ),
     selected: lines[0]?.id ?? null,
     source: 'undistributed',
-    still: null,
-    drawn: null,
     refused: {},
     refusedTotal: null,
     undone: false,
   }
 }
-
-/** The amounts as every width, position and area shows them. */
-export const drawnBoard = ({ drawn, board }: BoardState): DraftBoard => drawn ?? board
 
 /** A refused entry stays until its own line changes: its field still holds what was typed. */
 function changed(state: BoardState, board: DraftBoard): BoardState {
@@ -217,36 +201,14 @@ function changed(state: BoardState, board: DraftBoard): BoardState {
 export function act(state: BoardState, action: BoardAct): BoardState {
   switch (action.type) {
     case 'set': {
-      const from = state.still ?? state.board
-      const result = setLineAmount(from, action.line, action.amount, state.source)
-      if (!result.ok) return state
-      const exact =
-        action.drawn === undefined
-          ? null
-          : setLineAmount(from, action.line, action.drawn, state.source)
-      return {
-        ...changed(state, result.board),
-        still: from,
-        drawn: exact?.ok ? exact.board : null,
-        selected: action.line,
-      }
+      const result = setLineAmount(state.board, action.line, action.amount, state.source)
+      return result.ok ? { ...changed(state, result.board), selected: action.line } : state
     }
     case 'edge': {
-      const from = state.still ?? state.board
-      const result = moveMoney(from, edgeMove(from, action.left, action.right, action.by))
-      if (!result.ok) return state
-      const exact =
-        action.drawn === undefined
-          ? null
-          : moveMoney(from, edgeMove(from, action.left, action.right, action.drawn))
-      return {
-        ...changed(state, result.board),
-        still: from,
-        drawn: exact?.ok ? exact.board : null,
-      }
+      const move = edgeMove(state.board, action.left, action.right, action.by)
+      const result = moveMoney(state.board, move)
+      return result.ok ? changed(state, result.board) : state
     }
-    case 'settle':
-      return state.still === null ? state : { ...state, still: null, drawn: null }
     case 'move': {
       const result = moveMoney(state.board, action.move)
       return result.ok ? { ...changed(state, result.board), selected: action.move.to } : state
@@ -385,28 +347,19 @@ export function sliverMarks(board: DraftBoard, width: number): SliverMark[] {
 
 export type Cell = { place: Place; left: number; top: number; width: number; height: number }
 
-/** Which places stand together, strip by strip: a strip fills the shorter side of what is left. */
-export type Arrangement = readonly { places: readonly Place[]; upright: boolean }[]
-
-const areasOf = (board: DraftBoard, aspect: number) => {
-  const places: Place[] = [...board.lines.map(({ id }) => id), 'undistributed']
-  const total = Number(board.total) || 1
-  return places.map((place) => ({
-    place,
-    area: (Number(amountAt(board, place)) / total) * aspect,
-  }))
-}
-
 /**
- * A squarified treemap (Bruls, Huizing, van Wijk) as the accepted board draws it, in a box
- * `aspect` wide and 1 high, the largest first. A place without money is not in it.
+ * A squarified treemap (Bruls, Huizing, van Wijk) as the accepted board draws it: shares
+ * in percent of a box `aspect` wide and 1 high, the largest first. Empty places have none.
  */
-export function treemapArrangement(board: DraftBoard, aspect: number): Arrangement {
-  let rest = areasOf(board, aspect)
+export function treemapCells(board: DraftBoard, aspect: number): Cell[] {
+  const places: Place[] = [...board.lines.map(({ id }) => id), 'undistributed']
+  const total = Number(board.total)
+  let rest = places
+    .map((place) => ({ place, area: (Number(amountAt(board, place)) / (total || 1)) * aspect }))
     .filter(({ area }) => area > 0)
     .sort((a, b) => b.area - a.area)
-  const strips: { places: Place[]; upright: boolean }[] = []
-  let [w, h] = [aspect, 1]
+  const cells: Cell[] = []
+  let [x, y, w, h] = [0, 0, aspect, 1]
   const sumOf = (row: typeof rest) => row.reduce((sum, { area }) => sum + area, 0)
   const worst = (row: typeof rest, side: number) => {
     const depth = sumOf(row) / side
@@ -421,44 +374,12 @@ export function treemapArrangement(board: DraftBoard, aspect: number): Arrangeme
     )
       count++
     const row = rest.slice(0, count)
-    const upright = w >= h
-    strips.push({ places: row.map(({ place }) => place), upright })
-    if (upright) w -= sumOf(row) / side
-    else h -= sumOf(row) / side
-    rest = rest.slice(count)
-  }
-  return strips
-}
-
-/**
- * The areas of the treemap in percent of its box. With the arrangement of another moment the
- * areas follow their amounts and keep their neighbours, so a drag never makes them jump; a
- * place that had no money then joins the last strip.
- */
-export function treemapCells(
-  board: DraftBoard,
-  aspect: number,
-  arrangement: Arrangement = treemapArrangement(board, aspect),
-): Cell[] {
-  const areas = new Map(areasOf(board, aspect).map(({ place, area }) => [place, area]))
-  const known = new Set(arrangement.flatMap(({ places }) => places))
-  const late = [...areas.keys()].filter((place) => !known.has(place))
-  const strips = arrangement.map((strip, index) =>
-    index === arrangement.length - 1 ? { ...strip, places: [...strip.places, ...late] } : strip,
-  )
-  const cells: Cell[] = []
-  let [x, y, w, h] = [0, 0, aspect, 1]
-  for (const { places, upright } of strips) {
-    const sum = places.reduce<number>((all, place) => all + (areas.get(place) ?? 0), 0)
-    const depth = sum / (upright ? h : w)
-    if (!(sum > 0)) continue
+    const depth = sumOf(row) / side
     let offset = 0
-    for (const place of places) {
-      const length = (areas.get(place) ?? 0) / depth
-      if (length <= 0) continue
-      const [left, top, width, height] = upright
-        ? [x, y + offset, depth, length]
-        : [x + offset, y, length, depth]
+    for (const { place, area } of row) {
+      const length = area / depth
+      const [left, top, width, height] =
+        w >= h ? [x, y + offset, depth, length] : [x + offset, y, length, depth]
       cells.push({
         place,
         left: (left / aspect) * 100,
@@ -468,8 +389,9 @@ export function treemapCells(
       })
       offset += length
     }
-    if (upright) [x, w] = [x + depth, w - depth]
+    if (w >= h) [x, w] = [x + depth, w - depth]
     else [y, h] = [y + depth, h - depth]
+    rest = rest.slice(count)
   }
   return cells
 }

@@ -12,7 +12,7 @@ import { cn } from '@/ui/utils'
 import { RESERVE, undistributedOf, UNDISTRIBUTED } from '../board-view'
 
 import { ArticleCell, FieldCell, SliderCell, SpendingCell } from './article-cells'
-import { useBoard, useBoardState } from './board-context'
+import { LiveText, useBoard, useBoardState, type Live } from './board-context'
 import { PlaceSelect } from './MoveForm'
 import { MoveLine } from './MoveLine'
 
@@ -231,11 +231,13 @@ function SliderHead() {
 
 function FooterText({ kind }: { kind: 'distributed' | 'amount' | 'share' }) {
   const { total, money } = useBoard()
-  const rest = useBoardState(({ board }) => undistributedOf(board))
-  const text = {
-    distributed: `Распределено ${money.text(total - rest)}`,
-    amount: money.text(rest),
-    share: `${shareText(rest, total)} %`,
-  }[kind]
-  return <span className="tabular-nums">{text}</span>
+  const read = ({ state }: Live) => {
+    const rest = undistributedOf(state.board)
+    return {
+      distributed: `Распределено ${money.text(total - rest)}`,
+      amount: money.text(rest),
+      share: `${shareText(rest, total)} %`,
+    }[kind]
+  }
+  return <LiveText className="tabular-nums" read={read} />
 }

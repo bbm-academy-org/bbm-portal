@@ -14,27 +14,27 @@ import { articleWarning } from '@/lib/finance/approval/warnings'
 import { Amount } from '@/ui/amount'
 import { Button } from '@/ui/button'
 import { Input } from '@/ui/input'
-import { Slider, SliderInput, SliderReach, SliderReadout } from '@/ui/slider'
+import { Slider, SliderInput, SliderReadout, type SliderHandle } from '@/ui/slider'
 import { cn } from '@/ui/utils'
 
 import {
   amountAt,
   askedOf,
   countedOf,
-  drawnBoard,
   spendingText,
   UNDISTRIBUTED,
-  widthOf,
   type Refused,
 } from '../board-view'
 
-import { useBoard, useBoardState } from './board-context'
+import { MONEY_SPACE } from '../../reports/budget/budget-view'
+
+import { LiveText, useBoard, useBoardState, useLive, usePainter } from './board-context'
 
 /** Quiet until its row is in hand; always there on a touch screen. */
 const ON_ROW = 'md:opacity-0 md:group-focus-within/line:opacity-100 md:group-hover/line:opacity-100'
 
-// Each cell is remembered by its line and reads what it shows itself: a drag renders the two
-// rows whose money it moves, and a new selection none of the cells but the names.
+// Each cell is remembered by its line and reads what it shows itself: a move renders the two
+// rows whose money it moves, a new selection only the names, and a drag nothing at all.
 export const ArticleCell = React.memo(function ArticleCell({ line }: { line: LineId }) {
   const selected = useBoardState((state) => state.selected === line)
   const saved = useBoardState(({ notes }) => notes[line])
@@ -128,28 +128,25 @@ export const ArticleCell = React.memo(function ArticleCell({ line }: { line: Lin
   )
 })
 
-/**
- * How far the slider of a row can go: its amount and what the source holds. In a drag that is
- * the only thing the rows out of hand show anew, so it is drawn apart from them.
- */
-function ReachBar({ line }: { line: LineId }) {
-  const { total } = useBoard()
-  const from = useBoardState((state) => widthOf(amountAt(drawnBoard(state), line), total))
-  const to = useBoardState((state) =>
-    widthOf(reachOf(drawnBoard(state), line, state.source), total),
-  )
-  return <SliderReach from={from} to={to} />
-}
-
 /** On a thin bar the light fills of the areas would not be seen: it has the mark's colour. */
 const BAR = '[--slider-fill:var(--article-mark)]'
 
 export const SliderCell = React.memo(function SliderCell({ line }: { line: LineId }) {
-  const { drag, send, total, mayEdit, money, step, pointerStep, nameOf, spendingOf } = useBoard()
+  const { drag, drop, send, total, mayEdit, money, step, pointerStep, nameOf, spendingOf } =
+    useBoard()
   const amount = useBoardState(({ board }) => amountAt(board, line))
-  const drawn = useBoardState((state) => amountAt(drawnBoard(state), line))
-  // What a row and the source hold together, no drag of this row changes.
-  const reach = useBoardState(({ still, board, source }) => reachOf(still ?? board, line, source))
+  const reach = useBoardState(({ board, source }) => reachOf(board, line, source))
+  const slider = React.useRef<SliderHandle>(null)
+  usePainter((live) =>
+    slider.current?.paint(
+      live === null
+        ? null
+        : {
+            value: amountAt(live.exact, line),
+            reach: reachOf(live.exact, line, live.state.source),
+          },
+    ),
+  )
   const spending = spendingOf(line)
   const counted = spending === null ? 0n : countedOf(spending)
   if (!mayEdit) {
@@ -161,26 +158,24 @@ export const SliderCell = React.memo(function SliderCell({ line }: { line: LineI
   }
   return (
     <Slider
+      ref={slider}
       label={nameOf(line)}
       valueText={`${money.text(amount)}, ${shareText(amount, total)} %`}
       value={amount}
-      drawn={drawn}
       max={total}
       step={step}
       pointerStep={pointerStep}
       reach={reach}
-      reachBar={<ReachBar line={line} />}
       mark={
         counted > 0n
           ? { value: counted, title: `Потрачено и обещано: ${money.text(counted)}` }
           : undefined
       }
-      onValueChange={(value, pointer) =>
-        pointer === undefined
-          ? send({ type: 'set', line, amount: value })
-          : drag({ type: 'set', line, amount: value, drawn: pointer })
+      onDrag={(value, exact) =>
+        drag({ type: 'set', line, amount: value }, { type: 'set', line, amount: exact })
       }
-      onValueCommit={() => send({ type: 'settle' })}
+      onDragCancel={drop}
+      onValueChange={(value) => send({ type: 'set', line, amount: value })}
       className={cn(
         'h-8 max-md:h-9 max-md:[&_[data-slot=slider-thumb]]:size-6 max-md:[&_[data-slot=slider-track]]:mx-3',
         BAR,
@@ -197,12 +192,22 @@ export const FieldCell = React.memo(function FieldCell({
   kind: 'amount' | 'share'
 }) {
   const { store, send, total, mayEdit, money, nameOf } = useBoard()
-  const amount = useBoardState(({ board }) => amountAt(board, line))
+  const input = React.useRef<HTMLInputElement>(null)
   const entry = useBoardState(({ refused }) => refused[line])
-  const shown = kind === 'amount' ? money.field(amount) : shareText(amount, total)
+  const own = entry?.field === kind ? entry : undefined
+  const shown = useLive(
+    ({ state }) => {
+      const now = amountAt(state.board, line)
+      return kind === 'amount' ? money.field(now) : shareText(now, total)
+    },
+    (next) => {
+      // A refused text stays in its field until the drag that answers it is done.
+      if (input.current !== null) input.current.value = own?.typed ?? next
+    },
+  )
   if (!mayEdit) {
     return kind === 'amount' ? (
-      <Amount size="s" text={money.text(amount)} className="leading-8" />
+      <Amount size="s" text={`${shown}${MONEY_SPACE}${money.symbol}`} className="leading-8" />
     ) : (
       <span className="leading-8 tabular-nums">{shown} %</span>
     )
@@ -213,16 +218,15 @@ export const FieldCell = React.memo(function FieldCell({
     const asked = askedOf(entry, board.total, money.precision)
     if (asked !== null && setLineAmount(board, line, asked, source).ok) {
       send({ type: 'set', line, amount: asked })
-      send({ type: 'settle' })
       send({ type: 'refuse', line, refused: null })
     } else {
       send({ type: 'refuse', line, refused: entry })
     }
   }
-  const own = entry?.field === kind ? entry : undefined
   return (
     <>
       <SliderInput
+        inputRef={input}
         label={`${kind === 'amount' ? 'Сумма' : 'Процент'}: ${nameOf(line)}`}
         value={shown}
         refused={own?.typed}
@@ -310,8 +314,14 @@ export const SpendingCell = React.memo(function SpendingCell({ line }: { line: L
       <div>обещано {spendingText(spending.promised, money)}</div>
       {warning !== null && (
         <div className="mt-0.5 font-medium text-warn">
-          Не хватает {warning.atLeast ? 'не меньше ' : ''}
-          {money.text(warning.excess)}
+          <LiveText
+            read={({ state }) => {
+              const now = articleWarning(amountAt(state.board, line), spending)
+              return now === null
+                ? ''
+                : `Не хватает ${now.atLeast ? 'не меньше ' : ''}${money.text(now.excess)}`
+            }}
+          />
         </div>
       )}
     </div>

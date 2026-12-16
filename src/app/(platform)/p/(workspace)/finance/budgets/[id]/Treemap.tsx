@@ -6,7 +6,7 @@ import { shareText } from '@/lib/finance/approval/moves'
 import { Panel } from '@/ui/panel'
 import { cn } from '@/ui/utils'
 
-import { amountAt, drawnBoard, treemapArrangement, treemapCells, type Cell } from '../board-view'
+import { amountAt, treemapCells, type Cell } from '../board-view'
 
 import { CHOSEN, FILL, FOCUS_ON_FILL, useBoard, useBoardState } from './board-context'
 import { HATCH } from './Ribbon'
@@ -40,15 +40,14 @@ const CELL_SHARE = cn(
   '[@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:hidden!',
 )
 
-/** Where most of the money goes: read and selected, never changed here (EARS-1014). */
+/**
+ * Where most of the money goes: read and selected, never changed here (EARS-1014). It stands
+ * still during a drag, and the areas go to their new places once, when the pointer is let go.
+ */
 export const Treemap = React.memo(function Treemap({ className }: { className?: string }) {
   const { lines, nameOf } = useBoard()
-  // The arrangement is that of the last settled amounts: while a drag goes on the areas follow
-  // it in their places, and they are put in order anew when it ends.
-  const settled = useBoardState(({ still, board }) => still ?? board)
-  const arrangement = React.useMemo(() => treemapArrangement(settled, ASPECT), [settled])
-  const cells = treemapCells(useBoardState(drawnBoard), ASPECT, arrangement)
-  const dragging = useBoardState(({ still }) => still !== null)
+  const board = useBoardState((state) => state.board)
+  const cells = React.useMemo(() => treemapCells(board, ASPECT), [board])
   const empty = useBoardState(({ board }) =>
     lines
       .filter((line) => amountAt(board, line) === 0n)
@@ -65,16 +64,7 @@ export const Treemap = React.memo(function Treemap({ className }: { className?: 
       {cells.length === 0 ? (
         <p className="text-13 text-ink-2">Пока показывать нечего: общая сумма не задана.</p>
       ) : (
-        <div
-          className={cn(
-            'relative aspect-[1.25] max-w-[560px] overflow-hidden',
-            // After a drag and after a typed amount the areas go to their new places; under a
-            // pointer an animation would only lag behind it.
-            !dragging &&
-              '*:transition-[left,top,width,height] *:duration-200 motion-reduce:*:transition-none',
-          )}
-          data-treemap
-        >
+        <div className="relative aspect-[1.25] max-w-[560px] overflow-hidden" data-treemap>
           {cells.map((cell) => (
             <Area key={cell.place} {...cell} />
           ))}
@@ -110,7 +100,7 @@ const Area = React.memo(function Area({ place, left, top, width, height }: Cell)
         ...(!free && colourOf(place)),
       }}
       className={cn(
-        'absolute [container-type:size] overflow-hidden border-r-2 border-b-2 border-panel text-left text-13 leading-[17px] text-ink-1 focus-visible:z-2',
+        'absolute [container-type:size] overflow-hidden border-r-2 border-b-2 border-panel text-left text-13 leading-[17px] text-ink-1 transition-[left,top,width,height] duration-200 focus-visible:z-2 motion-reduce:transition-none',
         free
           ? cn(HATCH, 'shadow-[inset_0_0_0_1px_var(--line-strong)]')
           : cn(FILL, 'hover:bg-(--article-on) active:bg-(--article-line)'),

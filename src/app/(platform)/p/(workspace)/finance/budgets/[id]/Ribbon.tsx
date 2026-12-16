@@ -6,14 +6,25 @@ import {
   edgeMove,
   pointedAt,
   shareText,
+  type DraftBoard,
   type LineId,
   type Place,
 } from '@/lib/finance/approval/moves'
 import { cn } from '@/ui/utils'
 
-import { amountAt, drawnBoard, sliverMarks, widthOf } from '../board-view'
+import { amountAt, sliverMarks, widthOf } from '../board-view'
 
-import { CHOSEN, FILL, FOCUS_ON_FILL, useBoard, useBoardState } from './board-context'
+import {
+  CHOSEN,
+  FILL,
+  FOCUS_ON_FILL,
+  LiveText,
+  useBoard,
+  useBoardState,
+  useLive,
+  usePainter,
+  type Live,
+} from './board-context'
 
 export const HATCH =
   'bg-[repeating-linear-gradient(135deg,var(--bg-panel)_0_6px,var(--bg-sunken)_6px_12px)]'
@@ -51,12 +62,8 @@ export const Ribbon = React.memo(function Ribbon() {
   // An edge in hand keeps both neighbours in the bar also when one of them is emptied:
   // otherwise the edge would disappear from under the pointer or the focus.
   const [held, setHeld] = React.useState<readonly [Place, Place] | null>(null)
-  const filled = useBoardState(({ board, drawn }) =>
-    lines
-      .filter((line) =>
-        [board, drawn].some((amounts) => amounts !== null && amountAt(amounts, line) > 0n),
-      )
-      .join(),
+  const filled = useBoardState(({ board }) =>
+    lines.filter((line) => amountAt(board, line) > 0n).join(),
   ).split(',')
   const places: Place[] = lines.filter(
     (line) => filled.includes(String(line)) || (mayEdit && held?.includes(line)),
@@ -65,9 +72,9 @@ export const Ribbon = React.memo(function Ribbon() {
 
   return (
     <div>
-      <div className="relative h-[120px] md:h-[152px] min-[106.25rem]:h-[168px]">
+      <div className="relative h-[120px] contain-layout contain-size md:h-[152px] min-[106.25rem]:h-[168px]">
         <div ref={bar} className="flex h-full overflow-hidden rounded-lg">
-          {places.map((place) => (
+          {[...lines, 'undistributed' as const].map((place) => (
             <Segment key={place} place={place} />
           ))}
         </div>
@@ -91,23 +98,42 @@ export const Ribbon = React.memo(function Ribbon() {
 
 const Segment = React.memo(function Segment({ place }: { place: Place }) {
   const { send, total, money, nameOf, numberOf, colourOf } = useBoard()
+  const ref = React.useRef<HTMLButtonElement>(null)
   const amount = useBoardState(({ board }) => amountAt(board, place))
-  const drawn = useBoardState((state) => amountAt(drawnBoard(state), place))
   const on = useBoardState(({ selected }) => selected === place)
+  // A place without money has no segment, but it is there for a drag that gives it some.
+  const style = (width: number) => ({
+    width: `${width}%`,
+    display: width === 0 ? 'none' : 'block',
+  })
+  const width = useLive(
+    ({ exact }) => widthOf(amountAt(exact, place), total),
+    (next) => Object.assign(ref.current?.style ?? {}, style(next)),
+  )
   const free = place === 'undistributed'
+  const amountClass = (from: string) =>
+    cn(
+      'hidden font-medium tabular-nums',
+      free ? 'rounded-sm bg-panel px-1 @min-[164px]:block' : from,
+    )
+  const amountOf = ({ state }: Live) => money.text(amountAt(state.board, place))
+  const room = useLive(
+    (live) => amountRoom(amountOf(live)),
+    (next) => ref.current?.querySelector('[data-amount]')?.setAttribute('class', amountClass(next)),
+  )
   const text = money.text(amount)
   const share = `${shareText(amount, total)} %`
-  if (free && amount === 0n && drawn === 0n) return null
   return (
     // primitives-first-ok: a segment of the bar, sized by its amount; the kit button has its own size and padding
     <button
+      ref={ref}
       type="button"
       data-segment={place}
       aria-pressed={on}
       aria-label={`${nameOf(place)}: ${text}, ${share}`}
       title={`${nameOf(place)}: ${text}`}
       onClick={() => send({ type: 'select', place })}
-      style={{ width: `${widthOf(drawn, total)}%`, ...(!free && colourOf(place)) }}
+      style={{ ...style(width), ...(!free && colourOf(place)) }}
       className={cn(
         '@container relative h-full min-w-0 flex-none overflow-hidden border-r-2 border-panel text-left text-13 text-ink-1 focus-visible:z-1 md:text-14',
         free
@@ -128,22 +154,14 @@ const Segment = React.memo(function Segment({ place }: { place: Place }) {
           <span className="hidden text-12 text-ink-2 @min-[11px]:block">{numberOf(place)}</span>
         )}
         <span className={free ? FREE_NAME : SEGMENT_NAME}>{nameOf(place)}</span>
-        <span
-          className={cn(
-            'hidden font-medium tabular-nums',
-            free ? 'rounded-sm bg-panel px-1 @min-[164px]:block' : amountRoom(text),
-          )}
-        >
-          {text}
-        </span>
-        <span
+        <LiveText data-amount="" className={amountClass(room)} read={amountOf} />
+        <LiveText
           className={cn(
             'hidden text-12 tabular-nums',
             free ? 'rounded-sm bg-panel px-1 @min-[154px]:block' : '@min-[84px]:block',
           )}
-        >
-          {share}
-        </span>
+          read={({ state }) => `${shareText(amountAt(state.board, place), total)} %`}
+        />
       </span>
     </button>
   )
@@ -152,8 +170,8 @@ const Segment = React.memo(function Segment({ place }: { place: Place }) {
 /** The numbers of the segments too narrow for one. Their line is always there: an article
  *  turned into a sliver by a drag must not push the table. */
 function Slivers({ bar }: { bar: React.RefObject<HTMLDivElement | null> }) {
-  const { nameOf, numberOf, colourOf } = useBoard()
-  const board = useBoardState(drawnBoard)
+  const { lines, nameOf, numberOf, colourOf } = useBoard()
+  const board = useBoardState((state) => state.board)
   const selected = useBoardState((state) => state.selected)
   const [width, setWidth] = React.useState(0)
   React.useEffect(() => {
@@ -161,26 +179,49 @@ function Slivers({ bar }: { bar: React.RefObject<HTMLDivElement | null> }) {
     if (bar.current !== null) observer.observe(bar.current)
     return () => observer.disconnect()
   }, [bar])
-  const marks = sliverMarks(board, width)
+  const ref = React.useRef<HTMLDivElement>(null)
+  // All the marks are there, those of the wide segments hidden. Where they stand is written
+  // here and nowhere else, for a drag and for the settled board alike.
+  const put = (amounts: DraftBoard) => {
+    const marks = new Map(sliverMarks(amounts, width).map((mark) => [mark.place, mark]))
+    const leaders = ref.current?.querySelectorAll('line') ?? []
+    const numbers = ref.current?.querySelectorAll('span') ?? []
+    for (const [index, line] of lines.entries()) {
+      const mark = marks.get(line)
+      const [leader, number] = [leaders[index], numbers[index]]
+      if (leader === undefined || number === undefined) continue
+      leader.style.display = number.style.display = mark === undefined ? 'none' : ''
+      if (mark === undefined) continue
+      leader.setAttribute('x1', String(mark.under))
+      leader.setAttribute('x2', String(mark.at))
+      number.style.left = `${mark.at}px`
+    }
+  }
+  React.useLayoutEffect(() => put(board))
+  usePainter((live) => put(live?.exact ?? board))
   return (
-    <div aria-hidden className="relative mt-0.5 h-[22px] text-11 leading-4 text-ink-2 tabular-nums">
+    <div
+      ref={ref}
+      aria-hidden
+      className="relative mt-0.5 h-[22px] text-11 leading-4 text-ink-2 tabular-nums contain-layout contain-size"
+    >
       <svg className="absolute inset-x-0 top-0 h-1.5 w-full overflow-visible stroke-ink-3">
-        {marks.map(({ place, at, under }) => (
-          <line key={place} x1={under} y1={0} x2={at} y2={6} />
+        {lines.map((line) => (
+          <line key={line} y1={0} y2={6} />
         ))}
       </svg>
-      {marks.map(({ place, at }) => (
+      {lines.map((line) => (
         <span
-          key={place}
-          data-sliver={place}
-          title={nameOf(place)}
-          style={{ left: at, ...colourOf(place) }}
+          key={line}
+          data-sliver={line}
+          title={nameOf(line)}
+          style={colourOf(line)}
           className={cn(
             'absolute top-1.5 -translate-x-1/2 rounded-[2px] bg-(--article-on) px-px text-ink-1',
-            selected === place && 'font-semibold ring-2 ring-brand',
+            selected === line && 'font-semibold ring-2 ring-brand',
           )}
         >
-          {numberOf(place)}
+          {numberOf(line)}
         </span>
       ))}
     </div>
@@ -202,19 +243,25 @@ const Edge = React.memo(function Edge({
   bar: React.RefObject<HTMLDivElement | null>
   onHold: (edge: readonly [Place, Place] | null) => void
 }) {
-  const { store, send, drag, lines, total, money, step, pointerStep, nameOf } = useBoard()
+  const { store, send, drag, drop, lines, total, money, step, pointerStep, nameOf } = useBoard()
+  const ref = React.useRef<HTMLDivElement>(null)
   const before = useBoardState(({ board }) => amountAt(board, left))
   const after = useBoardState(({ board }) => amountAt(board, right))
-  const upToHere = useBoardState((state) =>
-    lines
-      .slice(0, lines.indexOf(left as LineId) + 1)
-      .reduce((sum, line) => sum + amountAt(drawnBoard(state), line), 0n),
+  const at = useLive(
+    ({ exact }) =>
+      widthOf(
+        lines
+          .slice(0, lines.indexOf(left as LineId) + 1)
+          .reduce((sum, line) => sum + amountAt(exact, line), 0n),
+        total,
+      ),
+    (next) => {
+      if (ref.current !== null) ref.current.style.left = `${next}%`
+    },
   )
   const nearLeft = useBoardState(({ selected }) => selected === left)
   const nearRight = useBoardState(({ selected }) => selected === right)
   const unit = 10 ** money.precision
-  const stop = React.useRef<(() => void) | null>(null)
-  React.useEffect(() => () => stop.current?.(), [])
 
   const onKeyDown = (event: React.KeyboardEvent) => {
     if (event.altKey || event.ctrlKey || event.metaKey) return
@@ -233,42 +280,55 @@ const Edge = React.memo(function Edge({
     const move = edgeMove(store.get().board, left, right, by)
     if (move.amount === 0n) return
     send({ type: 'edge', left, right, by })
-    send({ type: 'settle' })
   }
 
+  // The pointer that is down: the scale and how far the edge can go, read once.
+  const hand = React.useRef<{
+    pointer: number
+    from: number
+    width: number
+    grid: bigint
+    least: bigint
+    most: bigint
+    by: bigint
+  } | null>(null)
   const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return
     event.preventDefault()
     event.currentTarget.focus()
-    const from = event.clientX
-    const pointer = event.pointerId
+    // The cursor and the look of the edge stay its own also where the pointer is off it.
+    event.currentTarget.setPointerCapture(event.pointerId)
     const width = bar.current?.clientWidth || 1
     const { board } = store.get()
-    const [least, most] = [-amountAt(board, left), amountAt(board, right)]
-    const grid = pointerStep(width)
-    // The cursor and the look of the edge stay its own also where the pointer is off it.
-    event.currentTarget.setPointerCapture?.(pointer)
-    const move = (moved: PointerEvent) => {
-      if (moved.pointerId !== pointer) return
-      const drawn = BigInt(Math.round(((moved.clientX - from) / width) * Number(total)))
-      drag({ type: 'edge', left, right, by: pointedAt(drawn, grid, least, most), drawn })
+    hand.current = {
+      pointer: event.pointerId,
+      from: event.clientX,
+      width,
+      grid: pointerStep(width),
+      least: -amountAt(board, left),
+      most: amountAt(board, right),
+      by: 0n,
     }
-    const end = (ended?: PointerEvent) => {
-      if (ended !== undefined && ended.pointerId !== pointer) return
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', end)
-      window.removeEventListener('pointercancel', end)
-      stop.current = null
-      send({ type: 'settle' })
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', end)
-    window.addEventListener('pointercancel', end)
-    stop.current = () => end()
+  }
+  const onPointerMove = (event: React.PointerEvent) => {
+    const { current } = hand
+    if (current === null || event.pointerId !== current.pointer) return
+    const gone = (event.clientX - current.from) / current.width
+    const exact = BigInt(Math.round(gone * Number(total)))
+    current.by = pointedAt(exact, current.grid, current.least, current.most)
+    drag({ type: 'edge', left, right, by: current.by }, { type: 'edge', left, right, by: exact })
+  }
+  const onPointerEnd = (event: React.PointerEvent, made: boolean) => {
+    if (hand.current === null || event.pointerId !== hand.current.pointer) return
+    const { by } = hand.current
+    hand.current = null
+    if (made && by !== 0n) send({ type: 'edge', left, right, by })
+    else drop()
   }
 
   return (
     <div
+      ref={ref}
       role="slider"
       tabIndex={0}
       data-edge={`${left}|${right}`}
@@ -281,7 +341,11 @@ const Edge = React.memo(function Edge({
       onBlur={() => onHold(null)}
       onKeyDown={onKeyDown}
       onPointerDown={onPointerDown}
-      style={{ left: `${widthOf(upToHere, total)}%` }}
+      onPointerMove={onPointerMove}
+      onPointerUp={(event) => onPointerEnd(event, true)}
+      onPointerCancel={(event) => onPointerEnd(event, false)}
+      onLostPointerCapture={(event) => onPointerEnd(event, true)}
+      style={{ left: `${at}%` }}
       className={cn(
         'group/edge absolute inset-y-0 z-2 -ml-[13px] w-6 cursor-ew-resize touch-none place-items-center outline-none',
         // On a phone only the edges of the selected article, one above the other.

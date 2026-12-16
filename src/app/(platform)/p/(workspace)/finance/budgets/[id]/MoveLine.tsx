@@ -2,10 +2,62 @@
 
 import React from 'react'
 
-import { amountAt, shortageText, undoLastMove, type MoveSide } from '@/lib/finance/approval/moves'
+import {
+  amountAt,
+  shortageText,
+  undoLastMove,
+  type DraftBoard,
+  type MoveSide,
+} from '@/lib/finance/approval/moves'
 import { Button } from '@/ui/button'
 
-import { useBoard, useBoardState } from './board-context'
+import { LiveText, useBoard, useBoardState, useLive, type Live } from './board-context'
+
+/** One side of the last move: its place, how much there was and how much there is. */
+export function MoveSideText({
+  side,
+  onlyInHand = false,
+}: {
+  side: 'from' | 'to'
+  onlyInHand?: boolean
+}) {
+  const { money, nameOf } = useBoard()
+  const text = (say: (side: MoveSide) => string) => (live: Live) => {
+    const { board } = live.state
+    const shown = board.lastMove !== null && !isOutdated(board) && (live.inHand || !onlyInHand)
+    return shown ? say(board.lastMove!.sides[side]) : ''
+  }
+  return (
+    <span className="flex min-w-0">
+      <LiveText className="truncate" read={text(({ place }) => nameOf(place))} />
+      <LiveText
+        className="shrink-0 whitespace-pre"
+        read={text(({ before }) => `: ${money.field(before)} → `)}
+      />
+      <LiveText
+        className="shrink-0 font-medium whitespace-pre"
+        read={text(({ after }) => money.text(after))}
+      />
+    </span>
+  )
+}
+
+/**
+ * A new total or a removed line changes «Не распределено» with no move: the amounts of the
+ * move are history then, and only what its undo would do is still true.
+ */
+function isOutdated(board: DraftBoard): boolean {
+  return (
+    board.lastMove !== null &&
+    [board.lastMove.sides.from, board.lastMove.sides.to].some(
+      ({ place, after }) => amountAt(board, place) !== after,
+    )
+  )
+}
+
+/** Whether both sides are still true and the undo can still be made: then they are shown. */
+const isShown = (board: DraftBoard) =>
+  board.lastMove !== null && !isOutdated(board) && undoLastMove(board)?.ok === true
 
 /**
  * The last move, whichever control made it: both sides before and after (EARS-1007), and
@@ -16,16 +68,17 @@ import { useBoard, useBoardState } from './board-context'
 export function MoveLine() {
   const { send, money, nameOf } = useBoard()
   const board = useBoardState((state) => state.board)
-  const still = useBoardState((state) => state.still)
   const undone = useBoardState((state) => state.undone)
   const { lastMove } = board
-  // A new total or a removed line changes «Не распределено» with no move: the amounts of the
-  // move are history then, and only what its undo would do is still true.
-  const outdated =
-    lastMove !== null &&
-    [lastMove.sides.from, lastMove.sides.to].some(
-      ({ place, after }) => amountAt(board, place) !== after,
-    )
+  const other = React.useRef<HTMLDivElement>(null)
+  const sides = React.useRef<HTMLDivElement>(null)
+  const shown = useLive(
+    ({ state }) => isShown(state.board),
+    (next) => {
+      other.current?.toggleAttribute('hidden', next)
+      sides.current?.toggleAttribute('hidden', !next)
+    },
+  )
   // The side that received the money may hold less of it by now.
   const back = undoLastMove(board)
   const lost =
@@ -33,9 +86,9 @@ export function MoveLine() {
       ? null
       : shortageText(back.shortage, { name: nameOf, money: money.text }).message
 
-  // Heard once, when the move has settled: a drag in progress says nothing.
+  // Heard once, when the move is made: a drag in progress says nothing.
   let heard = ''
-  if (still === null && lastMove !== null && !outdated) {
+  if (lastMove !== null && !isOutdated(board)) {
     const said = ({ place, before, after }: MoveSide) =>
       `${nameOf(place)}: было ${money.text(before)}, стало ${money.text(after)}.`
     const { from, to } = lastMove.sides
@@ -52,44 +105,44 @@ export function MoveLine() {
       <p role="status" className="sr-only">
         {heard}
       </p>
-      {lastMove === null ? (
-        <p aria-hidden={undone || undefined} className="min-w-0 text-ink-2">
-          {undone
-            ? 'Перемещение отменено'
-            : 'Двигайте ползунок, вводите сумму или процент: здесь будет видно, сколько было и сколько стало'}
-        </p>
-      ) : lost !== null ? (
-        <p id={lostId} className="min-w-0">
-          Вернуть {money.text(lastMove.amount)} в «{nameOf(lastMove.from)}» уже нельзя. {lost}
-        </p>
-      ) : outdated ? (
-        <p className="min-w-0">
-          Можно вернуть <span className="font-medium">{money.text(lastMove.amount)}</span>: из «
-          {nameOf(lastMove.to)}» в «{nameOf(lastMove.from)}»
-        </p>
-      ) : (
-        <div
-          aria-hidden
-          className="flex min-w-0 flex-col gap-x-4 min-[150rem]:flex-row min-[150rem]:items-baseline"
-        >
-          <span className="shrink-0 truncate text-ink-2">
-            Последнее перемещение:{' '}
-            <span className="font-medium text-ink-1">{money.text(lastMove.amount)}</span>
-          </span>
-          <div className="flex min-w-0 flex-col gap-x-4 md:flex-row">
-            {[lastMove.sides.from, lastMove.sides.to].map(({ place, before, after }, index) => (
-              <span key={index} className="flex min-w-0">
-                <span className="truncate" title={nameOf(place)}>
-                  {nameOf(place)}
-                </span>
-                <span className="shrink-0 whitespace-pre">
-                  : {money.field(before)} → <span className="font-medium">{money.text(after)}</span>
-                </span>
-              </span>
-            ))}
-          </div>
+      <div ref={other} hidden={shown} className="min-w-0">
+        {lastMove === null ? (
+          <p aria-hidden={undone || undefined} className="text-ink-2">
+            {undone
+              ? 'Перемещение отменено'
+              : 'Двигайте ползунок, вводите сумму или процент: здесь будет видно, сколько было и сколько стало'}
+          </p>
+        ) : lost !== null ? (
+          <p id={lostId}>
+            Вернуть {money.text(lastMove.amount)} в «{nameOf(lastMove.from)}» уже нельзя. {lost}
+          </p>
+        ) : shown ? null : (
+          <p>
+            Можно вернуть <span className="font-medium">{money.text(lastMove.amount)}</span>: из «
+            {nameOf(lastMove.to)}» в «{nameOf(lastMove.from)}»
+          </p>
+        )}
+      </div>
+      <div
+        ref={sides}
+        hidden={!shown}
+        aria-hidden
+        className="flex min-w-0 flex-col gap-x-4 min-[150rem]:flex-row min-[150rem]:items-baseline"
+      >
+        <span className="shrink-0 truncate text-ink-2">
+          Последнее перемещение:{' '}
+          <LiveText
+            className="font-medium text-ink-1"
+            read={({ state }) =>
+              isShown(state.board) ? money.text(state.board.lastMove!.amount) : ''
+            }
+          />
+        </span>
+        <div className="flex min-w-0 flex-col gap-x-4 md:flex-row">
+          <MoveSideText side="from" />
+          <MoveSideText side="to" />
         </div>
-      )}
+      </div>
       {/* Not `disabled`: the focus of the keyboard stays on it after the undo. */}
       {(lastMove !== null || undone) && (
         <Button

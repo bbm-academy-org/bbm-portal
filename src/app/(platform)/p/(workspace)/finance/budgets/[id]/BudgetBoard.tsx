@@ -9,7 +9,6 @@ import { Alert, AlertDescription, AlertTitle } from '@/ui/alert'
 import { Button } from '@/ui/button'
 import { KpiChip } from '@/ui/kpi-tile'
 import { Toaster } from '@/ui/sonner'
-import { cn } from '@/ui/utils'
 
 import { PageBody, PageHead } from '../../PageHead'
 import {
@@ -36,12 +35,14 @@ import {
   createBoardStore,
   useBoard,
   useBoardState,
+  useLive,
   useStoreState,
   type Board,
 } from './board-context'
 import { AppointAuthor, DeleteDraft } from './BudgetActs'
 import { KeyFigures } from './KeyFigures'
 import { MoveForm } from './MoveForm'
+import { MoveSideText } from './MoveLine'
 import { OutsideSpending } from './OutsideSpending'
 import { Ribbon } from './Ribbon'
 import { Treemap } from './Treemap'
@@ -140,30 +141,30 @@ function ribbonHint({ board }: Pick<BoardState, 'board'>, mayEdit: boolean): str
  * both its sides stand here, in the two lines of the hint: nothing moves under the finger.
  */
 function RibbonHint() {
-  const { mayEdit, money, nameOf } = useBoard()
+  const { mayEdit } = useBoard()
   const hint = useBoardState((state) => ribbonHint(state, mayEdit))
-  const sides = useBoardState(({ still, board }) =>
-    still === null || board.lastMove === null ? null : board.lastMove.sides,
+  const usual = React.useRef<HTMLSpanElement>(null)
+  const sides = React.useRef<HTMLSpanElement>(null)
+  useLive(
+    ({ state, inHand }) => inHand && state.board.lastMove !== null,
+    (inHand) => {
+      usual.current?.classList.toggle('max-md:invisible', inHand)
+      sides.current?.toggleAttribute('hidden', !inHand)
+    },
   )
   return (
     <span className="relative text-13 text-ink-2 max-md:min-h-10 max-md:w-full">
-      <span className={cn(sides !== null && 'max-md:invisible')}>{hint}</span>
-      {sides !== null && (
-        <span
-          aria-hidden
-          data-in-hand
-          className="absolute inset-x-0 top-0 flex flex-col text-ink-1 tabular-nums md:hidden"
-        >
-          {[sides.from, sides.to].map(({ place, before, after }) => (
-            <span key={place} className="flex min-w-0">
-              <span className="truncate">{nameOf(place)}</span>
-              <span className="shrink-0 whitespace-pre">
-                : {money.field(before)} → <span className="font-medium">{money.text(after)}</span>
-              </span>
-            </span>
-          ))}
-        </span>
-      )}
+      <span ref={usual}>{hint}</span>
+      <span
+        ref={sides}
+        hidden
+        aria-hidden
+        data-in-hand
+        className="absolute inset-x-0 top-0 flex flex-col text-ink-1 tabular-nums md:hidden"
+      >
+        <MoveSideText side="from" onlyInHand />
+        <MoveSideText side="to" onlyInHand />
+      </span>
     </span>
   )
 }
@@ -203,19 +204,6 @@ function DraftBoardScreen({
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
   }, [dirty])
-  // A drag may end where it began, and then the slider reports no end of it.
-  const dragging = useStoreState(store, ({ still }) => still !== null)
-  React.useEffect(() => {
-    if (!dragging) return
-    const settle = () => send({ type: 'settle' })
-    window.addEventListener('pointerup', settle)
-    window.addEventListener('pointercancel', settle)
-    return () => {
-      window.removeEventListener('pointerup', settle)
-      window.removeEventListener('pointercancel', settle)
-    }
-  }, [dragging, send])
-
   async function save() {
     setBusy('save')
     setRefusal(null)
@@ -303,6 +291,7 @@ function DraftBoardScreen({
       store,
       send: store.send,
       drag: store.drag,
+      drop: store.drop,
       lines,
       total,
       mayEdit,

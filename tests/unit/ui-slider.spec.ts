@@ -12,7 +12,8 @@ import { Slider, SliderInput, SliderReadout } from '@/ui/slider'
 afterEach(cleanup)
 
 const onValueChange = vi.fn()
-const onValueCommit = vi.fn()
+const onDrag = vi.fn()
+const onDragCancel = vi.fn()
 
 function Row({ start = 420n, reach = 780n }: { start?: bigint; reach?: bigint }) {
   const [value, setValue] = useState(start)
@@ -27,13 +28,15 @@ function Row({ start = 420n, reach = 780n }: { start?: bigint; reach?: bigint })
       onValueChange(next)
       setValue(next)
     },
-    onValueCommit,
+    onDrag,
+    onDragCancel,
   })
 }
 
 function show(props: Parameters<typeof Row>[0] = {}) {
   onValueChange.mockClear()
-  onValueCommit.mockClear()
+  onDrag.mockClear()
+  onDragCancel.mockClear()
   render(h(Row, props))
   return screen.getByRole('slider')
 }
@@ -52,7 +55,7 @@ describe('the keys of the slider', () => {
     const slider = show()
     fireEvent.keyDown(slider, { key })
     expect(onValueChange.mock.calls).toEqual([[value]])
-    expect(onValueCommit.mock.calls).toEqual([[value]])
+    expect(onDrag).not.toHaveBeenCalled()
   })
 
   it('moves exactly one step from an amount that is off the grid', () => {
@@ -99,7 +102,7 @@ describe('the keys of the slider', () => {
 
 describe('the track of the slider', () => {
   /** The track is 1,200 pixels wide, one for each unit. */
-  function press(slider: HTMLElement, clientX: number, more: number[] = []) {
+  function press(slider: HTMLElement, clientX: number, more: number[] = [], end = 'pointerup') {
     const root = slider.closest<HTMLElement>('[data-slot="slider"]')!
     root.getBoundingClientRect = () => ({ left: 0, width: 1_200, top: 0, height: 28 }) as DOMRect
     Object.assign(root, {
@@ -113,13 +116,12 @@ describe('the track of the slider', () => {
       })
     at('pointerdown', clientX)
     for (const x of more) at('pointermove', x)
-    at('pointerup', more.at(-1) ?? clientX)
+    at(end, more.at(-1) ?? clientX)
   }
 
   it('a click sets the nearest step', () => {
     press(show(), 604)
     expect(onValueChange.mock.calls).toEqual([[600n]])
-    expect(onValueCommit.mock.calls).toEqual([[600n]])
   })
 
   it('counts along the way of the thumb, so a press on a thumb at an end leaves it there', () => {
@@ -189,7 +191,6 @@ describe('the track of the slider', () => {
     ])('a tap on its outer edge at the %s end moves nothing', (_end, start, x) => {
       hold(show({ start, reach: 1_200n }), x, [x + 1, x - 1])
       expect(onValueChange).not.toHaveBeenCalled()
-      expect(onValueCommit).not.toHaveBeenCalled()
     })
 
     it.each([
@@ -212,10 +213,27 @@ describe('the track of the slider', () => {
     })
   })
 
-  it('a drag stops at the reach and is committed once', () => {
-    press(show({ reach: 785n }), 500, [700, 900, 1_100])
-    expect(onValueChange.mock.calls).toEqual([[500n], [700n], [785n]])
-    expect(onValueCommit.mock.calls).toEqual([[785n]])
+  it('a drag stops at the reach and is one change, made when the pointer is let go', () => {
+    press(show({ reach: 785n }), 503, [704, 900, 1_100])
+    expect(onDrag.mock.calls).toEqual([
+      [500n, 503n],
+      [700n, 704n],
+      [785n, 785n],
+    ])
+    expect(onValueChange.mock.calls).toEqual([[785n]])
+  })
+
+  it('a drag back to where it began, or one taken from the hand, changes nothing', () => {
+    press(show(), 600, [420])
+    expect(onValueChange).not.toHaveBeenCalled()
+    expect(onDragCancel).toHaveBeenCalledOnce()
+    cleanup()
+    const slider = show()
+    const rendered = slider.closest('[data-slot="slider"]')!.outerHTML
+    press(slider, 600, [700], 'pointercancel')
+    expect(onValueChange).not.toHaveBeenCalled()
+    expect(onDragCancel).toHaveBeenCalledOnce()
+    expect(slider.closest('[data-slot="slider"]')!.outerHTML).toBe(rendered)
   })
 
   it('shows how far the source reaches, and a mark', () => {
@@ -232,7 +250,8 @@ describe('the track of the slider', () => {
       }),
     )
     const part = (slot: string) => container.querySelector<HTMLElement>(`[data-slot="${slot}"]`)!
-    expect(part('slider-reach').style).toMatchObject({ left: '25%', width: '50%' })
+    expect(part('slider-range').style).toMatchObject({ left: '0%', right: '75%' })
+    expect(part('slider-reach').style.width).toBe('75%')
     expect(part('slider-mark').style.left).toBe('50%')
     expect(part('slider-mark').title).toBe('Потрачено и обещано')
   })
