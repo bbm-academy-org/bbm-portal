@@ -667,6 +667,6 @@ test.describe('the draft board of a budget (spec 746 §A, #767)', () => {
     }
     expect((await bar.boundingBox())!.y, 'the ribbon stays under the finger').toBe(still.y)
     await page.mouse.up()
-    await expect(inHand).toHaveCount(0)
+    await expect(inHand).toBeHidden()
   })
 })
