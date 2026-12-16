@@ -36,9 +36,13 @@ function render(gross: number, net: number) {
     Number(
       [...doc.querySelectorAll('text')].find((t) => t.textContent === content)!.getAttribute('y'),
     )
-  const lineY = (stroke: string) =>
-    Number(doc.querySelector(`line[stroke="${stroke}"]`)!.getAttribute('y1'))
-  return { textY, grossLine: lineY('var(--chart-4)'), netLine: lineY('var(--chart-5)') }
+  const lineY = (selector: string) =>
+    Number(doc.querySelector(`line${selector}`)!.getAttribute('y1'))
+  return {
+    textY,
+    grossLine: lineY('[data-level="gross"]'),
+    netLine: lineY('[data-level="net"]'),
+  }
 }
 
 describe('MonthlyBurnChart average tags', () => {
@@ -55,5 +59,18 @@ describe('MonthlyBurnChart average tags', () => {
     expect(textY('ср. валовый')).toBeCloseTo(grossLine - 2)
     expect(textY('ср. чистый') - textY('ср. валовый')).toBeGreaterThanOrEqual(32)
     expect(textY('ср. чистый')).toBeGreaterThan(textY('417200 ₽') + 10)
+  })
+})
+
+describe('MonthlyBurnChart bars on a narrow screen', () => {
+  it.each([4, 12, 24])('never folds a bar back on itself at 260 px and %i months', (count) => {
+    const many = Array.from({ length: count }, (_, i) => ({ ...columns[0]!, key: `m${i}` }))
+    const markup = renderToStaticMarkup(
+      createElement(MonthlyBurnSvg, { columns: many, averages: null, width: 260 }),
+    )
+    const tops = [...markup.matchAll(/ d="M[^"]*? h(-?[\d.]+)/g)].map((match) => Number(match[1]))
+    expect(tops).toHaveLength(count * 2)
+    for (const top of tops) expect(top).toBeGreaterThanOrEqual(-1e-9)
+    expect(markup).not.toContain(',--')
   })
 })

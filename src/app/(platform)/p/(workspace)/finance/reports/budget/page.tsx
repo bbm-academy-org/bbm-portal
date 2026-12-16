@@ -11,31 +11,31 @@ import {
   listCurrencies,
   parseBudgetPeriod,
   type BudgetDashboardView as BudgetDashboard,
-  type BudgetFigure,
   type FinanceActor,
 } from '@/lib/finance'
 import { PLATFORM_USER_ROLE, resolveClaimGate } from '@/lib/platform/authGate'
-import { Amount } from '@/ui/amount'
-import { KpiChip, KpiTile } from '@/ui/kpi-tile'
 import { Panel } from '@/ui/panel'
-import { Sparkline } from '@/ui/sparkline'
 import { cn } from '@/ui/utils'
 
 import { PageBody, PageHead } from '../../PageHead'
 
 import { BudgetBreakdown } from './BudgetBreakdown'
-import { MonthlyBurnChart, WaterlineChart } from './BudgetCharts'
-import { BudgetGlass } from './BudgetGlass'
+import { MonthlyBurnChart } from './BudgetCharts'
+import { BudgetHeader } from './BudgetHeader'
 import { BudgetLimitActions } from './BudgetLimitActions'
-import { DYNAMICS_GRID, DYNAMICS_SLOTS } from './dynamics-layout'
+import { Legend } from './budget-parts'
+import { PAIR_GRID } from './dynamics-layout'
 import { groupingView } from './grouping-view'
 import { SegmentedNav } from './SegmentedNav'
 import {
   budgetHref,
+  budgetScreen,
+  type BudgetScreen,
   differenceText,
-  figureText,
-  type FigureText,
+  figureValue,
   longDate,
+  monthName,
+  monthRange,
   monthShort,
   monthsText,
   PER_MONTH,
@@ -45,8 +45,9 @@ import {
 /**
  * `/p/finance/reports/budget` «Бюджет BBM» — spec 584 (issue #586), in the `/p`
  * visual language of #703: option A of `design-source/finance/visual-language/`
- * (KPI tile row, 8 + 4 panel pairs on the 12-column grid, the vertical glass,
- * the ranked bar list in place of the treemap). Every number is the finance module's
+ * recomposed by #704 (`design-source/finance/budget-header.dc.html`):
+ * the header (`BudgetHeader`), then the period switch over the monthly burn and
+ * the ranked «Куда ушли деньги». Every number is the finance module's
  * (`getBudgetDashboard`, one §D replay per read, EARS-702); this route only
  * formats and places it. Reading is open to every member (EARS-701); the
  * (platform) layout is the sign-in gate and the limit writes are refused by
@@ -136,15 +137,12 @@ export default async function BudgetDashboardPage({
   }))!
   const B = dashboard.currency
   const D = dashboard.display.currency
-  const precision = dashboard.precisions.get(D) ?? 2
-  const fig = (figure: BudgetFigure | null, cents = false) =>
-    figureText(figure, D, precision, { cents })
-  const money = (figure: BudgetFigure | null, cents = false) => fig(figure, cents).text
+  const screen = budgetScreen(dashboard)
+  const { money, precision, since } = screen
   const diff = (amount: bigint | null) =>
     amount === null ? null : differenceText(amount, D, precision)
-  const since = `с ${longDate(dashboard.startsOn)}`
   const { display } = dashboard
-  const view: View = { dashboard, money, fig, diff, B, D }
+  const view: View = { dashboard, money, diff, B, D }
   const nameOf = (code: string) => currencies.find((c) => c.code === code)?.name ?? code
 
   return (
@@ -213,7 +211,7 @@ export default async function BudgetDashboardPage({
           </p>
         )}
 
-        <MoneyTiles view={view} since={since} precision={precision} />
+        <BudgetHeader screen={screen} />
 
         <div className="flex flex-wrap items-center gap-3 pt-2">
           <h2 className="text-16 font-semibold">Динамика</h2>
@@ -231,9 +229,9 @@ export default async function BudgetDashboardPage({
             />
           </span>
         </div>
-        <Dynamics view={view} precision={precision} since={since}>
+        <div className={PAIR_GRID}>
+          <MonthlyBurn screen={screen} />
           <Panel
-            className={DYNAMICS_SLOTS.breakdown}
             title="Куда ушли деньги"
             titleId="budget-breakdown"
             sub="доля потраченного за период · строка открывает операции"
@@ -262,7 +260,7 @@ export default async function BudgetDashboardPage({
               }}
             />
           </Panel>
-        </Dynamics>
+        </div>
         <Method view={view} />
       </PageBody>
     </section>
@@ -295,14 +293,9 @@ function periodCaption(dashboard: BudgetDashboard): string {
   return `${longDate(dashboard.period.from)} — ${longDate(dashboard.period.to)}`
 }
 
-type Money = (figure: BudgetFigure | null, cents?: boolean) => string
-/** A figure for `Amount`: its text AND whether it is withheld (EARS-720). */
-type Fig = (figure: BudgetFigure | null, cents?: boolean) => FigureText
-
 type View = {
   dashboard: BudgetDashboard
-  money: Money
-  fig: Fig
+  money: BudgetScreen['money']
   diff: (amount: bigint | null) => string | null
   B: string
   D: string
@@ -340,7 +333,7 @@ function Method({ view }: { view: View }) {
           <>
             <MethodLine>
               Операции, выплаты и предварительная часть — по фактическому курсу каждой операции;
-              лимит, остаток, долги участникам и деньги на счетах —{' '}
+              лимит, остаток, долги участникам, одобрено к оплате и деньги на счетах —{' '}
               {stockDate === null
                 ? `нет курса ЦБ на ${longDate(dashboard.today)}`
                 : `по курсу ЦБ на ${stockDate}`}
@@ -398,11 +391,16 @@ function Method({ view }: { view: View }) {
         )}
         {dashboard.runway.n > 0 && (
           <MethodLine testId="budget-method-runway">
-            Запас хода = остаток лимита ÷ средний валовый расход{' '}
-            {view.money(dashboard.runway.avgGross)} за {monthsText(dashboard.runway.n)} (
-            {monthRange(dashboard.runway.averagedMonths)}); чистый расход —{' '}
-            {view.money(dashboard.runway.avgNet)}
-            {PER_MONTH} Доход в запас хода не входит.
+            «Лимит закончится через» = (остаток лимита − одобрено к оплате{' '}
+            {view.money(dashboard.runway.committed, true)}) ÷ больший из двух расходов: последний
+            полный месяц
+            {dashboard.runway.last !== null &&
+              ` (${monthName(dashboard.runway.last.month)}, ${view.money(dashboard.runway.last.gross)})`}{' '}
+            или среднее за {monthsText(dashboard.runway.n)} (
+            {monthRange(dashboard.runway.averagedMonths)}, {view.money(dashboard.runway.avgGross)}).
+            Чистый расход — {view.money(dashboard.runway.avgNet)}
+            {PER_MONTH} Доход в расчёт не входит. Одобрено к оплате — одобренные заявки на расход,
+            которые ещё не проведены.
           </MethodLine>
         )}
         <MethodLine>Деньги на счетах — по себестоимости.</MethodLine>
@@ -422,196 +420,6 @@ function Method({ view }: { view: View }) {
 }
 
 const BACK = { href: '/p/finance', label: 'Финансы', testId: 'budget-back' }
-
-const Prov = () => <KpiChip tone="warn">предварительно</KpiChip>
-
-/**
- * The vertical glass (#703 amendment of the owner's pick: the budget «стакан»
- * brought back into option A, restyled in the language) — the remaining limit
- * as the level of a vessel, the plan / fact / remaining read out beside it at
- * the vessel's own levels. Sizing and composition: `BudgetGlass`.
- */
-function Glass({ view, since }: { view: View; since: string }) {
-  const { dashboard, money, fig } = view
-  const { glass } = dashboard
-  const remainPct = glass.fill === null ? null : Math.max(0, 1 - glass.fill) * 100
-  const over = glass.state === 'overflow'
-  return (
-    <Panel
-      className={DYNAMICS_SLOTS.glass}
-      bodyClassName="flex flex-col"
-      title="Остаток лимита"
-      titleId="budget-glass-title"
-      sub={`весь бюджет · ${since}`}
-      actions={glass.spentProvisional ? <Prov /> : undefined}
-    >
-      <BudgetGlass
-        remainPct={remainPct}
-        over={over}
-        meterValueText={`план ${money(glass.limit)}, факт ${money(glass.spent)}`}
-        headline={
-          <>
-            <div data-testid="budget-remaining">
-              <Amount {...fig(glass.remaining, true)} size="xl" tone={over ? 'neg' : undefined} />
-            </div>
-            <div className="text-12 text-ink-3">
-              {glass.state === 'overflow' || glass.state === 'exhausted'
-                ? 'лимит исчерпан'
-                : glass.remainingShare === null
-                  ? '—'
-                  : `в стакане ${glass.remainingShare}%`}
-            </div>
-          </>
-        }
-        plan={
-          <>
-            <dt>План · лимит</dt>
-            <dd>
-              <Amount {...fig(glass.limit, true)} size="m" className="text-ink-1" />
-            </dd>
-          </>
-        }
-        fact={
-          <>
-            <dt>Факт · потрачено</dt>
-            <dd data-testid="budget-spent">
-              <Amount {...fig(glass.spent)} size="m" className="text-ink-1" />
-            </dd>
-            <dd>{glass.shareUsed === null ? '' : `использовано ${glass.shareUsed}%`}</dd>
-          </>
-        }
-        rest={
-          <>
-            <dt>Осталось</dt>
-            <dd>
-              <Amount {...fig(glass.remaining, true)} size="m" className="text-ink-1" />
-            </dd>
-          </>
-        }
-        footnote={
-          glass.provisional !== null && (
-            <p className="mt-3 text-12 text-ink-3">
-              из них предварительно {money(glass.provisional.amount)} · открытых долгов в валюте:{' '}
-              {glass.provisional.count}
-            </p>
-          )
-        }
-      />
-    </Panel>
-  )
-}
-
-const RUNWAY_TEXT: Record<string, string> = {
-  withheld: 'не посчитан',
-  exhausted: 'лимит исчерпан',
-  needMonth: 'нужен хотя бы один полный месяц',
-}
-
-function monthRange(months: string[]): string {
-  if (months.length === 0) return ''
-  const first = monthShort(months[0]!)
-  const last = monthShort(months.at(-1)!)
-  return first === last ? first : `${first}–${last}`
-}
-
-/** Geometry only: a figure's magnitude for a bar's width. */
-function figureValueSafe(figure: BudgetFigure): number | null {
-  return figure.status === 'known' ? Number(figure.amount) : null
-}
-
-/**
- * The KPI tile row (#703): what was put in, what came in, what left, what is
- * owed, what is on the accounts, and how long the rest lasts — each tile a
- * label, the figure, one-fact notes and, where the module has a series for it,
- * a sparkline. The tiles' tone (alarms, header figures) is #704's.
- */
-function MoneyTiles({ view, since, precision }: { view: View; since: string; precision: number }) {
-  const { dashboard, money, fig } = view
-  const m = dashboard.money
-  const { runway } = dashboard
-  const unit = 10 ** precision
-  const series = (figures: BudgetFigure[]) =>
-    figures.every((f) => f.status === 'known')
-      ? figures.map((f) => (f.status === 'known' ? Number(f.amount) / unit : 0))
-      : null
-  const months = dashboard.months.filter((month) => month.inPeriod)
-  const gross = series(months.map((month) => month.gross))
-  const contributed = series(dashboard.waterline.map((point) => point.contributed))
-  const tile = 'col-span-6 md:col-span-4 xl:col-span-2'
-  return (
-    <div className="grid grid-cols-12 items-stretch gap-3" data-testid="budget-money">
-      <KpiTile
-        className={tile}
-        label="Взносы"
-        value={<Amount {...fig(m.contributed)} size="xl" />}
-        notes={[since]}
-        href="#budget-waterline-title"
-        spark={
-          contributed !== null && contributed.length > 1 ? (
-            <Sparkline values={contributed} variant="step" tone="series-2" />
-          ) : undefined
-        }
-      />
-      <KpiTile
-        className={tile}
-        label="Доход"
-        value={<Amount {...fig(m.income)} size="xl" />}
-        notes={['доход не пополняет лимит']}
-      />
-      <KpiTile
-        className={tile}
-        label="Потрачено"
-        chip={dashboard.glass.spentProvisional ? <Prov /> : undefined}
-        value={<Amount {...fig(m.spent)} size="xl" />}
-        notes={[
-          dashboard.glass.shareUsed === null ? since : `${dashboard.glass.shareUsed}% лимита`,
-        ]}
-        href="#budget-monthly-title"
-        spark={
-          gross !== null && gross.length > 1 ? (
-            <Sparkline
-              values={gross}
-              variant="bars"
-              dim={months.map((month) => month.partial !== null)}
-            />
-          ) : undefined
-        }
-      />
-      <KpiTile
-        className={tile}
-        label="Долги участникам"
-        chip={m.owedProvisional ? <Prov /> : undefined}
-        value={<Amount {...fig(m.owed, true)} size="xl" />}
-        notes={m.paidOut === null ? [] : [`выплачено ${money(m.paidOut, true)}`]}
-      />
-      <KpiTile
-        className={tile}
-        label="Деньги на счетах"
-        value={<Amount {...fig(m.cashAtCost, true)} size="xl" />}
-        notes={['по себестоимости']}
-      />
-      <KpiTile
-        className={tile}
-        label="Запас хода"
-        chip={runway.provisional ? <Prov /> : undefined}
-        data-testid="budget-runway"
-        value={
-          runway.case === 'value' ? (
-            <Amount text={`${runway.months} мес.`} size="xl" />
-          ) : (
-            <span className="text-14 text-ink-2">
-              {runway.case === 'noSpend'
-                ? `за последние ${monthsText(runway.n)} расходов по бюджету не было`
-                : RUNWAY_TEXT[runway.case]}
-            </span>
-          )
-        }
-        notes={runway.n > 0 ? [`при расходе ${money(runway.avgGross)}${PER_MONTH}`] : []}
-        href="#budget-method"
-      />
-    </div>
-  )
-}
 
 /** Contributed + income = spent + cash − owed — the reconciliation, at the top of «Как посчитано». */
 function Equation({ view }: { view: View }) {
@@ -650,145 +458,71 @@ function Equation({ view }: { view: View }) {
 }
 
 /**
- * The «Динамика» grid under the period switch — at `xl` option A's two rows
- * (the monthly burn beside the glass, the waterline beside «Куда ушли деньги»,
- * `children`), the charts taking every width past the capped side track; the
- * grid and the narrower compositions: `DYNAMICS_GRID` / `DYNAMICS_SLOTS`.
+ * Monthly burn under the period switch (EARS-710…712): gross beside net, net in
+ * the loss colour with the word in the legend (EARS-733), and the averages over
+ * the months they average.
  */
-function Dynamics({
-  view,
-  precision,
-  since,
-  children,
-}: {
-  view: View
-  precision: number
-  since: string
-  children: React.ReactNode
-}) {
-  const { dashboard, money } = view
-  const unit = 10 ** precision
-  const inPeriod = dashboard.months
-    .map((month, index) => ({ month, index }))
-    .filter(({ month }) => month.inPeriod)
-  const toNumber = (figure: BudgetFigure) =>
-    figure.status === 'known' ? Number(figure.amount) / unit : null
-  const columns = inPeriod.map(({ month }) => ({
-    key: month.month,
-    label: monthShort(month.month),
-    gross: toNumber(month.gross),
-    net: toNumber(month.net),
-    partial: month.partial !== null,
-    provisional: month.provisional,
-  }))
+function MonthlyBurn({ screen }: { screen: BudgetScreen }) {
+  const { dashboard, money, precision } = screen
   const { runway } = dashboard
+  const columns = dashboard.months
+    .filter((month) => month.inPeriod)
+    .map((month) => ({
+      key: month.month,
+      label: monthShort(month.month),
+      gross: figureValue(month.gross, precision),
+      net: figureValue(month.net, precision),
+      partial: month.partial !== null,
+      provisional: month.provisional,
+    }))
   const averagedIdx = runway.averagedMonths
     .map((key) => columns.findIndex((column) => column.key === key))
     .filter((index) => index >= 0)
+  const gross = runway.avgGross === null ? null : figureValue(runway.avgGross, precision)
+  const net = runway.avgNet === null ? null : figureValue(runway.avgNet, precision)
   const averages =
-    runway.avgGross?.status === 'known' &&
-    runway.avgNet?.status === 'known' &&
-    averagedIdx.length > 0
+    gross !== null && net !== null && averagedIdx.length > 0
       ? {
-          gross: Number(runway.avgGross.amount) / unit,
-          net: Number(runway.avgNet.amount) / unit,
+          gross,
+          net,
           grossText: money(runway.avgGross),
           netText: money(runway.avgNet),
           from: averagedIdx[0]!,
           to: averagedIdx.at(-1)!,
-          caption: `за ${runway.n} мес.: ${monthRange(runway.averagedMonths)}`,
+          caption: monthRange(runway.averagedMonths),
         }
       : null
-  const points = inPeriod.map(({ month, index }) => {
-    const point = dashboard.waterline[index]!
-    return {
-      key: month.month,
-      label: monthShort(month.month),
-      net: toNumber(point.net),
-      contributed: toNumber(point.contributed),
-      partial: month.partial !== null,
-    }
-  })
-  const last = dashboard.waterline.at(-1)
-  const water = {
-    points,
-    limit: (figureValueSafe(dashboard.glass.limit) ?? 0) / unit,
-    labels: {
-      net: last === undefined ? '—' : money(last.net),
-      contributed: last === undefined ? '—' : money(last.contributed),
-      limit:
-        dashboard.glass.limit.status === 'known'
-          ? money({ status: 'known' as const, amount: -dashboard.glass.limit.amount })
-          : money(dashboard.glass.limit),
-    },
-  }
+  const covered = columns.some((column) => column.net !== null && column.net < 0)
   return (
-    <>
-      <div className={DYNAMICS_GRID}>
-        <Panel
-          className={DYNAMICS_SLOTS.monthly}
-          title="Расход по месяцам"
-          titleId="budget-monthly-title"
-          bodyClassName="flex flex-col"
-          sub={`валовый и чистый · линии — среднее за ${runway.n || 3} полных месяца`}
-        >
-          <Legend
-            items={[
-              { swatch: 'bg-chart-1', label: 'валовый расход' },
-              { swatch: 'bg-chart-2', label: 'чистый расход (после дохода)' },
-              { line: 'border-chart-4', label: `среднее валового за ${monthsText(runway.n)}` },
-              { line: 'border-chart-5 border-dashed', label: 'среднее чистого' },
-              { hatch: true, label: `неполный месяц, по ${longDate(dashboard.today)}` },
-            ]}
-          />
-          <MonthlyBurnChart columns={columns} averages={averages} />
-        </Panel>
-        <Glass view={view} since={since} />
-        <Panel
-          className={DYNAMICS_SLOTS.waterline}
-          title="Ватерлиния"
-          titleId="budget-waterline-title"
-          bodyClassName="flex flex-col"
-          sub="накопленный результат против взносов и уровня −лимит"
-        >
-          <Legend
-            items={[
-              { line: 'border-chart-1', label: 'накопленный результат (доход − расход)' },
-              { line: 'border-chart-3', label: 'накопленные взносы' },
-              { line: 'border-destructive border-dashed', label: '−лимит, справочный уровень' },
-            ]}
-          />
-          <WaterlineChart {...water} />
-        </Panel>
-        {children}
-      </div>
-    </>
-  )
-}
-
-function Legend({
-  items,
-}: {
-  items: { label: string; swatch?: string; line?: string; hatch?: boolean }[]
-}) {
-  return (
-    <div className="mb-2 flex flex-wrap gap-x-4 gap-y-1.5 text-12 text-ink-2">
-      {items.map((item) => (
-        <span key={item.label} className="inline-flex items-center gap-1.5">
-          {item.swatch && <i className={cn('inline-block size-2.5 rounded-[3px]', item.swatch)} />}
-          {item.line && <i className={cn('inline-block w-4 border-t-2', item.line)} />}
-          {item.hatch && (
-            <i
-              className="inline-block size-2.5 rounded-[3px] outline outline-1 -outline-offset-1 outline-chart-1"
-              style={{
-                background:
-                  'repeating-linear-gradient(45deg, var(--chart-1) 0 2px, transparent 2px 5px)',
-              }}
-            />
-          )}
-          {item.label}
-        </span>
-      ))}
-    </div>
+    <Panel
+      title="Расход по месяцам"
+      titleId="budget-monthly-title"
+      bodyClassName="flex flex-col"
+      sub="валовый и чистый"
+    >
+      <Legend
+        items={[
+          { swatch: 'bg-chart-4', label: 'валовый расход' },
+          {
+            swatch: 'border-2 border-neg bg-neg/35',
+            label: 'чистый расход — убыток (после дохода)',
+          },
+          ...(covered
+            ? [{ swatch: 'border-2 border-pos bg-pos/35', label: 'месяц без убытка' }]
+            : []),
+          ...(averages === null
+            ? []
+            : [
+                { line: 'border-ink-2', label: `среднее валового за ${monthsText(runway.n)}` },
+                {
+                  line: cn('border-dashed', averages.net > 0 ? 'border-neg' : 'border-pos'),
+                  label: 'среднее чистого',
+                },
+              ]),
+          { hatch: true, label: `неполный месяц, по ${longDate(dashboard.today)}` },
+        ]}
+      />
+      <MonthlyBurnChart columns={columns} averages={averages} />
+    </Panel>
   )
 }

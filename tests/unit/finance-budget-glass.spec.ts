@@ -1,10 +1,10 @@
 /**
- * The budget glass and the «Динамика» grid at every width (#703, fix rounds 4–6).
+ * The budget glass and the panel pairs at every width (#703, fix rounds 4–6).
  *
  * Round 4 stretched the glass to whatever its card was; at a 2560 px viewport
  * the 4-of-12 card was ~770 × 500 px with the figure floating mid-height on the
  * left and ~60 % of the card empty (the owner's rejection). The rules pinned
- * here: the «Динамика» side track is capped, so the glass card is never wider
+ * here: the pairs' side track is capped, so the glass card is never wider
  * than 26rem; the headline opens the card at its top-left; the vessel keeps a
  * beaker's proportion; the legend's plan / fact / rest sit at the vessel's own
  * levels with a leader tick each; and the charts take the width the side track
@@ -29,17 +29,17 @@ import {
   WaterlineSvg,
 } from '@/app/(platform)/p/(workspace)/finance/reports/budget/BudgetCharts'
 import {
-  DYNAMICS_GRID,
-  DYNAMICS_SLOTS,
+  PAIR_GRID,
   SIDE_TRACK,
 } from '@/app/(platform)/p/(workspace)/finance/reports/budget/dynamics-layout'
 
-function render(remainPct: number | null, over = false) {
+function render(remainPct: number | null, over = false, calm = false) {
   const html = renderToStaticMarkup(
     createElement(BudgetGlass, {
       headline: createElement('span', null, 'headline'),
       remainPct,
       over,
+      calm,
       meterValueText: 'план 5, факт 4',
       plan: createElement('span', null, 'P'),
       fact: createElement('span', null, 'F'),
@@ -65,7 +65,8 @@ describe('BudgetGlass composition', () => {
     const root = doc.querySelector('[data-testid="budget-glass"]')!
     expect(root.className).toContain('@container')
     const grid = doc.querySelector('[data-testid="budget-glass-headline"]')!.parentElement!
-    expect(grid.className).toContain('@md:grid-cols-[auto_minmax(0,1fr)]')
+    // the instrument keeps its room beside a long line under the headline (#704)
+    expect(grid.className).toContain('@md:grid-cols-[minmax(9.5rem,auto)_minmax(16rem,1fr)]')
     expect(grid.className).not.toMatch(/(^|\s)(sm|md|lg|xl|2xl):/)
   })
 
@@ -85,6 +86,18 @@ describe('BudgetGlass composition', () => {
     ) as HTMLElement
     expect(fill.style.height).toBe('19.8%')
     expect(render(0, true).querySelector('[role="meter"]')!.textContent).toContain('перерасход')
+  })
+})
+
+describe('EARS-747: the colour of the glass', () => {
+  const fill = (calm: boolean) =>
+    render(60, false, calm).querySelector('[data-testid="budget-glass-fill"]')!.className
+
+  it('EARS-747: is blue while the state is calm and the state’s own otherwise', () => {
+    expect(fill(true)).toContain('bg-series-1')
+    expect(fill(true)).not.toContain('state')
+    expect(fill(false)).toContain('bg-state-solid')
+    expect(fill(false)).not.toContain('series-1')
   })
 })
 
@@ -118,66 +131,19 @@ describe('BudgetGlass legend levels', () => {
     }
     const tickOf = (i: number) => groups[i]!.querySelector('[data-testid="budget-glass-tick"]')!
     expect(tickOf(0).className).toContain('border-dashed') // the rim is dashed
-    expect(tickOf(2).className).toContain('border-series-1') // the fill line
+    expect(tickOf(2).className).toContain('border-line-strong') // the fill line, whatever its colour
   })
 })
 
-type Tier = 'base' | 'lg' | 'xl'
-function span(classes: string, tier: Tier): number {
-  const order: Tier[] = ['base', 'lg', 'xl']
-  let value = 12
-  for (const t of order.slice(0, order.indexOf(tier) + 1)) {
-    const prefix = t === 'base' ? '' : `${t}:`
-    const m = classes
-      .split(/\s+/)
-      .find((c) => c.startsWith(`${prefix}col-span-`) && !c.slice(prefix.length).includes(':'))
-    if (m) value = Number(m.slice(`${prefix}col-span-`.length))
-  }
-  return value
-}
-function order(classes: string, tier: 'lg' | 'xl'): number {
-  const lg = classes.split(/\s+/).find((c) => c.startsWith('lg:order-'))
-  const xl = classes.split(/\s+/).find((c) => c.startsWith('xl:order-'))
-  const pick = tier === 'xl' ? (xl ?? lg) : lg
-  if (!pick || pick.endsWith('order-none')) return 0
-  return Number(pick.split('order-')[1])
-}
-/** Lay the four slots into rows of `columns` tracks in visual order. */
-function rows(tier: 'lg' | 'xl', columns: number): string[][] {
-  const slots = Object.entries(DYNAMICS_SLOTS)
-    .map(([name, classes], dom) => ({ name, dom, o: order(classes, tier), s: span(classes, tier) }))
-    .sort((a, b) => a.o - b.o || a.dom - b.dom)
-  const out: string[][] = []
-  let used = columns
-  for (const slot of slots) {
-    if (used + slot.s > columns) {
-      out.push([])
-      used = 0
-    }
-    out.at(-1)!.push(slot.name)
-    used += slot.s
-  }
-  return out
-}
-
-describe('«Динамика» grid', () => {
-  it('stacks every panel below lg', () => {
-    for (const classes of Object.values(DYNAMICS_SLOTS)) expect(span(classes, 'base')).toBe(12)
-  })
-
-  it('at lg pairs the glass with «Куда ушли деньги» under the two full-row charts', () => {
-    expect(DYNAMICS_GRID).toMatch(/(^|\s)grid-cols-12(\s|$)/)
-    expect(rows('lg', 12)).toEqual([['monthly'], ['waterline'], ['glass', 'breakdown']])
-    expect(span(DYNAMICS_SLOTS.glass, 'lg')).toBeLessThanOrEqual(6)
+describe('the panel pairs', () => {
+  it('stacks every panel as a full row below xl', () => {
+    expect(PAIR_GRID).toMatch(/(^|\s)grid-cols-1(\s|$)/)
+    expect(PAIR_GRID).not.toMatch(/(sm|md|lg):/)
   })
 
   it('from xl gives the charts a 1fr track beside a side track capped at 26rem', () => {
     expect(SIDE_TRACK).toBe('clamp(22rem,30%,26rem)')
-    expect(DYNAMICS_GRID).toContain(`xl:grid-cols-[minmax(0,1fr)_${SIDE_TRACK}]`)
-    expect(rows('xl', 2)).toEqual([
-      ['monthly', 'glass'],
-      ['waterline', 'breakdown'],
-    ])
+    expect(PAIR_GRID).toContain(`xl:grid-cols-[minmax(0,1fr)_${SIDE_TRACK}]`)
   })
 })
 
@@ -210,6 +176,9 @@ describe('charts drawn at the size of their card (fix round 6)', () => {
           createElement(WaterlineSvg, {
             points: months(12).map((m) => ({ ...m, contributed: m.gross })),
             limit: 1000,
+            label: 'Накопленный результат',
+            projection: null,
+            netInState: true,
             labels: { net: '1', contributed: '2', limit: '3' },
             width,
             height,

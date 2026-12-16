@@ -20,11 +20,13 @@ export function glassZones(remainPct: number | null): { plan: number; fact: numb
 function Vessel({
   remainPct,
   over,
+  calm,
   meterValueText,
   className,
 }: {
   remainPct: number | null
   over: boolean
+  calm: boolean
   meterValueText: string
   className?: string
 }) {
@@ -47,7 +49,10 @@ function Vessel({
       {remainPct !== null && (
         <div
           data-testid="budget-glass-fill"
-          className="absolute inset-x-0 bottom-0 bg-series-1"
+          className={cn(
+            'absolute inset-x-0 bottom-0 border-t-2',
+            calm ? 'border-series-1 bg-series-1' : 'border-state-line bg-state-solid',
+          )}
           style={{ height: `${zones.rest}%` }}
         />
       )}
@@ -97,10 +102,12 @@ function Level({
  *   the vessel and its legend — sits under it. A card at least 28rem wide (only
  *   ever the full row below `lg`; from `lg` the card is ≤ 26rem) puts the
  *   instrument beside the headline instead, both starting at the top line, so
- *   the row reads figure · vessel · levels from left to right;
+ *   the row reads figure · vessel · levels from left to right. The instrument
+ *   keeps 16rem there, so a long line under the figure wraps instead of pushing
+ *   the levels out of the card;
  * - the vessel keeps a beaker's proportion: about a third of the card's width,
  *   88–128 px, as tall as the row leaves it (220 px floor). The card itself
- *   never grows wide — the «Динамика» grid caps its track (`DYNAMICS_GRID`);
+ *   never grows wide — the pair grid caps its track (`PAIR_GRID`);
  * - each legend group's first line is centred on the level it names and a
  *   leader tick runs from it to the vessel: plan at the rim, «Осталось» at the
  *   fill line, fact at the middle of the spent part (`glassZones`).
@@ -111,6 +118,7 @@ export function BudgetGlass({
   headline,
   remainPct,
   over,
+  calm,
   meterValueText,
   plan,
   fact,
@@ -121,6 +129,8 @@ export function BudgetGlass({
   /** Share of the limit still in the glass, 0–100; null when there is no limit to measure. */
   remainPct: number | null
   over: boolean
+  /** A calm verdict fills the glass blue; otherwise it takes the state's colour (EARS-747). */
+  calm: boolean
   meterValueText: string
   plan: React.ReactNode
   fact: React.ReactNode
@@ -137,7 +147,7 @@ export function BudgetGlass({
       <div
         className={cn(
           'grid flex-1 grid-rows-[auto_minmax(220px,1fr)] gap-y-5',
-          '@md:grid-cols-[auto_minmax(0,1fr)] @md:grid-rows-[minmax(220px,1fr)] @md:gap-x-10',
+          '@md:grid-cols-[minmax(9.5rem,auto)_minmax(16rem,1fr)] @md:grid-rows-[minmax(220px,1fr)] @md:gap-x-10',
         )}
       >
         <div data-testid="budget-glass-headline">{headline}</div>
@@ -145,7 +155,7 @@ export function BudgetGlass({
           data-testid="budget-glass-instrument"
           className="grid grid-cols-[clamp(88px,32cqw,128px)_minmax(0,1fr)] gap-x-5"
         >
-          <Vessel remainPct={remainPct} over={over} meterValueText={meterValueText} />
+          <Vessel remainPct={remainPct} over={over} calm={calm} meterValueText={meterValueText} />
           <dl data-testid="budget-glass-legend" className="flex flex-col text-12 text-ink-3">
             <Level grow={zones.plan} tick="border-dashed border-line-strong">
               {plan}
@@ -153,7 +163,7 @@ export function BudgetGlass({
             <Level grow={zones.fact} tick="border-line-strong">
               {fact}
             </Level>
-            <Level grow={zones.rest} tick="border-series-1">
+            <Level grow={zones.rest} tick="border-line-strong">
               {rest}
             </Level>
           </dl>

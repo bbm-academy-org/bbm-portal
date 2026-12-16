@@ -5,8 +5,8 @@ import { signInThroughZitadel } from './support/zitadel-sign-in'
 /**
  * Spec 584 (issue #586) — «Бюджет BBM» as a plain platform member (no finance
  * role reads it; EARS-701's link and refusal clauses stay on the #586 list):
- * the glass, the runway, the money tier, the two charts and the breakdown
- * render over the seeded budget, a breakdown line opens its operations, and the one-click reporting-currency switch (EARS-721) re-renders the
+ * the header (the verdict band, EARS-742; five figures, the net result over the waterline, the runway with
+ * its glass; EARS-733/734, #704), the monthly chart and the breakdown render over the seeded budget, a breakdown line opens its operations, and the one-click reporting-currency switch (EARS-721) re-renders the
  * page in place (period and currency switches keep the scroll position) with the rate line of EARS-722 item 5 and the waterline's rate note
  * (EARS-713). Needs a stand with a Bank of Russia USD rate; seeds nothing and
  * writes nothing.
@@ -35,6 +35,16 @@ async function expectClickableInPlace(target: Locator) {
     return top !== null && element.contains(top)
   })
   expect(hit, 'the switch is covered — the click would scroll').toBe(true)
+}
+
+/** The band with its amounts masked: what is left must not depend on the display currency. */
+async function verdictWords(page: Page) {
+  const band = page.getByTestId('budget-verdict')
+  const text = (await band.innerText()).replace(/\u00a0/g, ' ')
+  return {
+    state: await band.getAttribute('data-verdict'),
+    words: text.replace(/−?\d[\d ]* [₽$]/g, '#').replace(/\s+/g, ' '),
+  }
 }
 
 /** The overlay's computed face and surface are those of a panel on the page under it. */
@@ -69,7 +79,36 @@ test.describe('budget dashboard (spec 584)', () => {
     await expect(page.getByTestId('budget-back')).toHaveAttribute('href', '/p/finance')
     await expect(page.getByTestId('budget-glass')).toBeVisible()
     await expect(page.getByTestId('budget-runway')).toBeVisible()
-    await expect(page.getByTestId('budget-money')).toBeVisible()
+    // EARS-742 — the band opens the page: the state's word, one headline, the pace's basis
+    const band = page.getByTestId('budget-verdict')
+    await expect(band).toHaveAttribute('data-verdict', /^(red|amber|calm)$/)
+    await expect(band.getByRole('heading', { level: 2 })).toHaveText(
+      /^(Бюджет (теряет|зарабатывает|в нуле)|Убыток сокращается)/,
+    )
+    await expect(band).toContainText(/Темп — /)
+    await expect(band).toContainText(/Что это исправит|Чего не хватает|Менять ничего не нужно/)
+    const bandBox = (await band.boundingBox())!
+    const firstRow = (await page.getByTestId('budget-money').boundingBox())!
+    expect(bandBox.y + bandBox.height, 'the band stands above the first row').toBeLessThan(
+      firstRow.y,
+    )
+    const inRoubles = await verdictWords(page)
+    // EARS-733 — the five figures, in their order, and the net result under them
+    const tiles = page.getByTestId('budget-money').locator(':scope > *')
+    await expect(tiles).toHaveText([
+      /^Инвестиции/,
+      /^Доход/,
+      /^Потрачено/,
+      /^Долги участникам.*одобрено к оплате/,
+      /^Деньги на счетах.*по себестоимости/,
+    ])
+    await expect(page.getByTestId('budget-net-result')).toContainText('Результат с начала бюджета')
+    await expect(page.getByTestId('budget-runway')).toContainText('Уже одобрено к оплате')
+    await expect(page.getByTestId('budget-runway')).toContainText('Свободно')
+    // EARS-734 — the burn it divided by is a row, the other one is named under it
+    await expect(page.getByTestId('budget-runway')).toContainText(
+      /(Средний расход за|Расход за).*Свободный остаток делим на больший расход: .* или /s,
+    )
     await expect(page.getByTestId('budget-monthly').locator('svg:visible')).toBeVisible()
     await expect(page.getByTestId('budget-waterline').locator('svg:visible')).toBeVisible()
     await expect(page.getByTestId('budget-method')).toContainText('точно, без пересчёта')
@@ -135,6 +174,9 @@ test.describe('budget dashboard (spec 584)', () => {
     )
     expect(await page.evaluate(() => window.scrollY), 'a currency switch keeps the scroll').toBe(12)
     await expect(page.getByTestId('budget-spent')).toContainText('$')
+    // EARS-746 — the state, the words and the dates are those of the budget's own currency
+    expect(await verdictWords(page)).toEqual(inRoubles)
+    await expect(page.getByTestId('budget-verdict')).not.toContainText('₽')
     await expect(
       page.getByTestId('budget-method').getByTestId('budget-waterline-note'),
     ).toContainText('−лимит пересчитан')
@@ -142,10 +184,12 @@ test.describe('budget dashboard (spec 584)', () => {
 
     // the period switch keeps the chosen currency and does not throw the page to the top
     const periods = page.getByTestId('budget-periods')
-    // The #703 layout puts the switch on the first screen; scroll a little so a jump to the top
-    // would still show (the switch stays in view at this offset).
-    await page.evaluate(() => window.scrollTo(0, 60))
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(60)
+    // The header stands above the switch (#704): bring it to the middle of the screen, so a
+    // jump to the top would show and the click itself scrolls nothing.
+    await periods.evaluate((element) => element.scrollIntoView({ block: 'center' }))
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
+    const waterline = await page.getByTestId('budget-waterline').textContent()
+    const verdict = await page.getByTestId('budget-verdict').innerText()
     await expectClickableInPlace(periods.getByRole('link', { name: 'Этот год' }))
     const before = await page.evaluate(() => window.scrollY)
     expect(before, 'the page is scrolled before the period switch').toBeGreaterThan(0)
@@ -159,5 +203,8 @@ test.describe('budget dashboard (spec 584)', () => {
     expect(await page.evaluate(() => window.scrollY), 'a period switch keeps the scroll').toBe(
       before,
     )
+    // EARS-715 — the period moves the burn and the breakdown, never the band or the header's waterline
+    expect(await page.getByTestId('budget-waterline').textContent()).toBe(waterline)
+    expect(await page.getByTestId('budget-verdict').innerText()).toBe(verdict)
   })
 })

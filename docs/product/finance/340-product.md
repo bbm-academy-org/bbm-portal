@@ -291,13 +291,16 @@ the two that decide the rest.
   lessons included. _(owner, 2026-12-08, #701; spec 584 §I)_
 - **US-32** — As a member, the first thing I see is the alarming truth: the
   investment, income (zero), what is spent, the debts and the account
-  balances, with the net result shown as a loss in red. _(owner, meeting
-  2026-12-03, #704)_
+  balances, under one sentence that says whether BBM loses or earns, how much
+  a month, when the limit ends and what would fix it. The colour follows that
+  verdict: red for a loss that is not under control, amber for one that is
+  levelling out or a limit running short, calm otherwise. _(owner, meeting
+  2026-12-03 and live stand 2026-12-15, #704; the thresholds —
+  Q11 in spec 338 §E — confirmed by the owner, 2026-12-16, on the live stand)_
 - **US-33** — As a member, the runway is sober: it takes off what is
   already approved but not yet paid and divides by the faster of the last
   month and the recent average. _(owner asked for «less optimistic»; the
-  rule is the lead's reading, decided by the owner on the #704 header
-  draft — Q7 in spec 338 §E)_
+  rule — Q7 in spec 338 §E — confirmed by the owner, 2026-12-16, on the live stand)_
 - **US-34** — As a member, I see what goes to the team — payees linked to a
   portal member — and what goes to contractors as two separate lines.
   _(owner, 2026-12-08 and 2026-12-10, #701)_
@@ -402,8 +405,10 @@ screen that could equally mean "not loaded". _(`agent-proposed — UNCONFIRMED`)
   line adds up to the total spend.
 - In every display currency the months of the spending chart add up to the
   total spend.
-- In the budget's own currency the runway can be checked by hand from the remaining limit and the average shown beside
-  it.
+- In the budget's own currency the runway can be checked by hand from the rows
+  shown under it: the remaining limit less what is approved for payment,
+  divided by the spend the panel names — the last full month's or the recent
+  average, whichever is higher.
 - The spend by category and by counterparty each add up, with the
   exchange-result line, to the total spend in every display currency, and
   every line opens to operations that add up to it.

@@ -48,7 +48,7 @@ describe('the language tokens (src/ui/theme.css)', () => {
     const light = block(/^\[data-bbm-language\] \{/m)
     const dark = block(/^\.dark \[data-bbm-language\],\s*\[data-bbm-language\]\.dark \{/m)
     expect(roles(light)).toEqual(expect.arrayContaining(roles(dark)))
-    expect(roles(dark)).toHaveLength(32)
+    expect(roles(dark)).toHaveLength(40)
     for (const role of ['--bg-page', '--bg-panel', '--bg-raised', '--bg-hover', '--ink-1']) {
       expect(roles(light)).toContain(role)
     }
@@ -90,9 +90,113 @@ describe('the language tokens (src/ui/theme.css)', () => {
     }
   })
 
-  it('fixes the type scale to 11/12/13/14/16/20/26 and the radius to 8', () => {
+  // Spec 584 EARS-747 (#704): the verdict band, the toned tiles and the chart's
+  // state colours, tints mixed exactly as the kit mixes them.
+  it('EARS-747: keeps every text of the verdict colours at 4.5:1 and every mark at 3:1', () => {
+    const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
+    const light = block(/^\[data-bbm-language\] \{/m)
+    const dark = block(/^\.dark \[data-bbm-language\],\s*\[data-bbm-language\]\.dark \{/m)
+    for (const [name, body, redTint] of [
+      ['light', light, 0.14],
+      ['dark', dark, 0.17],
+    ] as const) {
+      const v = (role: string) => {
+        const found = new RegExp(`\\s${role}:\\s*(#[0-9a-f]{6})`).exec(body)
+        expect(found, `${name} ${role}`).not.toBeNull()
+        return rgb(found![1]!)
+      }
+      const panel = v('--bg-panel')
+      const mix = (role: string, share: number) =>
+        v(role).map((c, i) => c * share + panel[i]! * (1 - share))
+      const luminance = (color: number[]) => {
+        const [r, g, b] = color.map((c) => {
+          const x = c / 255
+          return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4
+        })
+        return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
+      }
+      const contrast = (a: number[], b: number[]) => {
+        const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+        return (hi! + 0.05) / (lo! + 0.05)
+      }
+      const bands = [mix('--neg', redTint), v('--warn-tint'), v('--pos-tint'), panel]
+      // A result's figure stands on the panel, on the chart's area so far or on the
+      // projection's, the part after today being dimmed (`WaterlineSvg`).
+      const state = (tone: string, role: string) => {
+        const rules = [
+          ...(name === 'dark'
+            ? [`\\.dark \\[data-bbm-language\\] \\[data-verdict='${tone}'\\],[^{]*\\{`]
+            : []),
+          `^\\[data-bbm-language\\] \\[data-verdict='${tone}'\\] \\{`,
+          '^\\[data-bbm-language\\] \\[data-verdict\\] \\{',
+        ]
+        for (const rule of rules) {
+          const selector = new RegExp(rule, 'm')
+          if (!selector.test(code)) continue
+          const found = new RegExp(`\\s${role}:\\s*([^;]+);`).exec(block(selector))
+          if (found !== null) return found[1]!
+        }
+        throw new Error(`${name} ${tone} ${role}`)
+      }
+      const colour = (value: string) => {
+        const plain = /^var\((--[a-z0-9-]+)\)$/.exec(value)
+        if (plain !== null) return v(plain[1]!)
+        const mixed = /^color-mix\(in srgb, var\((--[a-z0-9-]+)\) (\d+)%, var\((--[a-z0-9-]+)\)\)$/
+        const [, a, share, b] = mixed.exec(value)!
+        return over(v(a!), Number(share) / 100, v(b!))
+      }
+      const over = (top: number[], share: number, under: number[]) =>
+        top.map((c, i) => c * share + under[i]! * (1 - share))
+      const ahead = over(v('--ink-1'), 0.03, panel)
+      const chartFigures = ['red', 'amber', 'calm'].flatMap(
+        (tone): [string, number[], number[]][] => {
+          const ink = colour(state(tone, '--state-ink'))
+          const fill = colour(state(tone, '--state-solid'))
+          const tint = (role: string, under: number[]) =>
+            over(fill, Number(state(tone, role)), under)
+          const rows: [string, number[], number[]][] = [
+            [`${tone} figure`, ink, panel],
+            [`${tone} chart figure ahead`, ink, tint('--state-ahead', ahead)],
+          ]
+          // Only a line that reaches the limit's end puts the figure left of today,
+          // and a calm budget's never does (EARS-744, EARS-745).
+          if (tone !== 'calm')
+            rows.push([`${tone} chart figure so far`, ink, tint('--state-area', panel)])
+          return rows
+        },
+      )
+      const texts: [string, number[], number[]][] = [
+        ...bands.flatMap((band, i): [string, number[], number[]][] => [
+          [`ink-1 on band ${i}`, v('--ink-1'), band],
+          [`ink-2 on band ${i}`, v('--ink-2'), band],
+        ]),
+        ['brand tile', v('--brand'), mix('--brand', 0.05)],
+        ['income tile', v('--pos'), mix('--pos-solid', 0.09)],
+        ['spent tile', v('--neg'), mix('--neg', 0.05)],
+        ['cash tile', v('--cash'), mix('--cash', 0.05)],
+        ['debt tile note', v('--ink-2'), mix('--warn-solid', 0.13)],
+        ['calm figure', v('--pos'), panel],
+        ...chartFigures,
+      ]
+      for (const [what, text, surface] of texts)
+        expect(contrast(text, surface), `${name}: ${what}`).toBeGreaterThanOrEqual(4.5)
+      const marks: [string, number[], number[]][] = [
+        ['icon on red', panel, v('--neg')],
+        ['icon on amber', v('--on-warn-solid'), v('--warn-solid')],
+        ['icon on green', v('--on-pos-solid'), v('--pos-solid')],
+        ['amber line', v('--warn-line'), panel],
+        ['green line', v('--pos-solid'), panel],
+      ]
+      for (const [what, mark, surface] of marks)
+        expect(contrast(mark, surface), `${name}: ${what}`).toBeGreaterThanOrEqual(3)
+    }
+  })
+
+  it('fixes the type scale to 11/12/13/14/16/20/26, the verdict headline to 22/28/32, the radius to 8', () => {
     const sizes = [...code.matchAll(/--text-(\d+):\s*(\d+)px/g)].map((m) => [m[1], m[2]])
-    expect(sizes).toEqual(['11', '12', '13', '14', '16', '20', '26'].map((n) => [n, n]))
+    expect(sizes).toEqual(
+      ['11', '12', '13', '14', '16', '20', '22', '26', '28', '32'].map((n) => [n, n]),
+    )
     expect(code).toMatch(/\[data-bbm-language\] \{[^}]*--radius: 0\.5rem/)
   })
 
@@ -138,9 +242,11 @@ describe('Amount — one money format, the currency symbol muted', () => {
   })
 
   it('is handed figureText’s withheld flag by the budget report, never a bare formatted text', () => {
-    const page = readRepo('src/app/(platform)/p/(workspace)/finance/reports/budget/page.tsx')
-    expect(page).not.toMatch(/<Amount text=\{money\(/)
-    expect(page).toMatch(/<Amount \{\.\.\.fig\(glass\.remaining, true\)\}/)
+    const header = readRepo(
+      'src/app/(platform)/p/(workspace)/finance/reports/budget/BudgetHeader.tsx',
+    )
+    expect(header).not.toMatch(/<Amount text=\{money\(/)
+    expect(header).toMatch(/<Amount\s+\{\.\.\.fig\(glass\.remaining, true\)\}/)
   })
 
   it('takes a known figure at its size even when it carries no trailing symbol', () => {
@@ -278,6 +384,23 @@ describe('RankedBars — name · amount · share, thin track, identity colour', 
     expect(buttons).toHaveLength(3)
     fireEvent.click(buttons[1]!)
     expect(onSelect).toHaveBeenCalledWith('b')
+  })
+
+  it('wraps a withheld value inside its row, and keeps an amount on one line', () => {
+    const sentence = 'нет курса ЦБ на 15 ноября 2026 и ещё 19 дат'
+    const withheld = { key: 'w', name: 'Боты', value: sentence, share: null, magnitude: 0 }
+    const { getAllByRole } = render(
+      h(RankedBars, { rows: [rows[0]!, { ...withheld, withheld: true }], label: 'Расходы' }),
+    )
+    const [amount, reason] = getAllByRole('listitem').map((item) =>
+      item.querySelector<HTMLElement>('[data-bar-value]')!,
+    )
+    expect(amount!.className).toContain('whitespace-nowrap')
+    expect(reason!.className).not.toContain('whitespace-nowrap')
+    // The value's column may shrink, so the sentence cannot push past the panel.
+    expect(reason!.parentElement!.className).toContain('grid-cols-2')
+    expect(amount!.parentElement!.className).not.toContain('grid-cols-2')
+    expect(reason!.textContent).toBe(sentence)
   })
 })
 

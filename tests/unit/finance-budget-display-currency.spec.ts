@@ -341,6 +341,7 @@ function view(operations: BudgetOperationFact[], d?: BudgetDisplayInput): Budget
   })
   return buildBudgetDashboard({
     reading,
+    committed: { status: 'known', amount: 0n },
     today: TODAY,
     period: 'all',
     operations: new Map(),

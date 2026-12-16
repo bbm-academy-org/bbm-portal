@@ -132,6 +132,23 @@
   --color-warn-bg: var(--warn-bg);
   --color-bad-bg: var(--bad-bg);
   --color-good-bg: var(--good-bg);
+  /* A filled mark, a line and a tint are separate roles: one colour cannot be
+     bright as a fill and readable as a line or under text (#704). */
+  --color-warn-solid: var(--warn-solid);
+  --color-warn-line: var(--warn-line);
+  --color-warn-tint: var(--warn-tint);
+  --color-on-warn-solid: var(--on-warn-solid);
+  --color-pos-solid: var(--pos-solid);
+  --color-pos-tint: var(--pos-tint);
+  --color-on-pos-solid: var(--on-pos-solid);
+  --color-cash: var(--cash);
+  --color-cash-bg: var(--cash-bg);
+  /* Set by the nearest `data-verdict` (the blocks after the dark palette). */
+  --color-state-solid: var(--state-solid);
+  --color-state-line: var(--state-line);
+  --color-state-ink: var(--state-ink);
+  --color-state-on: var(--state-on);
+  --color-state-bg: var(--state-bg);
   --color-series-1: var(--series-1);
   --color-series-2: var(--series-2);
   --color-series-3: var(--series-3);
@@ -142,7 +159,8 @@
   --color-p-4: var(--p-4);
   --color-p-5: var(--p-5);
   --color-p-none: var(--p-none);
-  /* The fixed type scale — the ONLY sizes the language uses (11/12/13/14/16/20/26).
+  /* The fixed type scale — the ONLY sizes the language uses (11/12/13/14/16/20/26),
+     with 22/28/32 for the one headline of a verdict band, by screen width (#704).
      One exception: a 26 px figure too long for its KPI tile steps down to fit (`kpi-tile.tsx`). */
   --text-11: 11px;
   --text-12: 12px;
@@ -150,7 +168,10 @@
   --text-14: 14px;
   --text-16: 16px;
   --text-20: 20px;
+  --text-22: 22px;
   --text-26: 26px;
+  --text-28: 28px;
+  --text-32: 32px;
 }
 
 :root {
@@ -282,6 +303,15 @@
   --warn-bg: #fbf0d9;
   --bad-bg: rgba(201, 54, 54, 0.09);
   --good-bg: rgba(27, 138, 74, 0.1);
+  --warn-solid: #f9a80a;
+  --warn-line: #c97000;
+  --warn-tint: #fff0c9;
+  --on-warn-solid: #14181e;
+  --pos-solid: #12894a;
+  --pos-tint: #daf2e3;
+  --on-pos-solid: #ffffff;
+  --cash: #17756b;
+  --cash-bg: color-mix(in srgb, var(--p-2) 12%, transparent);
   --series-1: #2f6fd6;
   --series-2: #d0621f;
   --series-3: #1f9d70;
@@ -374,6 +404,14 @@
   --warn-bg: #2e2513;
   --bad-bg: rgba(242, 123, 123, 0.13);
   --good-bg: rgba(95, 209, 138, 0.12);
+  --warn-solid: #ffb425;
+  --warn-line: #ffb425;
+  --warn-tint: #3a2d0c;
+  --on-warn-solid: #0e1115;
+  --pos-solid: #4bd183;
+  --pos-tint: #1c3a2b;
+  --on-pos-solid: #0e1115;
+  --cash: #45bcae;
   --series-1: #4d8fe8;
   --series-2: #e07a3f;
   --series-3: #3cb98a;
@@ -385,6 +423,62 @@
   --p-5: #a06ffd;
   --p-none: #5d6573;
   --tick: #e7e9ed;
+}
+
+/* The verdict's state (spec 584 EARS-747, #704): one `data-verdict` on a subtree
+   names the state, and its marks read the roles below — solid for a fill, line
+   for a line or border, ink for text, on for an icon on the fill, bg for the
+   band. `none` is neutral. The two opacities are the chart's area so far and
+   ahead; they are per theme because a tint reads stronger on a dark panel. */
+[data-bbm-language] [data-verdict] {
+  --state-solid: var(--ink-3);
+  --state-line: var(--ink-3);
+  --state-ink: var(--ink-1);
+  --state-on: var(--bg-panel);
+  --state-bg: var(--bg-panel);
+  --state-area: 0.14;
+  --state-ahead: 0.07;
+}
+
+[data-bbm-language] [data-verdict='red'] {
+  --state-solid: var(--neg);
+  --state-line: var(--neg);
+  /* Darker than `--neg`, for a figure on the chart's own red tint: 4.5:1 there. */
+  --state-ink: color-mix(in srgb, var(--neg) 85%, var(--ink-1));
+  --state-bg: color-mix(in srgb, var(--neg) 14%, var(--bg-panel));
+  --state-area: 0.2;
+  --state-ahead: 0.08;
+}
+
+[data-bbm-language] [data-verdict='amber'] {
+  --state-solid: var(--warn-solid);
+  --state-line: var(--warn-line);
+  --state-on: var(--on-warn-solid);
+  --state-bg: var(--warn-tint);
+  --state-area: 0.42;
+  --state-ahead: 0.24;
+}
+
+[data-bbm-language] [data-verdict='calm'] {
+  --state-solid: var(--pos-solid);
+  --state-line: var(--pos-solid);
+  --state-ink: var(--pos);
+  --state-on: var(--on-pos-solid);
+  --state-bg: var(--pos-tint);
+  --state-area: 0.2;
+  --state-ahead: 0.08;
+}
+
+.dark [data-bbm-language] [data-verdict='red'],
+[data-bbm-language].dark [data-verdict='red'] {
+  --state-ink: var(--neg);
+  --state-bg: color-mix(in srgb, var(--neg) 17%, var(--bg-panel));
+}
+
+.dark [data-bbm-language] [data-verdict='amber'],
+[data-bbm-language].dark [data-verdict='amber'] {
+  --state-area: 0.24;
+  --state-ahead: 0.12;
 }
 
 /* ============================================================================

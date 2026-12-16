@@ -274,10 +274,13 @@ export function committedToPay(
     ? { status: 'withheld', currencies: [...missing].sort() }
     : { status: 'known', amount: roundExact(sum) }
 }
+
 // ── spec 584 §G — the dashboard's reporting currency ─────────────────────────
 
 export type BudgetDisplayReading = {
   reading: BudgetReading
+  /** EARS-733 item 4 — «одобрено к оплате», in `B`. */
+  committed: BudgetFigure
   /** Moscow today — the date every rate rule of §G is applied to. */
   today: string
   /** EARS-721 — the switch's candidates, the chosen `D`, and what converts it. */
@@ -316,10 +319,20 @@ export async function budgetDisplayReadingOf(
 ): Promise<BudgetDisplayReading> {
   const today = moscowToday()
   const B = budget.currency
-  const operations = await budgetOperationFacts()
+  const [operations, toPay] = await Promise.all([budgetOperationFacts(), committedItems()])
   const [provisionalValue, series, registered, newest] = await Promise.all([
     provisionalValuer(B, operations),
-    rateSeries([...new Set(['USD', 'EUR', marketQuoteCurrency(B)])], '0001-01-01', today),
+    rateSeries(
+      [
+        ...new Set([
+          'USD',
+          'EUR',
+          ...[B, ...toPay.map((i) => i.currency)].map(marketQuoteCurrency),
+        ]),
+      ],
+      '0001-01-01',
+      today,
+    ),
     allCurrencyPrecisions(),
     latestRateDate(),
   ])
@@ -365,6 +378,7 @@ export async function budgetDisplayReadingOf(
   const latestProbe = at(0n, today)
   return {
     reading,
+    committed: committedToPay(toPay, { B, series, precisions: registered, today }),
     today,
     candidates,
     display: {
