@@ -2,15 +2,18 @@ import type {
   BudgetFigure,
   CurrentMoneyAccount,
   ExpenseRequestStage,
+  FinanceIntakeStatus,
   RegisterEntry,
 } from '@/lib/finance'
+
+import { formatDate, formatDateTime } from './requests/constants'
 
 /**
  * The pure shaping of the finance overview's blocks (#703, option A of
  * `design-source/finance/visual-language/option-a.html?page=overview`). Every
  * row comes from the ledger; nothing here invents a fact the ledger does not
- * hold (a request has no due date, so «Платежи впереди» is the approved-unpaid
- * queue, not a 30-day window).
+ * hold (a request has no due date, so «Платежи впереди» is the queue of requests
+ * to pay or to record and to decide, not a 30-day window).
  */
 
 export type AccountRow = CurrentMoneyAccount & {
@@ -39,23 +42,34 @@ export function accountRows(valuation: {
 export type AheadRequest = {
   id: number
   stage: ExpenseRequestStage
+  status: FinanceIntakeStatus
   note: string | null
   purposeId: number | null
   amount: bigint
   currency: string
   createdAt: Date
   decidedAt: Date | null
+  /** The day the money moved, as filed; null when not recorded. */
+  occurredOn: string | null
 }
+
+/**
+ * `approved`: a decision approved it, paid already or not. `paid`: paid from a
+ * company account with no decision. `pending`: awaiting a decision.
+ */
+export type AheadState = 'approved' | 'paid' | 'pending'
 
 export type AheadRow = {
   id: number
   title: string
   amount: bigint
   currency: string
-  /** Awaiting a decision («на согласовании»), not yet approved. */
-  pending: boolean
-  /** The approval date for an approved request, the filing date otherwise. */
-  since: Date
+  state: AheadState
+  /**
+   * When it was approved, paid or filed, by `state` (an ISO date or instant);
+   * null when the ledger holds no such date — another one never stands in.
+   */
+  date: string | null
 }
 
 /** The same naming rule as the requests queue: the note's first line, else the purpose. */
@@ -68,31 +82,54 @@ function requestTitle(request: AheadRequest, purposeName: (id: number | null) =>
 }
 
 /**
- * «Платежи впереди» — what is still to be paid: approved and unpaid (stage
- * `pay`), oldest decision first, then the requests awaiting a decision.
+ * «Платежи впереди» — stage `pay` (spec 339 EARS-535: approved and not posted,
+ * or already paid from a company account and not posted, approved or not), by
+ * the date each row shows, oldest first and an undated one last; then the
+ * requests awaiting a decision, oldest filing first.
  */
 export function paymentsAhead(
   requests: AheadRequest[],
   purposeName: (id: number | null) => string | null,
-): { rows: AheadRow[]; approved: number; pending: number } {
-  const row = (request: AheadRequest, pending: boolean): AheadRow => ({
-    id: request.id,
-    title: requestTitle(request, purposeName),
-    amount: request.amount,
-    currency: request.currency,
-    pending,
-    since: pending ? request.createdAt : (request.decidedAt ?? request.createdAt),
-  })
-  const byDate = (a: AheadRow, b: AheadRow) => a.since.getTime() - b.since.getTime() || a.id - b.id
-  const approved = requests
-    .filter((request) => request.stage === 'pay')
-    .map((request) => row(request, false))
-    .sort(byDate)
-  const pending = requests
-    .filter((request) => request.stage === 'decide')
-    .map((request) => row(request, true))
-    .sort(byDate)
-  return { rows: [...approved, ...pending], approved: approved.length, pending: pending.length }
+): { rows: AheadRow[]; toPay: number; pending: number } {
+  const rowsOf = (stage: ExpenseRequestStage) =>
+    requests
+      .filter((request) => request.stage === stage)
+      .map((request): AheadRow => ({
+        id: request.id,
+        title: requestTitle(request, purposeName),
+        amount: request.amount,
+        currency: request.currency,
+        ...aheadStanding(request),
+      }))
+      .sort(byDate)
+  const toPay = rowsOf('pay')
+  const pending = rowsOf('decide')
+  return { rows: [...toPay, ...pending], toPay: toPay.length, pending: pending.length }
+}
+
+function aheadStanding(request: AheadRequest): Pick<AheadRow, 'state' | 'date'> {
+  if (request.stage === 'decide') return { state: 'pending', date: request.createdAt.toISOString() }
+  if (request.status === 'approved')
+    return { state: 'approved', date: request.decidedAt?.toISOString() ?? null }
+  return { state: 'paid', date: request.occurredOn }
+}
+
+function byDate(a: AheadRow, b: AheadRow): number {
+  if (a.date === null || b.date === null)
+    return Number(a.date === null) - Number(b.date === null) || a.id - b.id
+  return Date.parse(a.date) - Date.parse(b.date) || a.id - b.id
+}
+
+/** The day of an instant as the request sheet shows it: the Moscow one, not the UTC one. */
+function moscowDay(instant: string): string {
+  return formatDateTime(instant).split(' ')[0]!
+}
+
+/** What a row says under its title. */
+export function aheadLabel({ state, date }: Pick<AheadRow, 'state' | 'date'>): string {
+  if (state === 'pending') return 'на согласовании'
+  if (state === 'approved') return date === null ? 'одобрена' : `одобрена ${moscowDay(date)}`
+  return date === null ? 'оплачена, не проведена' : `оплачена ${formatDate(date)}, не проведена`
 }
 
 export type OperationRow = {
