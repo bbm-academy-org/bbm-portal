@@ -6,7 +6,7 @@ import type {
   RegisterEntry,
 } from '@/lib/finance'
 
-import { formatDate } from './requests/constants'
+import { formatDate, formatDateTime } from './requests/constants'
 
 /**
  * The pure shaping of the finance overview's blocks (#703, option A of
@@ -120,11 +120,16 @@ function byDate(a: AheadRow, b: AheadRow): number {
   return Date.parse(a.date) - Date.parse(b.date) || a.id - b.id
 }
 
+/** The day of an instant as the request sheet shows it: the Moscow one, not the UTC one. */
+function moscowDay(instant: string): string {
+  return formatDateTime(instant).split(' ')[0]!
+}
+
 /** What a row says under its title. */
 export function aheadLabel({ state, date }: Pick<AheadRow, 'state' | 'date'>): string {
   if (state === 'pending') return 'на согласовании'
-  const on = date === null ? '' : ` ${formatDate(date)}`
-  return state === 'approved' ? `одобрена${on}` : `оплачена${on}, не проведена`
+  if (state === 'approved') return date === null ? 'одобрена' : `одобрена ${moscowDay(date)}`
+  return date === null ? 'оплачена, не проведена' : `оплачена ${formatDate(date)}, не проведена`
 }
 
 export type OperationRow = {

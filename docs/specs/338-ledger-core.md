@@ -555,10 +555,12 @@ hundred-block, **EARS-301…** (spec 311 holds 401–499).
   `pay` is in another currency, the tile shall mark the sum as partial by naming
   how many it leaves out: «без N заявок в другой валюте». _(#703.)_
 
-  The «Платежи впереди» panel shall list stage `pay`, then stage `decide`. In
-  stage `pay` an `approved` request shall read «одобрена <decision date>», also
-  when it is already paid, and a `submitted` one «оплачена <payment date>, не
-  проведена». IF that date is not recorded, THEN the label shall leave it out
+  The «Платежи впереди» panel shall list stage `pay`, by the date each request
+  shows, oldest first and an undated one last, then stage `decide`. In stage
+  `pay` an `approved` request shall read «одобрена <decision date>», also when
+  it is already paid, the date being the Moscow calendar day of the decision; a
+  `submitted` one shall read «оплачена <payment date>, не проведена», the date
+  as recorded. IF that date is not recorded, THEN the label shall leave it out
   and show no other date in its place. _(#751.)_
 
 - **EARS-326.** Every cabinet write to a finance reference shall run through

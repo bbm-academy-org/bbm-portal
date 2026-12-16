@@ -8,7 +8,8 @@ Playwright, headless Chromium, taken by `capture.ts` (read only). The code is th
   The rows under it are approved requests with their decision date.
 - The «К оплате» tile still counts 8 requests in stage `pay` and 11 awaiting a decision.
 
-The requests awaiting a decision are not in the frames: the 8 requests in stage `pay` come first and the panel shows at most 5 rows.
+The requests awaiting a decision are not in the frames: the 8 requests in stage `pay` come first, and the panel shows at most 5 rows;
+from 1280 px up it shows only those that fit whole beside the accounts: 3 here, at 2560 px too.
 Their chip is unchanged and covered by `tests/unit/finance-overview-{view,page}.spec.ts`.
 
 Measured by `capture.ts` at 360, 390, 1280 (the panel's narrowest column beside the accounts, 333 px), 1440 and 2560 px: every label is

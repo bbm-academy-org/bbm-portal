@@ -104,6 +104,14 @@ describe('paymentsAhead — the requests to pay or to record, then the ones awai
     expect(labelOf({ ...approved, occurredOn: '2026-11-20' })).toBe('одобрена 02.12.2026')
   })
 
+  it('EARS-371: the decision is dated by its Moscow day, the payment by its recorded day', () => {
+    const late = new Date('2026-12-02T22:30:00Z')
+    expect(labelOf({ ...base, id: 1, decidedAt: late })).toBe('одобрена 03.12.2026')
+    expect(labelOf({ ...paid, id: 1, occurredOn: '2026-12-02' })).toBe(
+      'оплачена 02.12.2026, не проведена',
+    )
+  })
+
   it('EARS-371: a paid request nobody approved says when it was paid and that it is not posted', () => {
     expect(labelOf({ ...paid, id: 1, occurredOn: '2026-11-20' })).toBe(
       'оплачена 20.11.2026, не проведена',
