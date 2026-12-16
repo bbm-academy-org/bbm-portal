@@ -145,6 +145,17 @@ async function expectSelected(page: Page, article: string) {
   }
 }
 
+/** The colour an article is painted with in the ribbon, the table and the treemap. */
+async function coloursOf(page: Page, article: string) {
+  const painted = (one: Locator) =>
+    one.evaluate((element) => getComputedStyle(element).backgroundColor)
+  return [
+    await painted(ribbon(page).locator('[data-segment]').filter({ hasText: article })),
+    await painted(row(page, article).getByText(/^\d+$/).first()),
+    await painted(treemap(page).locator('[data-cell]').filter({ hasText: article })),
+  ]
+}
+
 async function expectDone(response: { ok(): boolean; text(): Promise<string> }, what: string) {
   expect(response.ok(), `${what}: ${response.ok() ? '' : await response.text()}`).toBe(true)
 }
@@ -603,5 +614,59 @@ test.describe('the draft board of a budget (spec 746 §A, #767)', () => {
     await expect(row(second, CONTENT).getByRole('alert')).toHaveCount(0)
     await expect(second.getByText('Всё сохранено')).toBeVisible()
     await second.close()
+  })
+
+  test('scenario 1: EARS-1014/1007 — an article keeps its colour, and a drag on a phone shows both sides', async ({
+    page,
+  }) => {
+    await createBudget(page)
+    await totalField(page).fill('1200000')
+    await totalField(page).press('Enter')
+    for (const [article, amount] of [
+      [CONTENT, '420000'],
+      [EXPERTS, '300000'],
+      [PROMOTION, '120000'],
+    ] as const) {
+      await page.getByRole('combobox', { name: 'Добавить статью' }).click()
+      await page.getByRole('option', { name: article }).click()
+      await amountField(page, article).fill(amount)
+      await amountField(page, article).press('Enter')
+    }
+    const palette = async () => [
+      await coloursOf(page, CONTENT),
+      await coloursOf(page, EXPERTS),
+      await coloursOf(page, PROMOTION),
+    ]
+    const before = await palette()
+    for (const views of before) expect(new Set(views).size, 'one in the three views').toBe(1)
+    expect(new Set(before.flat()).size, 'each article its own').toBe(ARTICLES.length)
+
+    await amountField(page, CONTENT).fill('200000')
+    await amountField(page, CONTENT).press('Enter')
+    expect(await palette(), 'amounts do not change it').toEqual(before)
+    await page.getByRole('button', { name: 'Сохранить черновик' }).click()
+    await expect(page.getByText('Всё сохранено')).toBeVisible()
+    await page.reload()
+    await expect.poll(palette, 'nor does a reload').toEqual(before)
+
+    await page.setViewportSize({ width: 390, height: 844 })
+    const bar = ribbon(page).locator('[data-segment]').first().locator('..')
+    const handle = edge(page, EXPERTS, PROMOTION)
+    await ribbon(page).locator('[data-segment]').filter({ hasText: EXPERTS }).click()
+    await handle.scrollIntoViewIfNeeded()
+    const [at, still] = [(await handle.boundingBox())!, (await bar.boundingBox())!]
+    const [x, y] = [at.x + at.width / 2, at.y + at.height / 2]
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x - still.width / 12, y, { steps: 6 })
+    const inHand = ribbon(page).locator('[data-in-hand]')
+    await expect(inHand).toContainText(`${EXPERTS}: `)
+    await expect(inHand).toContainText(`${PROMOTION}: `)
+    for (const figures of await inHand.getByText('→').all()) {
+      await expect(figures).toBeInViewport({ ratio: 1 })
+    }
+    expect((await bar.boundingBox())!.y, 'the ribbon stays under the finger').toBe(still.y)
+    await page.mouse.up()
+    await expect(inHand).toHaveCount(0)
   })
 })

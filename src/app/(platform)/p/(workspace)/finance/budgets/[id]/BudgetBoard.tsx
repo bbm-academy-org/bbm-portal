@@ -307,7 +307,12 @@ function DraftBoardScreen({
               {appointees !== null && (
                 <AppointAuthor budget={budget} members={appointees} unsaved={mayEdit && dirty} />
               )}
-              <span className="px-1 text-12 text-ink-3" role={mayEdit ? 'status' : undefined}>
+              {/* A line of its own on a phone: its words change under a drag, and a line that
+                  wraps then would push the ribbon away from the finger. */}
+              <span
+                className="px-1 text-12 text-ink-3 max-md:w-full"
+                role={mayEdit ? 'status' : undefined}
+              >
                 {!mayEdit
                   ? 'Черновик меняет только его автор'
                   : dirty
