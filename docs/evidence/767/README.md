@@ -1,7 +1,7 @@
 # #767: the draft board of a budget
 
-The task's own stand (`next dev`, database `platform_76701`) at commit `ef0e0d81`: every frame was taken anew on that
-code, after every article got its own colour. Every budget, article and amount is invented, and the people are the dev
+The task's own stand (`next dev`, database `platform_76702`) at commit `e8c6ec54`: every frame was taken anew on that
+code, after the light palette and the smooth drag. Every budget, article and amount is invented, and the people are the dev
 seed's. The frames were taken by a one-off Playwright script; the dev server's own badge is hidden. The seed has approved requests in EUR and USDT without a rate, so «обещано» of one
 article is honestly «не посчитано».
 
