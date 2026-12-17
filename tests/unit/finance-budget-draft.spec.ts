@@ -1,14 +1,16 @@
 // @vitest-environment node
+import { relative, resolve } from 'node:path'
+
 import { describe, expect, it } from 'vitest'
 
 import * as finance from '@/lib/finance'
+import { UNRELEASED_PATH_PREFIXES } from '@/lib/platform/hostAllowlist'
 
 import { webMentions } from '../helpers/web-mentions'
 
 /**
- * Budgets approved by vote stay hidden until their release (#775): the functions of
- * #766 exist, and no page, route or module view names them. The slice that adds the
- * first address (#767) changes this test.
+ * Budgets approved by vote stay hidden until their release (#775): only the addresses
+ * on the unreleased list may name the functions of a draft (#766, #767).
  */
 const DRAFT_FUNCTIONS = [
   'createVotedBudget',
@@ -17,15 +19,29 @@ const DRAFT_FUNCTIONS = [
   'appointBudgetAuthor',
   'getVotedBudget',
   'listVotedBudgets',
+  'getBudgetSpending',
 ] as const
 
-describe('no web address for a budget draft yet (spec 746, #766)', () => {
-  it.each(DRAFT_FUNCTIONS)('%s is in the module and named by no web source', (name) => {
+/** The address a file of the app directory serves, without its route groups. */
+const addressOf = (path: string) =>
+  '/' +
+  relative(resolve(__dirname, '../../src/app'), path)
+    .split(/[\\/]/)
+    .filter((segment) => !segment.startsWith('('))
+    .join('/')
+
+const isUnreleased = (path: string) =>
+  UNRELEASED_PATH_PREFIXES.some((prefix) => addressOf(path).startsWith(`${prefix}/`))
+
+describe('a budget draft is reached only at unreleased addresses (spec 746, #767)', () => {
+  it.each(DRAFT_FUNCTIONS)('%s is named by unreleased web sources only', (name) => {
     expect(finance[name]).toBeTypeOf('function')
-    expect(webMentions(new RegExp(`\\b${name}\\b`))).toEqual([])
+    const mentions = webMentions(new RegExp(`\\b${name}\\b`))
+    expect(mentions).not.toEqual([])
+    expect(mentions.filter((path) => !isUnreleased(path))).toEqual([])
   })
 
   it('no web source imports the draft files around the public API', () => {
-    expect(webMentions(/finance\/approval\/(drafts|views)/)).toEqual([])
+    expect(webMentions(/finance\/approval\/(drafts|views|spending)/)).toEqual([])
   })
 })

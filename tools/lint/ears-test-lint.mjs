@@ -194,19 +194,6 @@ const DEFERRALS_BY_ISSUE = {
     reason:
       'spec 746 — create a budget and keep its draft, server side. The list is EMPTY because #766 landed: EARS-1001/1002/1003/1005/1008/1011/1042/1044 are asserted in tests/int/platform/finance-budget-draft.int.spec.ts. The part of EARS-1001 about parts of a project is built by #706; refusing a GROUP of articles (EARS-1008) waits for #738, which gives the directory its groups.',
   },
-  767: {
-    ids: [
-      'EARS-1006',
-      'EARS-1007',
-      'EARS-1009',
-      'EARS-1010',
-      'EARS-1012',
-      'EARS-1013',
-      'EARS-1014',
-    ],
-    reason:
-      'spec 746 — the draft board with the ribbon, the article table and the treemap; written before any code. #767, a slice of #747, builds these clauses with tests named after these ids and drops them from this list.',
-  },
   768: {
     ids: [
       'EARS-1015',

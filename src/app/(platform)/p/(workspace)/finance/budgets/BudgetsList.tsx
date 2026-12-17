@@ -1,0 +1,155 @@
+'use client'
+
+import { getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table'
+import Link from 'next/link'
+import React from 'react'
+
+import { Amount } from '@/ui/amount'
+import { KpiChip } from '@/ui/kpi-tile'
+import { DataTable } from '@/ui/refine-ui/data-table/data-table'
+import { cn } from '@/ui/utils'
+
+import { LEDGER_TABLE } from '../FinanceSheet'
+
+import { moneyOf, periodText, STATE_WORDS, type BudgetRow } from './board-view'
+
+function StateChip({ state }: { state: BudgetRow['state'] }) {
+  return <KpiChip tone={state === 'in_approval' ? 'warn' : 'neutral'}>{STATE_WORDS[state]}</KpiChip>
+}
+
+/** The plain list of #767; what waits for the member comes with #770. */
+export function BudgetsList({
+  budgets,
+  precisions,
+  mayCreate,
+}: {
+  budgets: BudgetRow[]
+  precisions: Record<string, number>
+  mayCreate: boolean
+}) {
+  const columns = React.useMemo<ColumnDef<BudgetRow>[]>(() => {
+    const money = (row: BudgetRow) => moneyOf(row.currency, precisions[row.currency] ?? 2)
+    const totalOf = (row: BudgetRow) => {
+      const total = row.draft?.total ?? row.limit
+      return total === null ? '—' : <Amount size="s" text={money(row).text(BigInt(total))} />
+    }
+    const restOf = (row: BudgetRow) =>
+      row.draft === null ? (
+        '—'
+      ) : (
+        <Amount size="s" text={money(row).text(BigInt(row.draft.undistributed))} />
+      )
+    const wide = { className: 'max-lg:hidden' }
+    const figure = 'text-right max-sm:hidden [&>div]:justify-end'
+    return [
+      {
+        id: 'name',
+        header: 'Бюджет',
+        size: 320,
+        cell: ({ row: { original: row } }) => (
+          <div className="flex flex-col gap-0.5">
+            <Link
+              href={`/p/finance/budgets/${row.id}`}
+              className="rounded-sm sm:line-clamp-2 font-medium break-words whitespace-normal text-ink-1 underline-offset-2 group-hover/row:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:text-brand"
+            >
+              {row.name}
+            </Link>
+            <span className="truncate text-12 text-ink-3">
+              {row.project.isFund ? 'BBM в целом' : row.project.name}
+            </span>
+            <span className="truncate text-12 text-ink-3 lg:hidden">
+              {periodText(row.startsOn, row.endsOn)}
+            </span>
+            <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 text-13 sm:hidden">
+              <dt className="text-ink-2">Сумма</dt>
+              <dd className="text-right">{totalOf(row)}</dd>
+              <dt className="text-ink-2">Не распределено</dt>
+              <dd className="text-right">{restOf(row)}</dd>
+            </dl>
+            <span className="mt-1 sm:hidden">
+              <StateChip state={row.state} />
+            </span>
+          </div>
+        ),
+      },
+      {
+        id: 'state',
+        header: 'Состояние',
+        size: 130,
+        meta: { className: 'max-sm:hidden' },
+        cell: ({ row: { original: row } }) => <StateChip state={row.state} />,
+      },
+      {
+        id: 'period',
+        header: 'Период',
+        size: 230,
+        meta: wide,
+        cell: ({ row: { original: row } }) => periodText(row.startsOn, row.endsOn),
+      },
+      {
+        id: 'author',
+        header: 'Автор бюджета',
+        size: 180,
+        meta: wide,
+        cell: ({ row: { original: row } }) => row.author.name,
+      },
+      {
+        id: 'total',
+        header: 'Сумма',
+        size: 150,
+        meta: { className: figure },
+        cell: ({ row: { original: row } }) => totalOf(row),
+      },
+      {
+        id: 'undistributed',
+        header: 'Не распределено',
+        size: 150,
+        meta: { className: figure },
+        cell: ({ row: { original: row } }) => restOf(row),
+      },
+    ]
+  }, [precisions])
+  // eslint-disable-next-line react-hooks/incompatible-library -- TanStack's table is not memoizable, as in every register here
+  const reactTable = useReactTable({
+    data: budgets,
+    columns,
+    getCoreRowModel: getCoreRowModel(),
+    getRowId: (row) => String(row.id),
+  })
+  return (
+    <section
+      aria-label="Список бюджетов"
+      className={cn(
+        'rounded-lg border border-line bg-panel px-4 py-2',
+        LEDGER_TABLE,
+        '[&_td>div]:overflow-visible',
+        // The kit's widths add up to more than a laptop has: the money would scroll away.
+        '[&_table]:min-w-0! [&_:is(th,td)]:w-auto! lg:[&_table]:min-w-[44rem]!',
+        'sm:[&_:is(th,td):nth-child(1)]:w-[34%]! lg:[&_:is(th,td):nth-child(1)]:w-[26%]!',
+        'lg:[&_:is(th,td):nth-child(3)]:w-[21%]!',
+      )}
+    >
+      <DataTable
+        paginated={false}
+        emptyTitle="Бюджетов пока нет"
+        emptyDescription={
+          mayCreate
+            ? 'Нажмите «Создать»: назовите бюджет, выберите проект и период.'
+            : 'Бюджет создаёт финансовая роль или администратор.'
+        }
+        table={{
+          reactTable,
+          refineCore: {
+            tableQuery: { isLoading: false, data: { data: budgets, total: budgets.length } },
+            currentPage: 1,
+            setCurrentPage: () => undefined,
+            pageCount: 1,
+            pageSize: budgets.length,
+            setPageSize: () => undefined,
+          },
+        }}
+        rowProps={() => ({ className: 'group/row border-line hover:bg-raised' })}
+      />
+    </section>
+  )
+}

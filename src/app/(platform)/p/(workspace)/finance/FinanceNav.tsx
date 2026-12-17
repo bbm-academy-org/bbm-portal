@@ -30,10 +30,25 @@ export const FINANCE_SECTIONS = [
   { href: '/p/finance/contractor-process', name: 'Работа с исполнителями' },
 ] as const
 
-function currentHref(pathname: string): string | null {
-  const matches = FINANCE_SECTIONS.filter(
-    (section) => pathname === section.href || pathname.startsWith(`${section.href}/`),
-  )
+/**
+ * The budget vote (spec 746) is not released: no released page may link to it, so its entry
+ * is in the menu only for a reader who is already there. #775 moves it into the list above.
+ */
+const UNRELEASED_SECTION = { href: '/p/finance/budgets', name: 'Бюджеты' }
+
+type Section = { href: string; name: string }
+
+const isWithin = (pathname: string, href: string) =>
+  pathname === href || pathname.startsWith(`${href}/`)
+
+function sectionsAt(pathname: string): readonly Section[] {
+  if (!isWithin(pathname, UNRELEASED_SECTION.href)) return FINANCE_SECTIONS
+  const [overview, budget, ...others] = FINANCE_SECTIONS
+  return [overview, budget, UNRELEASED_SECTION, ...others]
+}
+
+function currentHref(sections: readonly Section[], pathname: string): string | null {
+  const matches = sections.filter((section) => isWithin(pathname, section.href))
   return matches.sort((a, b) => b.href.length - a.href.length)[0]?.href ?? null
 }
 
@@ -45,9 +60,10 @@ export function FinanceNav({
   member: { name: string; signOut: React.ReactNode }
 }) {
   const pathname = usePathname() ?? ''
-  const current = currentHref(pathname)
+  const sections = sectionsAt(pathname)
+  const current = currentHref(sections, pathname)
   const [open, setOpen] = useState(false)
-  const section = FINANCE_SECTIONS.find((entry) => entry.href === current)?.name
+  const section = sections.find((entry) => entry.href === current)?.name
   return (
     <>
       <div
@@ -75,6 +91,7 @@ export function FinanceNav({
               </SheetClose>
             </div>
             <SidebarBody
+              sections={sections}
               current={current}
               platform={platform}
               member={member}
@@ -94,7 +111,7 @@ export function FinanceNav({
       </div>
       <aside className="hidden border-r border-line bg-panel md:block">
         <div className="sticky top-0 flex h-screen flex-col">
-          <SidebarBody current={current} platform={platform} member={member} />
+          <SidebarBody sections={sections} current={current} platform={platform} member={member} />
         </div>
       </aside>
     </>
@@ -102,11 +119,13 @@ export function FinanceNav({
 }
 
 function SidebarBody({
+  sections,
   current,
   platform,
   member,
   onNavigate,
 }: {
+  sections: readonly Section[]
   current: string | null
   platform: { href: string; name: string; external: boolean }[]
   member: { name: string; signOut: React.ReactNode }
@@ -116,7 +135,7 @@ function SidebarBody({
     <>
       <nav aria-label="Разделы" className="flex flex-col gap-0.5 overflow-y-auto px-3 py-4">
         <Group title="Финансы" />
-        {FINANCE_SECTIONS.map((entry) => (
+        {sections.map((entry) => (
           <Item
             key={entry.href}
             href={entry.href}

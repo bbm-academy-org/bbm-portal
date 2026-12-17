@@ -45,6 +45,7 @@ import {
   parseBudgetDisplayCurrency,
   type BudgetDisplayCandidate,
 } from './display-currency'
+import { addFigures } from './figures'
 import {
   replayBudget,
   type BudgetFigure,
@@ -213,18 +214,24 @@ export type CommittedItem = {
   occurredOn: string | null
 }
 
-async function committedItems(): Promise<CommittedItem[]> {
+type AttributedItem = CommittedItem & { projectId: number; categoryId: number | null }
+
+async function committedItems(): Promise<AttributedItem[]> {
   const result = await getPlatformDb().execute(sql`
-    select currency, amount::text as amount, already_paid, occurred_on::text as occurred_on
-      from core.finance_intake_item
-     where kind = 'expense' and status = 'approved' and operation_id is null
-     order by id
+    select i.currency, i.amount::text as amount, i.already_paid,
+           i.occurred_on::text as occurred_on, i.project_id, p.category_id
+      from core.finance_intake_item i
+      left join core.finance_purpose p on p.id = i.purpose_id
+     where i.kind = 'expense' and i.status = 'approved' and i.operation_id is null
+     order by i.id
   `)
   return (result.rows as Record<string, unknown>[]).map((row) => ({
     currency: String(row.currency),
     amount: BigInt(String(row.amount)),
     alreadyPaid: Boolean(row.already_paid),
     occurredOn: row.occurred_on === null ? null : String(row.occurred_on).slice(0, 10),
+    projectId: Number(row.project_id),
+    categoryId: row.category_id === null ? null : Number(row.category_id),
   }))
 }
 
@@ -401,5 +408,72 @@ async function allCurrencyPrecisions(): Promise<Map<string, number>> {
       row.code,
       Number(row.precision),
     ]),
+  )
+}
+
+// ── spec 746 — spent and promised by article ────────────────────────────────
+
+export type ArticleMoney = { spent: BudgetFigure; promised: BudgetFigure }
+
+/**
+ * EARS-1012 — what is spent on each article in the days of a budget, and what is
+ * promised: the items of EARS-733 item 4, each article's own sum of them. Every one
+ * of `articles` is in the answer; money without an article is under null. A null
+ * `projectId` reads BBM as a whole.
+ */
+export async function articleMoneyOf(budget: {
+  currency: string
+  startsOn: string
+  endsOn: string
+  projectId: number | null
+  articles: readonly number[]
+}): Promise<Map<number | null, ArticleMoney>> {
+  const today = moscowToday()
+  const B = budget.currency
+  const [operations, toPay] = await Promise.all([budgetOperationFacts(), committedItems()])
+  const mine = (projectId: number | null) =>
+    budget.projectId === null || projectId === budget.projectId
+  const promised = toPay.filter((item) => mine(item.projectId))
+  const [provisionalValue, series, precisions] = await Promise.all([
+    provisionalValuer(B, operations),
+    rateSeries(
+      [...new Set([B, ...toPay.map((item) => item.currency)].map(marketQuoteCurrency))],
+      '0001-01-01',
+      today,
+    ),
+    allCurrencyPrecisions(),
+  ])
+  const reading = replayBudget({
+    budget: { currency: B, limitAmount: 0n, startsOn: budget.startsOn },
+    operations,
+    provisionalValue,
+    asOf: today,
+  })
+  // EARS-720 — a posting the replay does not model withholds every figure.
+  const nothing: BudgetFigure =
+    reading.opaque.length === 0
+      ? { status: 'known', amount: 0n }
+      : { status: 'withheld', currencies: reading.opaque }
+  const spent = new Map<number | null, BudgetFigure>(
+    [null, ...budget.articles].map((id) => [id, nothing]),
+  )
+  for (const item of reading.items) {
+    if (item.kind !== 'expense' || item.occurredOn > budget.endsOn || !mine(item.projectId))
+      continue
+    spent.set(item.categoryId, addFigures(spent.get(item.categoryId) ?? nothing, item.value))
+  }
+  return new Map(
+    [...new Set([...spent.keys(), ...promised.map((item) => item.categoryId)])].map(
+      (categoryId) => [
+        categoryId,
+        {
+          spent: spent.get(categoryId) ?? nothing,
+          promised: committedToPay(
+            promised.filter((item) => item.categoryId === categoryId),
+            { B, series, precisions, today },
+          ),
+        },
+      ],
+    ),
   )
 }

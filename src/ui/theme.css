@@ -322,6 +322,98 @@
   --p-4: #977d14;
   --p-5: #8a57ec;
   --p-none: #8d95a2;
+  /* The articles of a budget (spec 746 EARS-1014): the scales of Radix Colors 3.0.0
+     (radix-ui.com/colors, MIT, © 2021 Radix), copied as they are. The fill is step 4, or
+     5 where 4 would look like the fill of another scale; `-on`, for the chip of the number
+     and a fill under the pointer, is the next step, `-line` the one after it, and `-mark`
+     on a thin bar is step 8. `--ink-1` is read on the first two. The order is the rule, not
+     the hue: neighbours are far apart, also for a reader with protanopia or deuteranopia.
+     The reserve is quiet on purpose. */
+  /* tomato 5 */
+  --article-1: #ffcdc2;
+  --article-1-on: #fdbdaf;
+  --article-1-line: #f5a898;
+  --article-1-mark: #ec8e7b;
+  /* violet 5 */
+  --article-2: #e1d9ff;
+  --article-2-on: #d4cafe;
+  --article-2-line: #c2b5f5;
+  --article-2-mark: #aa99ec;
+  /* red 4 */
+  --article-3: #ffdbdc;
+  --article-3-on: #ffcdce;
+  --article-3-line: #fdbdbe;
+  --article-3-mark: #eb8e90;
+  /* cyan 4 */
+  --article-4: #caf1f6;
+  --article-4-on: #b5e9f0;
+  --article-4-line: #9ddde7;
+  --article-4-mark: #3db9cf;
+  /* brown 5 */
+  --article-5: #ebdaca;
+  --article-5-on: #e4cdb7;
+  --article-5-line: #dcbc9f;
+  --article-5-mark: #cea37e;
+  /* pink 5 */
+  --article-6: #f6cee7;
+  --article-6-on: #efbfdd;
+  --article-6-line: #e7acd0;
+  --article-6-mark: #dd93c2;
+  /* yellow 4 */
+  --article-7: #fff394;
+  --article-7-on: #ffe770;
+  --article-7-line: #f3d768;
+  --article-7-mark: #d5ae39;
+  /* grass 5 */
+  --article-8: #c9e8ca;
+  --article-8-on: #b2ddb5;
+  --article-8-line: #94ce9a;
+  --article-8-mark: #65ba74;
+  /* plum 4 */
+  --article-9: #f7def8;
+  --article-9-on: #f2d1f3;
+  --article-9-line: #e9c2ec;
+  --article-9-mark: #cf91d8;
+  /* lime 4 */
+  --article-10: #e2f0bd;
+  --article-10-on: #d3e7a6;
+  --article-10-line: #c2da91;
+  --article-10-mark: #8db654;
+  /* mint 5 */
+  --article-11: #b3ecde;
+  --article-11-on: #9ce0d0;
+  --article-11-line: #7ecfbd;
+  --article-11-mark: #4cbba5;
+  /* blue 5 */
+  --article-12: #c2e5ff;
+  --article-12-on: #acd8fc;
+  --article-12-line: #8ec8f6;
+  --article-12-mark: #5eb1ef;
+  /* orange 4 */
+  --article-13: #ffdfb5;
+  --article-13-on: #ffd19a;
+  --article-13-line: #ffc182;
+  --article-13-mark: #ec9455;
+  /* ruby 5 */
+  --article-14: #ffced6;
+  --article-14-on: #f8bfc8;
+  --article-14-line: #efacb8;
+  --article-14-mark: #e592a3;
+  /* indigo 4 */
+  --article-15: #e1e9ff;
+  --article-15-on: #d2deff;
+  --article-15-line: #c1d0ff;
+  --article-15-mark: #8da4ef;
+  /* jade 4 */
+  --article-16: #d6f1e3;
+  --article-16-on: #c3e9d7;
+  --article-16-line: #acdec8;
+  --article-16-mark: #56ba9f;
+  /* slate 4 */
+  --article-reserve: #e8e8ec;
+  --article-reserve-on: #e0e1e6;
+  --article-reserve-line: #d9d9e0;
+  --article-reserve-mark: #b9bbc6;
   --tick: #14181e;
 
   /* The stock shadcn roles, mapped onto the language. They reference the
@@ -422,6 +514,92 @@
   --p-4: #a88e29;
   --p-5: #a06ffd;
   --p-none: #5d6573;
+  /* The articles of a budget, the dark scales of the same source. */
+  /* tomato 5 */
+  --article-1: #5e1c16;
+  --article-1-on: #6e2920;
+  --article-1-line: #853a2d;
+  --article-1-mark: #ac4d39;
+  /* violet 5 */
+  --article-2: #3c2e69;
+  --article-2-on: #473876;
+  --article-2-line: #56468b;
+  --article-2-mark: #6958ad;
+  /* red 4 */
+  --article-3: #500f1c;
+  --article-3-on: #611623;
+  --article-3-line: #72232d;
+  --article-3-mark: #b54548;
+  /* cyan 4 */
+  --article-4: #003848;
+  --article-4-on: #004558;
+  --article-4-line: #045468;
+  --article-4-mark: #11809c;
+  /* brown 5 */
+  --article-5: #3e3128;
+  --article-5-on: #4d3c2f;
+  --article-5-line: #614a39;
+  --article-5-mark: #7c5f46;
+  /* pink 5 */
+  --article-6: #591c47;
+  --article-6-on: #692955;
+  --article-6-line: #833869;
+  --article-6-mark: #a84885;
+  /* yellow 4 */
+  --article-7: #362b00;
+  --article-7-on: #433500;
+  --article-7-line: #524202;
+  --article-7-mark: #836a21;
+  /* grass 5 */
+  --article-8: #25482d;
+  --article-8-on: #2d5736;
+  --article-8-line: #366740;
+  --article-8-mark: #3e7949;
+  /* plum 4 */
+  --article-9: #451d47;
+  --article-9-on: #512454;
+  --article-9-line: #5e3061;
+  --article-9-mark: #92549c;
+  /* lime 4 */
+  --article-10: #29371d;
+  --article-10-on: #334423;
+  --article-10-line: #3d522a;
+  --article-10-mark: #577538;
+  /* mint 5 */
+  --article-11: #004744;
+  --article-11-on: #105650;
+  --article-11-line: #1e685f;
+  --article-11-mark: #277f70;
+  /* blue 5 */
+  --article-12: #004074;
+  --article-12-on: #104d87;
+  --article-12-line: #205d9e;
+  --article-12-mark: #2870bd;
+  /* orange 4 */
+  --article-13: #462100;
+  --article-13-on: #562800;
+  --article-13-line: #66350c;
+  --article-13-mark: #a35829;
+  /* ruby 5 */
+  --article-14: #5e1a2e;
+  --article-14-on: #6f2539;
+  --article-14-line: #883447;
+  --article-14-mark: #b3445a;
+  /* indigo 4 */
+  --article-15: #1d2e62;
+  --article-15-on: #253974;
+  --article-15-line: #304384;
+  --article-15-mark: #435db1;
+  /* jade 4 */
+  --article-16: #0b3b2c;
+  --article-16-on: #114837;
+  --article-16-line: #1b5745;
+  --article-16-mark: #2a7e68;
+  /* slate 4 */
+  --article-reserve: #272a2d;
+  --article-reserve-on: #2e3135;
+  --article-reserve-line: #363a3f;
+  --article-reserve-mark: #5a6169;
   --tick: #e7e9ed;
 }
 

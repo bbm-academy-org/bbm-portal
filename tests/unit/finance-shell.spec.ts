@@ -128,6 +128,35 @@ describe('the finance sidebar (option A)', () => {
   })
 })
 
+describe('the budgets before their release (spec 746, #767)', () => {
+  const navAt = async (path: string) => {
+    pathname = path
+    const { FinanceNav } = await import('@/app/(platform)/p/(workspace)/finance/FinanceNav')
+    return render(
+      React.createElement(FinanceNav, { platform: [], member: { name: 'А', signOut: null } }),
+    ).container
+  }
+
+  it.each(['/p/finance/budgets', '/p/finance/budgets/7'])(
+    'on %s the menu and the narrow bar say «Бюджеты», not «Обзор»',
+    async (path) => {
+      const container = await navAt(path)
+      const current = container.querySelectorAll('aside [aria-current=page]')
+      expect([...current].map((link) => link.textContent)).toEqual(['Бюджеты'])
+      const bar = container.querySelector<HTMLElement>('[data-finance-narrow-bar]')!
+      expect(within(bar).getByText('Бюджеты')).toBeTruthy()
+      expect(within(bar).queryByText('Обзор')).toBeNull()
+    },
+  )
+
+  it.each(['/p/finance', '/p/finance/reports/budget', '/p/finance/operations'])(
+    'the released page %s does not link to them',
+    async (path) => {
+      expect((await navAt(path)).querySelector('a[href^="/p/finance/budgets"]')).toBeNull()
+    },
+  )
+})
+
 describe('the finance sidebar on a narrow screen (spec 311 EARS-428)', () => {
   function renderNav() {
     pathname = '/p/finance/reports/budget'

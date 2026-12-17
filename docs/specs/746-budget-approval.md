@@ -301,7 +301,12 @@ unnecessary. Not taken: share-weighted votes, tolerance thresholds, silence as c
   amount plus what the chosen source holds, and that reach shall be visible on the
   track. The step shall be the largest of
   1, 2 or 5 times a power of ten, in whole currency units, that does not exceed
-  one hundredth of the total, and never less than one unit. IF a typed amount needs
+  one hundredth of the total, and never less than one unit. WHILE a pointer drags a
+  slider or an edge of the ribbon, the thumb or the edge shall stand exactly under it, and
+  the amounts shown shall be whole steps of the pointer's own: the smallest of the same
+  series that is at least one pixel wide, never coarser than the step above. The amount
+  set is the one shown when the pointer is let go, and the whole drag is one move; a drag
+  the system cancels changes nothing (owner, 2026-12-16). IF a typed amount needs
   more than the source holds, THEN the field shall keep what was typed, the stored
   amounts shall not change and the line shall answer as EARS-1007 says.
 - **EARS-1010.** Every control of the board shall work from the keyboard and
@@ -320,7 +325,9 @@ unnecessary. Not taken: share-weighted votes, tolerance thresholds, silence as c
   it (spec 584 EARS-733), so a request that is paid but not posted is not lost between the
   two (`agent-proposed`). It shall warn in the same way WHEN the total exceeds the uncarved
   rest of the overall limit or, for a part of a project, of the budget it is carved from
-  (EARS-1001, spec 338 EARS-351).
+  (EARS-1001, spec 338 EARS-351). During a drag a warning that stands beside an article
+  follows the amount; a new one comes when the pointer is let go, because its line would
+  push the rows under the pointer (`agent-proposed`).
 
 - **EARS-1013.** Above the table the author shall choose one source, named there:
   «Разницу в строке брать из и возвращать в», «Не распределено» by default. A row's
@@ -338,11 +345,21 @@ unnecessary. Not taken: share-weighted votes, tolerance thresholds, silence as c
   2. the **table** of all articles below it: the row controls in a draft, the named
      answers, the count and the state in a vote, the result and its reason
      afterwards;
-  3. the **treemap**, an extra view of where the money goes: areas are amounts,
-     colours are the directory's groups of articles, with the sum and share of each
-     group; until the directory has groups (#738) all areas have one colour and there
-     are no group sums. It is read and used to select an article, never to change an
-     amount. It stands still during a drag and is redrawn when the drag ends.
+  3. the **treemap**, an extra view of where the money goes: areas are amounts. It is
+     read and used to select an article, never to change an amount. It stands still
+     during a drag and is redrawn when the drag ends. The directory's groups of
+     articles, with the sum and share of each group, come with #738.
+
+  In a draft every article has its own colour, the same in the three views, for the
+  author and for a reader (owner, 2026-12-16). It hangs on the set of articles in the
+  budget, so no amount and no reload changes it. An article has the colour of its
+  directory id; where two want the same one, the lower id has it and the higher takes
+  the next free. Up to 16 articles never share a colour. Past 16 a colour comes back, at
+  least eight lines away in the order of the lines, so there a colour hangs on that order
+  too, and in the treemap, which is ordered by amount, two areas of one colour can touch.
+  «Резерв» has a quiet colour of its own, «Не распределено» is hatched and neutral.
+  Colour is never the only sign: the number and the name stand with it, and where an area
+  is too small for them its tooltip and accessible name give the name.
 
   The three views are the owner's pick; what each shows in detail is
   `agent-proposed`.
@@ -835,14 +852,15 @@ numbers: they follow from his requirement and their wording is `agent-proposed`.
 **What #747 cannot show alone.** Its slices (#765 to #775) build the function of EARS-1031
 and the board. The rest of these clauses comes with other issues:
 
-| Clause                                           | Built by | Waits for                                                                             |
-| ------------------------------------------------ | -------- | ------------------------------------------------------------------------------------- |
-| 1001, the budget of a part of a project          | #706     | #766 and #705 (the parts); until then a budget is for a project or for BBM as a whole |
-| 1014, colours and sums by group                  | #738     | the groups of articles; until then one colour                                         |
-| 1050, the plan on the plan-against-actual screen | #740     | #768                                                                                  |
-| 1051, the project's limit on the dashboard       | #706     | #772 (the voted budgets) and #705 (the tree its selector lists)                       |
-| 1052, the carving                                | #706     | #772 and #705                                                                         |
-| 1012, the warning about the uncarved rest        | #767     | nothing; until #706 the rest is the overall limit less the voted limits               |
+| Clause                                           | Built by | Waits for                                                                                  |
+| ------------------------------------------------ | -------- | ------------------------------------------------------------------------------------------ |
+| 1001, the budget of a part of a project          | #706     | #766 and #705 (the parts); until then a budget is for a project or for BBM as a whole      |
+| 1008, refusing a group of articles               | #738     | the groups of articles: until then the directory holds none, so there is nothing to refuse |
+| 1014, groups and their sums                      | #738     | the groups of articles; until then colours by article and no group sums                    |
+| 1050, the plan on the plan-against-actual screen | #740     | #768                                                                                       |
+| 1051, the project's limit on the dashboard       | #706     | #772 (the voted budgets) and #705 (the tree its selector lists)                            |
+| 1052, the carving                                | #706     | #772 and #705                                                                              |
+| 1012, the warning about the uncarved rest        | #767     | nothing; until #706 the rest is the overall limit less the voted limits                    |
 
 Today the code accepts a limit on BBM as a whole only. #705 and #706
 build no direct limit on any other node, so none is ever there to replace, and #706 waits
@@ -928,6 +946,7 @@ for #772: before the first voted budget no project has a limit for its selector 
 | a change cuts the total by more than is undistributed                             | opening is refused, saying what is missing after the moves                                                                                                                                                           | 1015             |
 | two open changes need the same undistributed money                                | the first holds it; the second sees only the rest                                                                                                                                                                    | 1037             |
 | an article is archived between the draft and the round                            | opening is refused, naming it                                                                                                                                                                                        | 1015             |
+| a draft is saved with an archived article, also when the draft already had it     | refused on every save, naming the article; the line is taken out or the article is brought back in the directory                                                                                                     | 1008             |
 | spending lands on an article the budget does not have                             | shown against a plan of zero                                                                                                                                                                                         | 1050             |
 | the new amount is below what is spent and promised                                | a warning with the excess; allowed                                                                                                                                                                                   | 1012             |
 | a cost in another currency                                                        | an estimate in the budget's currency; the actual is valued by spec 338                                                                                                                                               | 1003             |
