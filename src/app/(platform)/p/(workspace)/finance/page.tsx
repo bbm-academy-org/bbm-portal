@@ -24,7 +24,13 @@ import { Sparkline } from '@/ui/sparkline'
 import { cn } from '@/ui/utils'
 
 import { AHEAD_BODY, AHEAD_LIST, AHEAD_PANEL, AHEAD_ROWS } from './overview-layout'
-import { accountRows, monthSpend, paymentsAhead, recentOperations } from './overview-view'
+import {
+  accountRows,
+  aheadLabel,
+  monthSpend,
+  paymentsAhead,
+  recentOperations,
+} from './overview-view'
 import { PageBody, PageHead } from './PageHead'
 import { BudgetBreakdown } from './reports/budget/BudgetBreakdown'
 import { figureText, formatMoney, monthsText } from './reports/budget/budget-view'
@@ -145,7 +151,7 @@ export default async function FinancePage({
             label="К оплате"
             value={<Amount text={money(due.amount, rc)} size="xl" />}
             notes={[
-              `${ahead.approved} ${requestsWord(ahead.approved)} · ${ahead.pending} на согласовании`,
+              `${ahead.toPay} ${requestsWord(ahead.toPay)} · ${ahead.pending} на согласовании`,
               ...(due.other === 0
                 ? []
                 : [`без ${due.other} ${requestsGenitive(due.other)} в другой валюте`]),
@@ -247,7 +253,7 @@ export default async function FinancePage({
             bodyClassName={AHEAD_BODY}
             title="Платежи впереди"
             titleId="finance-ahead"
-            sub="сначала одобренные, затем на согласовании"
+            sub="сначала к оплате, затем на согласовании"
             actions={<AllLink href="/p/finance/requests" label="все заявки" />}
             data-testid="overview-ahead"
           >
@@ -271,10 +277,10 @@ export default async function FinancePage({
                         {row.title}
                       </Link>
                       <span className="flex items-center gap-2 text-12 text-ink-3">
-                        {row.pending ? (
-                          <KpiChip tone="warn">на согласовании</KpiChip>
+                        {row.state === 'pending' ? (
+                          <KpiChip tone="warn">{aheadLabel(row)}</KpiChip>
                         ) : (
-                          `одобрена ${formatDate(row.since.toISOString())}`
+                          aheadLabel(row)
                         )}
                       </span>
                     </span>
@@ -513,7 +519,8 @@ function Breakdown({ dashboard }: { dashboard: BudgetDashboardView | null }) {
 type Due = { amount: bigint; other: number }
 
 /**
- * «К оплате» — the approved, unpaid requests in the reporting currency. A
+ * «К оплате» — the requests in stage `pay` in the reporting currency, those
+ * already paid from a company account and not posted included (EARS-371). A
  * request in another currency is counted apart and named, never converted: the
  * Bank of Russia rates are display code of the requests queue and the §J
  * report only (spec 339 EARS-553), and the queue shows the converted sum.

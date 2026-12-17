@@ -286,6 +286,8 @@ function dashboardFixture() {
 const request = (overrides: Record<string, unknown>) => ({
   id: 1,
   stage: 'pay',
+  status: 'approved',
+  occurredOn: null,
   note: null,
   purposeId: null,
   amount: 1_000_000n,
@@ -472,9 +474,15 @@ describe('/p/finance overview in option A (#703: four KPI tiles, four panels)', 
     }
   })
 
-  it('«Платежи впереди» lists approved requests first and marks those awaiting a decision', async () => {
+  it('«Платежи впереди» lists the requests to pay first and marks those awaiting a decision', async () => {
     listExpenseRequestsMock.mockResolvedValue([
-      request({ id: 3, stage: 'decide', note: 'Реклама\nдекабрь', amount: 5_000_000n }),
+      request({
+        id: 3,
+        stage: 'decide',
+        status: 'submitted',
+        note: 'Реклама\nдекабрь',
+        amount: 5_000_000n,
+      }),
       request({ id: 1, purposeId: 7 }),
     ])
     const html = await render()
@@ -484,6 +492,17 @@ describe('/p/finance overview in option A (#703: four KPI tiles, four panels)', 
     expect(ahead.indexOf('Реклама')).toBeGreaterThan(ahead.indexOf('Хостинг'))
     expect(ahead).toContain('на согласовании')
     expect(ahead).not.toContain('декабрь')
+  })
+
+  it('EARS-371: «Платежи впереди» calls no request approved that nobody approved', async () => {
+    listExpenseRequestsMock.mockResolvedValue([
+      request({ id: 1, status: 'submitted', decidedAt: null, occurredOn: '2026-11-20' }),
+    ])
+    const ahead = tile(await render(), 'overview-ahead')!
+
+    expect(ahead).toContain('сначала к оплате, затем на согласовании')
+    expect(ahead).toContain('оплачена 20.11.2026, не проведена')
+    expect(ahead).not.toContain('одобрен')
   })
 
   it('«Платежи впереди» drops a payment there is no whole row for, so its link leaves the tab order', async () => {

@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   accountRows,
+  aheadLabel,
   monthSpend,
   paymentsAhead,
   recentOperations,
@@ -58,44 +59,87 @@ describe('accountRows — the accounts table', () => {
   })
 })
 
-describe('paymentsAhead — approved, unpaid requests, then the ones awaiting a decision', () => {
+describe('paymentsAhead — the requests to pay or to record, then the ones awaiting a decision', () => {
   const base = {
+    stage: 'pay' as const,
+    status: 'approved' as const,
     note: null,
     purposeId: null,
+    amount: 10_00n,
     currency: 'RUB',
     createdAt: new Date('2026-12-01T10:00:00Z'),
     decidedAt: null as Date | null,
+    occurredOn: null as string | null,
   }
-  it('lists the approved first (oldest decision first), names them by note, then purpose', () => {
+  const decide = { ...base, stage: 'decide' as const, status: 'submitted' as const }
+  /** Already paid from a company account, and nobody has approved it. */
+  const paid = { ...base, status: 'submitted' as const }
+  const noPurpose = () => null
+
+  it('names a request by its note, then its purpose, then its number, and lists those awaiting a decision last', () => {
     const ahead = paymentsAhead(
       [
-        { ...base, id: 3, stage: 'decide', amount: 50_00n, note: 'Реклама\nдекабрь' },
-        {
-          ...base,
-          id: 1,
-          stage: 'pay',
-          amount: 10_00n,
-          purposeId: 7,
-          decidedAt: new Date('2026-12-05T10:00:00Z'),
-        },
-        {
-          ...base,
-          id: 2,
-          stage: 'pay',
-          amount: 20_00n,
-          decidedAt: new Date('2026-12-02T10:00:00Z'),
-        },
-        { ...base, id: 4, stage: 'paid', amount: 99_00n },
-        { ...base, id: 5, stage: 'reimburse', amount: 99_00n },
+        { ...decide, id: 3, note: 'Реклама\nдекабрь' },
+        { ...base, id: 1, purposeId: 7, decidedAt: new Date('2026-12-05T10:00:00Z') },
+        { ...base, id: 2, decidedAt: new Date('2026-12-02T10:00:00Z') },
+        { ...base, id: 4, stage: 'paid', status: 'posted' },
+        { ...paid, id: 5, stage: 'reimburse' },
       ],
       (id) => (id === 7 ? 'Хостинг' : null),
     )
-    expect(ahead.rows.map((row) => [row.id, row.title, row.pending])).toEqual([
-      [2, 'Заявка №2', false],
-      [1, 'Хостинг', false],
-      [3, 'Реклама', true],
+    expect(ahead.rows.map((row) => [row.id, row.title, row.state])).toEqual([
+      [2, 'Заявка №2', 'approved'],
+      [1, 'Хостинг', 'approved'],
+      [3, 'Реклама', 'pending'],
     ])
-    expect(ahead).toMatchObject({ approved: 2, pending: 1 })
+    expect(ahead).toMatchObject({ toPay: 2, pending: 1 })
+  })
+
+  const labelOf = (request: Parameters<typeof paymentsAhead>[0][number]) =>
+    aheadLabel(paymentsAhead([request], noPurpose).rows[0]!)
+
+  it('EARS-371: an approved request says when it was approved, also when it is already paid', () => {
+    const approved = { ...base, id: 1, decidedAt: new Date('2026-12-02T10:00:00Z') }
+    expect(labelOf(approved)).toBe('одобрена 02.12.2026')
+    expect(labelOf({ ...approved, occurredOn: '2026-11-20' })).toBe('одобрена 02.12.2026')
+  })
+
+  it('EARS-371: the decision is dated by its Moscow day, the payment by its recorded day', () => {
+    const late = new Date('2026-12-02T22:30:00Z')
+    expect(labelOf({ ...base, id: 1, decidedAt: late })).toBe('одобрена 03.12.2026')
+    expect(labelOf({ ...paid, id: 1, occurredOn: '2026-12-02' })).toBe(
+      'оплачена 02.12.2026, не проведена',
+    )
+  })
+
+  it('EARS-371: a paid request nobody approved says when it was paid and that it is not posted', () => {
+    expect(labelOf({ ...paid, id: 1, occurredOn: '2026-11-20' })).toBe(
+      'оплачена 20.11.2026, не проведена',
+    )
+  })
+
+  it('EARS-371: the filing date never stands in for a missing payment or decision date', () => {
+    expect(labelOf({ ...paid, id: 1 })).toBe('оплачена, не проведена')
+    expect(labelOf({ ...base, id: 1 })).toBe('одобрена')
+  })
+
+  it('EARS-371: a request awaiting a decision says so, with no date', () => {
+    expect(labelOf({ ...decide, id: 1, occurredOn: '2026-11-20' })).toBe('на согласовании')
+  })
+
+  it('orders the requests to pay by the date each one shows, oldest first, an undated one last', () => {
+    const ahead = paymentsAhead(
+      [
+        { ...decide, id: 1, createdAt: new Date('2026-10-01T10:00:00Z') },
+        { ...paid, id: 2 },
+        { ...base, id: 3, decidedAt: new Date('2026-12-05T10:00:00Z') },
+        { ...paid, id: 4, occurredOn: '2026-12-03' },
+        { ...base, id: 5, decidedAt: new Date('2026-12-02T10:00:00Z') },
+      ],
+      noPurpose,
+    )
+    expect(ahead.rows.map((row) => row.id)).toEqual([5, 4, 3, 2, 1])
+    expect(ahead).toMatchObject({ toPay: 4, pending: 1 })
   })
 })
 
