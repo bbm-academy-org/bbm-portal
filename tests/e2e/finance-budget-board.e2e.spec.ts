@@ -145,15 +145,31 @@ async function expectSelected(page: Page, article: string) {
   }
 }
 
-/** The colour of an article in the ribbon, the table and the treemap; its chip is a step deeper. */
+/**
+ * The colours painted behind an article: one fill in the ribbon and the treemap, and the chip of
+ * its number in the table, a step deeper. The pointer is off them, so none is under a hover.
+ */
 async function coloursOf(page: Page, article: string) {
-  const painted = (one: Locator) =>
-    one.evaluate((element) => getComputedStyle(element).getPropertyValue('--article'))
-  return [
-    await painted(ribbon(page).locator('[data-segment]').filter({ hasText: article })),
-    await painted(row(page, article).getByText(/^\d+$/).first()),
-    await painted(treemap(page).locator('[data-cell]').filter({ hasText: article })),
-  ]
+  await page.mouse.move(0, 0)
+  const segment = ribbon(page).locator('[data-segment]').filter({ hasText: article })
+  const cell = treemap(page).locator('[data-cell]').filter({ hasText: article })
+  const chip = row(page, article).getByText(/^\d+$/).first()
+  // What the browser paints for a token, to compare with what a view has painted.
+  const { fill, deeper } = await segment.evaluate((element) => {
+    const probe = element.appendChild(document.createElement('i'))
+    const paint = (token: string) => {
+      probe.style.backgroundColor = `var(${token})`
+      return getComputedStyle(probe).backgroundColor
+    }
+    const colours = { fill: paint('--article'), deeper: paint('--article-on') }
+    probe.remove()
+    return colours
+  })
+  expect(deeper, 'the chip has a colour of its own').not.toBe(fill)
+  await expect(segment, 'in the ribbon').toHaveCSS('background-color', fill)
+  await expect(cell, 'in the treemap').toHaveCSS('background-color', fill)
+  await expect(chip, 'in the table').toHaveCSS('background-color', deeper)
+  return [fill, deeper]
 }
 
 async function expectDone(response: { ok(): boolean; text(): Promise<string> }, what: string) {
@@ -638,8 +654,23 @@ test.describe('the draft board of a budget (spec 746 §A, #767)', () => {
       await coloursOf(page, PROMOTION),
     ]
     const before = await palette()
-    for (const views of before) expect(new Set(views).size, 'one in the three views').toBe(1)
-    expect(new Set(before.flat()).size, 'each article its own').toBe(ARTICLES.length)
+    for (const step of [0, 1]) {
+      const its = before.map((colours) => colours[step])
+      expect(new Set(its).size, 'each article its own').toBe(ARTICLES.length)
+    }
+
+    // Straight from a field, without Enter: the press counts with what was typed in it.
+    await amountField(page, EXPERTS).fill('400000')
+    const track = (await table(page).locator('[data-slot=slider-track]').first().boundingBox())!
+    await page.mouse.click(track.x + track.width * 0.7, track.y + track.height / 2)
+    await expect
+      .poll(async () => plain(await amountField(page, CONTENT).inputValue()), 'stops at the reach')
+      .toBe(grouped(680_000))
+    expect(plain(await amountField(page, EXPERTS).inputValue())).toBe(grouped(400_000))
+    const reach = table(page).locator('[data-slot=slider-reach]').first()
+    await expect
+      .poll(async () => (await reach.boundingBox())!.width / track.width, 'the reach of the line')
+      .toBeCloseTo(680 / 1_200, 2)
 
     await amountField(page, CONTENT).fill('200000')
     await amountField(page, CONTENT).press('Enter')

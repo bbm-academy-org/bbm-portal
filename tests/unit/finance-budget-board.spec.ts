@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createElement as h, Profiler } from 'react'
+import { renderToString } from 'react-dom/server'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
@@ -612,6 +613,147 @@ describe('a drag (EARS-1009)', () => {
     letGo(EDGE)
     expect(says(EDGE)).toBe('Контент 720 000 ₽, Эксперты 0 ₽')
   })
+
+  describe('pressed straight from a field with text not yet entered', () => {
+    const totalField = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Общая сумма' })
+    const track = () => slider('Контент').closest('[data-slot="slider"]')!
+    const reach = () =>
+      track().querySelector<HTMLElement>('[data-slot="slider-reach"]')!.style.width
+    /** Types into a field, enters it or not, and drags «Контент» by its track to `x`. */
+    const typeAndDrag = (
+      field: () => HTMLInputElement,
+      text: string,
+      x: number,
+      entered: boolean,
+    ) => {
+      show()
+      act(() => field().focus())
+      fireEvent.change(field(), { target: { value: text } })
+      if (entered) fireEvent.keyDown(field(), { key: 'Enter' })
+      fireEvent.pointerDown(track(), { button: 0, clientX: 300, pointerId: 1 })
+      fireEvent.pointerMove(track(), { clientX: x, pointerId: 1 })
+      frame()
+      fireEvent.pointerUp(track(), { pointerId: 1 })
+    }
+
+    it.each([
+      ['an amount', 'Эксперты', '400000', 509, '500 000 ₽, 41,7 %', 680 / 12],
+      ['an amount, past the new reach', 'Эксперты', '400000', 749, '680 000 ₽, 56,7 %', 680 / 12],
+      ['a refused amount', 'Эксперты', '9000000', 749, '740 000 ₽, 61,7 %', 780 / 12],
+      ['a refused amount of the row itself', 'Контент', '9000000', 749, '740 000 ₽, 61,7 %', 65],
+      ['a total', null, '2400000', 309, '600 000 ₽, 25 %', 1_980 / 24],
+    ])('%s: the slider counts with what the entry has made', (_what, row, text, x, said, share) => {
+      const field = () => (row === null ? totalField() : amountField(row))
+      typeAndDrag(field, text, x, true)
+      const expected = page()
+      cleanup()
+      typeAndDrag(field, text, x, false)
+      expect(says('Контент')).toBe(said)
+      expect(parseFloat(reach())).toBeCloseTo(share, 2)
+      expect(page()).toEqual(expected)
+    })
+
+    it.each([
+      ['an amount', '400000', 'Контент 430 000 ₽, Эксперты 390 000 ₽'],
+      ['a refused amount', '9000000', 'Контент 430 000 ₽, Эксперты 290 000 ₽'],
+    ])('%s: so does an edge', (_what, text, said) => {
+      show()
+      act(() => amountField('Эксперты').focus())
+      fireEvent.change(amountField('Эксперты'), { target: { value: text } })
+      press(EDGE, 420)
+      move(EDGE, 430)
+      letGo(EDGE)
+      expect(says(EDGE)).toBe(said)
+    })
+
+    it('a click straight from the field stops at the new reach', () => {
+      show()
+      act(() => amountField('Эксперты').focus())
+      fireEvent.change(amountField('Эксперты'), { target: { value: '400000' } })
+      fireEvent.pointerDown(track(), { button: 0, clientX: 749, pointerId: 1 })
+      fireEvent.pointerUp(track(), { pointerId: 1 })
+      expect(says('Контент')).toBe('680 000 ₽, 56,7 %')
+      expect(parseFloat(reach())).toBeCloseTo(680 / 12, 2)
+    })
+  })
+
+  describe('a second finger', () => {
+    const finger = (pointerId: number) => ({
+      down: (name: string, clientX: number) =>
+        fireEvent.pointerDown(slider(name), { button: 0, clientX, pointerId }),
+      move: (name: string, clientX: number) =>
+        fireEvent.pointerMove(slider(name), { clientX, pointerId }),
+      up: (name: string) => fireEvent.pointerUp(slider(name), { pointerId }),
+    })
+    const [one, two] = [finger(1), finger(2)]
+
+    it.each([
+      ['an edge', EDGE, [1, 2]],
+      ['an edge', EDGE, [2, 1]],
+      ['a slider', 'Контент', [1, 2]],
+      ['a slider', 'Контент', [2, 1]],
+    ])('on %s in hand is ignored (%s, let go in the order %s)', (_what, name, order) => {
+      show()
+      one.down(name, 429)
+      one.move(name, 529)
+      frame()
+      two.down(name, 529)
+      two.move(name, 600)
+      frame()
+      expect(plain(amountField('Контент').value)).toBe('520 000')
+      for (const pointer of order) finger(pointer).up(name)
+      expect(says('Контент')).toBe('520 000 ₽, 43,3 %')
+      const shown = page()
+      cleanup()
+      show()
+      press(name, 429)
+      move(name, 529)
+      frame()
+      letGo(name)
+      expect(shown).toEqual(page())
+    })
+
+    it('on another slider leaves the page as the draft is, though no frame came between', () => {
+      show()
+      one.down('Контент', 429)
+      one.move('Контент', 729)
+      two.down('Эксперты', 309)
+      two.move('Эксперты', 409)
+      one.up('Контент')
+      two.up('Эксперты')
+      const shown = page()
+      const [content, experts] = ['Контент', 'Эксперты'].map((name) => amountField(name).value)
+      expect(says('Контент')).toContain(plain(content))
+      expect(says('Эксперты')).toContain(plain(experts))
+      // What React draws anew has nothing left over from a drag.
+      fireEvent.pointerDown(slider('Контент'), { button: 0, clientX: 729, pointerId: 1 })
+      fireEvent.pointerCancel(slider('Контент'), { pointerId: 1 })
+      expect(page()).toEqual(shown)
+      const reach = (name: string) =>
+        parseFloat(
+          slider(name)
+            .closest('[data-slot="slider"]')!
+            .querySelector<HTMLElement>('[data-slot="slider-reach"]')!.style.width,
+        )
+      expect(reach('Контент')).toBeCloseTo(780 / 12, 2)
+      expect(reach('Эксперты')).toBeCloseTo(360 / 12, 2)
+    })
+
+    it('that takes the focus from an edge beside an empty article ends its drag', () => {
+      show()
+      act(() => slider(EDGE).focus())
+      fireEvent.keyDown(slider(EDGE), { key: 'End' })
+      one.down(EDGE, 720)
+      one.move(EDGE, 620)
+      frame()
+      expect(plain(amountField('Контент').value)).toBe('620 000')
+      two.down('Продвижение', 129)
+      expect(screen.queryByRole('slider', { name: EDGE })).toBeNull()
+      expect(plain(amountField('Контент').value)).toBe('720 000')
+      two.up('Продвижение')
+      expect(says('Контент')).toBe('720 000 ₽, 60 %')
+    })
+  })
 })
 
 describe('an article too narrow for a label (EARS-1014)', () => {
@@ -644,6 +786,28 @@ describe('an article too narrow for a label (EARS-1014)', () => {
     expect(run.map(({ under }) => Math.round(under))).toEqual([236, 244, 248, 250, 251])
     for (const [index, { at }] of run.slice(1).entries()) {
       expect(at - run[index]!.at).toBeGreaterThanOrEqual(10)
+    }
+  })
+})
+
+describe('the page as the server sends it', () => {
+  it('EARS-1014: has no number of a narrow article before the ribbon is measured', () => {
+    const page = document.createElement('div')
+    page.innerHTML = renderToString(
+      h(BudgetBoard, {
+        budget: BUDGET,
+        spending: SPENDING,
+        articles: [],
+        precision: 2,
+        mayEdit: true,
+        appointees: null,
+      }),
+    )
+    const marks = [...page.querySelectorAll<HTMLElement>('[data-sliver]')]
+    expect(marks).toHaveLength(3)
+    for (const mark of marks) expect(mark.style.display).toBe('none')
+    for (const leader of page.querySelectorAll<SVGLineElement>('line')) {
+      expect(leader.style.display).toBe('none')
     }
   })
 })

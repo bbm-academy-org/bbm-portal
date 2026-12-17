@@ -181,8 +181,8 @@ function Slivers({ bar }: { bar: React.RefObject<HTMLDivElement | null> }) {
     return () => observer.disconnect()
   }, [bar])
   const ref = React.useRef<HTMLDivElement>(null)
-  // All the marks are there, those of the wide segments hidden. Where they stand is written
-  // here and nowhere else, for a drag and for the settled board alike.
+  // All the marks are there, drawn hidden until the bar is measured. Which are seen and where
+  // is written here and nowhere else, for a drag and for the settled board alike.
   const put = (amounts: DraftBoard) => {
     const marks = new Map(sliverMarks(amounts, width).map((mark) => [mark.place, mark]))
     const leaders = ref.current?.querySelectorAll('line') ?? []
@@ -208,7 +208,7 @@ function Slivers({ bar }: { bar: React.RefObject<HTMLDivElement | null> }) {
     >
       <svg className="absolute inset-x-0 top-0 h-1.5 w-full overflow-visible stroke-ink-3">
         {lines.map((line) => (
-          <line key={line} y1={0} y2={6} />
+          <line key={line} y1={0} y2={6} style={{ display: 'none' }} />
         ))}
       </svg>
       {lines.map((line) => (
@@ -216,7 +216,7 @@ function Slivers({ bar }: { bar: React.RefObject<HTMLDivElement | null> }) {
           key={line}
           data-sliver={line}
           title={nameOf(line)}
-          style={colourOf(line)}
+          style={{ ...colourOf(line), display: 'none' }}
           className={cn(
             'absolute top-1.5 -translate-x-1/2 rounded-[2px] bg-(--article-on) px-px text-ink-1',
             selected === line && 'font-semibold ring-2 ring-brand',
@@ -288,7 +288,6 @@ const Edge = React.memo(function Edge({
     pointer: number
     from: number
     width: number
-    grid: bigint
     least: bigint
     most: bigint
     by: bigint
@@ -296,6 +295,7 @@ const Edge = React.memo(function Edge({
   const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return
     event.preventDefault()
+    if (hand.current !== null) return
     event.currentTarget.focus()
     // The cursor and the look of the edge stay its own also where the pointer is off it.
     event.currentTarget.setPointerCapture(event.pointerId)
@@ -305,7 +305,6 @@ const Edge = React.memo(function Edge({
       pointer: event.pointerId,
       from: event.clientX,
       width,
-      grid: pointerStep(width),
       least: -amountAt(board, left),
       most: amountAt(board, right),
       by: 0n,
@@ -316,7 +315,7 @@ const Edge = React.memo(function Edge({
     if (current === null || event.pointerId !== current.pointer) return
     const gone = (event.clientX - current.from) / current.width
     const exact = BigInt(Math.round(gone * Number(total)))
-    current.by = pointedAt(exact, current.grid, current.least, current.most)
+    current.by = pointedAt(exact, pointerStep(current.width), current.least, current.most)
     drag({ type: 'edge', left, right, by: current.by }, { type: 'edge', left, right, by: exact })
   }
   const onPointerEnd = (event: React.PointerEvent, made: boolean) => {
@@ -326,6 +325,13 @@ const Edge = React.memo(function Edge({
     if (made && by !== 0n) send({ type: 'edge', left, right, by })
     else drop()
   }
+  // An edge beside an empty article goes with the focus, which a second finger can take.
+  React.useEffect(
+    () => () => {
+      if (hand.current !== null) drop()
+    },
+    [drop],
+  )
 
   return (
     <div

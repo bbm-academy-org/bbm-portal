@@ -236,6 +236,35 @@ describe('the track of the slider', () => {
     expect(slider.closest('[data-slot="slider"]')!.outerHTML).toBe(rendered)
   })
 
+  it('a press that makes a field enter its text counts with the value and reach after it', () => {
+    function Pair() {
+      const [free, setFree] = useState(360n)
+      return h(
+        'div',
+        null,
+        h(SliderInput, { label: 'Поле', value: '0', onCommit: (typed) => setFree(BigInt(typed)) }),
+        h(Slider, {
+          label: 'Контент',
+          valueText: '420 ₽',
+          value: 420n,
+          max: 1_200n,
+          step: 10n,
+          reach: 420n + free,
+          onValueChange,
+        }),
+      )
+    }
+    onValueChange.mockClear()
+    render(h(Pair))
+    const field = screen.getByRole('textbox')
+    act(() => field.focus())
+    fireEvent.change(field, { target: { value: '260' } })
+    press(screen.getByRole('slider'), 740)
+    expect(onValueChange.mock.calls).toEqual([[680n]])
+    const reach = document.querySelector<HTMLElement>('[data-slot="slider-reach"]')!
+    expect(parseFloat(reach.style.width)).toBeCloseTo(680 / 12, 2)
+  })
+
   it('shows how far the source reaches, and a mark', () => {
     const { container } = render(
       h(Slider, {

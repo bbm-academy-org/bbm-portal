@@ -2,6 +2,7 @@
 
 import * as React from 'react'
 import { Slider as SliderPrimitive } from 'radix-ui'
+import { flushSync } from 'react-dom'
 
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from '@/ui/input-group'
 import { cn } from '@/ui/utils'
@@ -20,7 +21,9 @@ import { cn } from '@/ui/utils'
  *    moved: a finger put on it off its centre changes no amount;
  *  - a pointer sets whole steps of its own, finer than those of the keys, while the thumb
  *    stands exactly under it. Until it is let go nothing is rendered: the thumb and its fill
- *    are written into the page (`paint`), and the owner hears of one change at the end.
+ *    are written into the page (`paint`), and the owner hears of one change at the end;
+ *  - the first pointer on it has it until it is let go, a second one is ignored;
+ *  - a press takes the focus before it counts, so a field left by it has handed over its text.
  */
 type SliderProps = {
   /** What is being set, for a screen reader. */
@@ -170,14 +173,10 @@ function Slider({
     paint({ value: exact, reach })
     onDrag?.(stepped, exact)
   }
-  // `preventDefault` keeps the primitive out of it: it would render every position.
-  const onPointerDown = (event: React.PointerEvent<HTMLElement>) => {
-    event.preventDefault()
+  const take = (event: React.PointerEvent<HTMLElement>) => {
     const thumb = part('thumb')
-    if (disabled || max === 0n || event.button > 0 || root.current === null || thumb === null)
-      return
+    if (disabled || max === 0n || root.current === null || thumb === null) return
     root.current.setPointerCapture(event.pointerId)
-    thumb.focus({ preventScroll: true })
     const { left, width } = root.current.getBoundingClientRect()
     const travel = width - thumb.offsetWidth
     hand.current = {
@@ -190,6 +189,19 @@ function Slider({
       at: null,
     }
     if (hand.current.grip === null) point(event.clientX)
+  }
+  const latestTake = React.useRef(take)
+  React.useLayoutEffect(() => {
+    latestTake.current = take
+  })
+  // `preventDefault` keeps the primitive out of it: it would render every position.
+  const onPointerDown = (event: React.PointerEvent<HTMLElement>) => {
+    event.preventDefault()
+    if (disabled || event.button > 0 || hand.current !== null) return
+    // The field that loses the focus may change the value, the reach and the scale. They are
+    // rendered here, and the press is counted by that render, not by the one it began in.
+    flushSync(() => part('thumb')?.focus({ preventScroll: true }))
+    latestTake.current(event)
   }
   const onPointerMove = (event: React.PointerEvent<HTMLElement>) => {
     event.preventDefault()

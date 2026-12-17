@@ -68,8 +68,10 @@ export function createBoardStore(first: BoardState): BoardStore {
   const drop = () => {
     if (frame !== null) cancelAnimationFrame(frame)
     frame = null
+    // A slider paints itself before the frame, so there is something to put back already.
+    const begun = painted || waiting !== null
     waiting = null
-    if (painted) for (const painter of painters) painter(null)
+    if (begun) for (const painter of painters) painter(null)
     painted = false
   }
   return {

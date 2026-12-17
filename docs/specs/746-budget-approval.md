@@ -325,7 +325,9 @@ unnecessary. Not taken: share-weighted votes, tolerance thresholds, silence as c
   it (spec 584 EARS-733), so a request that is paid but not posted is not lost between the
   two (`agent-proposed`). It shall warn in the same way WHEN the total exceeds the uncarved
   rest of the overall limit or, for a part of a project, of the budget it is carved from
-  (EARS-1001, spec 338 EARS-351).
+  (EARS-1001, spec 338 EARS-351). During a drag a warning that stands beside an article
+  follows the amount; a new one comes when the pointer is let go, because its line would
+  push the rows under the pointer (`agent-proposed`).
 
 - **EARS-1013.** Above the table the author shall choose one source, named there:
   «Разницу в строке брать из и возвращать в», «Не распределено» by default. A row's
