@@ -454,7 +454,9 @@ unnecessary. Not taken: share-weighted votes, tolerance thresholds, silence as c
   has answered every item and no objection is unanswered; the deadline has
   passed and no item needs the answering stage; the answering stage has ended for
   every item. The voter whose vote would end the round shall be told so before
-  confirming. All items of a round get their result at the same moment.
+  confirming, and so shall the objector whose «Снимаю возражение» or «Ответ не снимает
+  возражение» would end it (`agent-proposed`). All items of a round get their result at the
+  same moment.
 - **EARS-1030.** A line of an initial proposal that is not accepted in the first round,
   whether for want of a majority, for an unanswered objection or for a reply the
   objector did not take, may go to **one repeat round** of the same proposal. All such

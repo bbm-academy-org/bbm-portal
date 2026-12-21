@@ -495,7 +495,7 @@ test.describe('the vote on a budget and its result (spec 746 §B, §C, #769)', (
     await tabTo(button(thread(page, 'experts'), 'Снимаю возражение'))
     await keyboard.press('Enter')
     await expectToast(page, `Возражение по статье «${article('experts')}» снято`)
-    await expectSays(thread(page, 'experts'), 'Возражение снято')
+    await expectSays(thread(page, 'experts'), 'возражение снято')
 
     await tabTo(button(page, 'Отозвать'), 'Shift+Tab')
     await keyboard.press('Enter')

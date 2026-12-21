@@ -27,7 +27,7 @@ const CELL_NAME = cn(
   'hidden font-medium',
   '[@container(min-width:60px)_and_(min-height:50px)]:flex',
   '[@container(min-width:100px)_and_(min-height:20px)_and_(max-height:49.9px)]:flex [@container(min-width:100px)_and_(min-height:20px)_and_(max-height:49.9px)]:shrink!',
-  '[@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:flex [@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:min-h-0 [@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:shrink [@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:text-12 [@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:[writing-mode:vertical-rl]',
+  '[@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:flex [@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:min-h-0 [@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:shrink [@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:text-12 [@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:mt-[3px] [@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:-ml-1 [@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:[writing-mode:vertical-rl]',
 )
 /** «Не распределено» is never cut: on its side, in two lines or in one, or not at all. */
 const FREE_NAME = cn(
