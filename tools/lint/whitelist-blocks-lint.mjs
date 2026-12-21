@@ -51,12 +51,13 @@
 // guard and the registry cannot drift silently — and check (2) proves they have
 // not.
 //
-// EVERY row's DEPARTURE signal is an added IMPORT, with no exception — and the
-// exception this file used to make for `Form` is exactly what round-1 review of
-// PR #489 rejected. An import is what says «this diff introduces this build
-// here»; a bare JSX tag says only «this line was edited», and on a BLOCK dial §4
-// demotes the guard on the FIRST confirmed false block. Where a row needs more
-// than an import to be sure of the CLASS, it adds a `requires` predicate over the
+// A DEPARTURE signal is an added IMPORT wherever the class has one to read: an
+// import says «this diff introduces this build here», a bare JSX tag says only
+// «this line was edited», and on a BLOCK dial §4 demotes the guard on the FIRST
+// confirmed false block (round-1 review of PR #489 rejected a raw `<form>`). A
+// native element that IS the class and needs no import is read by its tag: a raw
+// `<table>`, an `<input type="range">`; `Feedback` reads a call. Where a row needs
+// more than that to be sure of the CLASS, it adds a `requires` predicate over the
 // same added lines — a second CONDITION, never a second signal.
 //
 //   | Class    | Settled implementation (registry)                   | Departure import                  | + requires                    |
@@ -66,7 +67,7 @@
 //   | Feedback | Refine notification provider → `@/ui/sonner` toasts | —                                 | `alert()`                     |
 //   | KPI tile | `@/ui/kpi-tile` (#703)                              | `@/ui/card`                       | `tabular-nums` + a `text-26`/`2xl`+ figure |
 //   | Ranked bar list | `@/ui/ranked-bars` (#703)                    | `@/ui/button`                     | a percentage `width:` bar     |
-//   | Slider   | `@/ui/slider` (#767)                                | the Radix `Slider` (or a raw `<input type="range">`) | —         |
+//   | Slider   | `@/ui/slider` (#767)                                | the Radix `Slider` (or an `<input type="range">`) | —           |
 //
 // The two #703 rows read a hand-built copy the same way `Form` does: the kit
 // primitive it would be built from, and a second condition that the class is
@@ -216,11 +217,13 @@ export const WHITELIST_ROWS = Object.freeze([
   Object.freeze({
     class: 'Slider',
     settledImplementation: '`@/ui/slider` (`Slider`, `SliderInput`, `SliderReadout`)',
-    // The Radix primitive from either package, or the native range input. `=>` is
-    // let through so that an arrow function before `type` does not end the tag.
+    // The Radix primitive from either package (never as a type), or a range input.
+    // An attribute's `{…}` is skipped whole, three braces deep, and no `<` or `>` is
+    // crossed outside one, so the `type` read is this tag's own.
     departure:
-      /import\s*\{[^}]*\bSlider\b[^}]*\}\s*from\s*['"]radix-ui['"]|['"]@radix-ui\/react-slider['"]|<[iI]nput\s(?:=>|[^>])*?(?<=\s)type=\{?['"`]range['"`]/,
-    settled: /['"`]@\/ui\/slider['"`]/,
+      /import\s*\{[^}]*(?<!\btype\s+)\bSlider\b[^}]*\}\s*from\s*['"]radix-ui['"]|\bimport\s+(?!type\b)[^'";]*?\bfrom\s*['"]@radix-ui\/react-slider['"]|<(?:input|Input|InputGroupInput)\s(?:\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}|[^<>{}])*?(?<=\s)type=\{?['"`]range['"`]/,
+    // `Slider` by name: `SliderReadout` alone sets nothing.
+    settled: /import\s*\{[^}]*\bSlider\b[^}]*\}\s*from\s*['"]@\/ui\/slider['"]/,
     exempt: /^src\/modules\/hours\/view\/Calculator\.tsx$/,
     hint: 'compose the kit `Slider` with its exact field `SliderInput` — `@/ui/slider` (`SliderReadout` for a reader who may not set the value)',
   }),
@@ -656,14 +659,14 @@ export function runWhitelistBlocksLint({
 
 // ── CLI ──────────────────────────────────────────────────────────────────────
 
-function usage() {
+export function usage() {
   return [
     'Usage: pnpm lint:whitelist-blocks <PR number> [--severity warn|block]',
     '',
     'Fails a UI PR that builds an element class `docs/design/ui-whitelist.md` has',
-    'already settled (Form / List / Feedback) out of primitives instead of importing',
-    "that row's block, unless the PR body or a linked-issue comment records the",
-    "OWNER's decision (#482):",
+    `already settled (${WHITELIST_ROWS.map((r) => r.class).join(' / ')})`,
+    "out of primitives instead of importing that row's block, unless the PR body or",
+    "a linked-issue comment records the OWNER's decision (#482):",
     '',
     ...SHAPES,
     '',
