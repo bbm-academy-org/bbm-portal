@@ -76,12 +76,26 @@ export async function getRoundPreview(
   return platformReadTransaction(async (tx) => {
     const [budget] = await tx.select().from(financeBudget).where(eq(financeBudget.id, budgetId))
     if (budget?.mode !== 'voted') return null
-    const draft = await findDraftProposal(tx, budget.id)
-    if (draft === null) return null
-    const [settings] = await tx.select().from(financeApprovalSettings)
-    const { opening } = await readOpening(tx, budget, draft, settingsOf(settings), new Date())
-    return opening
+    return previewOf(tx, budget, await readSettings(tx), new Date())
   })
+}
+
+/** The same inside the caller's transaction and at their moment. */
+export async function previewOf(
+  tx: PlatformTx,
+  budget: FinanceBudgetRow,
+  settings: ApprovalSettings,
+  now: Date,
+): Promise<RoundPreview | null> {
+  const draft = await findDraftProposal(tx, budget.id)
+  if (draft === null) return null
+  return (await readOpening(tx, budget, draft, settings, now)).opening
+}
+
+/** The settings in force today (EARS-1047). */
+export async function readSettings(tx: PlatformTx): Promise<ApprovalSettings> {
+  const [row] = await tx.select().from(financeApprovalSettings)
+  return settingsOf(row)
 }
 
 /** Open the first round of the draft the author was looking at (EARS-1015). */
@@ -152,7 +166,7 @@ export async function openBudgetRound(
     await tx
       .insert(financeBudgetVoter)
       .values(voters.map(({ memberId, roles }) => ({ proposalId: draft.id, memberId, roles })))
-    return viewOfRound(tx, round.id)
+    return viewOfRound(tx, round.id, now)
   })
 }
 
@@ -165,7 +179,7 @@ export async function moveRoundDeadline(
   assertVotedBudgetReadAccess(actor)
   const to = parseOrRefuse(day('Срок голосования'), deadlineOn, 'Срок не перенесён')
   return platformTransaction(financeAuditContext(actor), async (tx) => {
-    const { budget, round, result } = await lockRound(tx, roundId)
+    const { budget, round, result, now } = await lockRound(tx, roundId)
     await requireBudgetAuthor(tx, actor, budget, ROUND_DUTY)
     assertRunning(result, 'Срок не перенесён')
     if (result.stage !== 'voting') {
@@ -173,7 +187,8 @@ export async function moveRoundDeadline(
         `Срок голосования ${round.deadlineOn} уже прошёл, и перенести его нельзя (EARS-1017).`,
       )
     }
-    if (to <= round.deadlineOn || to > round.endsOn!) {
+    const { earliest, latest } = laterDays(round.deadlineOn, round.endsOn!)
+    if (to < earliest || to > latest) {
       throw new FinanceRefusal(
         `Срок переносится только на более поздний день: после ${round.deadlineOn} и не позже ` +
           `последнего дня бюджета, ${round.endsOn} (EARS-1017).`,
@@ -183,9 +198,15 @@ export async function moveRoundDeadline(
       .update(financeBudgetRound)
       .set({ deadlineOn: to })
       .where(eq(financeBudgetRound.id, round.id))
-    return viewOfRound(tx, round.id)
+    return viewOfRound(tx, round.id, now)
   })
 }
+
+/** The days a running round may be moved to; none when the first is after the last. */
+export const laterDays = (deadlineOn: string, lastDay: string) => ({
+  earliest: daysAfter(deadlineOn, 1),
+  latest: lastDay,
+})
 
 /** Withdraw a round that has no result yet; its votes are kept (EARS-1021). */
 export async function withdrawBudgetRound(
@@ -201,7 +222,7 @@ export async function withdrawBudgetRound(
       .update(financeBudgetRound)
       .set({ withdrawnAt: now })
       .where(eq(financeBudgetRound.id, round.id))
-    return viewOfRound(tx, round.id)
+    return viewOfRound(tx, round.id, now)
   })
 }
 

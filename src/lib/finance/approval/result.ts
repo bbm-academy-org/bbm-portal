@@ -98,7 +98,15 @@ export type StandingObjection = {
   status: ObjectionStatus
   /** Until when «Ответ не снимает возражение» is accepted; null when it is not offered. */
   rejectUntil: Date | null
+  /**
+   * While it waits for the author: until when a reply still counts, as the votes stand.
+   * Null when it waits for nobody or for the objector (EARS-1028).
+   */
+  replyUntil: Date | null
 }
+
+/** The answer of a voter that counts (EARS-1020); a lifted objection is an abstention. */
+export type StandingAnswer = { voterId: number; voteId: number; answer: FinanceVoteAnswer }
 
 export type ItemResult = {
   key: string
@@ -118,6 +126,8 @@ export type ItemResult = {
   unanswered: number
   abstentions: number
   silent: number
+  /** One per voter who has answered: what the counts above are counted from. */
+  answers: StandingAnswer[]
   /** The state of an article while a round runs (spec 746 «States»). */
   state: 'objection' | 'replied' | 'no_majority' | 'majority'
   /** Null until the round has its result. */
@@ -444,8 +454,20 @@ function itemResult(
     .filter(({ answer }) => answer === 'objection')
     .map((answer): StandingObjection => {
       const status = objectionStatus(answer, context.at, clock)
-      const until = status === 'replied' ? rejectUntil(answer.firstReplyAt!, clock) : null
-      return { voteId: answer.voteId, status, rejectUntil: until === null ? null : new Date(until) }
+      const waitsForAuthor = status === 'no_reply' || status === 'rejected'
+      return {
+        voteId: answer.voteId,
+        status,
+        rejectUntil:
+          context.open && status === 'replied'
+            ? new Date(rejectUntil(answer.firstReplyAt!, clock))
+            : null,
+        // Only an article with a majority has an answering stage after the deadline.
+        replyUntil:
+          context.open && waitsForAuthor
+            ? new Date(yes >= needed ? clock.replyUntil : clock.deadline)
+            : null,
+      }
     })
   const reasons: ItemResult['reasons'] = []
   if (finished && yes < needed) reasons.push('no_majority')
@@ -462,6 +484,7 @@ function itemResult(
     unanswered: open.length,
     abstentions: answers.filter(({ answer }) => answer === 'abstention').length,
     silent: voters - answers.length,
+    answers: [...ballots].map(([voterId, { voteId, answer }]) => ({ voterId, voteId, answer })),
     state: runningState(open, yes >= needed, context.at, clock),
     accepted: finished ? reasons.length === 0 : null,
     reasons,
@@ -523,6 +546,34 @@ export function evaluateProposal(facts: ProposalFacts, now: Date): ProposalResul
     awaitsRepeatDecision: !over,
     lines,
   }
+}
+
+/**
+ * Whether these answers of one voter, given at `now`, would end the round (EARS-1029).
+ * Asked before they are recorded, of the same rules that will read them afterwards.
+ */
+export function votesWouldEnd(
+  facts: BudgetFacts,
+  roundId: number,
+  given: readonly Pick<VoteFacts, 'voterId' | 'item' | 'answer'>[],
+  now: Date,
+): boolean {
+  if (given.length === 0) return false
+  // Later than any recorded vote, also one of this very moment.
+  const votes = given.map((vote, index): VoteFacts => ({
+    ...vote,
+    id: Number.MAX_SAFE_INTEGER - index,
+    votedAt: now,
+    replies: [],
+    reactions: [],
+  }))
+  const proposal = facts.proposals.find(({ rounds }) => rounds.some(({ id }) => id === roundId))
+  if (proposal === undefined) throw new Error(`Round #${roundId} is not among these facts.`)
+  const rounds = proposal.rounds.map((round) =>
+    round.id === roundId ? { ...round, votes: [...round.votes, ...votes] } : round,
+  )
+  const after = evaluateProposal({ ...proposal, rounds }, now)
+  return after.rounds.some(({ id, stage }) => id === roundId && stage === 'finished')
 }
 
 function stateOf(accepted: readonly boolean[]): 'accepted' | 'partly_accepted' | 'not_accepted' {

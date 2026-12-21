@@ -7,6 +7,7 @@ import {
   moscowDayEnd,
   moscowDayOf,
   votesNeeded,
+  votesWouldEnd,
   WHOLE_PROPOSAL,
   type BudgetFacts,
   type ProposalFacts,
@@ -459,6 +460,60 @@ describe('the pass rule (spec 746 §C)', () => {
     expect(look(again, at(DEADLINE, 9 * DAY)).item.accepted).toBe(false)
   })
 
+  it('EARS-1027: after the deadline an article nothing can change offers no rejection any more', () => {
+    const late = at(DEADLINE, -HOUR)
+    // Three yes votes of seven: no answering stage, though the reply is an hour old.
+    const alone = [...ballots(3, [{ replies: [reply(late)] }])]
+    expect(look(proposal(7, alone), at(DEADLINE, -MS)).item).toMatchObject({
+      open: true,
+      standing: [{ status: 'replied', rejectUntil: at(late, 2 * DAY) }],
+    })
+    // Another article keeps the round running, and this one is closed all the same.
+    const facts = proposal(7, [], {
+      rounds: [
+        round({
+          items: [
+            { key: 'content', amount: 60n },
+            { key: 'platform', amount: 40n },
+          ],
+          votes: [...alone, ...ballots(5, [{}], 0, 'platform')],
+        }),
+      ],
+    })
+    const after = look(facts, at(DEADLINE, HOUR))
+    expect(after.round.stage).toBe('answering')
+    expect(after.item).toMatchObject({
+      open: false,
+      standing: [{ status: 'replied', rejectUntil: null, replyUntil: null }],
+    })
+  })
+
+  it('EARS-1028: an objection says until when the author may still answer it', () => {
+    const until = (yes: number, more: VoteOverrides, now: Date) =>
+      look(proposal(7, ballots(yes, [more])), now).item.standing[0].replyUntil
+    // With a majority the author has three days more; without one the deadline ends it.
+    expect(until(5, {}, DURING)).toEqual(at(DEADLINE, 3 * DAY))
+    expect(until(3, {}, DURING)).toEqual(DEADLINE)
+    expect(until(5, {}, at(DEADLINE, HOUR))).toEqual(at(DEADLINE, 3 * DAY))
+    expect(until(5, {}, at(DEADLINE, 3 * DAY))).toBeNull()
+    // Replied: the objector's turn. Rejected: a further reply may still persuade.
+    const early = at(OPENED, 2 * DAY)
+    expect(until(5, { replies: [reply(early)] }, at(early, HOUR))).toBeNull()
+    const refused = { replies: [reply(early)], reactions: [rejected(at(early, MS))] }
+    expect(until(5, refused, at(early, HOUR))).toEqual(at(DEADLINE, 3 * DAY))
+  })
+
+  it('EARS-1020: an item names the answer of every voter that counts, a lifted objection as an abstention', () => {
+    const first = vote(1, 'yes')
+    const changed = vote(1, 'yes_with_wish', { votedAt: at(DURING, HOUR) })
+    const lifted = vote(2, 'objection', { reactions: [withdrawn(at(DURING, HOUR))] })
+    const { item } = look(proposal(7, [first, lifted, changed]), at(DURING, DAY))
+    expect(item.answers).toEqual([
+      { voterId: 1, voteId: changed.id, answer: 'yes_with_wish' },
+      { voterId: 2, voteId: lifted.id, answer: 'abstention' },
+    ])
+  })
+
   it('EARS-1027: rewording a standing objection keeps the rejection, so silence does not answer it', () => {
     const reworded = objectsAgain(answered('objection'))
     expect(look(reworded, at(DEADLINE, 49 * HOUR)).item.state).toBe('objection')
@@ -903,5 +958,37 @@ describe('what is in force (spec 746 EARS-1035)', () => {
     expect(() =>
       evaluateBudget({ ...facts, proposals: [...facts.proposals, change] }, FIRST_RESULT),
     ).toThrow(/#772/)
+  })
+})
+
+describe('what a vote would do before it is given (spec 746 §C)', () => {
+  const facts: BudgetFacts = {
+    lastDay: '2027-12-31',
+    closedOn: null,
+    proposals: [proposal(3, [vote(1, 'yes'), vote(2, 'yes')])],
+  }
+  const now = at(DURING, HOUR)
+  const wouldEnd = (answer: VoteFacts['answer'], voterId = 3) =>
+    votesWouldEnd(facts, 1, [{ voterId, item: 'content', answer }], now)
+
+  it('EARS-1029: the last answer ends the round, an objection or a changed answer does not', () => {
+    expect(wouldEnd('yes')).toBe(true)
+    expect(wouldEnd('abstention')).toBe(true)
+    expect(wouldEnd('objection')).toBe(false)
+    expect(wouldEnd('abstention', 1)).toBe(false)
+  })
+
+  it('EARS-1029: a changed answer ends it where it was the only objection left', () => {
+    const objected: BudgetFacts = {
+      ...facts,
+      proposals: [proposal(2, [vote(1, 'yes'), vote(2, 'objection', { votedAt: now })])],
+    }
+    const change = { voterId: 2, item: 'content', answer: 'yes' as const }
+    // At the very moment of the answer it replaces, the later one still counts.
+    expect(votesWouldEnd(objected, 1, [change], now)).toBe(true)
+  })
+
+  it('EARS-1029: nothing given ends nothing', () => {
+    expect(votesWouldEnd(facts, 1, [], now)).toBe(false)
   })
 })

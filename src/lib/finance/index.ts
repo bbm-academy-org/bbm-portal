@@ -423,6 +423,8 @@ export {
 } from './approval/drafts'
 export type { CreateVotedBudgetInput, SaveBudgetDraftInput } from './approval/drafts'
 export { getVotedBudget, listVotedBudgets } from './approval/views'
+export { getBudgetBoard } from './approval/board'
+export type { BudgetBoard, BudgetHistoryEntry, BudgetRights } from './approval/board'
 export {
   getRoundPreview,
   moveRoundDeadline,
@@ -430,8 +432,15 @@ export {
   withdrawBudgetRound,
 } from './approval/rounds'
 export type { DeadlineTerms, OpenBudgetRoundInput, RoundPreview } from './approval/rounds'
-export { castBudgetVotes, liftObjection, rejectReply, replyToObjection } from './approval/votes'
-export type { BudgetAnswerInput } from './approval/votes'
+export {
+  castBudgetVotes,
+  checkBudgetVotes,
+  FinanceRoundEndingRefusal,
+  liftObjection,
+  rejectReply,
+  replyToObjection,
+} from './approval/votes'
+export type { BudgetBallotInput, BudgetVotesCheck } from './approval/votes'
 export { getBudgetRound } from './approval/round-view'
 export type { BudgetRoundItem, BudgetRoundView, BudgetVoteView } from './approval/round-view'
 // The moves and the warnings are pure: a client component imports

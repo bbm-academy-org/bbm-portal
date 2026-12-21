@@ -343,7 +343,7 @@ async function writeLines(
 }
 
 async function viewOf(tx: PlatformTx, budgetId: number): Promise<VotedBudgetView> {
-  const view = await readVotedBudget(tx, budgetId)
+  const view = await readVotedBudget(tx, budgetId, new Date())
   if (view === null) throw new Error(`Budget #${budgetId} was written and cannot be read.`)
   return view
 }

@@ -101,7 +101,7 @@ const known = (amount: bigint) => ({ status: 'known', amount })
 const articleOf = async (budgetId: number, categoryId: number) =>
   (await getBudgetSpending(MEMBER, budgetId))!.articles.find((a) => a.categoryId === categoryId)
 
-/** A finished round with one article everyone agreed to, by hand until #768 opens real ones. */
+/** A finished round with one article everyone agreed to, written by hand: here only its result matters. */
 async function acceptWhole(budgetId: number, categoryId: number, amount: bigint): Promise<void> {
   const voters = [
     await seedMember('voter-one@example.test', 'Voter One'),
