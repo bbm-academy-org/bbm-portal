@@ -66,11 +66,17 @@
 //   | Feedback | Refine notification provider → `@/ui/sonner` toasts | —                                 | `alert()`                     |
 //   | KPI tile | `@/ui/kpi-tile` (#703)                              | `@/ui/card`                       | `tabular-nums` + a `text-26`/`2xl`+ figure |
 //   | Ranked bar list | `@/ui/ranked-bars` (#703)                    | `@/ui/button`                     | a percentage `width:` bar     |
+//   | Slider   | `@/ui/slider` (#767)                                | the Radix `Slider` (or a raw `<input type="range">`) | —         |
 //
 // The two #703 rows read a hand-built copy the same way `Form` does: the kit
 // primitive it would be built from, and a second condition that the class is
 // really there (a card with no headline figure, a button with no bar beside it,
 // is not). A copy built from bare `<div>`s imports nothing and is a MISS.
+//
+// The `Slider` row carries the one `exempt` file: the hours `Calculator` draws
+// two native ranges in its own look, and spec 311 EARS-429 keeps that page body as
+// it is until its reskin, so an edit of such a line there is no departure. The
+// field goes away with that reskin.
 //
 // WHY `Form` IS SHAPED THAT WAY. A raw `<form>` tag is NOT the class. Three
 // shapes live on `main` today that collect no fields at all — the sign-out
@@ -150,6 +156,7 @@ export const REGISTRY_PATH = 'docs/design/ui-whitelist.md'
  * The settled rows of `docs/design/ui-whitelist.md`, as the guard reads them.
  * `departure` — the shapes a HAND-BUILT instance of the class takes in a diff.
  * `settled` — importing (or composing) any of these clears the file for that row.
+ * `exempt` — a file whose instance of the class predates the row and stays as it is.
  * See the header's table and its «honest limit» paragraph for why each signal is
  * what it is.
  */
@@ -205,6 +212,17 @@ export const WHITELIST_ROWS = Object.freeze([
     requires: /\bwidth:\s*(?:`[^`]*%`|[^,}\n]*\+\s*['"]%['"])/,
     settled: /['"`]@\/ui\/ranked-bars['"`]|<RankedBars(?=[\s/>])/,
     hint: 'compose the kit `RankedBars` — `@/ui/ranked-bars` (name · amount · share, a track scaled to the largest line, `onSelect` makes every line a button)',
+  }),
+  Object.freeze({
+    class: 'Slider',
+    settledImplementation: '`@/ui/slider` (`Slider`, `SliderInput`, `SliderReadout`)',
+    // The Radix primitive from either package, or the native range input. `=>` is
+    // let through so that an arrow function before `type` does not end the tag.
+    departure:
+      /import\s*\{[^}]*\bSlider\b[^}]*\}\s*from\s*['"]radix-ui['"]|['"]@radix-ui\/react-slider['"]|<[iI]nput\s(?:=>|[^>])*?(?<=\s)type=\{?['"`]range['"`]/,
+    settled: /['"`]@\/ui\/slider['"`]/,
+    exempt: /^src\/modules\/hours\/view\/Calculator\.tsx$/,
+    hint: 'compose the kit `Slider` with its exact field `SliderInput` — `@/ui/slider` (`SliderReadout` for a reader who may not set the value)',
   }),
 ])
 
@@ -381,6 +399,7 @@ export function checkWhitelistBlocks({ pr, issueComments = [], registry = null }
     if (lines.length === 0) continue
     const src = addedSource(lines)
     for (const row of WHITELIST_ROWS) {
+      if (row.exempt?.test(f.path.replace(/\\/g, '/'))) continue
       // A row may demand a second condition before its import counts as this
       // element class at all — see `WHITELIST_ROWS`, the `requires` field.
       if (row.requires && !row.requires.test(src.text)) continue
