@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest'
 import {
   evaluateBudget,
   evaluateProposal,
+  daysAfter,
   moscowDayEnd,
+  moscowDayOf,
   votesNeeded,
   WHOLE_PROPOSAL,
   type BudgetFacts,
@@ -72,6 +74,7 @@ function ballots(
 
 function round(more: Partial<RoundFacts> = {}): RoundFacts {
   return {
+    id: more.number ?? 1,
     number: 1,
     openedAt: OPENED,
     deadlineOn: '2027-03-08',
@@ -288,6 +291,45 @@ describe('the pass rule (spec 746 §C)', () => {
     expect(look(facts(3 * DAY - MS), later).item.accepted).toBe(true)
     expect(look(facts(3 * DAY - MS), later).round.finishedAt).toEqual(at(DEADLINE, 5 * DAY - MS))
     expect(look(facts(3 * DAY), later).item.accepted).toBe(false)
+  })
+
+  it('EARS-1027: a standing objection says where it is and until when its reply may be rejected', () => {
+    const early = at(DEADLINE, -4 * DAY)
+    const late = at(DEADLINE, HOUR)
+    const standing = (more: VoteOverrides, now: Date) =>
+      look(proposal(7, ballots(5, [more])), now).item.standing
+    expect(standing({}, DEADLINE)).toMatchObject([{ status: 'no_reply', rejectUntil: null }])
+    // The later of the two: the deadline, or 48 hours from the first reply.
+    expect(standing({ replies: [reply(early)] }, at(DEADLINE, -MS))).toMatchObject([
+      { status: 'replied', rejectUntil: DEADLINE },
+    ])
+    expect(standing({ replies: [reply(late)] }, late)).toMatchObject([
+      { status: 'replied', rejectUntil: at(late, 2 * DAY) },
+    ])
+    const refused = { replies: [reply(late)], reactions: [rejected(at(late, HOUR))] }
+    expect(standing(refused, at(late, HOUR))).toMatchObject([
+      { status: 'rejected', rejectUntil: null },
+    ])
+    expect(standing({ reactions: [withdrawn(at(early, HOUR))] }, at(early, DAY))).toEqual([])
+  })
+
+  it('EARS-1028: after the deadline only an item with a majority and an open objection takes acts', () => {
+    const items = ['waits', 'lost', 'agreed', 'refused'].map((key) => ({ key, amount: 100n }))
+    const refusal = { replies: [reply(DURING)], reactions: [rejected(at(DURING, HOUR))] }
+    const votes = [
+      ...ballots(5, [{}], 0, 'waits'),
+      ...ballots(3, [{}], 0, 'lost'),
+      ...ballots(5, [], 0, 'agreed'),
+      ...ballots(5, [refusal], 0, 'refused'),
+    ]
+    const openAt = (now: Date, more: Partial<RoundFacts> = {}) =>
+      look(proposal(7, [], { rounds: [round({ items, votes, ...more })] }), now)
+        .round.items.filter((item) => item.open)
+        .map((item) => item.key)
+    expect(openAt(at(DEADLINE, -MS))).toEqual(['waits', 'lost', 'agreed', 'refused'])
+    expect(openAt(DEADLINE)).toEqual(['waits', 'refused'])
+    expect(openAt(at(DEADLINE, 3 * DAY))).toEqual([])
+    expect(openAt(DEADLINE, { withdrawnAt: DEADLINE })).toEqual([])
   })
 
   it('EARS-1027: examples 7 and 8: in the repeat round a reply is enough and cannot be rejected', () => {
@@ -528,6 +570,13 @@ describe('the same facts give the same result (spec 746 EARS-1031)', () => {
   it('EARS-1031: the deadline is the end of the Moscow day, whatever the zone of the server', () => {
     expect(moscowDayEnd('2027-03-08')).toEqual(new Date('2027-03-08T21:00:00.000Z'))
     expect(moscowDayEnd('2026-12-31')).toEqual(new Date('2026-12-31T21:00:00.000Z'))
+  })
+
+  it('EARS-1017: a moment belongs to its Moscow day, and days are counted over month ends', () => {
+    expect(moscowDayOf(at(moscowDayEnd('2027-03-08'), -MS))).toBe('2027-03-08')
+    expect(moscowDayOf(moscowDayEnd('2027-03-08'))).toBe('2027-03-09')
+    expect(daysAfter('2027-02-26', 7)).toBe('2027-03-05')
+    expect(daysAfter('2027-12-31', 1)).toBe('2028-01-01')
   })
 
   it('EARS-1031: a vote in the last moment counts, one at the deadline does not', () => {

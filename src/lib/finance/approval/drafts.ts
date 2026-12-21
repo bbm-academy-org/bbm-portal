@@ -4,15 +4,14 @@
  * A budget is created with an empty draft: an initial proposal without a round.
  * Nothing here opens a vote, and nothing here touches a line that was voted on.
  *
- * Every act locks first and only then takes the moment it asks `./result` about.
- * The order of the locks is always the node's project row, then the budget: a
- * creation holds the node while it reads the other budgets there, so two of them
- * cannot both take the same days (EARS-1002).
+ * Every act locks first (`./locks`) and only then takes the moment it asks
+ * `./result` about. A creation holds the node while it reads the other budgets
+ * there, so two of them cannot both take the same days (EARS-1002).
  */
-import { and, asc, eq, gte, inArray, isNull, lte } from 'drizzle-orm'
+import { and, eq, inArray, isNull } from 'drizzle-orm'
 import { z } from 'zod'
 
-import { findMemberByEmail, getMemberById } from '@/lib/member'
+import { getMemberById } from '@/lib/member'
 import {
   financeBudget,
   type FinanceBudgetRow,
@@ -22,11 +21,7 @@ import {
   financeBudgetProposal,
   financeBudgetRound,
 } from '@/lib/platform/db/schema/finance/finance-budget-proposal'
-import { financeCategory } from '@/lib/platform/db/schema/finance/finance-category'
-import {
-  financeProject,
-  type FinanceProjectRow,
-} from '@/lib/platform/db/schema/finance/finance-project'
+import type { FinanceProjectRow } from '@/lib/platform/db/schema/finance/finance-project'
 import { platformTransaction, type PlatformTx } from '@/lib/platform/db/transaction'
 
 import { getLiveBudget } from '../budget/budgets'
@@ -37,8 +32,17 @@ import {
   financeAuditContext,
   type FinanceActor,
 } from '../core/actor'
-import { FinanceAccessRefusal, financeMemberRecordRefusal, FinanceRefusal } from '../core/errors'
+import { FinanceRefusal } from '../core/errors'
 import { formatMinorUnits } from '../intake/account-placement'
+import { amount, day, draftVersion, id, parseOrRefuse } from './input'
+import {
+  lockArticles,
+  lockBudget,
+  lockBudgetsSharingDays,
+  lockNode,
+  momentOf,
+  requireBudgetAuthor,
+} from './locks'
 import { moscowDayEnd } from './result'
 import { evaluateStored, findDraftProposal, readVotedBudget, type VotedBudgetView } from './views'
 
@@ -51,30 +55,6 @@ export class FinanceStaleDraftRefusal extends FinanceRefusal {
 }
 
 // ── the shape of what comes in ───────────────────────────────────────────────
-
-/** The largest values of the columns these are kept in. */
-const MAX_ID = 2_147_483_647
-const MAX_AMOUNT = 2n ** 63n - 1n
-
-const id = (error: string) => z.number({ error }).int(error).positive(error).max(MAX_ID, error)
-
-/** Far wider than any real budget; a year outside it is a slip of the keyboard. */
-const EARLIEST_DAY = '2000-01-01'
-const LATEST_DAY = '2100-12-31'
-const day = (field: string) => {
-  const error = `${field} — календарный день в виде ГГГГ-ММ-ДД, с ${EARLIEST_DAY} по ${LATEST_DAY}.`
-  return z.iso
-    .date({ error })
-    .refine((value) => value >= EARLIEST_DAY && value <= LATEST_DAY, { error })
-}
-
-const amount = (field: string) => {
-  const error = `${field} — целое число минимальных единиц валюты, от нуля до ${MAX_AMOUNT}.`
-  return z
-    .union([z.bigint(), z.string().trim().regex(/^\d+$/, error), z.number().int(error)], { error })
-    .transform((value) => BigInt(value))
-    .refine((value) => value >= 0n && value <= MAX_AMOUNT, { error })
-}
 
 const NAME_ERROR = 'Укажите название бюджета.'
 const CURRENCY_ERROR = 'Укажите валюту бюджета.'
@@ -91,7 +71,7 @@ const createSchema = z
   .refine((value) => value.endsOn >= value.startsOn, 'Последний день раньше первого.')
 
 const saveSchema = z.strictObject({
-  version: z.string({ error: 'Не указано, какая версия черновика была открыта.' }),
+  version: draftVersion,
   total: amount('Сумма бюджета'),
   lines: z.array(
     z.strictObject({
@@ -112,18 +92,6 @@ export type CreateVotedBudgetInput = z.input<typeof createSchema>
 export type SaveBudgetDraftInput = z.input<typeof saveSchema>
 type DraftLine = z.output<typeof saveSchema>['lines'][number]
 
-function parseOrRefuse<T extends z.ZodType>(schema: T, input: unknown, what: string): z.output<T> {
-  const parsed = schema.safeParse(input, {
-    error: (issue) =>
-      issue.code === 'unrecognized_keys'
-        ? `лишние поля: ${issue.keys.join(', ')}.`
-        : 'Передайте данные бюджета объектом.',
-  })
-  if (parsed.success) return parsed.data
-  const reasons = [...new Set(parsed.error.issues.map((issue) => issue.message))]
-  throw new FinanceRefusal(`${what}: ${reasons.join(' ')}`)
-}
-
 // ── the acts ─────────────────────────────────────────────────────────────────
 
 /**
@@ -138,6 +106,7 @@ export async function createVotedBudget(
   const values = parseOrRefuse(createSchema, input, 'Бюджет не записан')
   return platformTransaction(financeAuditContext(actor), async (tx) => {
     const project = await lockNode(tx, values.projectId)
+    const sharing = await lockBudgetsSharingDays(tx, project.id, values)
     const now = new Date()
     if (moscowDayEnd(values.endsOn) <= now) {
       throw new FinanceRefusal(
@@ -159,7 +128,7 @@ export async function createVotedBudget(
       )
     }
     await requireActiveAuthor(tx, values.authorMemberId)
-    await assertDaysFree(tx, project, values, now)
+    await assertDaysFree(tx, project, sharing, now)
 
     const [budget] = await tx
       .insert(financeBudget)
@@ -251,7 +220,8 @@ export async function appointBudgetAuthor(
     'Автор не назначен',
   )
   return platformTransaction(financeAuditContext(actor), async (tx) => {
-    const budget = await lockOpenBudget(tx, budgetId)
+    const budget = await lockBudget(tx, budgetId)
+    await momentOf(tx, budget)
     await requireActiveAuthor(tx, authorMemberId)
     await tx.update(financeBudget).set({ authorMemberId }).where(eq(financeBudget.id, budget.id))
     const draft = await findDraftProposal(tx, budget.id)
@@ -267,45 +237,12 @@ export async function appointBudgetAuthor(
 
 // ── what they check ──────────────────────────────────────────────────────────
 
-/**
- * The node, locked against another budget being created there. `no key update`: it
- * excludes itself and an archiving of the project, and lets postings to it through.
- */
-async function lockNode(tx: PlatformTx, projectId: number): Promise<FinanceProjectRow> {
-  const [project] = await tx
-    .select()
-    .from(financeProject)
-    .where(eq(financeProject.id, projectId))
-    .for('no key update')
-  if (project === undefined) {
-    throw new FinanceRefusal(`Проекта #${projectId} нет в справочнике (EARS-1001).`)
-  }
-  if (project.retiredAt !== null) {
-    throw new FinanceRefusal(
-      `Проект «${project.name}» в архиве — новый бюджет на него не заводится (EARS-1001).`,
-    )
-  }
-  return project
-}
-
 async function assertDaysFree(
   tx: PlatformTx,
   project: FinanceProjectRow,
-  period: { startsOn: string; endsOn: string },
+  sharing: readonly FinanceBudgetRow[],
   now: Date,
 ): Promise<void> {
-  const sharing = await tx
-    .select()
-    .from(financeBudget)
-    .where(
-      and(
-        eq(financeBudget.projectId, project.id),
-        eq(financeBudget.mode, 'voted'),
-        lte(financeBudget.startsOn, period.endsOn),
-        gte(financeBudget.endsOn, period.startsOn),
-      ),
-    )
-    .orderBy(asc(financeBudget.startsOn), asc(financeBudget.id))
   for (const other of sharing) {
     const { state, limit } = await evaluateStored(tx, other.id, now)
     if (state === 'closed' && limit === null) continue
@@ -329,59 +266,21 @@ async function requireActiveAuthor(tx: PlatformTx, memberId: number): Promise<vo
   }
 }
 
-/** The budget, locked, unless it is closed: a closed one is read, not changed (EARS-1040). */
-async function lockOpenBudget(tx: PlatformTx, budgetId: number): Promise<FinanceBudgetRow> {
-  const [budget] = await tx
-    .select()
-    .from(financeBudget)
-    .where(eq(financeBudget.id, budgetId))
-    .for('update')
-  if (budget?.mode !== 'voted') {
-    throw new FinanceRefusal(`Бюджета #${budgetId} нет среди тех, что утверждают голосованием.`)
-  }
-  const { state } = await evaluateStored(tx, budget.id, new Date())
-  if (state === 'closed') {
-    throw new FinanceRefusal(
-      `Бюджет «${budget.name}» закрыт: его можно читать, но не менять (EARS-1040).`,
-    )
-  }
-  return budget
-}
-
-/** The same, for an act that only the author of the budget may make (EARS-1042). */
+/** The budget, locked for an act on its draft, which only its author makes (EARS-1042). */
 async function lockOwnBudget(
   tx: PlatformTx,
   actor: FinanceActor,
   budgetId: number,
 ): Promise<FinanceBudgetRow> {
-  const budget = await lockOpenBudget(tx, budgetId)
-  const member = await findMemberByEmail(actor.email, { db: tx })
-  if (member === null) {
-    throw financeMemberRecordRefusal(actor.email, 'черновик бюджета ведёт его автор')
-  }
-  if (member.id !== budget.authorMemberId) {
-    const author = await getMemberById(budget.authorMemberId!, { db: tx })
-    throw new FinanceAccessRefusal(
-      `Черновик бюджета «${budget.name}» ведёт только его автор — ${author?.name} (EARS-1042). ` +
-        'Другого автора может назначить администратор платформы.',
-    )
-  }
+  const budget = await lockBudget(tx, budgetId)
+  await momentOf(tx, budget)
+  await requireBudgetAuthor(tx, actor, budget, 'черновик бюджета ведёт')
   return budget
 }
 
 async function assertArticles(tx: PlatformTx, lines: readonly DraftLine[]): Promise<void> {
   const ids = lines.flatMap(({ categoryId }) => (categoryId === null ? [] : [categoryId]))
-  // Shared, so that an article is not archived while a line with it is being written.
-  const articles = new Map(
-    (
-      await tx
-        .select()
-        .from(financeCategory)
-        .where(inArray(financeCategory.id, ids))
-        .orderBy(asc(financeCategory.id))
-        .for('share')
-    ).map((article) => [article.id, article]),
-  )
+  const articles = await lockArticles(tx, ids)
   const seen = new Set<number | null>()
   for (const { categoryId } of lines) {
     const article = categoryId === null ? null : articles.get(categoryId)

@@ -1,0 +1,323 @@
+/**
+ * Opening the first round of a budget, moving its deadline later and withdrawing it —
+ * spec 746 §B, EARS-1041, 1043, 1048 (issue #768).
+ *
+ * An opening freezes the draft as the budget's next version, takes the voter list and
+ * copies the settings, all in one transaction. The board reads the same obstacles
+ * beforehand (`getRoundPreview`), so it never offers what the opening would refuse.
+ *
+ * Not here: the repeat round (#770), a change proposal (#772), a limit proposal (#774).
+ */
+import { and, asc, eq, isNull, max } from 'drizzle-orm'
+import { z } from 'zod'
+
+import { financeApprovalSettings } from '@/lib/platform/db/schema/finance/finance-approval-settings'
+import {
+  financeBudget,
+  type FinanceBudgetRow,
+} from '@/lib/platform/db/schema/finance/finance-budget'
+import {
+  financeBudgetLine,
+  financeBudgetProposal,
+  financeBudgetRound,
+  financeBudgetVoter,
+} from '@/lib/platform/db/schema/finance/finance-budget-proposal'
+import { financeCategory } from '@/lib/platform/db/schema/finance/finance-category'
+import {
+  platformReadTransaction,
+  platformTransaction,
+  type PlatformTx,
+} from '@/lib/platform/db/transaction'
+
+import { assertVotedBudgetReadAccess, financeAuditContext, type FinanceActor } from '../core/actor'
+import { FinanceRefusal } from '../core/errors'
+import { formatMinorUnits } from '../intake/account-placement'
+import { eligibleVoters, type EligibleVoter } from '../participation/voters'
+import { FinanceStaleDraftRefusal } from './drafts'
+import { day, draftVersion, parseOrRefuse } from './input'
+import { lockArticles, lockBudget, momentOf, requireBudgetAuthor } from './locks'
+import { daysAfter, moscowDayOf, votesNeeded } from './result'
+import { assertRunning, lockRound, viewOfRound, type BudgetRoundView } from './round-view'
+import type { ApprovalSettings } from './settings'
+import { findDraftProposal, type DraftProposal } from './views'
+
+/** The days a deadline may be set to, and the one offered (EARS-1017). */
+export type DeadlineTerms = { earliest: string; offered: string; latest: string }
+
+/** What opening the first round today would mean. */
+export type RoundPreview = {
+  /** Who would vote today, with their roles (EARS-1043). */
+  voters: EligibleVoter[]
+  /** The yes votes an article would need. */
+  needed: number
+  /** The settings in force, which the proposal would take (EARS-1048). */
+  settings: ApprovalSettings
+  /** Null when fewer days are left in the period than the shortest term. */
+  deadline: DeadlineTerms | null
+  /** Why the round would not open now, in words; empty when it would. */
+  obstacles: string[]
+}
+
+const openSchema = z.strictObject({
+  version: draftVersion,
+  /** Omitted: the day offered. */
+  deadlineOn: day('Срок голосования').optional(),
+})
+export type OpenBudgetRoundInput = z.input<typeof openSchema>
+
+const ROUND_DUTY = 'голосование открывает, продлевает и отзывает'
+
+/** What the author would open today; null when there is no such budget or it has no draft. */
+export async function getRoundPreview(
+  actor: FinanceActor,
+  budgetId: number,
+): Promise<RoundPreview | null> {
+  assertVotedBudgetReadAccess(actor)
+  return platformReadTransaction(async (tx) => {
+    const [budget] = await tx.select().from(financeBudget).where(eq(financeBudget.id, budgetId))
+    if (budget?.mode !== 'voted') return null
+    const draft = await findDraftProposal(tx, budget.id)
+    if (draft === null) return null
+    const [settings] = await tx.select().from(financeApprovalSettings)
+    const { opening } = await readOpening(tx, budget, draft, settingsOf(settings), new Date())
+    return opening
+  })
+}
+
+/** Open the first round of the draft the author was looking at (EARS-1015). */
+export async function openBudgetRound(
+  actor: FinanceActor,
+  budgetId: number,
+  input: OpenBudgetRoundInput,
+): Promise<BudgetRoundView> {
+  assertVotedBudgetReadAccess(actor)
+  const values = parseOrRefuse(openSchema, input, 'Голосование не открыто')
+  return platformTransaction(financeAuditContext(actor), async (tx) => {
+    const budget = await lockBudget(tx, budgetId)
+    await requireBudgetAuthor(tx, actor, budget, ROUND_DUTY)
+    const draft = await findDraftProposal(tx, budget.id)
+    if (draft === null) {
+      throw new FinanceRefusal(
+        `Бюджет «${budget.name}» уже выносился на голосование: открывать нечего (EARS-1015).`,
+      )
+    }
+    if (draft.version !== values.version) {
+      throw new FinanceStaleDraftRefusal(
+        `Черновик бюджета «${budget.name}» изменили после того, как вы его открыли. ` +
+          'Голосование не открыто: загрузите черновик заново (EARS-1011).',
+      )
+    }
+    // Shared: a save of the settings under way is wholly before this or wholly after.
+    const [row] = await tx.select().from(financeApprovalSettings).for('share')
+    const settings = settingsOf(row)
+    await lockArticles(tx, await articlesOf(tx, draft.id))
+
+    const { now } = await momentOf(tx, budget)
+    const { opening, lines } = await readOpening(tx, budget, draft, settings, now)
+    const { deadline, voters } = opening
+    const obstacles = [...opening.obstacles]
+    const deadlineOn = values.deadlineOn ?? deadline?.offered
+    if (
+      deadline !== null &&
+      deadlineOn !== undefined &&
+      (deadlineOn < deadline.earliest || deadlineOn > deadline.latest)
+    ) {
+      obstacles.push(
+        `Срок голосования — с ${deadline.earliest} по ${deadline.latest}, а выбрано ` +
+          `${deadlineOn} (EARS-1017).`,
+      )
+    }
+    if (obstacles.length > 0 || deadlineOn === undefined) {
+      throw new FinanceRefusal(`Голосование не открыто. ${obstacles.join(' ')}`)
+    }
+
+    await tx
+      .update(financeBudgetProposal)
+      .set(settings)
+      .where(eq(financeBudgetProposal.id, draft.id))
+    const [round] = await tx
+      .insert(financeBudgetRound)
+      .values({
+        proposalId: draft.id,
+        roundNumber: 1,
+        versionNumber: await nextVersion(tx, budget.id),
+        openedAt: now,
+        deadlineOn,
+        projectId: budget.projectId,
+        startsOn: budget.startsOn,
+        endsOn: budget.endsOn,
+      })
+      .returning({ id: financeBudgetRound.id })
+    await freezeLines(tx, round.id, lines)
+    await tx
+      .insert(financeBudgetVoter)
+      .values(voters.map(({ memberId, roles }) => ({ proposalId: draft.id, memberId, roles })))
+    return viewOfRound(tx, round.id)
+  })
+}
+
+/** Move the deadline of a running round later (EARS-1017). */
+export async function moveRoundDeadline(
+  actor: FinanceActor,
+  roundId: number,
+  deadlineOn: string,
+): Promise<BudgetRoundView> {
+  assertVotedBudgetReadAccess(actor)
+  const to = parseOrRefuse(day('Срок голосования'), deadlineOn, 'Срок не перенесён')
+  return platformTransaction(financeAuditContext(actor), async (tx) => {
+    const { budget, round, result } = await lockRound(tx, roundId)
+    await requireBudgetAuthor(tx, actor, budget, ROUND_DUTY)
+    assertRunning(result, 'Срок не перенесён')
+    if (result.stage !== 'voting') {
+      throw new FinanceRefusal(
+        `Срок голосования ${round.deadlineOn} уже прошёл, и перенести его нельзя (EARS-1017).`,
+      )
+    }
+    if (to <= round.deadlineOn || to > round.endsOn!) {
+      throw new FinanceRefusal(
+        `Срок переносится только на более поздний день: после ${round.deadlineOn} и не позже ` +
+          `последнего дня бюджета, ${round.endsOn} (EARS-1017).`,
+      )
+    }
+    await tx
+      .update(financeBudgetRound)
+      .set({ deadlineOn: to })
+      .where(eq(financeBudgetRound.id, round.id))
+    return viewOfRound(tx, round.id)
+  })
+}
+
+/** Withdraw a round that has no result yet; its votes are kept (EARS-1021). */
+export async function withdrawBudgetRound(
+  actor: FinanceActor,
+  roundId: number,
+): Promise<BudgetRoundView> {
+  assertVotedBudgetReadAccess(actor)
+  return platformTransaction(financeAuditContext(actor), async (tx) => {
+    const { budget, round, result, now } = await lockRound(tx, roundId)
+    await requireBudgetAuthor(tx, actor, budget, ROUND_DUTY)
+    assertRunning(result, 'Раунд не отозван')
+    await tx
+      .update(financeBudgetRound)
+      .set({ withdrawnAt: now })
+      .where(eq(financeBudgetRound.id, round.id))
+    return viewOfRound(tx, round.id)
+  })
+}
+
+// ── what an opening looks at ─────────────────────────────────────────────────
+
+type OpeningLine = { id: number; amount: bigint; articleName: string; archived: boolean }
+
+async function readOpening(
+  tx: PlatformTx,
+  budget: FinanceBudgetRow,
+  draft: DraftProposal,
+  settings: ApprovalSettings,
+  now: Date,
+): Promise<{ opening: RoundPreview; lines: OpeningLine[] }> {
+  const rows = await tx
+    .select({ line: financeBudgetLine, article: financeCategory })
+    .from(financeBudgetLine)
+    .leftJoin(financeCategory, eq(financeCategory.id, financeBudgetLine.categoryId))
+    .where(isDraftLine(draft.id))
+    .orderBy(asc(financeBudgetLine.id))
+  const lines = rows.map(({ line, article }) => ({
+    id: line.id,
+    amount: line.amount,
+    articleName: article?.name ?? 'Резерв',
+    archived: article !== null && article.retiredAt !== null,
+  }))
+  const today = moscowDayOf(now)
+  const voters = await eligibleVoters({ projectId: budget.projectId, day: today }, { db: tx })
+  const deadline = deadlineTerms(today, budget.endsOn!, settings)
+
+  const obstacles: string[] = []
+  const distributed = lines.reduce((sum, line) => sum + line.amount, 0n)
+  if (distributed !== draft.total) {
+    const money = (value: bigint) => formatMinorUnits(value, budget.currency)
+    obstacles.push(
+      `Не распределено ${money(draft.total - distributed)}: перенесите эту сумму в «Резерв» или ` +
+        `уменьшите сумму бюджета до ${money(distributed)} (EARS-1015).`,
+    )
+  }
+  if (distributed === 0n) {
+    obstacles.push('В бюджете нет ни одной строки с суммой больше нуля (EARS-1015).')
+  }
+  for (const { articleName } of lines.filter(({ archived }) => archived)) {
+    obstacles.push(
+      `Статья «${articleName}» в архиве: уберите её строку или верните статью в справочник ` +
+        '(EARS-1015).',
+    )
+  }
+  if (voters.length < settings.minVoters) {
+    obstacles.push(
+      `Голосовать сегодня могут: ${voters.length}, а нужно не меньше ${settings.minVoters}. ` +
+        'Роли участников в проектах назначает администратор платформы (EARS-1043).',
+    )
+  }
+  if (deadline === null) {
+    obstacles.push(
+      `Последний день бюджета — ${budget.endsOn}, и до него не остаётся самого короткого срока ` +
+        `голосования, дней: ${settings.minVotingDays} (EARS-1017).`,
+    )
+  }
+  const needed = votesNeeded(voters.length)
+  return { opening: { voters, needed, settings, deadline, obstacles }, lines }
+}
+
+function deadlineTerms(
+  today: string,
+  lastDay: string,
+  { votingDays, minVotingDays }: ApprovalSettings,
+): DeadlineTerms | null {
+  const earliest = daysAfter(today, minVotingDays)
+  if (earliest > lastDay) return null
+  const byDefault = daysAfter(today, votingDays)
+  return { earliest, offered: byDefault < lastDay ? byDefault : lastDay, latest: lastDay }
+}
+
+/** The five values and nothing else of the row. */
+function settingsOf(row: ApprovalSettings | undefined): ApprovalSettings {
+  if (row === undefined) throw new Error('core.finance_approval_settings has lost its row.')
+  const { votingDays, minVotingDays, replyDays, reactionDays, minVoters } = row
+  return { votingDays, minVotingDays, replyDays, reactionDays, minVoters }
+}
+
+// ── what it writes ───────────────────────────────────────────────────────────
+
+const isDraftLine = (proposalId: number) =>
+  and(eq(financeBudgetLine.proposalId, proposalId), isNull(financeBudgetLine.roundId))
+
+async function articlesOf(tx: PlatformTx, proposalId: number): Promise<number[]> {
+  const lines = await tx
+    .select({ categoryId: financeBudgetLine.categoryId })
+    .from(financeBudgetLine)
+    .where(isDraftLine(proposalId))
+  return lines.flatMap(({ categoryId }) => (categoryId === null ? [] : [categoryId]))
+}
+
+/** The draft lines become the lines of the version; one of zero leaves the proposal. */
+async function freezeLines(
+  tx: PlatformTx,
+  roundId: number,
+  lines: readonly OpeningLine[],
+): Promise<void> {
+  for (const line of lines) {
+    const own = eq(financeBudgetLine.id, line.id)
+    if (line.amount === 0n) {
+      await tx.delete(financeBudgetLine).where(own)
+    } else {
+      await tx.update(financeBudgetLine).set({ roundId, articleName: line.articleName }).where(own)
+    }
+  }
+}
+
+async function nextVersion(tx: PlatformTx, budgetId: number): Promise<number> {
+  const [{ last }] = await tx
+    .select({ last: max(financeBudgetRound.versionNumber) })
+    .from(financeBudgetRound)
+    .innerJoin(financeBudgetProposal, eq(financeBudgetProposal.id, financeBudgetRound.proposalId))
+    .where(eq(financeBudgetProposal.budgetId, budgetId))
+  return (last ?? 0) + 1
+}
