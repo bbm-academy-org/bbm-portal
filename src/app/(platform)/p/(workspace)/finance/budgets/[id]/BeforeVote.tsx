@@ -99,7 +99,7 @@ function WaysOut() {
       <Button
         variant="outline"
         size="sm"
-        className="h-auto min-h-8 whitespace-normal max-md:min-h-11"
+        className="h-auto min-h-8 max-w-full whitespace-normal max-md:min-h-11"
         onClick={() => {
           next()
           if (!lines.includes('reserve')) send({ type: 'add', line: 'reserve' })
@@ -112,7 +112,7 @@ function WaysOut() {
         <Button
           variant="outline"
           size="sm"
-          className="h-auto min-h-8 whitespace-normal max-md:min-h-11"
+          className="h-auto min-h-8 max-w-full whitespace-normal max-md:min-h-11"
           onClick={() => {
             next()
             send({ type: 'total', amount: total - rest })

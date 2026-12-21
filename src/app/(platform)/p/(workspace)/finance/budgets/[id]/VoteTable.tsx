@@ -118,6 +118,12 @@ const TABLE = cn(
   '@max-[71.875rem]/votes:[&_tfoot_td:nth-child(3)]:col-span-full @max-[71.875rem]/votes:[&_tfoot_td:nth-child(n+4)]:hidden',
 )
 
+/** The bar of the selected article runs along the whole card, where `ROW` marks a first cell. */
+const CARD_ROW = cn(
+  ROW,
+  '@max-[71.875rem]/votes:has-[button[data-article][aria-pressed=true]]:shadow-[inset_3px_0_0_var(--brand)] @max-[71.875rem]/votes:has-[button[data-article][aria-pressed=true]]:[&>td]:first:shadow-none',
+)
+
 /** Every article with the named answers, the count, the state and its reason (EARS-1020, 1025). */
 export function VoteTable() {
   const { send, colourOf } = useBoard()
@@ -156,7 +162,7 @@ export function VoteTable() {
           }}
           rowProps={({ original }) => ({
             style: colourOf(lineOf(original)),
-            className: ROW,
+            className: CARD_ROW,
             onClick: ({ target }) => {
               if (!(target as HTMLElement).closest('button, form, [role=group]')) {
                 send({ type: 'select', place: lineOf(original) })
