@@ -33,8 +33,14 @@ import { useRound } from './round-context'
 
 /** What the field of an answer with words is called, and what an empty one says. */
 export const WORDS = {
-  objection: { label: 'Причина', missing: 'Напишите причину.' },
-  yes_with_wish: { label: 'Пожелание', missing: 'Напишите пожелание.' },
+  objection: {
+    label: (article: string) => `Почему вы против? Статья «${article}»`,
+    missing: 'Напишите причину.',
+  },
+  yes_with_wish: {
+    label: (article: string) => `Пожелание к статье «${article}»`,
+    missing: 'Напишите пожелание.',
+  },
 }
 
 const schema = z.object({
@@ -217,7 +223,7 @@ function ExceptRow({
           render={({ field }) => (
             <FormItem className="gap-1.5">
               <FormLabel className="text-12 font-normal text-ink-2">
-                {WORDS[answer].label}: {item.articleName}
+                {WORDS[answer].label(item.articleName)}
               </FormLabel>
               <FormControl>
                 <Textarea {...field} className="max-h-60 text-13 text-ink-1 md:text-13" />

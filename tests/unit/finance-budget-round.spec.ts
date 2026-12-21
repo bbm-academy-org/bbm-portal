@@ -77,13 +77,33 @@ describe('the money of a vote', () => {
     noButton('Согласен со всем бюджетом')
   })
 
+  it('EARS-1035: once it is over the refused sum is the same everywhere, and it is undistributed', () => {
+    const done = roundOf(
+      [
+        { ...CONTENT, accepted: true, open: false },
+        { ...PLATFORM, accepted: false, open: false },
+      ],
+      { stage: 'finished' },
+    )
+    const board = boardOfRound(done)
+    show({ ...board, money: { ...board.money!, notAgreed: '0', undistributed: '20000000' } })
+    expect(text()).toMatch(/Не согласовано200 000 ?₽Вне бюджета, согласование закончено/)
+    expect(text()).toMatch(/Не распределено200 000 ?₽Сюда вернулись несогласованные суммы/)
+    expect(text()).not.toContain('Решать больше нечего')
+    expect(text()).not.toContain('решения о повторном раунде')
+    const sums = screen.getByRole('list', { name: 'Суммы по состояниям' })
+    expect(plain(sums.textContent)).toMatch(/Не согласовано 200 000 ?₽/)
+  })
+
   it('EARS-1021: a withdrawn round keeps its votes in view and says what cannot be done yet', () => {
     const gone = roundOf([{ ...CONTENT, open: false, votes: [voteOf(1, 12, 'yes')] }], {
       stage: 'withdrawn',
     })
     show(boardOfRound(gone, { memberId: 11 }))
     expect(text()).toContain('Голосование отозвано')
-    expect(text()).toContain('Начать новое голосование по этому бюджету на этом экране пока нельзя')
+    expect(text()).toContain('Ни одна статья не вступила в силу')
+    expect(text()).toContain('Открыть по этому бюджету новое голосование пока нельзя')
+    expect(text()).not.toContain('на этом экране')
     expect(text()).toContain('Борис Образцов: согласен')
   })
 })
@@ -112,7 +132,7 @@ describe('one answer to the whole budget (EARS-1019)', () => {
     fireEvent.click(button('Согласен со всем бюджетом'))
     const dialog = await screen.findByRole('alertdialog')
     expect(plain(dialog.textContent)).toContain('Платформа: сейчас «Возражаю»')
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Не отвечать' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Вернуться' }))
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
     expect(sent).toHaveLength(1)
   })
@@ -155,7 +175,7 @@ describe('one answer to the whole budget (EARS-1019)', () => {
     show(boardOfRound(VOTING, VOTER))
     fireEvent.click(button('Возражаю против бюджета целиком'))
     const field = screen.getByRole<HTMLTextAreaElement>('textbox', {
-      name: 'Почему вы против всего бюджета',
+      name: 'Почему вы против всего бюджета?',
     })
     fireEvent.click(button('Возразить'))
     await screen.findByText('Напишите причину.')
@@ -181,9 +201,12 @@ describe('one answer to the whole budget (EARS-1019)', () => {
     fireEvent.click(submit)
     await within(sheet).findByText('Напишите причину.')
     expect(sent).toEqual([])
-    fireEvent.change(within(sheet).getByRole('textbox', { name: 'Причина: Платформа' }), {
-      target: { value: 'Уже оплачено' },
-    })
+    fireEvent.change(
+      within(sheet).getByRole('textbox', { name: 'Почему вы против? Статья «Платформа»' }),
+      {
+        target: { value: 'Уже оплачено' },
+      },
+    )
     fireEvent.click(submit)
     await waitFor(() => expect(sent).toHaveLength(2))
     expect(sent[1]!.body).toEqual({
@@ -230,7 +253,7 @@ describe('the acts of the author', () => {
     show(boardOfRound(VOTING, { withdraw: true }))
     fireEvent.click(button('Отозвать'))
     const dialog = await screen.findByRole('alertdialog')
-    expect(plain(dialog.textContent)).toContain('Ответы сохранятся')
+    expect(plain(dialog.textContent)).toContain('суммы и ответы сохранятся')
     expect(sent).toEqual([])
     fireEvent.click(within(dialog).getByRole('button', { name: 'Отозвать' }))
     await toastSays('Голосование отозвано')
@@ -246,15 +269,41 @@ describe('what stands beside the vote', () => {
     expect(plain(times.textContent)).toContain('3 дняпрежнее значение, сейчас 5 дней')
   })
 
+  it.each(['finished', 'withdrawn'] as const)(
+    'EARS-1048: they are marked on a %s vote too, with nothing left to decide',
+    (stage) => {
+      const settings = { ...SETTINGS, replyDays: 5 }
+      show(
+        boardOfRound(roundOf(ITEMS, { stage }), {}, { settings, earlierSettings: ['replyDays'] }),
+      )
+      const times = screen.getByRole('region', { name: 'Правила этого голосования' })
+      expect(plain(times.textContent)).toContain('3 дняпрежнее значение, сейчас 5 дней')
+      expect(plain(times.textContent)).toContain('Это голосование шло по прежним значениям.')
+    },
+  )
+
+  it('EARS-1017: the days of this very vote come before the settings it keeps', () => {
+    const moves = [{ from: '2027-01-08', to: '2027-01-12', movedAt: '', by: null }]
+    show(boardOfRound(roundOf(ITEMS, { deadlineMoves: moves })))
+    const times = screen.getByRole('region', { name: 'Правила этого голосования' })
+    expect(plain(times.textContent)).toMatch(
+      /^Правила этого голосованияПервый день голосования1 январяПоследний день голосования12 январябыл 8 января, срок перенесли/,
+    )
+    expect(plain(times.textContent)).toContain('Срок, который предлагается при открытии7 дней')
+  })
+
   it('EARS-1041: the voters stand with their roles', () => {
     show(boardOfRound(VOTING))
     const voters = screen.getByRole('region', { name: 'Кто голосует: 3' })
     expect(plain(voters.textContent)).toContain('Борис Образцовинвестор')
+    expect(plain(voters.textContent)).toContain('«Автор» здесь автор проекта, а не бюджета')
   })
 
   it('EARS-1041: once it is over the list says who voted, not who votes', () => {
-    show(boardOfRound(roundOf(ITEMS, { stage: 'finished' })))
-    const voters = screen.getByRole('region', { name: 'Кто голосовал: 3' })
+    const voted = { ...CONTENT, votes: [voteOf(1, 11, 'yes'), voteOf(2, 12, 'abstention')] }
+    show(boardOfRound(roundOf([voted, PLATFORM], { stage: 'finished' })))
+    const voters = screen.getByRole('region', { name: /^Кто голосовал: 2 из 3/ })
+    expect(plain(voters.textContent)).toContain('Вера Тестоваавтор, нет ответа')
     expect(plain(voters.textContent)).toContain('Чтобы статья прошла, нужно было 2 из 3')
   })
 
@@ -292,7 +341,7 @@ it('after an act the selection and a text typed elsewhere are still there', asyn
   const segment = () => container.querySelector('[data-segment="1"]')!
   fireEvent.click(segment())
   fireEvent.click(button('Возражаю против бюджета целиком'))
-  fireEvent.change(screen.getByRole('textbox', { name: 'Почему вы против всего бюджета' }), {
+  fireEvent.change(screen.getByRole('textbox', { name: 'Почему вы против всего бюджета?' }), {
     target: { value: 'Набрано раньше' },
   })
   fireEvent.click(button('Согласен со всем бюджетом'))

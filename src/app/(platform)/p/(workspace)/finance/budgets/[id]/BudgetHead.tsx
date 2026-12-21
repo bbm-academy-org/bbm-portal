@@ -26,11 +26,14 @@ const TONE: Record<BudgetWire['state'], React.ComponentProps<typeof KpiChip>['to
 export function BudgetHead({
   budget,
   version,
+  vote,
   actions,
 }: {
   budget: BudgetWire
   /** The number of the version that is voted on; a draft has none yet. */
   version?: number
+  /** What became of the vote, where the state of the budget does not say it. */
+  vote?: string
   actions?: React.ReactNode
 }) {
   return (
@@ -41,6 +44,7 @@ export function BudgetHead({
       sub={
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <KpiChip tone={TONE[budget.state]}>{STATE_WORDS[budget.state]}</KpiChip>
+          {vote !== undefined && <KpiChip tone="neutral">{vote}</KpiChip>}
           <span>
             {budget.project.isFund ? 'BBM в целом' : budget.project.name},{' '}
             {periodText(budget.startsOn, budget.endsOn)}, автор бюджета {budget.author.name}

@@ -54,7 +54,10 @@ export type RoundPreview = {
   settings: ApprovalSettings
   /** Null when fewer days are left in the period than the shortest term. */
   deadline: DeadlineTerms | null
-  /** Why the round would not open now, in words; empty when it would. */
+  /**
+   * Why the round would not open now, in words; empty when it would. The first sentence of
+   * each is the reason by itself, what to do about it follows.
+   */
   obstacles: string[]
 }
 
@@ -217,7 +220,7 @@ export async function withdrawBudgetRound(
   return platformTransaction(financeAuditContext(actor), async (tx) => {
     const { budget, round, result, now } = await lockRound(tx, roundId)
     await requireBudgetAuthor(tx, actor, budget, ROUND_DUTY)
-    assertRunning(result, 'Раунд не отозван')
+    assertRunning(result, 'Голосование не отозвано')
     await tx
       .update(financeBudgetRound)
       .set({ withdrawnAt: now })
@@ -258,7 +261,7 @@ async function readOpening(
   if (distributed !== draft.total) {
     const money = (value: bigint) => formatMinorUnits(value, budget.currency)
     obstacles.push(
-      `Не распределено ${money(draft.total - distributed)}: перенесите эту сумму в «Резерв» или ` +
+      `Не распределено ${money(draft.total - distributed)}. Перенесите эту сумму в «Резерв» или ` +
         `уменьшите сумму бюджета до ${money(distributed)} (EARS-1015).`,
     )
   }
@@ -267,7 +270,7 @@ async function readOpening(
   }
   for (const { articleName } of lines.filter(({ archived }) => archived)) {
     obstacles.push(
-      `Статья «${articleName}» в архиве: уберите её строку или верните статью в справочник ` +
+      `Статья «${articleName}» в архиве. Уберите её строку или верните статью в справочник ` +
         '(EARS-1015).',
     )
   }
@@ -279,8 +282,8 @@ async function readOpening(
   }
   if (deadline === null) {
     obstacles.push(
-      `Последний день бюджета — ${budget.endsOn}, и до него не остаётся самого короткого срока ` +
-        `голосования, дней: ${settings.minVotingDays} (EARS-1017).`,
+      `До последнего дня бюджета, ${budget.endsOn}, слишком мало времени. Голосование идёт не ` +
+        `меньше дней: ${settings.minVotingDays} (EARS-1017).`,
     )
   }
   const needed = votesNeeded(voters.length)

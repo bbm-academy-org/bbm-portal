@@ -95,7 +95,7 @@ export function WholeVote({ line }: { line: string | null }) {
       {writing && (
         <div className="max-w-[45rem]">
           <WordsForm
-            label="Почему вы против всего бюджета"
+            label="Почему вы против всего бюджета?"
             missing="Напишите причину."
             submit="Возразить"
             busyText="Отправляем…"

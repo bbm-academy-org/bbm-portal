@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import {
   appointBudgetAuthor,
   castBudgetVotes,
+  checkObjectionLift,
   checkBudgetVotes,
   createProject,
   DEFAULT_APPROVAL_SETTINGS,
@@ -178,6 +179,25 @@ describe('the answer that ends the round (spec 746 §C)', () => {
     await expect(castBudgetVotes(BORIS, round.id, agree)).rejects.toThrow(FinanceRoundEndingRefusal)
   })
 
+  it('EARS-1029: lifting the last objection is told and confirmed the same way', async () => {
+    const round = await openedTwo()
+    await vote(ANNA, round, YES, YES)
+    await vote(BORIS, round, YES, YES)
+    const read = await vote(VERA, round, objection('дорого'), objection('зачем'))
+    const [first, second] = [0, 1].map((item) => answerOf(read, 'vera', item).id)
+    await expect(checkObjectionLift(ANNA, first)).rejects.toThrow(/EARS-1027/)
+    expect(await checkObjectionLift(VERA, second)).toEqual({ endsRound: false, message: null })
+    // Between that question and the act the other objection is lifted.
+    await liftObjection(VERA, first)
+    const refusal = await refusalOf(liftObjection(VERA, second))
+    expect(refusal).toBeInstanceOf(FinanceRoundEndingRefusal)
+    expect(refusal.message).toMatch(/^Возражение ещё не снято.*EARS-1029/)
+    expect(await checkObjectionLift(VERA, second)).toMatchObject({ endsRound: true })
+    expect(answerOf((await boardOf(VERA, round.budgetId)).round!, 'vera', 1).reactions).toEqual([])
+    const ended = await liftObjection(VERA, second, { endingAccepted: true })
+    expect(ended).toMatchObject({ stage: 'finished', finishedBy: { act: 'reaction' } })
+  })
+
   it('EARS-1019: the voter is told which earlier answers one to the whole budget replaces', async () => {
     const round = await openedTwo()
     const [first, second] = round.items
@@ -349,7 +369,7 @@ describe('what this reader may do (spec 746 §E)', () => {
     expect(await rights(ANNA)).toMatchObject({ vote: false, lift: [objectionId] })
     expect((await rights(ANNA)).noVote).toMatch(/EARS-1028/)
     expect(await rights(AUTHOR)).toMatchObject({ reply: [objectionId], moveDeadline: null })
-    await liftObjection(ANNA, objectionId)
+    await liftObjection(ANNA, objectionId, { endingAccepted: true })
     expect(await rights(ANNA)).toMatchObject({ lift: [], reject: [], noVote: null })
     expect(await rights(AUTHOR)).toMatchObject({ reply: [], withdraw: false })
   })
@@ -377,7 +397,7 @@ describe('the result and the history (spec 746 §C, §D)', () => {
         at: after(DEADLINE, 3 * 24 * HOUR),
         person: null,
         title: 'Итог по сроку',
-        detail: 'Раунд 1, голосование до конца 8 марта, ответы на возражения до конца 11 марта.',
+        detail: 'Первое голосование, до конца 8 марта, ответы на возражения до конца 11 марта.',
       },
     ])
   })
@@ -394,7 +414,7 @@ describe('the result and the history (spec 746 §C, §D)', () => {
 
   it('EARS-1031: a result by a lifted objection names the objector', async () => {
     const round = await objected()
-    await liftObjection(ANNA, answerOf(round, 'anna').id)
+    await liftObjection(ANNA, answerOf(round, 'anna').id, { endingAccepted: true })
     expect((await boardOf(DINA, round.budgetId)).history.at(-1)).toMatchObject({
       person: 'Анна',
       title: 'Итог после снятого возражения',
@@ -411,9 +431,9 @@ describe('the result and the history (spec 746 §C, §D)', () => {
         kind: 'deadline_moved',
         person: 'Автор Бюджета',
         title: 'Срок перенесён',
-        detail: 'Раунд 1: с 8 марта на 10 марта.',
+        detail: 'Первое голосование: с 8 марта на 10 марта.',
       },
-      { kind: 'withdrawn', person: 'Автор Бюджета', title: 'Раунд отозван' },
+      { kind: 'withdrawn', person: 'Автор Бюджета', title: 'Голосование отозвано' },
     ])
   })
 

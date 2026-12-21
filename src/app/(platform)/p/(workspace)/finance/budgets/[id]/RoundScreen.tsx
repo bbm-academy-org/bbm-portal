@@ -9,10 +9,13 @@ import { PageBody } from '../../PageHead'
 import { refusalText } from '../board-view'
 import {
   lineOf,
+  currentVote,
   openRound,
+  ownDays,
   settingLines,
   standingOf,
   sumsByStanding,
+  turnsOf,
   type RoundWire,
 } from '../vote-view'
 
@@ -36,6 +39,7 @@ import { HistoryPanel, TimesPanel, VotersPanel } from './RoundPanels'
 import { Treemap } from './Treemap'
 import { VoteTable } from './VoteTable'
 import { WholeVote } from './WholeVote'
+import { YourTurn } from './YourTurn'
 
 /** The vote on a budget and its result (spec 746 §B, §C), as the read gives them. */
 export function RoundScreen({
@@ -79,6 +83,7 @@ export function RoundScreen({
           <BudgetHead
             budget={budget}
             version={round.version}
+            vote={round.stage === 'withdrawn' ? 'Голосование отозвано' : undefined}
             actions={
               <>
                 {appointees !== null && <AppointAuthor budget={budget} members={appointees} />}
@@ -105,6 +110,7 @@ export function RoundScreen({
                 <Ribbon />
                 <StandingSums />
               </div>
+              <YourTurn />
               <WholeVote line={lineInstead(board)} />
             </section>
             <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-3 min-[106.25rem]:grid-cols-[minmax(0,1fr)_560px] min-[106.25rem]:grid-rows-[auto_1fr]">
@@ -130,12 +136,19 @@ const RIBBON_TITLE: Record<RoundWire['stage'], string> = {
 }
 
 /** Stands where the voter's word would, for whoever cannot give one. */
-const lineInstead = ({ rights, round }: BudgetBoardBody): string | null =>
-  round?.stage === 'withdrawn'
-    ? 'Начать новое голосование по этому бюджету на этом экране пока нельзя.'
-    : rights.noVote === null
-      ? null
-      : refusalText(rights.noVote)
+function lineInstead({ budget, rights, round }: BudgetBoardBody): string | null {
+  if (round?.stage === 'withdrawn') {
+    const state = budget.state === 'draft' ? ', и бюджет снова черновик' : ''
+    return (
+      `Голосование отозвано${state}. Ни одна статья не вступила в силу, суммы и ответы ` +
+      'сохранены для чтения. Открыть по этому бюджету новое голосование пока нельзя.'
+    )
+  }
+  // Whoever has something to do now reads that instead, in the same place.
+  const turns = round === null ? null : turnsOf(round, rights)
+  if (turns !== null && turns.reply.length + turns.judge.length > 0) return null
+  return rights.noVote === null ? null : refusalText(rights.noVote)
+}
 
 /** The money in each state: the swatch goes with a word and a sum (EARS-1014). */
 function StandingSums() {
@@ -159,18 +172,18 @@ function StandingSums() {
 
 function RoundInfo() {
   const { board, round } = useRound()
-  const { settings, earlierSettings, history, money } = board
-  // The kept times matter while the proposal can still go on.
-  const running = round.stage === 'voting' || round.stage === 'answering'
-  const over = !running
-  const open = running || (round.stage === 'finished' && (money?.notAgreed ?? '0') !== '0')
+  const { settings, earlierSettings, history } = board
+  const over = round.stage === 'finished' || round.stage === 'withdrawn'
+  const answered = round.voters
+    .map(({ memberId }) => memberId)
+    .filter((id) => round.items.some((item) => currentVote(item, id) !== null))
   return (
     <div className="grid min-w-0 items-start gap-3 md:grid-cols-2 min-[90rem]:grid-cols-3">
       <VotersPanel
         voters={round.voters}
         ofOneProject={!round.project.isFund}
         sub="список закреплён при открытии"
-        over={over}
+        answered={over ? new Set(answered) : null}
       >
         <p>
           Чтобы статья прошла, нужно {over && 'было '}
@@ -178,8 +191,9 @@ function RoundInfo() {
         </p>
       </VotersPanel>
       <TimesPanel
-        lines={settingLines(round.settings, settings, open ? earlierSettings : [])}
-        sub="закреплены при открытии"
+        own={ownDays(round)}
+        lines={settingLines(round.settings, settings, earlierSettings)}
+        over={over}
       />
       <HistoryPanel history={history} />
     </div>

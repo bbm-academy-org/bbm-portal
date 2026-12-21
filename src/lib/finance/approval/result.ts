@@ -143,6 +143,8 @@ export type RoundResult = {
   deadline: Date
   finishedAt: Date | null
   finishedBy: ResultCause | null
+  /** In the answering stage: the moment its result comes at the latest, whoever still acts. */
+  latestResultAt: Date | null
   items: ItemResult[]
 }
 
@@ -392,6 +394,7 @@ function evaluateRound(facts: ProposalFacts, given: RoundFacts, nowDate: Date): 
     deadline: new Date(deadline),
     finishedAt: settled === null ? null : new Date(settled.at),
     finishedBy: settled === null ? null : settled.by,
+    latestResultAt: null as Date | null,
     items: round.items.map((item) =>
       itemResult(item, ballots.get(item.key)!, {
         voters: voters.size,
@@ -435,9 +438,24 @@ function evaluateRound(facts: ProposalFacts, given: RoundFacts, nowDate: Date): 
     if (settled === null) waiting.add(item.key)
     else if (settled.at > last.at) last = settled
   }
-  return waiting.size > 0
-    ? running('answering', (key) => waiting.has(key))
-    : result('finished', last, last.at)
+  if (waiting.size === 0) return result('finished', last, last.at)
+  const answering = running('answering', (key) => waiting.has(key))
+  if (answering.stage !== 'answering') return answering
+  const latest = Math.max(...[...waiting].map((key) => latestEnd(ballots.get(key)!, now, clock)))
+  return { ...answering, latestResultAt: new Date(latest) }
+}
+
+/** The end of an answering stage that uses all of its time, as its objections stand now. */
+function latestEnd(ballots: Ballots, now: number, clock: Clock): number {
+  const ends = openObjections(ballots, now, clock).map((answer) => {
+    // Rejected, or it may still be: then it waits for a further reply to the end of that time.
+    if (answer.rejected) return clock.replyUntil
+    if (answer.firstReplyAt !== null) {
+      return Math.max(rejectUntil(answer.firstReplyAt, clock), clock.replyUntil)
+    }
+    return clock.replyUntil + (clock.repeat ? 0 : clock.reactionMs)
+  })
+  return Math.max(...ends)
 }
 
 function itemResult(
@@ -567,10 +585,36 @@ export function votesWouldEnd(
     replies: [],
     reactions: [],
   }))
+  return wouldEnd(facts, roundId, (recorded) => [...recorded, ...votes], now)
+}
+
+/** The same of «Снимаю возражение», said at `now` to this objection. */
+export function liftWouldEnd(
+  facts: BudgetFacts,
+  roundId: number,
+  voteId: number,
+  now: Date,
+): boolean {
+  const lift = {
+    id: Number.MAX_SAFE_INTEGER,
+    kind: 'objection_withdrawn' as const,
+    reactedAt: now,
+  }
+  const lifted = (vote: VoteFacts): VoteFacts =>
+    vote.id === voteId ? { ...vote, reactions: [...vote.reactions, lift] } : vote
+  return wouldEnd(facts, roundId, (recorded) => recorded.map(lifted), now)
+}
+
+function wouldEnd(
+  facts: BudgetFacts,
+  roundId: number,
+  change: (votes: readonly VoteFacts[]) => readonly VoteFacts[],
+  now: Date,
+): boolean {
   const proposal = facts.proposals.find(({ rounds }) => rounds.some(({ id }) => id === roundId))
   if (proposal === undefined) throw new Error(`Round #${roundId} is not among these facts.`)
   const rounds = proposal.rounds.map((round) =>
-    round.id === roundId ? { ...round, votes: [...round.votes, ...votes] } : round,
+    round.id === roundId ? { ...round, votes: change(round.votes) } : round,
   )
   const after = evaluateProposal({ ...proposal, rounds }, now)
   return after.rounds.some(({ id, stage }) => id === roundId && stage === 'finished')

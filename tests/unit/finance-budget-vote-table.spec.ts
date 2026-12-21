@@ -169,7 +169,9 @@ describe('the own answer to an article (EARS-1018)', () => {
     })
     show(boardOfRound(VOTING, VOTER))
     fireEvent.click(answer('Платформа', 'Возражаю'))
-    const field = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Причина: Платформа' })
+    const field = screen.getByRole<HTMLTextAreaElement>('textbox', {
+      name: 'Почему вы против? Статья «Платформа»',
+    })
     expect(document.activeElement).toBe(field)
     fireEvent.click(screen.getByRole('button', { name: 'Возразить' }))
     await screen.findByText('Напишите причину.')
@@ -190,7 +192,7 @@ describe('the own answer to an article (EARS-1018)', () => {
     show(boardOfRound(VOTING, VOTER))
     const wish = answer('Платформа', 'Согласен, есть пожелание')
     fireEvent.click(wish)
-    const field = () => screen.getByRole('textbox', { name: 'Пожелание: Платформа' })
+    const field = () => screen.getByRole('textbox', { name: 'Пожелание к статье «Платформа»' })
     fireEvent.change(field(), { target: { value: 'Сверить тариф' } })
     fireEvent.keyDown(field(), { key: 'Escape' })
     expect(document.activeElement).toBe(wish)

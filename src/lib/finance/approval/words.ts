@@ -55,7 +55,7 @@ type Item = Pick<
 
 /** Why an article was or was not accepted or, while the round runs, what it waits for. */
 export function itemReason(item: Item, stage: RoundResult['stage']): string {
-  if (stage === 'withdrawn') return 'Раунд отозван, итога нет.'
+  if (stage === 'withdrawn') return 'Голосование отозвано, итога нет.'
   if (item.accepted !== null) return decidedReason(item)
   const missing = item.needed - item.yes
   if (stage === 'answering' && missing > 0) {
@@ -87,22 +87,41 @@ export function itemReason(item: Item, stage: RoundResult['stage']): string {
 
 function decidedReason(item: Item): string {
   const count = `${item.yes} за из ${item.voters}`
-  const unanswered = item.standing.some(({ status }) => status === 'rejected')
-    ? 'ответ автора не снял возражение'
-    : 'автор не ответил на возражение'
+  const objections = objectionWords(item)
   if (item.reasons.includes('no_majority')) {
     const why = item.yes * 2 === item.voters ? 'ровно половина — не большинство' : 'большинства нет'
-    const also = item.reasons.includes('objection_unanswered') ? ` ${capital(unanswered)}.` : ''
+    const also = item.reasons.includes('objection_unanswered') ? ` ${capital(objections)}.` : ''
     return `${count}, а нужно ${item.needed}: ${why}.${also}`
   }
-  if (item.reasons.includes('objection_unanswered')) return `${count}, но ${unanswered}.`
+  if (item.reasons.includes('objection_unanswered')) return `${count}, но ${objections}.`
   return `${count}, ${item.objections === 0 ? 'возражений нет' : answeredWords(item)}.`
+}
+
+/** What became of the objections. A reply counts as given also where nobody waits for it. */
+function objectionWords(item: Item): string {
+  const { standing } = item
+  const count = (status: Objection['status']) =>
+    standing.filter((objection) => objection.status === status).length
+  const [silent, rejected] = [count('no_reply'), count('rejected')]
+  if (silent > 0 && silent === standing.length) {
+    return `автор не ответил на ${silent === 1 ? 'возражение' : 'возражения'}`
+  }
+  if (silent > 0) {
+    const also = rejected > 0 ? ', и не каждый ответ снял возражение' : ''
+    return `автор ответил не на все возражения${also}`
+  }
+  if (rejected === 0) return answeredWords(item)
+  if (rejected < standing.length) return 'не каждый ответ автора снял возражение'
+  return rejected === 1 ? 'ответ автора не снял возражение' : 'ответы автора не сняли возражения'
 }
 
 const answeredWords = ({ objections }: Item) =>
   objections === 1 ? 'на возражение автор ответил' : 'на все возражения автор ответил'
 
 const capital = (text: string) => text[0].toUpperCase() + text.slice(1)
+
+/** «Повторный раунд» is the word of the spec; people take part in a vote. */
+const ROUND = { 1: 'Первое голосование', 2: 'Повторный раунд' } as const
 
 /** The act a result arrived with. */
 export type EndingAct = 'vote' | 'reply' | 'objection_withdrawn' | 'reply_rejected'
@@ -126,13 +145,13 @@ export function resultWords(result: {
   const { number, deadlineOn, answeringEndedAt, by } = result
   if (by !== null) {
     const [title, person] = ENDINGS[by.cause]
-    return { title, detail: `Раунд ${number}. ${person}: ${by.person}.` }
+    return { title, detail: `${ROUND[number]}. ${person}: ${by.person}.` }
   }
   const stage =
     answeringEndedAt === null ? '' : `, ответы на возражения ${untilWords(answeringEndedAt)}`
   return {
     title: 'Итог по сроку',
-    detail: `Раунд ${number}, голосование до конца ${calendarDay(deadlineOn)}${stage}.`,
+    detail: `${ROUND[number]}, до конца ${calendarDay(deadlineOn)}${stage}.`,
   }
 }
 
@@ -144,12 +163,12 @@ export function roundActWords(
     | { kind: 'deadline_moved'; from: string; to: string }
     | { kind: 'withdrawn' },
 ): { title: string; detail: string } {
-  const round = `Раунд ${number}`
+  const round = ROUND[number]
   switch (act.kind) {
     case 'opened':
       return {
         title: 'Голосование открыто',
-        detail: `${round}, голосование до конца ${calendarDay(act.deadlineOn)}.`,
+        detail: `${round}, до конца ${calendarDay(act.deadlineOn)}.`,
       }
     case 'deadline_moved':
       return {
@@ -158,8 +177,8 @@ export function roundActWords(
       }
     case 'withdrawn':
       return {
-        title: 'Раунд отозван',
-        detail: `${round} отозван до итога: ни одна его строка не вступила в силу.`,
+        title: 'Голосование отозвано',
+        detail: `${round}, отозвано до итога. ${number === 1 ? 'Ни одна статья' : 'Ни одна статья из него'} не вступила в силу.`,
       }
   }
 }
@@ -168,6 +187,11 @@ export function roundActWords(
 export const ENDS_ROUND =
   'С вашим ответом голосование закончится: итог будет подведён сразу, и изменить ответы уже ' +
   'будет нельзя (EARS-1029).'
+
+/** What an objector reads before lifting the objection that ends the round. */
+export const LIFT_ENDS_ROUND =
+  'Если снять возражение, голосование закончится: итог будет подведён сразу, и вернуть ' +
+  'возражение уже будет нельзя (EARS-1029).'
 
 /** Why whoever is signed in has no vote in the running round (EARS-1043). */
 export const NOT_ON_THE_LIST =

@@ -3,7 +3,11 @@
 import React from 'react'
 import { toast } from 'sonner'
 
-import type { BudgetBoardBody, BudgetVotesCheckBody } from '../../api/budgets/budget-contract'
+import type {
+  BudgetBoardBody,
+  BudgetLiftCheckBody,
+  BudgetVotesCheckBody,
+} from '../../api/budgets/budget-contract'
 import { refusalText } from '../board-view'
 import { ANSWER_WORDS, type Answer, type RoundWire } from '../vote-view'
 
@@ -27,6 +31,13 @@ type RoundActs = {
   act: (method: 'POST' | 'PUT', path: string, body: unknown, said: string) => Promise<Outcome>
   /** An answer: checked first, confirmed when it replaces others or ends the round. */
   vote: (ballot: Ballot, said: string) => Promise<Outcome>
+  /** «Снимаю возражение», checked and confirmed the same way. */
+  lift: (voteId: number, said: string) => Promise<Outcome>
+  /** The objections with an open form of a reply. */
+  replying: readonly number[]
+  setReplying: (voteId: number, open: boolean) => void
+  /** Takes the reader to an objection, with the form of the reply where they are to write one. */
+  goTo: (voteId: number, reply: boolean) => void
   /** What was typed and not sent, by the name of its field: it outlives a closed form. */
   typed: ReadonlyMap<string, string>
   keepTyped: (field: string, text: string | null) => void
@@ -44,11 +55,14 @@ export function useRound(): RoundActs {
 }
 
 type Question = {
+  act: 'vote' | 'lift'
   replaces: BudgetVotesCheckBody['replaces']
   /** What the server says about an answer that ends the round; null when it goes on. */
   ending: string | null
   answer: (agreed: boolean) => void
 }
+
+export const threadId = (voteId: number) => `objection-${voteId}`
 
 const WAIT = 'Предыдущее действие ещё отправляется. Подождите и повторите.'
 
@@ -67,6 +81,7 @@ export function RoundActsProvider({
   const running = React.useRef(false)
   const [typed] = React.useState(() => new Map<string, string>())
   const [writing, setForms] = React.useState<RoundActs['writing']>([])
+  const [replying, setReplies] = React.useState<readonly number[]>([])
   const [question, setQuestion] = React.useState<Question | null>(null)
   const [asking, setAsking] = React.useState(false)
 
@@ -107,32 +122,42 @@ export function RoundActsProvider({
       return answer.ok ? null : answer.message
     })
 
+  /** Ask what the act would do, let the person confirm that, and only then do it. */
+  async function confirmed(
+    about: Question['act'],
+    path: string,
+    body: object | undefined,
+  ): Promise<Outcome> {
+    const address = `${BUDGETS_API}/${path}`
+    const check = await ask<BudgetLiftCheckBody & Partial<BudgetVotesCheckBody>>(
+      `${address}/check`,
+      'POST',
+      body,
+    )
+    if (!check.ok) return check.message
+    const { replaces = [], endsRound, message } = check.body
+    if (endsRound || replaces.length > 0) {
+      const ending = endsRound ? (message ?? '') : null
+      if (!(await confirm({ act: about, replaces, ending }))) return undefined
+    }
+    const send = (endingAccepted: boolean) =>
+      ask(address, 'POST', endingAccepted ? { ...body, endingAccepted } : body)
+    let answer = await send(endsRound)
+    if (!answer.ok && answer.status === 409 && !endsRound) {
+      // Another act came in between, and now this one would end the round.
+      if (!(await confirm({ act: about, replaces: [], ending: answer.message }))) return undefined
+      answer = await send(true)
+    }
+    return answer.ok ? null : answer.message
+  }
+
+  const lift: RoundActs['lift'] = (voteId, said) =>
+    run(said, () => confirmed('lift', `objections/${voteId}/lift`, undefined))
+
   const vote: RoundActs['vote'] = (ballot, said) => {
     const oneClick =
       ballot.whole === undefined && !ballot.answers?.some(({ comment }) => comment !== undefined)
-    return run(
-      said,
-      async () => {
-        const votes = `${BUDGETS_API}/rounds/${round.id}/votes`
-        const check = await ask<BudgetVotesCheckBody>(`${votes}/check`, 'POST', ballot)
-        if (!check.ok) return check.message
-        const { replaces, endsRound, message } = check.body
-        if (endsRound || replaces.length > 0) {
-          const agreed = await confirm({ replaces, ending: endsRound ? (message ?? '') : null })
-          if (!agreed) return undefined
-        }
-        const send = (endingAccepted: boolean) =>
-          ask(votes, 'POST', { ...ballot, ...(endingAccepted && { endingAccepted }) })
-        let answer = await send(endsRound)
-        if (!answer.ok && answer.status === 409 && !endsRound) {
-          // Another answer came in between, and now this one would end the round.
-          if (!(await confirm({ replaces: [], ending: answer.message }))) return undefined
-          answer = await send(true)
-        }
-        return answer.ok ? null : answer.message
-      },
-      oneClick,
-    )
+    return run(said, () => confirmed('vote', `rounds/${round.id}/votes`, ballot), oneClick)
   }
 
   const keepTyped = (field: string, text: string | null) => {
@@ -144,9 +169,34 @@ export function RoundActsProvider({
       ...forms.filter((form) => form.lineId !== lineId),
       ...(answer === null ? [] : [{ lineId, answer }]),
     ])
+  const setReplying: RoundActs['setReplying'] = (voteId, open) =>
+    setReplies((all) => [...all.filter((id) => id !== voteId), ...(open ? [voteId] : [])])
+  const goTo: RoundActs['goTo'] = (voteId, reply) => {
+    if (reply) setReplying(voteId, true)
+    // After the form is drawn: it takes the focus itself, and an open one gets it here.
+    setTimeout(() => {
+      const thread = document.getElementById(threadId(voteId))
+      thread?.scrollIntoView({ block: 'center' })
+      ;(thread?.querySelector('textarea') ?? thread)?.focus({ preventScroll: true })
+    })
+  }
   return (
     <RoundContext.Provider
-      value={{ board, round, busy, act, vote, typed, keepTyped, writing, setWriting }}
+      value={{
+        board,
+        round,
+        busy,
+        act,
+        vote,
+        lift,
+        replying,
+        setReplying,
+        goTo,
+        typed,
+        keepTyped,
+        writing,
+        setWriting,
+      }}
     >
       {children}
       {question !== null && (
@@ -165,7 +215,7 @@ export function RoundActsProvider({
 }
 
 function BallotQuestion({
-  question: { replaces, ending, answer },
+  question: { act, replaces, ending, answer },
   open,
   onOpenChange,
 }: {
@@ -173,19 +223,28 @@ function BallotQuestion({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
+  const lifting = act === 'lift'
   return (
     <ConfirmDialog
       open={open}
       onOpenChange={onOpenChange}
-      title={ending === null ? 'Заменить ваши ответы?' : 'Закончить голосование этим ответом?'}
+      title={
+        lifting
+          ? 'Снять возражение и закончить голосование?'
+          : ending === null
+            ? 'Заменить ваши ответы?'
+            : 'Закончить голосование этим ответом?'
+      }
       description={
         ending === null
           ? 'По этим статьям вы уже ответили иначе. Ответ на весь бюджет заменит ваши ответы.'
           : refusalText(ending)
       }
-      confirm={ending === null ? 'Заменить' : 'Ответить и закончить'}
+      confirm={
+        lifting ? 'Снять и закончить' : ending === null ? 'Заменить' : 'Ответить и закончить'
+      }
       busyText="Отправляем…"
-      cancel="Не отвечать"
+      cancel="Вернуться"
       onConfirm={async () => {
         answer(true)
         return null

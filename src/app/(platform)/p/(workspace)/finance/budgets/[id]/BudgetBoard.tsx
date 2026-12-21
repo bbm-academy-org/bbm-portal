@@ -14,6 +14,7 @@ import { PageBody } from '../../PageHead'
 import {
   draftBody,
   openBoard,
+  refusalText,
   undistributedOf,
   type BoardState,
   type BudgetWire,
@@ -123,6 +124,20 @@ function NoDraftScreen({
   )
 }
 
+/** Why the vote cannot be opened, in a few words beside its button; the panel below has it all. */
+function blockedBy(draft: {
+  dirty: boolean
+  refusedEntry: boolean
+  obstacles: readonly string[]
+}): string | null {
+  if (draft.refusedEntry) return 'Чтобы открыть, исправьте отклонённый ввод'
+  if (draft.dirty) return 'Чтобы открыть, сохраните черновик'
+  const [first, ...more] = draft.obstacles.map(refusalText)
+  if (first === undefined) return null
+  const reason = first.split(/\.(?:\s|$)/)[0]
+  return more.length === 0 ? reason! : `${reason}, и ещё причин: ${more.length}`
+}
+
 /** What to do with the ribbon now, in one line beside its title. */
 function ribbonHint({ board }: Pick<BoardState, 'board'>, mayEdit: boolean): string {
   if (board.total === 0n) {
@@ -201,6 +216,7 @@ function DraftBoardScreen({
   const idle = busy !== null || !dirty
   const ready = rights.openRound && !dirty && !refusedEntry && busy === null
   const [opening, setOpening] = React.useState(false)
+  const blocked = blockedBy({ dirty, refusedEntry, obstacles: preview?.obstacles ?? [] })
 
   React.useEffect(() => {
     if (!dirty) return
@@ -346,9 +362,15 @@ function DraftBoardScreen({
                 </Button>
               )}
               {mayEdit && preview !== null && (
+                // Its lines are kept on a phone, for the same reason as those of the status.
+                <span id="vote-blocked" className="text-12 text-warn max-md:min-h-8 max-md:w-full">
+                  {blocked}
+                </span>
+              )}
+              {mayEdit && preview !== null && (
                 // Pressed too early it leads to what is left to do instead of doing nothing.
                 <Button
-                  aria-describedby={ready ? undefined : 'budget-before-vote'}
+                  aria-describedby={ready ? undefined : 'vote-blocked'}
                   aria-disabled={!ready || undefined}
                   className="aria-disabled:opacity-50 aria-disabled:hover:bg-primary"
                   onClick={() => {

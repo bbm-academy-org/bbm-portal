@@ -10,23 +10,24 @@ import { amountAt, treemapCells, type Cell } from '../board-view'
 import { REFUSED } from '../vote-view'
 
 import { CHOSEN, FILL, FOCUS_ON_FILL, useBoard, useBoardState } from './board-context'
-import { HATCH } from './Ribbon'
+import { HATCH, WHOLE } from './Ribbon'
 
 const ASPECT = 1.25
 const HATCH_ARTICLE =
   'bg-[repeating-linear-gradient(135deg,var(--article)_0_6px,var(--bg-panel)_6px_12px)] shadow-[inset_0_0_0_1px_var(--article-line)]'
 
-/** What fits the cell: number, share, name; a tall narrow one turns the name on its side. */
+/** What fits the cell: number, share, name whole; a tall narrow one turns it on its side. */
 const CELL_TEXT = cn(
   'flex h-full flex-col items-start overflow-hidden px-[3px] py-1 whitespace-nowrap *:max-w-full *:flex-none *:truncate [@container(max-height:21.9px)]:justify-center [@container(max-height:21.9px)]:py-0',
   '[@container(min-width:60px)_and_(min-height:50px)]:pt-1.5 [@container(min-width:60px)_and_(min-height:50px)]:pl-2',
   '[@container(min-width:100px)_and_(min-height:20px)_and_(max-height:49.9px)]:flex-row [@container(min-width:100px)_and_(min-height:20px)_and_(max-height:49.9px)]:items-center [@container(min-width:100px)_and_(min-height:20px)_and_(max-height:49.9px)]:gap-1.5 [@container(min-width:100px)_and_(min-height:20px)_and_(max-height:49.9px)]:px-2 [@container(min-width:100px)_and_(min-height:20px)_and_(max-height:49.9px)]:py-0',
 )
 const CELL_NAME = cn(
+  WHOLE,
   'hidden font-medium',
-  '[@container(min-width:60px)_and_(min-height:50px)]:block',
-  '[@container(min-width:100px)_and_(min-height:20px)_and_(max-height:49.9px)]:block [@container(min-width:100px)_and_(min-height:20px)_and_(max-height:49.9px)]:shrink!',
-  '[@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:block [@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:min-h-0 [@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:shrink [@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:text-12 [@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:[writing-mode:vertical-rl]',
+  '[@container(min-width:60px)_and_(min-height:50px)]:flex',
+  '[@container(min-width:100px)_and_(min-height:20px)_and_(max-height:49.9px)]:flex [@container(min-width:100px)_and_(min-height:20px)_and_(max-height:49.9px)]:shrink!',
+  '[@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:flex [@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:min-h-0 [@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:shrink [@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:text-12 [@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:[writing-mode:vertical-rl]',
 )
 /** «Не распределено» is never cut: on its side, in two lines or in one, or not at all. */
 const FREE_NAME = cn(
@@ -132,7 +133,13 @@ const Area = React.memo(function Area({ place, left, top, width, height }: Cell)
             {numberOf(place)}
           </span>
         )}
-        <span className={cn(free ? FREE_NAME : CELL_NAME, plate)}>{nameOf(place)}</span>
+        {free ? (
+          <span className={cn(FREE_NAME, plate)}>{nameOf(place)}</span>
+        ) : (
+          <span className={CELL_NAME}>
+            <span className={cn(plate)}>{nameOf(place)}</span>
+          </span>
+        )}
         <span className={cn(CELL_SHARE, plate)}>{share}</span>
       </span>
     </button>

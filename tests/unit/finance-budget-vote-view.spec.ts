@@ -130,18 +130,15 @@ describe('what was said (EARS-1020, 1027)', () => {
         ],
       }),
     ])
-    expect(threadsOf(round).map(({ vote, word }) => [vote.id, word])).toEqual([
-      [4, 'Ответ не снял возражение'],
-    ])
+    expect(threadsOf(round).map(({ vote }) => vote.id)).toEqual([4])
     expect(wishesOf(round).map(({ vote }) => vote.id)).toEqual([5])
     expect(replacedOf(round).map(({ vote }) => vote.id)).toEqual([3])
   })
 
   it('EARS-1027: a lifted objection stays in view as lifted', () => {
     const lifted = { ...objection, objection: null }
-    expect(threadsOf(roundOf([itemOf(1, 'Монтаж', '1', { votes: [lifted] })]))[0]?.word).toBe(
-      'Возражение снято',
-    )
+    const [thread] = threadsOf(roundOf([itemOf(1, 'Монтаж', '1', { votes: [lifted] })]))
+    expect(thread?.vote).toBe(lifted)
   })
 })
 

@@ -609,7 +609,7 @@ describe('objections and replies (spec 746 §C)', () => {
       await expectAccessRefusal(liftObjection(actor, voteId), /EARS-1027/)
     }
     tick()
-    const lifted = await liftObjection(ANNA, voteId)
+    const lifted = await liftObjection(ANNA, voteId, { endingAccepted: true })
     // Everybody has answered and nothing is left unanswered, so this act ends the round.
     expect(lifted).toMatchObject({ stage: 'finished', finishedBy: { act: 'reaction' } })
     expect(lifted.items[0]).toMatchObject({ accepted: true, yes: 2, abstentions: 1 })
@@ -625,7 +625,7 @@ describe('objections and replies (spec 746 §C)', () => {
     clockAt(after(DEADLINE, HOUR))
     await expectRefusal(vote(ANNA, round, YES), /EARS-1020/)
     expect((await reply(round)).stage).toBe('answering')
-    const lifted = await liftObjection(ANNA, answerOf(round, 'anna').id)
+    const lifted = await liftObjection(ANNA, answerOf(round, 'anna').id, { endingAccepted: true })
     expect(lifted).toMatchObject({ stage: 'finished', items: [{ accepted: true }] })
   })
 

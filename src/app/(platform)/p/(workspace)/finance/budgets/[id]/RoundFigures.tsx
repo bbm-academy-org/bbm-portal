@@ -2,7 +2,15 @@
 
 import type React from 'react'
 
-import { currentVote, dayText, daysLeftText } from '../vote-view'
+import { plural } from '../../operations/operations-view'
+import {
+  awaitedOf,
+  currentVote,
+  dayAndTime,
+  dayText,
+  daysLeftText,
+  type ItemWire,
+} from '../vote-view'
 
 import { useBoard } from './board-context'
 import { Figure, FIGURES } from './KeyFigures'
@@ -28,7 +36,13 @@ function ResultFigures(): React.ReactNode {
   const { money } = useBoard()
   const { board, round } = useRound()
   const inForce = BigInt(board.money?.inForce ?? '0')
-  const notAgreed = BigInt(board.money?.notAgreed ?? '0')
+  // The sum of the articles, as under the ribbon: once the proposal is over the server counts
+  // the same money as undistributed, and there it is told again under that name (EARS-1035).
+  const refused = round.items
+    .filter((item) => item.accepted === false)
+    .reduce((sum, { amount }) => sum + BigInt(amount), 0n)
+  const waits = BigInt(board.money?.notAgreed ?? '0') > 0n
+  const undistributed = BigInt(board.money?.undistributed ?? '0')
   const count = round.items.length
   const accepted = round.items.filter((item) => item.accepted).length
   return (
@@ -42,12 +56,25 @@ function ResultFigures(): React.ReactNode {
       />
       <Figure
         label="Не согласовано"
-        text={money.text(notAgreed)}
-        tone={notAgreed === 0n ? undefined : 'neg'}
+        text={money.text(refused)}
+        tone={refused === 0n ? undefined : 'neg'}
         note={
-          notAgreed === 0n ? 'Решать больше нечего' : 'Вне бюджета, ждут решения о повторном раунде'
+          refused === 0n
+            ? 'Решать больше нечего'
+            : waits
+              ? 'Вне бюджета, ждут решения о повторном раунде'
+              : 'Вне бюджета, согласование закончено'
         }
       />
+      {undistributed > 0n && (
+        <Figure
+          label="Не распределено"
+          text={money.text(undistributed)}
+          note={
+            refused > 0n ? 'Сюда вернулись несогласованные суммы' : 'Не относится ни к одной статье'
+          }
+        />
+      )}
       <Figure
         words
         label="Статей согласовано"
@@ -97,14 +124,7 @@ function RunningFigures(): React.ReactNode {
             : 'Ответы больше не меняются'
         }
       />
-      {!voting && (
-        <Figure
-          words
-          label="Ждут ответа на возражения"
-          text={`${items.filter(({ open }) => open).length} из ${items.length}`}
-          note="Итог будет, когда закончится время на ответы"
-        />
-      )}
+      {!voting && <AnsweringFigures />}
       {board.rights.vote && (
         <Figure
           words
@@ -121,6 +141,35 @@ function RunningFigures(): React.ReactNode {
         text={`${round.needed} из ${round.voters.length}`}
         note="и ответ на каждое возражение"
       />
+    </>
+  )
+}
+
+const names = (items: ItemWire[]) => items.map(({ articleName }) => articleName).join(', ')
+const articles = ({ length }: ItemWire[]) =>
+  `${length} ${plural(length, 'статья', 'статьи', 'статей')}`
+
+/** Whose word the result waits for, and the moment it comes even if nobody says any. */
+function AnsweringFigures(): React.ReactNode {
+  const { round } = useRound()
+  const { author, objector } = awaitedOf(round)
+  const latest = round.latestResultAt === null ? null : dayAndTime(round.latestResultAt)
+  return (
+    <>
+      {author.length > 0 && (
+        <Figure words label="Ждём ответа автора" text={articles(author)} note={names(author)} />
+      )}
+      {objector.length > 0 && (
+        <Figure words label="Ждём возразивших" text={articles(objector)} note={names(objector)} />
+      )}
+      {latest !== null && (
+        <Figure
+          words
+          label="Итог не позже"
+          text={latest.day}
+          note={`${latest.time === null ? 'К концу дня' : `К ${latest.time}`} или раньше`}
+        />
+      )}
     </>
   )
 }

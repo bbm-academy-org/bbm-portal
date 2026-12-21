@@ -6,8 +6,8 @@
  * the moment, asks `./result` whether it still counts, and is written with that very
  * moment, so an act that waited past the result is refused.
  *
- * An answer that would end the round is written only once the voter has confirmed that
- * (EARS-1029). The question before it writes nothing; the act asks again under its lock.
+ * An answer or a lifted objection that would end the round is written only once whoever
+ * gives it has confirmed that (EARS-1029). The question before it writes nothing; the act asks again under its lock.
  */
 import { and, eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
@@ -32,7 +32,7 @@ import { FinanceAccessRefusal, FinanceRefusal } from '../core/errors'
 import { lineKey, loadBudgetFacts } from './facts'
 import { id, parseOrRefuse } from './input'
 import { requireBudgetAuthor, requireMember } from './locks'
-import { votesWouldEnd, type StandingObjection } from './result'
+import { liftWouldEnd, votesWouldEnd, type StandingObjection } from './result'
 import {
   assertRunning,
   lockRound,
@@ -41,7 +41,7 @@ import {
   type BudgetRoundView,
   type RoundAtMoment,
 } from './round-view'
-import { ENDS_ROUND, NOT_ON_THE_LIST } from './words'
+import { ENDS_ROUND, LIFT_ENDS_ROUND, NOT_ON_THE_LIST } from './words'
 
 const comment = z
   .string({ error: 'Пожелание или причина — текст (EARS-1018).' })
@@ -135,10 +135,18 @@ export type BudgetVotesCheck = {
   replaces: { lineId: number; articleName: string; answer: FinanceVoteAnswer }[]
 }
 
-/** The answer would end the round and the voter has not confirmed that (EARS-1029). */
+/** What lifting an objection would do, told before it is lifted. */
+export type BudgetLiftCheck = Pick<BudgetVotesCheck, 'endsRound' | 'message'>
+
+const ENDING = {
+  vote: `Голос ещё не записан. ${ENDS_ROUND} Подтвердите ответ, если согласны.`,
+  lift: `Возражение ещё не снято. ${LIFT_ENDS_ROUND} Подтвердите, если согласны.`,
+}
+
+/** The act would end the round and whoever makes it has not confirmed that (EARS-1029). */
 export class FinanceRoundEndingRefusal extends FinanceRefusal {
-  constructor() {
-    super(`Голос ещё не записан. ${ENDS_ROUND} Подтвердите ответ, если согласны.`)
+  constructor(act: keyof typeof ENDING) {
+    super(ENDING[act])
     this.name = 'FinanceRoundEndingRefusal'
   }
 }
@@ -186,7 +194,7 @@ export async function castBudgetVotes(
     const locked = await lockRound(tx, roundId)
     const { round, now } = locked
     const { voterId, changed, endsRound } = await countBallot(tx, actor, locked, ballot)
-    if (endsRound && !ballot.endingAccepted) throw new FinanceRoundEndingRefusal()
+    if (endsRound && !ballot.endingAccepted) throw new FinanceRoundEndingRefusal('vote')
     if (changed.length > 0) {
       await tx.insert(financeBudgetVote).values(
         changed.map(({ lineId, answer, comment }) => ({
@@ -238,7 +246,7 @@ async function countBallot(
   const stranger = answers.find(({ lineId }) => !lines.some((line) => line.id === lineId))
   if (stranger !== undefined) {
     throw new FinanceRefusal(
-      `${VOTE_REFUSED}: строки #${stranger.lineId} в этом раунде нет (EARS-1018).`,
+      `${VOTE_REFUSED}: строки #${stranger.lineId} в этом голосовании нет (EARS-1018).`,
     )
   }
 
@@ -307,13 +315,52 @@ export async function replyToObjection(
   })
 }
 
-/** «Снимаю возражение»: from then on it counts as an abstention (EARS-1027, 1028). */
-export async function liftObjection(actor: FinanceActor, voteId: number): Promise<BudgetRoundView> {
+const liftSchema = z.strictObject({
+  /** The objector has read that this ends the round and agrees (EARS-1029). */
+  endingAccepted: z
+    .boolean({ error: 'Подтверждение конца голосования — да или нет (EARS-1029).' })
+    .default(false),
+})
+const LIFT_REFUSED = 'Возражение не снято'
+
+/** What `liftObjection` would do now, refusals included. Writes nothing. */
+export async function checkObjectionLift(
+  actor: FinanceActor,
+  voteId: number,
+): Promise<BudgetLiftCheck> {
   assertVotedBudgetReadAccess(actor)
+  return platformReadTransaction(async (tx) => {
+    const held = await readRound(tx, await roundOfVote(tx, voteId))
+    const endsRound = await liftEndsRound(tx, actor, held, voteId)
+    return { endsRound, message: endsRound ? LIFT_ENDS_ROUND : null }
+  })
+}
+
+/** Whether the round ends with it, once it is known that this person may lift it. */
+async function liftEndsRound(
+  tx: PlatformTx,
+  actor: FinanceActor,
+  held: RoundAtMoment,
+  voteId: number,
+): Promise<boolean> {
+  await requireObjector(tx, actor, held, voteId)
+  await requireOpenObjection(tx, held, voteId, LIFT_REFUSED)
+  const facts = (await loadBudgetFacts(held.budget.id, { db: tx }))!
+  return liftWouldEnd(facts, held.round.id, voteId, held.now)
+}
+
+/** «Снимаю возражение»: from then on it counts as an abstention (EARS-1027, 1028). */
+export async function liftObjection(
+  actor: FinanceActor,
+  voteId: number,
+  input: z.input<typeof liftSchema> = {},
+): Promise<BudgetRoundView> {
+  assertVotedBudgetReadAccess(actor)
+  const { endingAccepted } = parseOrRefuse(liftSchema, input, LIFT_REFUSED)
   return platformTransaction(financeAuditContext(actor), async (tx) => {
     const locked = await lockRound(tx, await roundOfVote(tx, voteId))
-    await requireObjector(tx, actor, locked, voteId)
-    await requireOpenObjection(tx, locked, voteId, 'Возражение не снято')
+    const endsRound = await liftEndsRound(tx, actor, locked, voteId)
+    if (endsRound && !endingAccepted) throw new FinanceRoundEndingRefusal('lift')
     await tx
       .insert(financeBudgetReaction)
       .values({ voteId, kind: 'objection_withdrawn', reactedAt: locked.now })

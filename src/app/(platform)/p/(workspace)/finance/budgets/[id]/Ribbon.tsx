@@ -46,6 +46,13 @@ const FREE_NAME = cn(
   '@min-[26px]:@max-[154px]:text-12 @min-[26px]:@max-[154px]:font-medium @min-[26px]:@max-[154px]:[writing-mode:vertical-rl]',
 )
 
+/**
+ * Words that are shown whole or not at all, whatever their length: what does not fit the first
+ * line of this box goes to the second one, which is cut off. Its display is the caller's.
+ */
+export const WHOLE =
+  "flex-wrap content-start overflow-hidden whitespace-nowrap [block-size:1lh] before:[block-size:1lh] before:[inline-size:0] before:content-[''] *:flex-none"
+
 /** An amount is shown whole or not at all: from the width its own length needs. */
 function amountRoom(text: string): string {
   if (text.length <= 8) return '@min-[84px]:block'
@@ -168,7 +175,9 @@ const Segment = React.memo(function Segment({ place }: { place: Place }) {
             read={(live) => `${shareText(amountAt(live.state.board, place), total)} %`}
           />
         ) : (
-          <span className="hidden text-12 @min-[84px]:block">{state.word}</span>
+          <span className={cn(WHOLE, 'hidden text-12 @min-[84px]:flex')}>
+            <span>{state.word}</span>
+          </span>
         )}
       </span>
     </button>

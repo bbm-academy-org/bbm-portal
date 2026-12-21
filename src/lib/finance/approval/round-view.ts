@@ -93,6 +93,7 @@ export type BudgetRoundView = {
   deadlineMoves: { from: string; to: string; movedAt: Date; by: string | null }[]
   finishedAt: Date | null
   finishedBy: RoundResult['finishedBy']
+  latestResultAt: RoundResult['latestResultAt']
   withdrawnAt: Date | null
   /** Null also when the registry has no such member. */
   withdrawnBy: string | null
@@ -165,17 +166,17 @@ export async function readRound(tx: PlatformTx, roundId: number): Promise<RoundA
 
 async function requireRound(tx: PlatformTx, roundId: number) {
   const found = await findRound(tx, roundId)
-  if (found === null) throw new FinanceRefusal(`Раунда голосования #${roundId} нет.`)
+  if (found === null) throw new FinanceRefusal(`Голосования #${roundId} нет.`)
   return found
 }
 
 /** Refuse an act on a round that was withdrawn or already has its result (EARS-1021, 1029). */
 export function assertRunning({ stage }: RoundResult, refused: string): void {
   if (stage === 'withdrawn') {
-    throw new FinanceRefusal(`${refused}: раунд отозван автором бюджета (EARS-1021).`)
+    throw new FinanceRefusal(`${refused}: голосование отозвал автор бюджета (EARS-1021).`)
   }
   if (stage === 'finished') {
-    throw new FinanceRefusal(`${refused}: у раунда уже есть итог (EARS-1020, EARS-1029).`)
+    throw new FinanceRefusal(`${refused}: у голосования уже есть итог (EARS-1020, EARS-1029).`)
   }
 }
 
@@ -289,6 +290,7 @@ export async function viewOfRound(
     deadlineMoves,
     finishedAt: result.finishedAt,
     finishedBy: result.finishedBy,
+    latestResultAt: result.latestResultAt,
     withdrawnAt: round.withdrawnAt,
     withdrawnBy,
     project: { id: project.id, name: project.name, isFund: project.isFund },

@@ -14,6 +14,7 @@ import {
   momentText,
   replacedOf,
   saidAfter,
+  standingOf,
   threadsOf,
   untilText,
   wishesOf,
@@ -23,7 +24,7 @@ import {
   type VoteWire,
 } from '../vote-view'
 
-import { useRound, type Outcome } from './round-context'
+import { threadId, useRound, type Outcome } from './round-context'
 import { TONE_CHIP } from './vote-cells'
 import { WAITING } from './WholeVote'
 import { WordsForm } from './WordsForm'
@@ -112,6 +113,7 @@ function Words({
             <span className="text-ink-2">{item.articleName}</span>
           </p>
           <p className={TEXT}>{vote.comment}</p>
+          {answered && <SaidAfter vote={vote} />}
         </li>
       ))}
     </ul>
@@ -126,24 +128,32 @@ function timeLeft({ item, vote }: Thread): string | null {
     return `${vote.name} может сказать, что ответ не снимает возражение, ${untilText(objection.rejectUntil)}`
   }
   if (objection.replyUntil === null) return null
-  return objection.status === 'no_reply'
-    ? `Автор может ответить ${untilText(objection.replyUntil)}`
-    : objection.status === 'rejected'
-      ? `Автор может дополнить ответ ${untilText(objection.replyUntil)}`
-      : null
+  return `Автор может ${vote.replies.length === 0 ? 'ответить' : 'дополнить ответ'} ${untilText(objection.replyUntil)}`
+}
+
+/** What the thread itself does not show: a reply that never came, or one to earlier words. */
+function missingWord({ item, vote }: Thread): string | null {
+  if (vote.replies.length > 0 || vote.objection === null) return null
+  if (vote.objection.status === 'rejected') {
+    return 'Автор отвечал на прежние слова этого возражения, и ответ его не снял. Он ниже, в «Прежних ответах».'
+  }
+  return item.open ? null : 'Автор на это возражение не ответил.'
 }
 
 function ObjectionThread(thread: Thread) {
-  const { item, vote, word, tone } = thread
-  const { board, busy, act, typed, keepTyped } = useRound()
+  const { item, vote } = thread
+  const { board, round, busy, act, lift: liftIt, typed, keepTyped, ...forms } = useRound()
+  // The words of the table, so that one article does not read as two.
+  const { word, tone } = standingOf(item, round.stage)
   const { reply, lift, reject } = board.rights
-  const [replying, setReplying] = React.useState(false)
+  const replying = forms.replying.includes(vote.id)
+  const setReplying = (open: boolean) => forms.setReplying(vote.id, open)
   const [refusal, setRefusal] = React.useState<string | null>(null)
   const ref = React.useRef<HTMLLIElement>(null)
-  const said = saidAfter(vote)
   const rejectable = vote.replies.filter(({ id }) => reject.includes(id)).at(-1)
   const field = `reply-${vote.id}`
   const left = timeLeft(thread)
+  const missing = missingWord(thread)
 
   // Once drawn anew, the focus goes to the button of the act, or to what is left in the thread.
   const [done, setDone] = React.useState<{ action: string } | null>(null)
@@ -152,9 +162,9 @@ function ObjectionThread(thread: Thread) {
     const its = ref.current?.querySelector<HTMLElement>(`[data-act=${done.action}]`)
     ;(its ?? ref.current?.querySelector<HTMLElement>('button') ?? ref.current)?.focus()
   }, [done])
-  const run = async (action: string, path: string, words: string) => {
+  const run = async (action: string, send: () => Promise<Outcome>) => {
     setRefusal(null)
-    const outcome: Outcome = await act('POST', path, undefined, words)
+    const outcome = await send()
     setRefusal(outcome ?? null)
     setDone({ action })
   }
@@ -181,6 +191,7 @@ function ObjectionThread(thread: Thread) {
   return (
     <li
       ref={ref}
+      id={threadId(vote.id)}
       tabIndex={-1}
       className="flex flex-col gap-2 border-t border-line px-4 py-3 outline-none first:border-t-0 first:pt-0 focus-visible:bg-raised"
     >
@@ -192,13 +203,8 @@ function ObjectionThread(thread: Thread) {
         <Who name={`${vote.name} возражает`} at={vote.votedAt} />
         <p className={TEXT}>{vote.comment}</p>
       </div>
-      {said.length > 0 && (
-        <ol className="flex flex-col gap-2 border-l border-line-strong pl-3">
-          {said.map((one) => (
-            <SaidLine key={`${one.kind}-${one.id}`} {...one} />
-          ))}
-        </ol>
-      )}
+      <SaidAfter vote={vote} />
+      {missing !== null && <p className="text-12 text-ink-2">{missing}</p>}
       {left !== null && <p className="text-12 text-ink-2">{left}</p>}
       {(canReply || canLift || rejectable !== undefined) && (
         <div className="flex flex-wrap gap-2">
@@ -212,10 +218,13 @@ function ObjectionThread(thread: Thread) {
               'reject',
               'Ответ не снимает возражение',
               () =>
-                void run(
-                  'reject',
-                  `replies/${rejectable.id}/reject`,
-                  `Записано: ответ по статье «${item.articleName}» не снимает возражение`,
+                void run('reject', () =>
+                  act(
+                    'POST',
+                    `replies/${rejectable.id}/reject`,
+                    undefined,
+                    `Записано: ответ по статье «${item.articleName}» не снимает возражение`,
+                  ),
                 ),
             )}
           {canLift &&
@@ -223,10 +232,8 @@ function ObjectionThread(thread: Thread) {
               'lift',
               'Снимаю возражение',
               () =>
-                void run(
-                  'lift',
-                  `objections/${vote.id}/lift`,
-                  `Возражение по статье «${item.articleName}» снято`,
+                void run('lift', () =>
+                  liftIt(vote.id, `Возражение по статье «${item.articleName}» снято`),
                 ),
             )}
         </div>
@@ -259,6 +266,19 @@ function ObjectionThread(thread: Thread) {
         />
       )}
     </li>
+  )
+}
+
+/** The replies to an objection and what the objector said to them, in their order. */
+function SaidAfter({ vote }: Pick<Thread, 'vote'>) {
+  const said = saidAfter(vote)
+  if (said.length === 0) return null
+  return (
+    <ol className="mt-1 flex flex-col gap-2 border-l border-line-strong pl-3">
+      {said.map((one) => (
+        <SaidLine key={`${one.kind}-${one.id}`} {...one} />
+      ))}
+    </ol>
   )
 }
 

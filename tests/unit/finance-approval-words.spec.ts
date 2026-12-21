@@ -96,6 +96,57 @@ describe('why an article was or was not accepted (spec 746 §C)', () => {
   })
 })
 
+describe('EARS-1031: what became of the objections is told as it was', () => {
+  type Status = Item['standing'][number]['status']
+  const told = (yes: number, ...statuses: Status[]) => {
+    const unanswered = statuses.filter((status) => status !== 'answered').length
+    const reasons: Item['reasons'] = []
+    if (yes < 4) reasons.push('no_majority')
+    if (unanswered > 0) reasons.push('objection_unanswered')
+    return itemReason(
+      item({
+        accepted: reasons.length === 0,
+        yes,
+        objections: statuses.length,
+        unanswered,
+        reasons,
+        standing: statuses.map((status) => standing({ status })),
+      }),
+      'finished',
+    )
+  }
+  const FEW = '3 за из 7, а нужно 4: большинства нет.'
+
+  it.each<[Status[], string]>([
+    [['no_reply'], ' Автор не ответил на возражение.'],
+    [['no_reply', 'no_reply'], ' Автор не ответил на возражения.'],
+    // Worked example 9: the reply came less than the time to react before the deadline.
+    [['replied'], ' На возражение автор ответил.'],
+    [['replied', 'replied'], ' На все возражения автор ответил.'],
+    [['replied', 'answered'], ' На все возражения автор ответил.'],
+    [['replied', 'no_reply'], ' Автор ответил не на все возражения.'],
+    [['answered', 'no_reply'], ' Автор ответил не на все возражения.'],
+    [['rejected'], ' Ответ автора не снял возражение.'],
+    [['rejected', 'replied'], ' Не каждый ответ автора снял возражение.'],
+    [['rejected', 'rejected'], ' Ответы автора не сняли возражения.'],
+    [
+      ['rejected', 'no_reply'],
+      ' Автор ответил не на все возражения, и не каждый ответ снял возражение.',
+    ],
+  ])('without a majority: %j', (statuses, words) => {
+    expect(told(3, ...statuses)).toBe(FEW + words)
+  })
+
+  it.each<[Status[], string]>([
+    [['no_reply'], 'автор не ответил на возражение'],
+    [['answered', 'no_reply'], 'автор ответил не на все возражения'],
+    [['rejected'], 'ответ автора не снял возражение'],
+    [['answered', 'rejected'], 'не каждый ответ автора снял возражение'],
+  ])('with a majority: %j', (statuses, words) => {
+    expect(told(5, ...statuses)).toBe(`5 за из 7, но ${words}.`)
+  })
+})
+
 describe('where an article stands while the round runs (spec 746 «States»)', () => {
   it('EARS-1031: whose turn it is, and until when', () => {
     const until = new Date('2027-03-11T21:00:00Z')
@@ -130,7 +181,7 @@ describe('where an article stands while the round runs (spec 746 «States»)', (
   })
 
   it('EARS-1021: a withdrawn round has no result to explain', () => {
-    expect(itemReason(item(), 'withdrawn')).toBe('Раунд отозван, итога нет.')
+    expect(itemReason(item(), 'withdrawn')).toBe('Голосование отозвано, итога нет.')
   })
 })
 
@@ -144,11 +195,11 @@ describe('the result in the history (spec 746 §C)', () => {
     const plain = { number: 1 as const, deadlineOn: '2027-03-08', answeringEndedAt: null }
     expect(resultWords({ ...plain, by: null })).toEqual({
       title: 'Итог по сроку',
-      detail: 'Раунд 1, голосование до конца 8 марта.',
+      detail: 'Первое голосование, до конца 8 марта.',
     })
     const later = { ...plain, answeringEndedAt: new Date('2027-03-11T21:00:00Z') }
     expect(resultWords({ ...later, by: null }).detail).toBe(
-      'Раунд 1, голосование до конца 8 марта, ответы на возражения до конца 11 марта.',
+      'Первое голосование, до конца 8 марта, ответы на возражения до конца 11 марта.',
     )
   })
 
@@ -162,7 +213,7 @@ describe('the result in the history (spec 746 §C)', () => {
       })
     expect(of('vote')).toEqual({
       title: 'Итог после последнего голоса',
-      detail: 'Раунд 1. Последний ответ: Борис.',
+      detail: 'Первое голосование. Последний ответ: Борис.',
     })
     expect(of('objection_withdrawn').title).toBe('Итог после снятого возражения')
     expect(of('reply_rejected').title).toBe('Итог после отклонённого ответа')
@@ -171,11 +222,11 @@ describe('the result in the history (spec 746 §C)', () => {
 
   it('EARS-1017/1021: what the author did with the round names its days', () => {
     const { detail } = roundActWords(2, { kind: 'opened', deadlineOn: '2027-03-08' })
-    expect(detail).toBe('Раунд 2, голосование до конца 8 марта.')
+    expect(detail).toBe('Повторный раунд, до конца 8 марта.')
     expect(
       roundActWords(1, { kind: 'deadline_moved', from: '2027-02-28', to: '2027-03-01' }),
-    ).toEqual({ title: 'Срок перенесён', detail: 'Раунд 1: с 28 февраля на 1 марта.' })
-    expect(roundActWords(1, { kind: 'withdrawn' }).title).toBe('Раунд отозван')
+    ).toEqual({ title: 'Срок перенесён', detail: 'Первое голосование: с 28 февраля на 1 марта.' })
+    expect(roundActWords(1, { kind: 'withdrawn' }).title).toBe('Голосование отозвано')
   })
 
   it('EARS-1017: a moment at midnight belongs to the day that ends there', () => {

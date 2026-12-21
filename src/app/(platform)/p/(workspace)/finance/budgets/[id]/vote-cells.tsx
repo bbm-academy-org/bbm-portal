@@ -1,5 +1,6 @@
 'use client'
 
+import { CheckIcon } from 'lucide-react'
 import React from 'react'
 
 import { shareText } from '@/lib/finance/approval/moves'
@@ -152,6 +153,8 @@ export function WhoCell({ item }: Cell) {
 
 /** The votes for, on a bar with the mark of how many are needed (EARS-1025). */
 export function CountCell({ item: { yes, voters, needed } }: Cell) {
+  // Without a result the bar is no success, as its article in the ribbon is none.
+  const { stage } = useRound().round
   const share = (votes: number) => `${voters === 0 ? 0 : (100 * votes) / voters}%`
   return (
     <div className="max-w-40 pt-1.5 pb-1 tabular-nums">
@@ -164,7 +167,7 @@ export function CountCell({ item: { yes, voters, needed } }: Cell) {
           style={{ width: share(yes) }}
           className={cn(
             'h-full rounded-full transition-[width] duration-200 motion-reduce:transition-none',
-            yes >= needed ? 'bg-pos' : 'bg-ink-3',
+            yes >= needed && stage !== 'withdrawn' ? 'bg-pos' : 'bg-ink-3',
           )}
         />
         <div
@@ -247,11 +250,12 @@ export function OwnAnswerCell({ item }: Cell) {
                 }}
                 className={cn(
                   WAITING,
-                  'px-2 font-normal text-ink-2 aria-expanded:bg-raised max-md:h-11',
+                  'border-line-strong bg-panel px-2 font-normal text-ink-1 max-md:h-11 dark:border-line-strong dark:bg-panel',
                   on &&
-                    'border-brand bg-brand-soft font-medium text-ink-1 hover:bg-brand-soft dark:border-brand dark:bg-brand-soft',
+                    'border-brand bg-brand-soft font-semibold hover:bg-brand-soft dark:border-brand dark:bg-brand-soft',
                 )}
               >
+                {on && <CheckIcon aria-hidden className="text-brand" />}
                 {SHORT[answer] ?? ANSWER_WORDS[answer]}
               </Button>
             )
@@ -271,7 +275,7 @@ export function OwnAnswerCell({ item }: Cell) {
       {form !== null && needsWords(form) && (
         <WordsForm
           key={field}
-          label={`${WORDS[form].label}: ${articleName}`}
+          label={WORDS[form].label(articleName)}
           missing={WORDS[form].missing}
           submit={form === 'objection' ? 'Возразить' : 'Отправить'}
           busyText="Отправляем…"

@@ -3,28 +3,45 @@ import type React from 'react'
 import { Panel } from '@/ui/panel'
 
 import type { BudgetBoardBody } from '../../api/budgets/budget-contract'
-import { initialsOf, momentText, rolesText, type SettingLine, type VoterWire } from '../vote-view'
+import {
+  initialsOf,
+  momentText,
+  rolesText,
+  type ownDays,
+  type SettingLine,
+  type VoterWire,
+} from '../vote-view'
 
 /** Who votes, with the roles that give the vote (EARS-1041, 1043). */
 export function VotersPanel({
   voters,
   ofOneProject,
   sub,
-  over = false,
+  answered = null,
   children,
 }: {
   voters: readonly VoterWire[]
   ofOneProject: boolean
-  over?: boolean
+  /** Once it is over: whoever gave an answer. Only they «voted». */
+  answered?: ReadonlySet<number> | null
   sub: string
   children?: React.ReactNode
 }) {
   return (
     <Panel
-      title={`${over ? 'Кто голосовал' : 'Кто голосует'}: ${voters.length}`}
+      title={
+        answered === null
+          ? `Кто голосует: ${voters.length}`
+          : `Кто голосовал: ${answered.size} из ${voters.length}`
+      }
       titleId="budget-voters"
       sub={sub}
     >
+      {ofOneProject && voters.length > 0 && (
+        <p className="mb-3 text-12 text-ink-2">
+          Под именем роль в проекте. «Автор» здесь автор проекта, а не бюджета.
+        </p>
+      )}
       {voters.length > 0 && (
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(168px,1fr))] gap-x-4 gap-y-3">
           {voters.map(({ memberId, name, roles }) => (
@@ -39,6 +56,7 @@ export function VotersPanel({
                 <span className="block text-13 break-words text-ink-1">{name}</span>
                 <span className="block text-12 break-words text-ink-3">
                   {rolesText(roles, ofOneProject)}
+                  {answered?.has(memberId) === false && ', нет ответа'}
                 </span>
               </span>
             </li>
@@ -51,10 +69,44 @@ export function VotersPanel({
 }
 
 /** The times of the vote: in force today for a draft, the kept ones for a round (EARS-1048). */
-export function TimesPanel({ lines, sub }: { lines: readonly SettingLine[]; sub: string }) {
+export function TimesPanel({
+  lines,
+  own = [],
+  over = false,
+  sub,
+}: {
+  lines: readonly SettingLine[]
+  /** The days of the vote itself; none before it opens. */
+  own?: ReturnType<typeof ownDays>
+  over?: boolean
+  sub?: string
+}) {
   const earlier = lines.some(({ today }) => today !== null)
   return (
     <Panel title="Правила этого голосования" titleId="budget-times" sub={sub}>
+      {own.length > 0 && (
+        <>
+          <dl className="text-13">
+            {own.map(({ label, value, note }) => (
+              <div
+                key={label}
+                className="flex flex-wrap items-baseline justify-between gap-x-4 border-t border-line py-1.5 first:border-t-0 first:pt-0"
+              >
+                <dt className="text-ink-2">{label}</dt>
+                <dd className="text-right font-medium text-ink-1 tabular-nums">
+                  {value}
+                  {note !== null && (
+                    <span className="block text-12 font-normal text-ink-2">{note}</span>
+                  )}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <h3 className="mt-3 mb-1.5 text-12 font-medium text-ink-2">
+            Общие настройки, закреплены при открытии
+          </h3>
+        </>
+      )}
       <dl className="text-13">
         {lines.map(({ name, label, value, today }) => (
           <div
@@ -73,7 +125,8 @@ export function TimesPanel({ lines, sub }: { lines: readonly SettingLine[]; sub:
       </dl>
       {earlier && (
         <p className="mt-3 text-12 text-ink-2">
-          Настройки поменяли после открытия. Это голосование идёт по прежним значениям.
+          Настройки поменяли после открытия. Это голосование {over ? 'шло' : 'идёт'} по прежним
+          значениям.
         </p>
       )}
     </Panel>

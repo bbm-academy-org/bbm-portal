@@ -81,6 +81,7 @@ export const roundOf = (items: ItemWire[], rest: Partial<RoundWire> = {}): Round
   deadlineMoves: [],
   finishedAt: null,
   finishedBy: null,
+  latestResultAt: null,
   withdrawnAt: null,
   withdrawnBy: null,
   project: { id: 3, name: 'Учебный проект', isFund: false },

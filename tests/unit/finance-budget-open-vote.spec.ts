@@ -62,13 +62,20 @@ describe('what is left before the vote', () => {
     show(
       DRAFT(
         '8000000',
-        { obstacles: ['Не распределено 80 000 ₽ (EARS-1015).'] },
+        {
+          obstacles: [
+            'Не распределено 80 000 ₽. Перенесите эту сумму в «Резерв» (EARS-1015).',
+            'Статья «Монтаж» в архиве. Уберите её строку (EARS-1015).',
+          ],
+        },
         { openRound: false },
       ),
     )
     expect(plain(before().textContent)).toContain('Не распределено 80 000 ₽.')
     const open = button('Открыть голосование')
     expect(open.getAttribute('aria-disabled')).toBe('true')
+    const reason = document.getElementById(open.getAttribute('aria-describedby')!)
+    expect(plain(reason?.textContent)).toBe('Не распределено 80 000 ₽, и ещё причин: 1')
     fireEvent.click(open)
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(document.activeElement).toBe(before())

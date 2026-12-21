@@ -435,12 +435,13 @@ export type { DeadlineTerms, OpenBudgetRoundInput, RoundPreview } from './approv
 export {
   castBudgetVotes,
   checkBudgetVotes,
+  checkObjectionLift,
   FinanceRoundEndingRefusal,
   liftObjection,
   rejectReply,
   replyToObjection,
 } from './approval/votes'
-export type { BudgetBallotInput, BudgetVotesCheck } from './approval/votes'
+export type { BudgetBallotInput, BudgetLiftCheck, BudgetVotesCheck } from './approval/votes'
 export { getBudgetRound } from './approval/round-view'
 export type { BudgetRoundItem, BudgetRoundView, BudgetVoteView } from './approval/round-view'
 // The moves and the warnings are pure: a client component imports

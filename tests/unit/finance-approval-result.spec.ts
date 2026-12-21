@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   evaluateBudget,
   evaluateProposal,
+  liftWouldEnd,
   daysAfter,
   moscowDayEnd,
   moscowDayOf,
@@ -990,5 +991,95 @@ describe('what a vote would do before it is given (spec 746 §C)', () => {
 
   it('EARS-1029: nothing given ends nothing', () => {
     expect(votesWouldEnd(facts, 1, [], now)).toBe(false)
+  })
+})
+
+describe('lifting an objection that ends the round (spec 746 §C)', () => {
+  const now = at(DEADLINE, HOUR)
+  const wouldEnd = (votes: VoteFacts[], voteId: number, moment = now) =>
+    liftWouldEnd(
+      { lastDay: '2027-12-31', closedOn: null, proposals: [proposal(7, votes)] },
+      1,
+      voteId,
+      moment,
+    )
+
+  it('EARS-1029: the last objection the answering stage waits for ends it, one of two does not', () => {
+    const one = ballots(5, [{}])
+    expect(wouldEnd(one, one[5]!.id)).toBe(true)
+    const two = ballots(5, [{}, {}])
+    expect(wouldEnd(two, two[5]!.id)).toBe(false)
+  })
+
+  it('EARS-1029: before the deadline it ends only a round everybody has answered', () => {
+    const full = ballots(5, [{}], 1)
+    expect(wouldEnd(full, full[5]!.id, at(DURING, HOUR))).toBe(true)
+    const silent = ballots(5, [{}])
+    expect(wouldEnd(silent, silent[5]!.id, at(DURING, HOUR))).toBe(false)
+  })
+})
+
+describe('when the answering stage has to be over (spec 746 §C)', () => {
+  const now = at(DEADLINE, HOUR)
+  const latest = (objections: VoteOverrides[], moment = now) =>
+    look(proposal(7, ballots(4, objections)), moment).round.latestResultAt
+  // The defaults: three days to reply, two days to react to it.
+  const REPLY_UNTIL = at(DEADLINE, 3 * DAY)
+
+  it('EARS-1028: a reply of the last minute still leaves the objector the time to react', () => {
+    expect(latest([{}])).toEqual(at(REPLY_UNTIL, 2 * DAY))
+  })
+
+  it('EARS-1028: after a reply it is the time to react, or to reply again if that is later', () => {
+    const early = { replies: [reply(at(DEADLINE, MS))] }
+    expect(latest([early])).toEqual(REPLY_UNTIL)
+    const late = { replies: [reply(at(DEADLINE, 2 * DAY))] }
+    expect(latest([late], at(DEADLINE, 2 * DAY + HOUR))).toEqual(at(DEADLINE, 4 * DAY))
+  })
+
+  it('EARS-1028: a rejected reply waits to the end of the time to reply', () => {
+    const refused = {
+      replies: [reply(at(DEADLINE, MS))],
+      reactions: [rejected(at(DEADLINE, 2 * MS))],
+    }
+    expect(latest([refused])).toEqual(REPLY_UNTIL)
+  })
+
+  it('EARS-1028: the latest of the articles counts, and outside that stage there is none', () => {
+    const facts = proposal(7, [
+      ...ballots(4, [{ replies: [reply(at(DEADLINE, MS))] }]),
+      ...ballots(4, [{}], 0, 'experts'),
+    ])
+    const both = {
+      ...facts,
+      rounds: [
+        {
+          ...facts.rounds[0]!,
+          items: [
+            { key: 'content', amount: 60n },
+            { key: 'experts', amount: 40n },
+          ],
+        },
+      ],
+    }
+    expect(look(both, now).round.latestResultAt).toEqual(at(REPLY_UNTIL, 2 * DAY))
+    expect(latest([{}], DURING)).toBeNull()
+    expect(latest([{}], at(DEADLINE, 9 * DAY))).toBeNull()
+  })
+})
+
+describe('the refused money of a proposal that is over (spec 746 §D)', () => {
+  it('EARS-1035: with the deadline on the last day it is undistributed at once', () => {
+    const facts = proposal(7, [...ballots(5), ...ballots(3, [], 0, 'experts')], {
+      total: 100n,
+      lastDay: '2027-03-08',
+    })
+    const items = [
+      { key: 'content', amount: 60n },
+      { key: 'experts', amount: 40n },
+    ]
+    const proposals = [{ ...facts, rounds: [{ ...facts.rounds[0]!, items }] }]
+    const { money } = evaluateBudget({ lastDay: '2027-03-08', closedOn: null, proposals }, DEADLINE)
+    expect(money).toMatchObject({ inForce: 60n, notAgreed: 0n, undistributed: 40n })
   })
 })
