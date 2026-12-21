@@ -3,7 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 
 import type { VoteWire } from '@/app/(platform)/p/(workspace)/finance/budgets/vote-view'
 
-import { boardOfRound, itemOf, roundOf, voteOf } from '../helpers/budget-round'
+import { boardOfRound, itemOf, roundOf, voteOf, waiting } from '../helpers/budget-round'
 import { browserParts, GOES_ON, plain, serve, show } from '../helpers/budget-screen'
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }) }))
@@ -19,15 +19,37 @@ const REPLY: VoteWire['replies'][number] = {
   repliedAt: '2027-01-03T09:00:00.000Z',
 } as never
 
-const objection = (status: 'no_reply' | 'replied' | 'rejected', rest: Partial<VoteWire> = {}) =>
+/** What the server says of an objection; the screen prints it as it is. */
+const NEXT = {
+  no_reply: 'Автор может ответить до конца 15 января',
+  replied: 'Вера Тестова может сказать, что ответ не снимает возражение, до 18:00 5 января',
+  rejected: 'Автор может дополнить ответ до конца 15 января',
+}
+const objection = (status: keyof typeof NEXT, rest: Partial<VoteWire> = {}) =>
   voteOf(3, 13, 'objection', {
     comment: 'Уже оплачено',
-    objection: {
-      status,
-      replyUntil: status === 'replied' ? null : '2027-01-15T21:00:00.000Z',
-      rejectUntil: status === 'replied' ? '2027-01-05T15:00:00.000Z' : null,
-    } as never,
+    objection: waiting(status, undefined, NEXT[status]),
     ...rest,
+  })
+const REJECTION: VoteWire['reactions'][number] = {
+  id: 1,
+  kind: 'reply_rejected',
+  replyId: 70,
+  reactedAt: '2027-01-04T09:00:00.000Z',
+}
+/** Rejected, and then the author replied again: the word is the objector's (worked example 10). */
+const again = () =>
+  objection('rejected', {
+    replies: [
+      REPLY,
+      { ...REPLY, id: 71, body: 'Приложил счёт', repliedAt: '2027-01-05T09:00:00.000Z' },
+    ],
+    reactions: [REJECTION],
+    objection: waiting(
+      'rejected',
+      'objector',
+      'Вера Тестова может снять возражение до конца 15 января',
+    ),
   })
 const round = (...votes: VoteWire[]) =>
   roundOf([itemOf(2, 'Платформа', '20000000', { state: 'objection', votes })])
@@ -121,7 +143,7 @@ describe('objections and replies (EARS-1027)', () => {
       }),
     )
     fireEvent.click(button('Ответ не снимает возражение'))
-    await waitFor(() => expect(says()).toContain('Вера Тестова: ответ не снимает возражение'))
+    await waitFor(() => expect(says()).toContain('Вы: ответ не снимает возражение'))
     expect(sent).toEqual([
       { method: 'POST', path: '/replies/70/reject/check', body: undefined },
       { method: 'POST', path: '/replies/70/reject', body: undefined },
@@ -140,7 +162,7 @@ describe('objections and replies (EARS-1027)', () => {
     const sent = serve(boardOfRound(round(lifted), { memberId: 13 }), GOES_ON)
     show(boardOfRound(round(objection('no_reply')), { memberId: 13, lift: [3] }))
     fireEvent.click(button('Снимаю возражение'))
-    await waitFor(() => expect(says()).toContain('Вера Тестова: возражение снято'))
+    await waitFor(() => expect(says()).toContain('Вы: возражение снято'))
     expect(sent).toEqual([
       { method: 'POST', path: '/objections/3/lift/check', body: undefined },
       { method: 'POST', path: '/objections/3/lift', body: undefined },
@@ -232,11 +254,56 @@ describe('objections and replies (EARS-1027)', () => {
     })
     show(boardOfRound(round(earlier, objection('rejected'))))
     expect(says()).toContain('Автор отвечал на прежние слова этого возражения')
-    expect(says()).toContain('Автор может ответить до конца 15 января')
+    expect(says()).toContain('Автор может дополнить ответ до конца 15 января')
     fireEvent.click(button('Прежние ответы: 1'))
     expect(says()).toMatch(
       /Прежние слова.*Игорь Набросков, ответ автора.*Оплачено только до февраля.*ответ не снимает возражение/,
     )
+  })
+
+  it('EARS-1020: an objection reworded after a reply that was not refused points to that reply', () => {
+    const earlier = voteOf(2, 13, 'objection', {
+      comment: 'Прежние слова',
+      current: false,
+      replies: [REPLY],
+    })
+    show(boardOfRound(round(earlier, objection('no_reply'))))
+    expect(says()).toContain(
+      'Автор отвечал на прежние слова этого возражения. Ответ ниже, в «Прежних ответах», а на новые слова ответа ещё нет.',
+    )
+    cleanup()
+    const over = roundOf(
+      [
+        itemOf(2, 'Платформа', '20000000', {
+          accepted: false,
+          open: false,
+          votes: [earlier, objection('no_reply', { objection: waiting('no_reply', null) })],
+        }),
+      ],
+      { stage: 'finished' },
+    )
+    show(boardOfRound(over))
+    expect(says()).toContain('Ответ ниже, в «Прежних ответах», а на новые слова ответа не было.')
+    expect(says()).not.toContain('Автор на это возражение не ответил')
+    cleanup()
+    // Another answer in between: the objection is a new one, and nobody has replied to it.
+    const between = voteOf(4, 13, 'yes', { current: false })
+    show(boardOfRound(round(earlier, between, { ...objection('no_reply'), id: 5 })))
+    expect(says()).not.toContain('Автор отвечал на прежние слова')
+  })
+
+  it('EARS-1020: whoever reads their own words is addressed, everyone else is named', () => {
+    show(boardOfRound(round(again()), { memberId: 13, lift: [3] }))
+    expect(says()).toContain('Вы возражаете')
+    expect(says()).toContain('Вы: ответ не снимает возражение')
+    expect(says()).toContain('Игорь Набросков, ответ автора')
+    expect(says()).not.toContain('Вера Тестова возражает')
+    cleanup()
+    show(boardOfRound(round(again()), { memberId: 5, reply: [3] }))
+    expect(says()).toContain('Вера Тестова возражает')
+    expect(says()).toContain('Вера Тестова: ответ не снимает возражение')
+    expect(says()).toContain('Ваш ответ')
+    expect(says()).not.toContain('Игорь Набросков')
   })
 
   it('EARS-1031: one article reads the same in the table and here, and a missing reply is told', () => {
@@ -246,7 +313,7 @@ describe('objections and replies (EARS-1027)', () => {
           accepted: false,
           open: false,
           state: 'objection',
-          votes: [objection('no_reply', { objection: { status: 'no_reply' } as never })],
+          votes: [objection('no_reply', { objection: waiting('no_reply', null) })],
         }),
       ],
       { stage: 'finished' },
@@ -319,6 +386,51 @@ describe('the answering stage says whose turn it is (EARS-1028)', () => {
     await waitFor(() => expect(document.activeElement).toBe(field))
   })
 
+  it('EARS-1027/1028: a rejected reply is the author’s turn, a further one the objector’s', async () => {
+    const refused = answering(objection('rejected', { replies: [REPLY], reactions: [REJECTION] }))
+    const AUTHOR = { memberId: 5, reply: [3] }
+    const OBJECTOR = { memberId: 13, lift: [3] }
+    show(boardOfRound(refused, AUTHOR))
+    expect(page()).toContain('Ждём вашего ответа1 статьяПлатформа')
+    expect(page()).toContain('Ваш ответ не снял возражение: «Платформа»')
+    expect(page()).toContain('Дополнить его можно до конца 15 января.')
+    expect(screen.getAllByRole('button', { name: 'Дополнить ответ' })).toHaveLength(2)
+    cleanup()
+    show(boardOfRound(refused, OBJECTOR))
+    expect(page()).toContain('Ждём ответа автора')
+    expect(screen.queryByRole('button', { name: 'Прочитать ответ' })).toBeNull()
+    cleanup()
+
+    const replied = answering(again())
+    show(boardOfRound(replied, AUTHOR))
+    expect(page()).toContain('Ждём возразивших1 статьяПлатформа')
+    expect(page()).not.toContain('Ждём вашего ответа')
+    expect(page()).not.toContain('Дополнить его можно')
+    // Nothing is asked of the author, and they may still add to it in the panel.
+    expect(screen.getAllByRole('button', { name: 'Дополнить ответ' })).toHaveLength(1)
+    cleanup()
+    show(boardOfRound(replied, OBJECTOR))
+    expect(page()).toContain('Автор ещё раз ответил на ваше возражение: «Платформа»')
+    expect(page()).toContain(
+      'Если ответ вас убедил, снимите возражение до конца 15 января. Если промолчите, возражение останется, и статья не пройдёт.',
+    )
+    expect(page()).not.toContain('возражение не помешает')
+    fireEvent.click(screen.getByRole('button', { name: 'Прочитать ответ' }))
+    await waitFor(() => expect(document.activeElement?.id).toBe('objection-3'))
+    expect(button('Снимаю возражение')).toBeTruthy()
+  })
+
+  it('EARS-1028: two objections to one article may wait for both sides at once', () => {
+    const other = voteOf(8, 12, 'objection', {
+      comment: 'Дорого',
+      objection: waiting('replied'),
+      replies: [REPLY],
+    })
+    show(boardOfRound(answering(objection('no_reply'), other)))
+    expect(page()).toContain('Ждём ответа автора1 статьяПлатформа')
+    expect(page()).toContain('Ждём возразивших1 статьяПлатформа')
+  })
+
   it('EARS-1027: the objector is told of the reply and until when to say it is not enough', async () => {
     show(
       boardOfRound(answering(objection('replied', { replies: [REPLY] })), {
@@ -331,5 +443,86 @@ describe('the answering stage says whose turn it is (EARS-1028)', () => {
     expect(page()).toContain('скажите об этом до 18:00 5 января')
     fireEvent.click(screen.getByRole('button', { name: 'Прочитать ответ' }))
     await waitFor(() => expect(document.activeElement?.id).toBe('objection-3'))
+  })
+})
+
+describe('while the vote still runs (EARS-1027)', () => {
+  // The author of the budget, who is on the list of voters too.
+  const YES = { ...voteOf(1, 11, 'yes'), memberId: 5 }
+  const running = (...own: VoteWire[]) =>
+    roundOf([
+      itemOf(1, 'Контент', '42000000', { state: 'majority', votes: own }),
+      itemOf(2, 'Платформа', '20000000', {
+        state: 'no_majority',
+        votes: [...own, objection('no_reply')],
+      }),
+    ])
+  const AUTHOR = { memberId: 5, reply: [3] }
+  const variantOf = (name: string) =>
+    screen.getByRole('button', { name }).getAttribute('data-variant')
+
+  it('EARS-1027: the author who owes a reply has the line and the way to it in the top panel', async () => {
+    show(boardOfRound(running(), { ...AUTHOR, noVote: 'Вас нет в списке голосующих.' }))
+    const top = plain(screen.getByRole('region', { name: 'Что согласовано сейчас' }).textContent)
+    expect(top).toContain('От вас ждут ответа на возражение: «Платформа»')
+    expect(top).toContain('Ответить можно до конца 15 января.')
+    expect(top).toContain('Вас нет в списке голосующих.')
+    expect(variantOf('Ответить на возражение')).toBe('default')
+    fireEvent.click(screen.getByRole('button', { name: 'Ответить на возражение' }))
+    const field = await within(panel()).findByRole('textbox')
+    await waitFor(() => expect(document.activeElement).toBe(field))
+  })
+
+  it('EARS-1019: it does not outweigh the vote the author has not given yet', () => {
+    show(boardOfRound(running(), { ...AUTHOR, vote: true }))
+    expect(variantOf('Согласен со всем бюджетом')).toBe('default')
+    expect(variantOf('Ответить на возражение')).toBe('outline')
+    const own = screen.getByRole('heading', { name: 'Ваш голос по всему бюджету' })
+    const turn = screen.getByRole('heading', { name: /От вас ждут ответа/ })
+    expect(own.compareDocumentPosition(turn)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    cleanup()
+    show(boardOfRound(running(YES), { ...AUTHOR, vote: true }))
+    expect(variantOf('Согласен со всем бюджетом')).toBe('outline')
+    expect(variantOf('Ответить на возражение')).toBe('default')
+  })
+
+  it('nobody else sees that line', () => {
+    show(boardOfRound(running(), { memberId: 13, lift: [3], vote: true }))
+    expect(plain(document.body.textContent)).not.toContain('От вас ждут ответа')
+  })
+})
+
+describe('the article a page opens at (EARS-1014)', () => {
+  const trouble = itemOf(1, 'Контент', '42000000', {
+    state: 'objection',
+    votes: [voteOf(8, 12, 'objection', { comment: 'Дорого', objection: waiting('replied', null) })],
+  })
+  const about = (vote: VoteWire) =>
+    roundOf([trouble, itemOf(2, 'Платформа', '20000000', { state: 'replied', votes: [vote] })])
+  const selected = () =>
+    [...document.querySelectorAll('[data-segment][aria-pressed=true]')].map((one) =>
+      one.getAttribute('data-segment'),
+    )
+
+  it.each<[string, () => VoteWire, object]>([
+    ['the author who owes a reply', () => objection('no_reply'), { memberId: 5, reply: [3, 8] }],
+    [
+      'the objector who may react',
+      () => objection('replied', { replies: [REPLY] }),
+      { memberId: 13, lift: [3], reject: [70] },
+    ],
+    ['the objector after a further reply', again, { memberId: 13, lift: [3] }],
+  ])('EARS-1027: %s sees the one it is about', (_, vote, rights) => {
+    show(boardOfRound(about(vote()), rights))
+    expect(selected()).toEqual(['2'])
+  })
+
+  it('EARS-1014: anybody else sees the first trouble, as before', () => {
+    show(boardOfRound(about(again()), { memberId: 11, vote: true }))
+    expect(selected()).toEqual(['1'])
+    cleanup()
+    // The objector has rejected the reply: the next word is not theirs.
+    show(boardOfRound(about(objection('rejected')), { memberId: 13, lift: [3] }))
+    expect(selected()).toEqual(['1'])
   })
 })

@@ -18,6 +18,7 @@ const item = (more: Partial<Item> = {}): Item => ({
   accepted: null,
   reasons: [],
   standing: [],
+  authorReads: false,
   ...more,
 })
 const standing = (more: Partial<Item['standing'][number]>): Item['standing'][number] => ({
@@ -25,6 +26,9 @@ const standing = (more: Partial<Item['standing'][number]>): Item['standing'][num
   rejectUntil: null,
   replyUntil: null,
   objector: 'Дина',
+  byReader: false,
+  awaits: null,
+  replied: false,
   ...more,
 })
 
@@ -150,14 +154,23 @@ describe('EARS-1031: what became of the objections is told as it was', () => {
 describe('where an article stands while the round runs (spec 746 «States»)', () => {
   it('EARS-1031: whose turn it is, and until when', () => {
     const until = new Date('2027-03-11T21:00:00Z')
-    const objected = item({ state: 'objection', standing: [standing({ replyUntil: until })] })
-    expect(itemReason(objected, 'voting')).toBe('Автору нужно ответить до конца 11 марта.')
+    const objected = item({
+      state: 'objection',
+      standing: [standing({ replyUntil: until, awaits: 'author' })],
+    })
+    expect(itemReason(objected, 'voting')).toBe('Автор может ответить до конца 11 марта.')
     const replied = item({
       state: 'replied',
-      standing: [standing({ status: 'replied', rejectUntil: new Date('2027-03-10T12:40:00Z') })],
+      standing: [
+        standing({
+          status: 'replied',
+          awaits: 'objector',
+          rejectUntil: new Date('2027-03-10T12:40:00Z'),
+        }),
+      ],
     })
     expect(itemReason(replied, 'voting')).toBe(
-      'До 15:40 10 марта можно сказать, что ответ не снимает возражение: Дина.',
+      'Дина может сказать, что ответ не снимает возражение, до 15:40 10 марта.',
     )
     const refused = item({ state: 'objection', standing: [standing({ status: 'rejected' })] })
     expect(itemReason(refused, 'answering')).toBe('Ответ автора не снял возражение: Дина.')
@@ -167,6 +180,53 @@ describe('where an article stands while the round runs (spec 746 «States»)', (
     expect(itemReason(item(), 'voting')).toBe('Возражений нет.')
     const settled = item({ objections: 1, standing: [standing({ status: 'answered' })] })
     expect(itemReason(settled, 'voting')).toBe('На возражение автор ответил.')
+  })
+
+  const replyUntil = new Date('2027-03-11T21:00:00Z')
+  const refusedReply = (
+    more: Partial<Item['standing'][number]>,
+    of: Partial<Item> = {},
+  ): string => {
+    const one = standing({ status: 'rejected', replied: true, replyUntil, ...more })
+    return itemReason(item({ state: 'objection', standing: [one], ...of }), 'answering')
+  }
+
+  it('EARS-1027/1028: after a rejection it is the author again, after a further reply the objector', () => {
+    expect(refusedReply({ awaits: 'author' })).toBe(
+      'Ответ автора не снял возражение: Дина. Автор может дополнить ответ до конца 11 марта.',
+    )
+    expect(refusedReply({ awaits: 'objector' })).toBe(
+      'Автор ответил ещё раз. Дина может снять возражение до конца 11 марта.',
+    )
+    const two = ['Дина', 'Егор'].map((objector, index) =>
+      standing({
+        status: 'rejected',
+        awaits: 'objector',
+        replied: true,
+        replyUntil,
+        objector,
+        byReader: index === 1,
+      }),
+    )
+    expect(itemReason(item({ state: 'objection', standing: two }), 'answering')).toBe(
+      'Автор ответил ещё раз. Снять возражение до конца 11 марта могут: Дина, вы.',
+    )
+  })
+
+  it('EARS-1027/1031: whoever reads about their own act is addressed, everyone else is named', () => {
+    expect(refusedReply({ awaits: 'objector', byReader: true })).toBe(
+      'Автор ответил ещё раз. Вы можете снять возражение до конца 11 марта.',
+    )
+    expect(refusedReply({ awaits: 'author' }, { authorReads: true })).toBe(
+      'Ваш ответ не снял возражение: Дина. Вы можете дополнить ответ до конца 11 марта.',
+    )
+    expect(refusedReply({ awaits: 'author', byReader: true })).toBe(
+      'Ответ автора не снял ваше возражение. Автор может дополнить ответ до конца 11 марта.',
+    )
+    const open = standing({ awaits: 'author', replyUntil })
+    expect(
+      itemReason(item({ state: 'objection', standing: [open], authorReads: true }), 'voting'),
+    ).toBe('Вы можете ответить до конца 11 марта.')
   })
 
   it('EARS-1028: a refused article waits for nobody once the deadline has passed', () => {

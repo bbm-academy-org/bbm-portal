@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { boardOfRound, itemOf, roundOf, voteOf } from '../helpers/budget-round'
+import { boardOfRound, itemOf, roundOf, voteOf, waiting } from '../helpers/budget-round'
 import { browserParts, GOES_ON, plain, serve, show } from '../helpers/budget-screen'
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }) }))
@@ -12,7 +12,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), refres
  */
 const OBJECTION = voteOf(3, 13, 'objection', {
   comment: 'Уже оплачено',
-  objection: { status: 'no_reply', replyUntil: null, rejectUntil: null },
+  objection: waiting('no_reply'),
 })
 const CONTENT = itemOf(1, 'Контент', '42000000', {
   state: 'majority',
@@ -29,7 +29,7 @@ const PLATFORM = itemOf(2, 'Платформа', '20000000', {
   state: 'objection',
   yes: 1,
   objections: 1,
-  reason: 'Автору нужно ответить до 15 января.',
+  reason: 'Автор может ответить до 15 января.',
   votes: [voteOf(4, 12, 'abstention'), OBJECTION],
 })
 const VOTING = roundOf([CONTENT, PLATFORM])
@@ -75,7 +75,7 @@ describe('what the table says about an article', () => {
     show(boardOfRound(VOTING))
     const platform = plain(row('Платформа').textContent)
     expect(platform).toContain('1 за из 3, нужно 2')
-    expect(platform).toContain('Есть возражениеАвтору нужно ответить до 15 января.')
+    expect(platform).toContain('Есть возражениеАвтор может ответить до 15 января.')
     expect(platform).toMatch(/200 000 ₽ ?32,3 %/)
     expect(plain(row('Контент').textContent)).toContain('Шесть выпусков')
   })
@@ -205,6 +205,43 @@ describe('the own answer to an article (EARS-1018)', () => {
     })
     await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull())
     expect(document.activeElement).toBe(wish)
+  })
+
+  it.each([
+    ['Возражаю', 'Возразить'],
+    ['Согласен, есть пожелание', 'Отправить'],
+  ])(
+    'EARS-1018: «%s» with its form open is marked as chosen and not yet recorded',
+    (name, submit) => {
+      show(boardOfRound(VOTING, VOTER))
+      const chosen = answer('Платформа', name)
+      expect(chosen.getAttribute('aria-describedby')).toBeNull()
+      fireEvent.click(chosen)
+      // It is not an answer yet: no pressed one, a mark of its own, and the words for both.
+      expect(pressed('Платформа')).toEqual([])
+      expect(chosen.dataset.choosing).toBe('true')
+      expect(chosen.querySelector('svg')).not.toBeNull()
+      const said = `Ответ ещё не записан. Он запишется, когда вы нажмёте «${submit}».`
+      const described = (element: HTMLElement) =>
+        (element.getAttribute('aria-describedby') ?? '')
+          .split(' ')
+          .map((id) => plain(document.getElementById(id)?.textContent))
+          .join('')
+      expect(described(chosen)).toBe(said)
+      expect(described(screen.getByRole('textbox'))).toBe(said)
+      expect(answer('Платформа', 'Воздерживаюсь').dataset.choosing).toBeUndefined()
+      fireEvent.click(screen.getByRole('button', { name: 'Отмена' }))
+      expect(chosen.dataset.choosing).toBeUndefined()
+    },
+  )
+
+  it('EARS-1020: with the form of another answer open the recorded one keeps its mark', () => {
+    show(boardOfRound(VOTING, VOTER))
+    fireEvent.click(answer('Контент', 'Возражаю'))
+    expect(pressed('Контент')).toEqual(['Согласен'])
+    expect(plain(own('Контент').parentElement!.textContent)).toContain(
+      'Новый ответ ещё не записан. Он заменит прежний, когда вы нажмёте «Возразить».',
+    )
   })
 
   it('the refusal of a one-click answer stands in its row', async () => {

@@ -298,7 +298,7 @@ describe('the deadline (spec 746 §B)', () => {
     const budget = await drafted([{ categoryId: servers, amount: 100n }], { endsOn: '2027-03-01' })
     expect(await getRoundPreview(AUTHOR, budget.id)).toMatchObject({
       deadline: null,
-      obstacles: [expect.stringMatching(/EARS-1017/)],
+      obstacles: [{ text: expect.stringMatching(/EARS-1017/) }],
     })
     await expectRefusal(open(budget), /2027-03-01/, /EARS-1017/)
   })

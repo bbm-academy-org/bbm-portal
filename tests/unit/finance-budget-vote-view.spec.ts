@@ -16,7 +16,15 @@ import {
   wishesOf,
 } from '@/app/(platform)/p/(workspace)/finance/budgets/vote-view'
 
-import { itemOf, roundOf, SETTINGS, voteOf, VOTERS } from '../helpers/budget-round'
+import {
+  itemOf,
+  NO_RIGHTS,
+  roundOf,
+  SETTINGS,
+  voteOf,
+  VOTERS,
+  waiting,
+} from '../helpers/budget-round'
 
 /** The words and colours of a vote — spec 746 §B, §C (issue #769). Invented names and amounts. */
 describe('the state of an article (EARS-1014, 1035)', () => {
@@ -57,6 +65,7 @@ describe('the state of an article (EARS-1014, 1035)', () => {
         itemOf(1, 'Монтаж', '100', { state: 'majority' }),
         itemOf(null, 'Резерв', '50', { state: 'objection' }),
       ]),
+      NO_RIGHTS,
     )
     expect(state.board.total).toBe(150n)
     expect(state.board.lines.map(({ id }) => id)).toEqual([1, 'reserve'])
@@ -98,7 +107,7 @@ describe('named answers (EARS-1020)', () => {
 describe('what was said (EARS-1020, 1027)', () => {
   const objection = voteOf(4, 11, 'objection', {
     comment: 'Дорого',
-    objection: { status: 'rejected', replyUntil: null, rejectUntil: null },
+    objection: waiting('rejected', 'objector'),
     replies: [
       {
         id: 1,

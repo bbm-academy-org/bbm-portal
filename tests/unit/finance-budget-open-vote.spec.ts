@@ -64,8 +64,14 @@ describe('what is left before the vote', () => {
         '8000000',
         {
           obstacles: [
-            'Не распределено 80 000 ₽. Перенесите эту сумму в «Резерв» (EARS-1015).',
-            'Статья «Монтаж» в архиве. Уберите её строку (EARS-1015).',
+            {
+              short: 'Не распределено 80 000 ₽',
+              text: 'Не распределено 80 000 ₽. Перенесите эту сумму в «Резерв» (EARS-1015).',
+            },
+            {
+              short: 'Статья «Монтаж» в архиве',
+              text: 'Статья «Монтаж» в архиве. Уберите её строку (EARS-1015).',
+            },
           ],
         },
         { openRound: false },
@@ -79,6 +85,16 @@ describe('what is left before the vote', () => {
     fireEvent.click(open)
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(document.activeElement).toBe(before())
+  })
+
+  it('EARS-1015: a full stop inside a name does not cut the short reason', () => {
+    const short = 'Статья «Подписки и др. сервисы» в архиве'
+    const obstacle = { short, text: `${short}. Уберите её строку (EARS-1015).` }
+    show(DRAFT('0', { obstacles: [obstacle] }, { openRound: false }))
+    const open = button('Открыть голосование')
+    const reason = document.getElementById(open.getAttribute('aria-describedby')!)
+    expect(plain(reason?.textContent)).toBe(short)
+    expect(plain(before().textContent)).toContain(`${short}. Уберите её строку.`)
   })
 
   it('EARS-1015: the money left over goes to the reserve, and then the draft is to be saved', () => {
@@ -119,6 +135,10 @@ describe('opening the vote', () => {
     const { sheet, field, submit } = await open()
     expect(field.value).toBe('2027-01-12')
     expect(plain(sheet.textContent)).toContain('нужно 2 из 3')
+    // EARS-1021: what can be undone is told with what cannot be done after it (until #770).
+    expect(plain(sheet.textContent)).toContain(
+      'До итога голосование можно отозвать, но открыть по этому бюджету новое голосование после этого пока нельзя.',
+    )
     submit()
     await screen.findByText('Бюджет на согласовании')
     expect(sent).toEqual([

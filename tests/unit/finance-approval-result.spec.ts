@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  awaitedBy,
   evaluateBudget,
   evaluateProposal,
   reactionWouldEnd,
@@ -1077,6 +1078,79 @@ describe('when the answering stage has to be over (spec 746 §C)', () => {
     expect(look(both, now).round.latestResultAt).toEqual(at(REPLY_UNTIL, 2 * DAY))
     expect(latest([{}], DURING)).toBeNull()
     expect(latest([{}], at(DEADLINE, 9 * DAY))).toBeNull()
+  })
+})
+
+describe('whose word an objection waits for (spec 746 §C)', () => {
+  type Act = 'reply' | 'reject' | 'lift'
+  const REPLY_UNTIL = at(DEADLINE, 3 * DAY)
+
+  /** Five of seven said yes and one objects; the acts come an hour apart from `start` on. */
+  function played(acts: Act[], now: Date, start = DEADLINE) {
+    const replies: { id: number; repliedAt: Date }[] = []
+    const reactions: (Reaction & { replyId: number | null })[] = []
+    acts.forEach((act, index) => {
+      const moment = at(start, (index + 1) * HOUR)
+      if (act === 'reply') replies.push(reply(moment))
+      else if (act === 'lift') reactions.push({ ...withdrawn(moment), replyId: null })
+      else reactions.push({ ...rejected(moment), replyId: replies.at(-1)!.id })
+    })
+    const { round, item } = look(proposal(7, ballots(5, [{ replies, reactions }])), now)
+    const [standing] = item.standing
+    return {
+      stage: round.stage,
+      accepted: item.accepted,
+      awaits: standing === undefined ? null : awaitedBy(standing, { replies, reactions }),
+    }
+  }
+  const TWICE: Act[] = ['reply', 'reject', 'reply']
+  const REFUSED = { stage: 'finished', accepted: false, awaits: null }
+  const ACCEPTED = { stage: 'finished', accepted: true, awaits: null }
+
+  it.each<[Act[], 'author' | 'objector']>([
+    [[], 'author'],
+    [['reply'], 'objector'],
+    [['reply', 'reply'], 'objector'],
+    [['reply', 'reject'], 'author'],
+    // Example 10: the objection is still «rejected», and the word is the objector's.
+    [TWICE, 'objector'],
+    [[...TWICE, 'reject'], 'author'],
+    [[...TWICE, 'reject', 'reply'], 'objector'],
+  ])(
+    'EARS-1027/1028: after %j it is the %s, while votes come in and after them',
+    (acts, awaits) => {
+      const running = { accepted: null, awaits }
+      expect(played(acts, at(DURING, 9 * HOUR), DURING)).toEqual({ ...running, stage: 'voting' })
+      expect(played(acts, at(DEADLINE, 9 * HOUR))).toEqual({ ...running, stage: 'answering' })
+    },
+  )
+
+  it.each<[string, Act[], Date, object]>([
+    ['no reply', [], REPLY_UNTIL, REFUSED],
+    ['a reply met with silence', ['reply'], at(DEADLINE, HOUR + 2 * DAY), ACCEPTED],
+    ['a rejection and no further reply', ['reply', 'reject'], REPLY_UNTIL, REFUSED],
+    ['a further reply met with silence, example 10', TWICE, REPLY_UNTIL, REFUSED],
+    ['a second rejection', [...TWICE, 'reject'], REPLY_UNTIL, REFUSED],
+  ])('EARS-1028: time runs out after %s', (_, acts, end, result) => {
+    expect(played(acts, at(end, -MS)).stage).toBe('answering')
+    expect(played(acts, end)).toEqual(result)
+  })
+
+  it('EARS-1027: an objection lifted after the further reply waits for nobody, example 11', () => {
+    expect(played([...TWICE, 'lift'], at(DEADLINE, 9 * HOUR))).toEqual(ACCEPTED)
+    expect(played([...TWICE, 'reject', 'lift'], at(DEADLINE, 9 * HOUR))).toEqual(ACCEPTED)
+  })
+
+  it('EARS-1027: a rejection of the first reply that came after the second leaves the word to the objector', () => {
+    const standing = {
+      voteId: 1,
+      status: 'rejected' as const,
+      rejectUntil: null,
+      replyUntil: REPLY_UNTIL,
+    }
+    const replies = [{ id: 1 }, { id: 2 }]
+    const reactions = [{ kind: 'reply_rejected' as const, replyId: 1 }]
+    expect(awaitedBy(standing, { replies, reactions })).toBe('objector')
   })
 })
 

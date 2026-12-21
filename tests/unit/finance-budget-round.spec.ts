@@ -307,6 +307,14 @@ describe('what stands beside the vote', () => {
     expect(plain(voters.textContent)).toContain('Чтобы статья прошла, нужно было 2 из 3')
   })
 
+  it('EARS-1041: votes are closed while objections are answered, so that list says who voted too', () => {
+    const voted = { ...CONTENT, votes: [voteOf(1, 11, 'yes'), voteOf(2, 12, 'abstention')] }
+    show(boardOfRound(roundOf([voted, PLATFORM], { stage: 'answering' })))
+    const voters = screen.getByRole('region', { name: /^Кто голосовал: 2 из 3/ })
+    expect(plain(voters.textContent)).toContain('Вера Тестоваавтор, нет ответа')
+    expect(plain(voters.textContent)).toContain('Чтобы статья прошла, нужно 2 из 3')
+  })
+
   it('EARS-1031: the history is told from its end, and a result by time names nobody', () => {
     const history: BudgetBoardBody['history'] = [
       {

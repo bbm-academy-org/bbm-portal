@@ -260,7 +260,12 @@ describe('the board in one read (spec 746 §E)', () => {
       preview: { needed: 2, voters: [{ name: 'Анна' }, { name: 'Борис' }, { name: 'Вера' }] },
       rights: { editDraft: true, openRound: false, vote: false },
     })
-    expect(board.preview!.obstacles).toHaveLength(1)
+    expect(board.preview!.obstacles).toMatchObject([
+      {
+        short: expect.stringMatching(/^Не распределено 0,50/),
+        text: expect.stringMatching(/^Не распределено .*«Резерв».*EARS-1015/),
+      },
+    ])
     const ready = await drafted([{ categoryId: servers, amount: 100n }], {
       startsOn: '2028-01-01',
       endsOn: '2028-12-31',
@@ -394,6 +399,60 @@ describe('what this reader may do (spec 746 §E)', () => {
     await liftObjection(ANNA, objectionId, { endingAccepted: true })
     expect(await rights(ANNA)).toMatchObject({ lift: [], reject: [], noVote: null })
     expect(await rights(AUTHOR)).toMatchObject({ reply: [], withdraw: false })
+  })
+})
+
+describe('whose word an objection waits for (spec 746 §C)', () => {
+  it('EARS-1027/1028: it goes with the last reply, the same in the row and in the panel', async () => {
+    const round = await objected()
+    const objectionId = answerOf(round, 'anna').id
+    /** What a reader is told of the one objection: whose word, the row, and the thread. */
+    const told = async (actor: FinanceActor) => {
+      const board = await boardOf(actor, round.budgetId)
+      const { awaits, next } = answerOf(board.round!, 'anna').objection!
+      return [awaits, board.round!.items[0].reason, next]
+    }
+    clockAt(after(DEADLINE, HOUR))
+    expect(await told(DINA)).toEqual([
+      'author',
+      'Автор может ответить до конца 11 марта.',
+      'Автор может ответить до конца 11 марта',
+    ])
+    expect((await told(AUTHOR))[2]).toBe('Вы можете ответить до конца 11 марта')
+
+    const [{ id: first }] = answerOf(await reply(round), 'anna').replies
+    const react = 'сказать, что ответ не снимает возражение, до 01:01 11 марта'
+    expect(await told(DINA)).toEqual(['objector', `Анна может ${react}.`, `Анна может ${react}`])
+    expect((await told(ANNA))[1]).toBe(`Вы можете ${react}.`)
+
+    await rejectReply(ANNA, first)
+    const add = 'дополнить ответ до конца 11 марта'
+    expect(await told(DINA)).toEqual([
+      'author',
+      `Ответ автора не снял возражение: Анна. Автор может ${add}.`,
+      `Автор может ${add}`,
+    ])
+    expect((await told(AUTHOR))[1]).toBe(`Ваш ответ не снял возражение: Анна. Вы можете ${add}.`)
+
+    const twice = await reply(round, 'вот смета')
+    const lift = 'снять возражение до конца 11 марта'
+    expect(await told(DINA)).toEqual([
+      'objector',
+      `Автор ответил ещё раз. Анна может ${lift}.`,
+      `Анна может ${lift}`,
+    ])
+    expect((await told(ANNA))[1]).toBe(`Автор ответил ещё раз. Вы можете ${lift}.`)
+    expect((await boardOf(ANNA, round.budgetId)).rights).toMatchObject({
+      lift: [objectionId],
+      reject: [],
+    })
+    // A rejection holds for the objection, so there is no second one: silence says the same.
+    const second = answerOf(twice, 'anna').replies[1].id
+    await expectRefusal(rejectReply(ANNA, second), /уже сказали/, /EARS-1027/)
+    expect((await told(DINA))[0]).toBe('objector')
+
+    clockAt(after(DEADLINE, 3 * 24 * HOUR))
+    expect(await told(DINA)).toEqual([null, '2 за из 3, но ответ автора не снял возражение.', null])
   })
 })
 

@@ -43,6 +43,19 @@ export const voteOf = (
   ...rest,
 })
 
+/** An objection that waits for `awaits`; what the server says of that is `next`. */
+export const waiting = (
+  status: 'no_reply' | 'replied' | 'rejected',
+  awaits: 'author' | 'objector' | null = status === 'replied' ? 'objector' : 'author',
+  next: string | null = null,
+): NonNullable<VoteWire['objection']> => ({
+  status,
+  awaits,
+  next,
+  replyUntil: status === 'replied' ? null : '2027-01-15T21:00:00.000Z',
+  rejectUntil: status === 'replied' ? '2027-01-05T15:00:00.000Z' : null,
+})
+
 export const itemOf = (
   categoryId: number | null,
   articleName: string,
