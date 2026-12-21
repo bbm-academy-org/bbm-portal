@@ -12,11 +12,11 @@ import { Panel } from '@/ui/panel'
 import {
   ANSWER_WORDS,
   momentText,
+  isLifted,
   replacedOf,
   saidAfter,
   standingOf,
   threadsOf,
-  untilText,
   wishesOf,
   type ItemWire,
   type Said,
@@ -120,25 +120,34 @@ function Words({
   )
 }
 
-/** What can still be said about it and until when; the days come from the read (EARS-1028). */
-function timeLeft({ item, vote }: Thread): string | null {
-  const objection = vote.objection
-  if (objection === null || !item.open) return null
-  if (objection.status === 'replied' && objection.rejectUntil !== null) {
-    return `${vote.name} может сказать, что ответ не снимает возражение, ${untilText(objection.rejectUntil)}`
+/** The last reply to earlier words of the same objection: another answer in between ends it. */
+function earlierReply({ item, vote }: Thread): VoteWire['replies'][number] | undefined {
+  const own = item.votes.filter(({ memberId, id }) => memberId === vote.memberId && id !== vote.id)
+  for (const one of own.reverse()) {
+    if (one.answer !== 'objection' || isLifted(one)) return undefined
+    if (one.replies.length > 0) return one.replies.at(-1)
   }
-  if (objection.replyUntil === null) return null
-  return `Автор может ${vote.replies.length === 0 ? 'ответить' : 'дополнить ответ'} ${untilText(objection.replyUntil)}`
+  return undefined
 }
 
 /** What the thread itself does not show: a reply that never came, or one to earlier words. */
-function missingWord({ item, vote }: Thread): string | null {
+function missingWord(thread: Thread, { memberId, isAuthor }: Reader): string | null {
+  const { item, vote } = thread
   if (vote.replies.length > 0 || vote.objection === null) return null
+  const earlier = earlierReply(thread)
+  const answered =
+    earlier !== undefined && earlier.author.id === memberId ? 'Вы отвечали' : 'Автор отвечал'
   if (vote.objection.status === 'rejected') {
-    return 'Автор отвечал на прежние слова этого возражения, и ответ его не снял. Он ниже, в «Прежних ответах».'
+    return `${answered} на прежние слова этого возражения, и ответ его не снял. Он ниже, в «Прежних ответах».`
   }
-  return item.open ? null : 'Автор на это возражение не ответил.'
+  if (earlier !== undefined) {
+    return `${answered} на прежние слова этого возражения. Ответ ниже, в «Прежних ответах», а на новые слова ответа ${item.open ? 'ещё нет' : 'не было'}.`
+  }
+  if (item.open) return null
+  return isAuthor ? 'Вы на это возражение не ответили.' : 'Автор на это возражение не ответил.'
 }
+
+type Reader = { memberId: number | null; isAuthor: boolean }
 
 function ObjectionThread(thread: Thread) {
   const { item, vote } = thread
@@ -162,8 +171,12 @@ function ObjectionThread(thread: Thread) {
   const ref = React.useRef<HTMLLIElement>(null)
   const rejectable = vote.replies.filter(({ id }) => reject.includes(id)).at(-1)
   const field = `reply-${vote.id}`
-  const left = timeLeft(thread)
-  const missing = missingWord(thread)
+  const next = vote.objection?.next ?? null
+  const { memberId } = board.rights
+  const missing = missingWord(thread, {
+    memberId,
+    isAuthor: board.budget.author.id === memberId,
+  })
 
   // Once drawn anew, the focus goes to the button of the act, or to what is left in the thread.
   const [done, setDone] = React.useState<{ action: string } | null>(null)
@@ -210,12 +223,15 @@ function ObjectionThread(thread: Thread) {
         <KpiChip tone={TONE_CHIP[tone]}>{word}</KpiChip>
       </div>
       <div>
-        <Who name={`${vote.name} возражает`} at={vote.votedAt} />
+        <Who
+          name={vote.memberId === memberId ? 'Вы возражаете' : `${vote.name} возражает`}
+          at={vote.votedAt}
+        />
         <p className={TEXT}>{vote.comment}</p>
       </div>
       <SaidAfter vote={vote} />
       {missing !== null && <p className="text-12 text-ink-2">{missing}</p>}
-      {left !== null && <p className="text-12 text-ink-2">{left}</p>}
+      {next !== null && <p className="text-12 text-ink-2">{next}</p>}
       {(canReply || canLift || rejectable !== undefined) && (
         <div className="flex flex-wrap gap-2">
           {canReply &&
@@ -302,13 +318,16 @@ function Who({ name, at }: { name: string; at: string }) {
 }
 
 function SaidLine(one: Said) {
+  const own = one.memberId === useRound().board.rights.memberId
   return (
     <li>
       <Who
         name={
           one.kind === 'reply'
-            ? `${one.name}, ответ автора`
-            : `${one.name}: ${one.kind === 'reject' ? 'ответ не снимает возражение' : 'возражение снято'}`
+            ? own
+              ? 'Ваш ответ'
+              : `${one.name}, ответ автора`
+            : `${own ? 'Вы' : one.name}: ${one.kind === 'reject' ? 'ответ не снимает возражение' : 'возражение снято'}`
         }
         at={one.at}
       />

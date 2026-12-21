@@ -27,7 +27,7 @@ export function BeforeVote({
 }) {
   const { mayEdit } = useBoard()
   const { voters, needed, settings, deadline } = preview
-  const obstacles = preview.obstacles.map(refusalText)
+  const obstacles = preview.obstacles.map(({ text }) => refusalText(text))
   return (
     <div className="grid gap-3 md:grid-cols-2 min-[90rem]:grid-cols-[minmax(0,1.1fr)_minmax(0,2fr)_minmax(0,1fr)]">
       <Panel

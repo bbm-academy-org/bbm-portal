@@ -99,10 +99,32 @@ export type StandingObjection = {
   /** Until when «Ответ не снимает возражение» is accepted; null when it is not offered. */
   rejectUntil: Date | null
   /**
-   * While it waits for the author: until when a reply still counts, as the votes stand.
-   * Null when it waits for nobody or for the objector (EARS-1028).
+   * Until when a reply still counts, as the votes stand (EARS-1028). A rejected objection
+   * can be lifted for the same time: `awaitedBy` says whose word it is. Null when it waits
+   * for nobody or for the word of `rejectUntil`.
    */
   replyUntil: Date | null
+}
+
+/**
+ * Whose word decides about an objection now; null when nobody's does (EARS-1027, 1028). A
+ * rejection holds for the objection, so a further reply after it leaves one act that
+ * answers the objection: the objector lifting it.
+ */
+export function awaitedBy(
+  { status, rejectUntil, replyUntil }: StandingObjection,
+  said: {
+    replies: readonly { id: number }[]
+    reactions: readonly { kind: string; replyId: number | null }[]
+  },
+): 'author' | 'objector' | null {
+  if (rejectUntil === null && replyUntil === null) return null
+  if (status !== 'rejected') return status === 'replied' ? 'objector' : 'author'
+  const last = said.replies.at(-1)
+  const refused = said.reactions.some(
+    ({ kind, replyId }) => kind === 'reply_rejected' && replyId === last?.id,
+  )
+  return last === undefined || refused ? 'author' : 'objector'
 }
 
 /** The answer of a voter that counts (EARS-1020); a lifted objection is an abstention. */

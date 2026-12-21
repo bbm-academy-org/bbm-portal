@@ -9,6 +9,7 @@ import {
   dayAndTime,
   dayText,
   daysLeftText,
+  turnsOf,
   type ItemWire,
 } from '../vote-view'
 
@@ -151,13 +152,19 @@ const articles = ({ length }: ItemWire[]) =>
 
 /** Whose word the result waits for, and the moment it comes even if nobody says any. */
 function AnsweringFigures(): React.ReactNode {
-  const { round } = useRound()
+  const { board, round } = useRound()
+  const owed = turnsOf(round, board.rights).reply.length > 0
   const { author, objector } = awaitedOf(round)
   const latest = round.latestResultAt === null ? null : dayAndTime(round.latestResultAt)
   return (
     <>
       {author.length > 0 && (
-        <Figure words label="Ждём ответа автора" text={articles(author)} note={names(author)} />
+        <Figure
+          words
+          label={owed ? 'Ждём вашего ответа' : 'Ждём ответа автора'}
+          text={articles(author)}
+          note={names(author)}
+        />
       )}
       {objector.length > 0 && (
         <Figure words label="Ждём возразивших" text={articles(objector)} note={names(objector)} />

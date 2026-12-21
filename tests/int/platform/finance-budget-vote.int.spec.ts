@@ -431,6 +431,8 @@ describe('the answers (spec 746 §B)', () => {
       status: 'replied',
       rejectUntil: after(DEADLINE, 47 * HOUR),
       replyUntil: null,
+      awaits: 'objector',
+      next: 'Анна может сказать, что ответ не снимает возражение, до 23:00 10 марта',
     })
   })
 
@@ -683,7 +685,13 @@ describe('objections and replies (spec 746 §C)', () => {
     expect(round).toMatchObject({ number: 2, version: 2, needed: 2, voters: first.voters })
     await expectAccessRefusal(vote(DINA, round, YES), /EARS-1043/)
     const answer = answerOf(await reply(await vote(ANNA, round, objection('дорого'))), 'anna')
-    expect(answer.objection).toEqual({ status: 'answered', rejectUntil: null, replyUntil: null })
+    expect(answer.objection).toEqual({
+      status: 'answered',
+      rejectUntil: null,
+      replyUntil: null,
+      awaits: null,
+      next: null,
+    })
     await expectRefusal(rejectReply(ANNA, answer.replies[0].id), /повторн/, /EARS-1027/)
   })
 })

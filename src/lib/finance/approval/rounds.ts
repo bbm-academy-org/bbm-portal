@@ -44,6 +44,9 @@ import { findDraftProposal, type DraftProposal } from './views'
 /** The days a deadline may be set to, and the one offered (EARS-1017). */
 export type DeadlineTerms = { earliest: string; offered: string; latest: string }
 
+/** Why a round would not open: the reason by itself, and the same with what to do about it. */
+export type RoundObstacle = { short: string; text: string }
+
 /** What opening the first round today would mean. */
 export type RoundPreview = {
   /** Who would vote today, with their roles (EARS-1043). */
@@ -54,11 +57,8 @@ export type RoundPreview = {
   settings: ApprovalSettings
   /** Null when fewer days are left in the period than the shortest term. */
   deadline: DeadlineTerms | null
-  /**
-   * Why the round would not open now, in words; empty when it would. The first sentence of
-   * each is the reason by itself, what to do about it follows.
-   */
-  obstacles: string[]
+  /** Why the round would not open now, in words; empty when it would. */
+  obstacles: RoundObstacle[]
 }
 
 const openSchema = z.strictObject({
@@ -132,7 +132,7 @@ export async function openBudgetRound(
     const { now } = await momentOf(tx, budget)
     const { opening, lines } = await readOpening(tx, budget, draft, settings, now)
     const { deadline, voters } = opening
-    const obstacles = [...opening.obstacles]
+    const obstacles = opening.obstacles.map(({ text }) => text)
     const deadlineOn = values.deadlineOn ?? deadline?.offered
     if (
       deadline !== null &&
@@ -256,34 +256,36 @@ async function readOpening(
   const voters = await eligibleVoters({ projectId: budget.projectId, day: today }, { db: tx })
   const deadline = deadlineTerms(today, budget.endsOn!, settings)
 
-  const obstacles: string[] = []
+  const obstacles: RoundObstacle[] = []
+  const refuse = (short: string, more: string) => obstacles.push({ short, text: `${short}${more}` })
   const distributed = lines.reduce((sum, line) => sum + line.amount, 0n)
   if (distributed !== draft.total) {
     const money = (value: bigint) => formatMinorUnits(value, budget.currency)
-    obstacles.push(
-      `Не распределено ${money(draft.total - distributed)}. Перенесите эту сумму в «Резерв» или ` +
+    refuse(
+      `Не распределено ${money(draft.total - distributed)}`,
+      '. Перенесите эту сумму в «Резерв» или ' +
         `уменьшите сумму бюджета до ${money(distributed)} (EARS-1015).`,
     )
   }
   if (distributed === 0n) {
-    obstacles.push('В бюджете нет ни одной строки с суммой больше нуля (EARS-1015).')
+    refuse('В бюджете нет ни одной строки с суммой больше нуля', ' (EARS-1015).')
   }
   for (const { articleName } of lines.filter(({ archived }) => archived)) {
-    obstacles.push(
-      `Статья «${articleName}» в архиве. Уберите её строку или верните статью в справочник ` +
-        '(EARS-1015).',
+    refuse(
+      `Статья «${articleName}» в архиве`,
+      '. Уберите её строку или верните статью в справочник (EARS-1015).',
     )
   }
   if (voters.length < settings.minVoters) {
-    obstacles.push(
-      `Голосовать сегодня могут: ${voters.length}, а нужно не меньше ${settings.minVoters}. ` +
-        'Роли участников в проектах назначает администратор платформы (EARS-1043).',
+    refuse(
+      `Голосовать сегодня могут: ${voters.length}, а нужно не меньше ${settings.minVoters}`,
+      '. Роли участников в проектах назначает администратор платформы (EARS-1043).',
     )
   }
   if (deadline === null) {
-    obstacles.push(
-      `До последнего дня бюджета, ${budget.endsOn}, слишком мало времени. Голосование идёт не ` +
-        `меньше дней: ${settings.minVotingDays} (EARS-1017).`,
+    refuse(
+      `До последнего дня бюджета, ${budget.endsOn}, слишком мало времени`,
+      '. Голосование идёт не ' + `меньше дней: ${settings.minVotingDays} (EARS-1017).`,
     )
   }
   const needed = votesNeeded(voters.length)

@@ -99,10 +99,10 @@ export async function getBudgetBoard(
       .innerJoin(financeBudgetProposal, eq(financeBudgetProposal.id, financeBudgetRound.proposalId))
       .where(eq(financeBudgetProposal.budgetId, budgetId))
       .orderBy(asc(financeBudgetRound.versionNumber))
-    const rounds: BudgetRoundView[] = []
-    for (const { id } of opened) rounds.push(await viewOfRound(tx, id, now))
-    const round = rounds.at(-1) ?? null
     const member = await findMemberByEmail(actor.email, { db: tx })
+    const rounds: BudgetRoundView[] = []
+    for (const { id } of opened) rounds.push(await viewOfRound(tx, id, now, member?.id ?? null))
+    const round = rounds.at(-1) ?? null
 
     return {
       asOf: now,

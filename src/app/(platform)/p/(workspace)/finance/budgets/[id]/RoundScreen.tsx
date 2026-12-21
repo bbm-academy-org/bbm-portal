@@ -56,7 +56,7 @@ export function RoundScreen({
   onFresh: (board: BudgetBoardBody) => void
 }) {
   // The amounts are frozen, so the store holds the selection alone and outlives every new read.
-  const [store] = React.useState(() => createBoardStore(openRound(round)))
+  const [store] = React.useState(() => createBoardStore(openRound(round, board.rights)))
   const { budget, spending } = board
   const shared = React.useMemo<Board>(() => {
     const standings = new Map(
@@ -110,8 +110,9 @@ export function RoundScreen({
                 <Ribbon />
                 <StandingSums />
               </div>
-              <YourTurn />
+              {round.stage !== 'voting' && <YourTurn />}
               <WholeVote line={lineInstead(board)} />
+              {round.stage === 'voting' && <YourTurn />}
             </section>
             <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-3 min-[106.25rem]:grid-cols-[minmax(0,1fr)_560px] min-[106.25rem]:grid-rows-[auto_1fr]">
               <VoteTable />
@@ -145,8 +146,10 @@ function lineInstead({ budget, rights, round }: BudgetBoardBody): string | null 
     )
   }
   // Whoever has something to do now reads that instead, in the same place.
-  const turns = round === null ? null : turnsOf(round, rights)
-  if (turns !== null && turns.reply.length + turns.judge.length > 0) return null
+  if (round?.stage === 'answering') {
+    const { reply, judge, lift } = turnsOf(round, rights)
+    if (reply.length + judge.length + lift.length > 0) return null
+  }
   return rights.noVote === null ? null : refusalText(rights.noVote)
 }
 
@@ -183,7 +186,7 @@ function RoundInfo() {
         voters={round.voters}
         ofOneProject={!round.project.isFund}
         sub="список закреплён при открытии"
-        answered={over ? new Set(answered) : null}
+        answered={round.stage === 'voting' ? null : new Set(answered)}
       >
         <p>
           Чтобы статья прошла, нужно {over && 'было '}

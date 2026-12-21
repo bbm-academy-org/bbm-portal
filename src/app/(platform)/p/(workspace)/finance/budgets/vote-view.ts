@@ -70,8 +70,12 @@ export function sumsByStanding({ items, stage }: RoundWire): (Standing & { amoun
   })).filter(({ amount }) => amount > 0n)
 }
 
-/** The frozen version as the ribbon and the treemap read it: fixed amounts, one selection. */
-export function openRound({ items, stage }: RoundWire): BoardState {
+/**
+ * The frozen version as the ribbon and the treemap read it: fixed amounts, one selection. It
+ * is the article this reader has something to do about, else the first one in trouble.
+ */
+export function openRound(round: RoundWire, rights: RightsWire): BoardState {
+  const { items, stage } = round
   const total = items.reduce((sum, { amount }) => sum + BigInt(amount), 0n)
   const board = openBoard({
     state: 'draft',
@@ -86,8 +90,10 @@ export function openRound({ items, stage }: RoundWire): BoardState {
       archived: false,
     })),
   })
-  const trouble = items.find((item) => standingOf(item, stage).tone === 'neg')
-  return trouble === undefined ? board : { ...board, selected: lineOf(trouble) }
+  const { reply, judge, lift } = turnsOf(round, rights)
+  const [turn] = [...reply, ...judge, ...lift]
+  const shown = turn?.item ?? items.find((item) => standingOf(item, stage).tone === 'neg')
+  return shown === undefined ? board : { ...board, selected: lineOf(shown) }
 }
 
 // ── the answers ──────────────────────────────────────────────────────────────
@@ -141,9 +147,8 @@ export function voterMarks(item: ItemWire, voters: readonly VoterWire[]): VoterM
 export type Thread = { item: ItemWire; vote: VoteWire }
 /** One thing said after an objection; `reject` is «Ответ не снимает возражение». */
 export type Said =
-  | { kind: 'reply'; id: number; at: string; name: string; body: string }
-  | { kind: 'reject'; id: number; at: string; name: string }
-  | { kind: 'lift'; id: number; at: string; name: string }
+  | { kind: 'reply'; id: number; at: string; memberId: number; name: string; body: string }
+  | { kind: 'reject' | 'lift'; id: number; at: string; memberId: number; name: string }
 
 const withWords = (item: ItemWire, votes: VoteWire[]): Thread[] =>
   votes.map((vote) => ({ item, vote }))
@@ -158,33 +163,38 @@ export function threadsOf({ items }: RoundWire): Thread[] {
   )
 }
 
-/** An objection the author has not answered, or whose answer was not taken. */
-const waitsForAuthor = ({ objection }: VoteWire) =>
-  objection?.status === 'no_reply' || objection?.status === 'rejected'
-
-/** The articles the answering stage waits for, by whose word it is now (EARS-1028). */
+/**
+ * The articles the answering stage waits for, by whose word it is now (EARS-1028). One with
+ * several objections may wait for both.
+ */
 export function awaitedOf({ items }: RoundWire): { author: ItemWire[]; objector: ItemWire[] } {
-  const open = items.filter((item) => item.open)
-  const author = open.filter(({ votes }) => votes.some(waitsForAuthor))
-  return { author, objector: open.filter((item) => !author.includes(item)) }
+  const waitingFor = (side: 'author' | 'objector') =>
+    items.filter(({ votes }) => votes.some(({ objection }) => objection?.awaits === side))
+  return { author: waitingFor('author'), objector: waitingFor('objector') }
 }
 
-/** What the answering stage waits for from this very reader, the first to run out first. */
-export function turnsOf(
-  round: RoundWire,
-  rights: RightsWire,
-): { reply: Thread[]; judge: Thread[] } {
-  if (round.stage !== 'answering') return { reply: [], judge: [] }
-  const threads = threadsOf(round)
-  const by = (until: (vote: VoteWire) => string | null | undefined) => (a: Thread, b: Thread) =>
-    (until(a.vote) ?? '').localeCompare(until(b.vote) ?? '')
+export type Turns = Record<'reply' | 'judge' | 'lift', Thread[]>
+
+/**
+ * What the round waits for from this very reader, the first to run out first: a reply, a word
+ * about one, or, after a rejection and a further reply, the objection lifted (EARS-1027).
+ */
+export function turnsOf(round: RoundWire, rights: RightsWire): Turns {
+  const waiting = (
+    side: 'author' | 'objector',
+    allowed: readonly number[],
+    until: 'replyUntil' | 'rejectUntil',
+  ) =>
+    threadsOf(round)
+      .filter(({ vote: { id, objection } }) => objection?.awaits === side && allowed.includes(id))
+      .sort((a, b) =>
+        (a.vote.objection![until] ?? '').localeCompare(b.vote.objection![until] ?? ''),
+      )
+  const rejected = ({ vote }: Thread) => vote.objection!.status === 'rejected'
   return {
-    reply: threads
-      .filter(({ vote }) => rights.reply.includes(vote.id) && waitsForAuthor(vote))
-      .sort(by(({ objection }) => objection?.replyUntil)),
-    judge: threads
-      .filter(({ vote }) => vote.replies.some(({ id }) => rights.reject.includes(id)))
-      .sort(by(({ objection }) => objection?.rejectUntil)),
+    reply: waiting('author', rights.reply, 'replyUntil'),
+    judge: waiting('objector', rights.lift, 'rejectUntil').filter((own) => !rejected(own)),
+    lift: waiting('objector', rights.lift, 'replyUntil').filter(rejected),
   }
 }
 
@@ -205,12 +215,13 @@ export const replacedOf = ({ items }: RoundWire) =>
     ),
   )
 
-export function saidAfter({ name, replies, reactions }: VoteWire): Said[] {
+export function saidAfter({ memberId, name, replies, reactions }: VoteWire): Said[] {
   return [
     ...replies.map(({ id, author, body, repliedAt }) => ({
       kind: 'reply' as const,
       id,
       at: repliedAt,
+      memberId: author.id,
       name: author.name,
       body,
     })),
@@ -218,6 +229,7 @@ export function saidAfter({ name, replies, reactions }: VoteWire): Said[] {
       kind: kind === 'reply_rejected' ? ('reject' as const) : ('lift' as const),
       id,
       at: reactedAt,
+      memberId,
       name,
     })),
   ].sort((a, b) => a.at.localeCompare(b.at))

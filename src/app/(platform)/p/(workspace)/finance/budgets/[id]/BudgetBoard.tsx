@@ -19,7 +19,7 @@ import {
   type BoardState,
   type BudgetWire,
 } from '../board-view'
-import { dayText } from '../vote-view'
+import { dayText, type PreviewWire } from '../vote-view'
 
 import { ArticleTable } from './ArticleTable'
 import { BeforeVote } from './BeforeVote'
@@ -128,14 +128,14 @@ function NoDraftScreen({
 function blockedBy(draft: {
   dirty: boolean
   refusedEntry: boolean
-  obstacles: readonly string[]
+  obstacles: PreviewWire['obstacles']
 }): string | null {
   if (draft.refusedEntry) return 'Чтобы открыть, исправьте отклонённый ввод'
   if (draft.dirty) return 'Чтобы открыть, сохраните черновик'
-  const [first, ...more] = draft.obstacles.map(refusalText)
+  const [first, ...more] = draft.obstacles
   if (first === undefined) return null
-  const reason = first.split(/\.(?:\s|$)/)[0]
-  return more.length === 0 ? reason! : `${reason}, и ещё причин: ${more.length}`
+  const reason = refusalText(first.short)
+  return more.length === 0 ? reason : `${reason}, и ещё причин: ${more.length}`
 }
 
 /** What to do with the ribbon now, in one line beside its title. */
@@ -465,7 +465,10 @@ function DraftBoardScreen({
                 Чтобы статья прошла, нужно {preview.needed} из {preview.voters.length} и ответ на
                 каждое возражение.
               </li>
-              <li>Суммы больше нельзя будет менять. До итога голосование можно отозвать.</li>
+              <li>
+                Суммы больше нельзя будет менять. До итога голосование можно отозвать, но открыть по
+                этому бюджету новое голосование после этого пока нельзя.
+              </li>
               <li>Статьи без суммы на голосование не выносятся.</li>
             </ul>
           </DaySheet>

@@ -22,7 +22,7 @@ export function VotersPanel({
 }: {
   voters: readonly VoterWire[]
   ofOneProject: boolean
-  /** Once it is over: whoever gave an answer. Only they «voted». */
+  /** Once votes are closed: whoever gave an answer. Only they «voted». */
   answered?: ReadonlySet<number> | null
   sub: string
   children?: React.ReactNode

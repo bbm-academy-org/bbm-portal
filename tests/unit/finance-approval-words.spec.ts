@@ -217,6 +217,9 @@ describe('where an article stands while the round runs (spec 746 «States»)', (
     expect(refusedReply({ awaits: 'objector', byReader: true })).toBe(
       'Автор ответил ещё раз. Вы можете снять возражение до конца 11 марта.',
     )
+    expect(refusedReply({ awaits: 'objector' }, { authorReads: true })).toBe(
+      'Вы ответили ещё раз. Дина может снять возражение до конца 11 марта.',
+    )
     expect(refusedReply({ awaits: 'author' }, { authorReads: true })).toBe(
       'Ваш ответ не снял возражение: Дина. Вы можете дополнить ответ до конца 11 марта.',
     )

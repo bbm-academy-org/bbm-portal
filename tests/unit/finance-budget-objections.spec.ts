@@ -272,6 +272,9 @@ describe('objections and replies (EARS-1027)', () => {
       'Автор отвечал на прежние слова этого возражения. Ответ ниже, в «Прежних ответах», а на новые слова ответа ещё нет.',
     )
     cleanup()
+    show(boardOfRound(round(earlier, objection('no_reply')), { memberId: 5, reply: [3] }))
+    expect(says()).toContain('Вы отвечали на прежние слова этого возражения.')
+    cleanup()
     const over = roundOf(
       [
         itemOf(2, 'Платформа', '20000000', {

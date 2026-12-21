@@ -450,6 +450,13 @@ unnecessary. Not taken: share-weighted votes, tolerance thresholds, silence as c
   the objector. Votes are closed in this stage; the only acts are a reply, «Снимаю
   возражение» and «Ответ не снимает возражение». A withdrawn objection at this stage
   counts as an abstention, not as a yes.
+
+  While the round runs, the board shall say whose word each objection waits for, and until
+  when: the author's until there is a reply, the objector's after one, and the author's again
+  after a rejection. After a rejection and a further reply it waits for the objector, whose
+  only act left is «Снимаю возражение», and the board shall say that silence leaves the
+  objection standing (`agent-proposed`).
+
 - **EARS-1029.** The round shall have its result at the earliest of: every voter
   has answered every item and no objection is unanswered; the deadline has
   passed and no item needs the answering stage; the answering stage has ended for

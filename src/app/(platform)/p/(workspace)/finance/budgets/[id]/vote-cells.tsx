@@ -1,6 +1,6 @@
 'use client'
 
-import { CheckIcon } from 'lucide-react'
+import { CheckIcon, PencilLineIcon } from 'lucide-react'
 import React from 'react'
 
 import { shareText } from '@/lib/finance/approval/moves'
@@ -198,6 +198,7 @@ export function OwnAnswerCell({ item }: Cell) {
   const { board, busy, vote, typed, keepTyped, writing, setWriting } = useRound()
   const [refusal, setRefusal] = React.useState<string | null>(null)
   const group = React.useRef<HTMLDivElement>(null)
+  const noteId = React.useId()
   const { lineId, articleName } = item
   const mine = currentVote(item, board.rights.memberId)
   const lifted = mine !== null && isLifted(mine)
@@ -224,6 +225,7 @@ export function OwnAnswerCell({ item }: Cell) {
     ;(buttonOf(answer) ?? name)?.focus()
   }
   const field = `${lineId}-${form}`
+  const submit = form === 'objection' ? 'Возразить' : 'Отправить'
   return (
     <div className="@container/own flex flex-col gap-2 pt-0.5">
       <div
@@ -235,6 +237,8 @@ export function OwnAnswerCell({ item }: Cell) {
         {board.rights.vote &&
           ANSWERS.map((answer) => {
             const on = mine?.answer === answer && !lifted
+            // Its form is open and nothing is recorded: marked, and not as an answer is.
+            const choosing = form === answer && !on
             return (
               <Button
                 key={answer}
@@ -244,6 +248,8 @@ export function OwnAnswerCell({ item }: Cell) {
                 aria-label={ANSWER_WORDS[answer]}
                 aria-pressed={on}
                 aria-expanded={needsWords(answer) ? form === answer : undefined}
+                aria-describedby={form === answer ? noteId : undefined}
+                data-choosing={choosing || undefined}
                 aria-disabled={busy || undefined}
                 onClick={() => {
                   if (!busy) void choose(answer)
@@ -253,9 +259,11 @@ export function OwnAnswerCell({ item }: Cell) {
                   'border-line-strong bg-panel px-2 font-normal text-ink-1 max-md:h-11 dark:border-line-strong dark:bg-panel',
                   on &&
                     'border-brand bg-brand-soft font-semibold hover:bg-brand-soft dark:border-brand dark:bg-brand-soft',
+                  choosing && 'border-dashed border-ink-2 font-semibold dark:border-ink-2',
                 )}
               >
                 {on && <CheckIcon aria-hidden className="text-brand" />}
+                {choosing && <PencilLineIcon aria-hidden className="text-ink-2" />}
                 {SHORT[answer] ?? ANSWER_WORDS[answer]}
               </Button>
             )
@@ -277,7 +285,14 @@ export function OwnAnswerCell({ item }: Cell) {
           key={field}
           label={WORDS[form].label(articleName)}
           missing={WORDS[form].missing}
-          submit={form === 'objection' ? 'Возразить' : 'Отправить'}
+          note={
+            <span id={noteId}>
+              {mine === null || lifted
+                ? `Ответ ещё не записан. Он запишется, когда вы нажмёте «${submit}».`
+                : `Новый ответ ещё не записан. Он заменит прежний, когда вы нажмёте «${submit}».`}
+            </span>
+          }
+          submit={submit}
           busyText="Отправляем…"
           first={typed.get(field) ?? (mine?.answer === form ? (mine.comment ?? '') : '')}
           keep={(text) => {

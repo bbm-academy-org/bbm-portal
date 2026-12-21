@@ -36,6 +36,7 @@ import { FinanceRefusal } from '../core/errors'
 import { lineKey } from './facts'
 import { assertNotClosed, lockBudget, momentOf } from './locks'
 import {
+  awaitedBy,
   votesNeeded,
   type BudgetResult,
   type ItemResult,
@@ -44,7 +45,7 @@ import {
 } from './result'
 import type { ApprovalSettings } from './settings'
 import { evaluateStored } from './views'
-import { itemReason } from './words'
+import { itemReason, objectionStep } from './words'
 
 type Named = { id: number; name: string }
 
@@ -59,7 +60,14 @@ export type BudgetVoteView = {
   /** The last answer of this voter to this item, the one that counts (EARS-1020). */
   current: boolean
   /** Where the objection stands; null for another answer and for one replaced or lifted. */
-  objection: Omit<StandingObjection, 'voteId'> | null
+  objection:
+    | (Omit<StandingObjection, 'voteId'> & {
+        /** Whose word decides about it now; null when nobody's does. */
+        awaits: ReturnType<typeof awaitedBy>
+        /** What they may do and until when, said to this reader. */
+        next: string | null
+      })
+    | null
   replies: { id: number; author: Named; body: string; repliedAt: Date }[]
   /** «Снимаю возражение» and «Ответ не снимает возражение». */
   reactions: { id: number; kind: FinanceReactionKind; replyId: number | null; reactedAt: Date }[]
@@ -199,11 +207,15 @@ function resultOf(budget: BudgetResult, roundId: number): RoundResult {
 
 // ── the view ─────────────────────────────────────────────────────────────────
 
-/** The round at the moment and inside the transaction of the caller. */
+/**
+ * The round at the moment and inside the transaction of the caller. `readerId` is the member
+ * the words are for: they are addressed about their own acts.
+ */
 export async function viewOfRound(
   tx: PlatformTx,
   roundId: number,
   now: Date,
+  readerId: number | null = null,
 ): Promise<BudgetRoundView> {
   const found = await findRound(tx, roundId)
   if (found === null) throw new Error(`Round #${roundId} was written and cannot be read.`)
@@ -233,11 +245,25 @@ export async function viewOfRound(
   ])
   const memberOf = new Map(voters.map((voter) => [voter.id, voter.memberId]))
 
+  const authorReads = readerId !== null && budget.authorMemberId === readerId
+  const objectionOf = (objection: StandingObjection) => {
+    const { vote, replies, reactions } = votes.find((one) => one.vote.id === objection.voteId)!
+    const memberId = memberOf.get(vote.voterId)!
+    return {
+      ...objection,
+      objector: name(memberId),
+      byReader: memberId === readerId,
+      awaits: awaitedBy(objection, { replies, reactions }),
+      replied: replies.length > 0,
+    }
+  }
+
   const voteViews = (lineId: number, { answers, standing }: ItemResult): BudgetVoteView[] => {
     const own = votes.filter(({ vote }) => vote.lineId === lineId)
     return own.map(({ vote, replies, reactions }) => {
       const memberId = memberOf.get(vote.voterId)!
-      const objection = standing.find((one) => one.voteId === vote.id)
+      const found = standing.find((one) => one.voteId === vote.id)
+      const objection = found === undefined ? null : objectionOf(found)
       return {
         id: vote.id,
         memberId,
@@ -247,12 +273,14 @@ export async function viewOfRound(
         votedAt: vote.votedAt,
         current: answers.some(({ voteId }) => voteId === vote.id),
         objection:
-          objection === undefined
+          objection === null
             ? null
             : {
                 status: objection.status,
                 rejectUntil: objection.rejectUntil,
                 replyUntil: objection.replyUntil,
+                awaits: objection.awaits,
+                next: objectionStep(objection, authorReads),
               },
         replies: replies.map(({ id, authorMemberId, body, repliedAt }) => ({
           id,
@@ -271,13 +299,8 @@ export async function viewOfRound(
   }
 
   const { deadlineMoves, withdrawnBy } = await readAuthorActs(tx, round)
-  const reasonOf = (item: ItemResult) => {
-    const standing = item.standing.map((objection) => {
-      const { voterId } = item.answers.find(({ voteId }) => voteId === objection.voteId)!
-      return { ...objection, objector: name(memberOf.get(voterId)!) }
-    })
-    return itemReason({ ...item, standing }, result.stage)
-  }
+  const reasonOf = (item: ItemResult) =>
+    itemReason({ ...item, standing: item.standing.map(objectionOf), authorReads }, result.stage)
 
   return {
     id: round.id,

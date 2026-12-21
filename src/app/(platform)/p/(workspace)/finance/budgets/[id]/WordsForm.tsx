@@ -7,7 +7,15 @@ import { z } from 'zod'
 
 import { Alert, AlertDescription } from '@/ui/alert'
 import { Button } from '@/ui/button'
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/ui/form'
+import {
+  Form,
+  FormControl,
+  FormDescription,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from '@/ui/form'
 import { Textarea } from '@/ui/textarea'
 
 /**
@@ -16,6 +24,7 @@ import { Textarea } from '@/ui/textarea'
  */
 export function WordsForm({
   label,
+  note,
   missing,
   submit,
   busyText,
@@ -25,6 +34,8 @@ export function WordsForm({
   onCancel,
 }: {
   label: string
+  /** What is to be known before it is sent. */
+  note?: React.ReactNode
   /** What an empty field says. */
   missing: string
   submit: string
@@ -80,6 +91,9 @@ export function WordsForm({
                   className="max-h-60 text-13 text-ink-1 md:text-13"
                 />
               </FormControl>
+              {note !== undefined && (
+                <FormDescription className="text-12 text-ink-2">{note}</FormDescription>
+              )}
               <FormMessage className="text-12" />
             </FormItem>
           )}
