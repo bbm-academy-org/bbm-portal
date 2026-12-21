@@ -106,7 +106,7 @@ describe('where an article stands while the round runs (spec 746 «States»)', (
       standing: [standing({ status: 'replied', rejectUntil: new Date('2027-03-10T12:40:00Z') })],
     })
     expect(itemReason(replied, 'voting')).toBe(
-      'Автор ответил. До 15:40 10 марта можно сказать, что ответ не снимает возражение: Дина.',
+      'До 15:40 10 марта можно сказать, что ответ не снимает возражение: Дина.',
     )
     const refused = item({ state: 'objection', standing: [standing({ status: 'rejected' })] })
     expect(itemReason(refused, 'answering')).toBe('Ответ автора не снял возражение: Дина.')

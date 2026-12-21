@@ -78,7 +78,7 @@ export function itemReason(item: Item, stage: RoundResult['stage']): string {
   if (replied !== undefined) {
     return replied.rejectUntil === null
       ? 'Автор ответил на возражение.'
-      : `Автор ответил. ${capital(untilWords(replied.rejectUntil))} можно сказать, что ответ ` +
+      : `${capital(untilWords(replied.rejectUntil))} можно сказать, что ответ ` +
           `не снимает возражение: ${replied.objector}.`
   }
   if (missing > 0) return `Не хватает голосов: ${missing}.`

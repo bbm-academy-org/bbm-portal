@@ -56,6 +56,7 @@ export const ArticleCell = React.memo(function ArticleCell({ line }: { line: Lin
       <div className="min-w-0 flex-1">
         <Button
           variant="link"
+          data-article
           aria-pressed={selected}
           onClick={() => send({ type: 'select', place: line })}
           className="block h-auto max-w-full rounded-sm px-0 py-1.5 text-left text-13 leading-5 font-medium break-words whitespace-normal text-ink-1 active:text-brand max-md:text-14"
