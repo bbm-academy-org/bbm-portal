@@ -30,19 +30,19 @@ const RIGHT = 'text-right [&>div]:justify-end'
 const ARTICLE: ColumnDef<ItemWire> = {
   id: 'article',
   header: 'Статья',
-  size: 190,
+  size: 194,
   cell: ({ row }) => <VoteArticleCell item={row.original} />,
 }
 const WHO: ColumnDef<ItemWire> = {
   id: 'who',
   header: 'Кто как ответил',
-  size: 240,
+  size: 236,
   cell: ({ row }) => <WhoCell item={row.original} />,
 }
 const OWN: ColumnDef<ItemWire> = {
   id: 'own',
   header: 'Ваш ответ',
-  size: 300,
+  size: 286,
   cell: ({ row }) => <OwnAnswerCell item={row.original} />,
 }
 const RUNNING: ColumnDef<ItemWire>[] = [
@@ -50,7 +50,7 @@ const RUNNING: ColumnDef<ItemWire>[] = [
   {
     id: 'amount',
     header: 'Сумма',
-    size: 110,
+    size: 102,
     meta: { className: RIGHT },
     cell: ({ row }) => <AmountCell item={row.original} />,
   },
@@ -58,13 +58,13 @@ const RUNNING: ColumnDef<ItemWire>[] = [
   {
     id: 'count',
     header: 'Голоса',
-    size: 120,
+    size: 108,
     cell: ({ row }) => <CountCell item={row.original} />,
   },
   {
     id: 'state',
     header: 'Состояние',
-    size: 190,
+    size: 212,
     cell: ({ row }) => <StateCell item={row.original} />,
   },
 ]

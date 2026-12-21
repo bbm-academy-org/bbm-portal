@@ -75,7 +75,7 @@ export function AmountCell({ item, project = false }: Cell & { project?: boolean
   const amount = BigInt(item.amount)
   if (project) {
     return (
-      <div className="leading-8 text-ink-2 tabular-nums">
+      <div className="leading-8 text-ink-2 tabular-nums @max-[71.875rem]/votes:py-1.5 @max-[71.875rem]/votes:leading-5">
         <CardLabel>Было в проекте</CardLabel>
         {money.text(amount)}
       </div>
@@ -121,7 +121,7 @@ const RING = {
 export function WhoCell({ item }: Cell) {
   const { round } = useRound()
   return (
-    <ul aria-label="Кто как ответил" className="flex flex-wrap gap-x-1.5 gap-y-1">
+    <ul aria-label="Кто как ответил" className="flex flex-wrap gap-x-1.5 gap-y-1 pt-[3px]">
       {voterMarks(item, round.voters).map(({ memberId, name, initials, kind }) => {
         const { sign, word, tone } = MARKS[kind]
         return (
@@ -154,7 +154,7 @@ export function WhoCell({ item }: Cell) {
 export function CountCell({ item: { yes, voters, needed } }: Cell) {
   const share = (votes: number) => `${voters === 0 ? 0 : (100 * votes) / voters}%`
   return (
-    <div className="max-w-40 py-1 tabular-nums">
+    <div className="max-w-40 pt-1.5 pb-1 tabular-nums">
       <span className="text-ink-2">
         <span className="font-semibold text-ink-1">{yes}</span> за из {voters}
         <span className="sr-only">, нужно {needed}</span>
@@ -180,7 +180,7 @@ export function StateCell({ item }: Cell) {
   const { round } = useRound()
   const { word, tone } = standingOf(item, round.stage)
   return (
-    <div className="py-1">
+    <div className="pt-1.5 pb-1">
       <KpiChip tone={TONE_CHIP[tone]}>{word}</KpiChip>
       <p className="mt-1 text-12 break-words text-ink-2">{refusalText(item.reason)}</p>
     </div>
@@ -222,7 +222,7 @@ export function OwnAnswerCell({ item }: Cell) {
   }
   const field = `${lineId}-${form}`
   return (
-    <div className="@container/own flex flex-col gap-2">
+    <div className="@container/own flex flex-col gap-2 pt-0.5">
       <div
         ref={group}
         role="group"

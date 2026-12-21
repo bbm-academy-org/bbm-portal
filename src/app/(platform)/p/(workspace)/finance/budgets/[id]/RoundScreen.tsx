@@ -162,6 +162,7 @@ function RoundInfo() {
   const { settings, earlierSettings, history, money } = board
   // The kept times matter while the proposal can still go on.
   const running = round.stage === 'voting' || round.stage === 'answering'
+  const over = !running
   const open = running || (round.stage === 'finished' && (money?.notAgreed ?? '0') !== '0')
   return (
     <div className="grid min-w-0 items-start gap-3 md:grid-cols-2 min-[90rem]:grid-cols-3">
@@ -169,10 +170,11 @@ function RoundInfo() {
         voters={round.voters}
         ofOneProject={!round.project.isFund}
         sub="список закреплён при открытии"
+        over={over}
       >
         <p>
-          Чтобы статья прошла, нужно {round.needed} из {round.voters.length} и ответ на каждое
-          возражение.
+          Чтобы статья прошла, нужно {over && 'было '}
+          {round.needed} из {round.voters.length} и ответ на каждое возражение.
         </p>
       </VotersPanel>
       <TimesPanel

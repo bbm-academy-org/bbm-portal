@@ -252,6 +252,12 @@ describe('what stands beside the vote', () => {
     expect(plain(voters.textContent)).toContain('Борис Образцовинвестор')
   })
 
+  it('EARS-1041: once it is over the list says who voted, not who votes', () => {
+    show(boardOfRound(roundOf(ITEMS, { stage: 'finished' })))
+    const voters = screen.getByRole('region', { name: 'Кто голосовал: 3' })
+    expect(plain(voters.textContent)).toContain('Чтобы статья прошла, нужно было 2 из 3')
+  })
+
   it('EARS-1031: the history is told from its end, and a result by time names nobody', () => {
     const history: BudgetBoardBody['history'] = [
       {

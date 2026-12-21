@@ -61,7 +61,7 @@ export function Figure({
 
 /** The row the figures of a draft, a vote and a result stand in. */
 export const FIGURES =
-  'grid grid-cols-2 items-end gap-3 md:flex md:flex-wrap md:gap-x-8 min-[106.25rem]:gap-x-12'
+  'grid grid-cols-2 items-start gap-3 md:flex md:flex-wrap md:items-end md:gap-x-8 min-[106.25rem]:gap-x-12'
 
 /** One of the two figures that a move between the articles and «Не распределено» changes. */
 function LiveFigure({

@@ -10,15 +10,21 @@ export function VotersPanel({
   voters,
   ofOneProject,
   sub,
+  over = false,
   children,
 }: {
   voters: readonly VoterWire[]
   ofOneProject: boolean
+  over?: boolean
   sub: string
   children?: React.ReactNode
 }) {
   return (
-    <Panel title={`Кто голосует: ${voters.length}`} titleId="budget-voters" sub={sub}>
+    <Panel
+      title={`${over ? 'Кто голосовал' : 'Кто голосует'}: ${voters.length}`}
+      titleId="budget-voters"
+      sub={sub}
+    >
       {voters.length > 0 && (
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(168px,1fr))] gap-x-4 gap-y-3">
           {voters.map(({ memberId, name, roles }) => (

@@ -175,11 +175,12 @@ const Segment = React.memo(function Segment({ place }: { place: Place }) {
   )
 })
 
-/** The numbers of the segments too narrow for one. Their line is always there: an article
- *  turned into a sliver by a drag must not push the table. */
+/** The numbers of the segments too narrow for one. Their line is always there in a draft: an
+ *  article turned into a sliver by a drag must not push the table. Amounts that nobody moves
+ *  need it only where there is a number in it. */
 function Slivers({ bar }: { bar: React.RefObject<HTMLDivElement | null> }) {
   const shared = useBoard()
-  const { lines, nameOf, numberOf } = shared
+  const { lines, mayEdit, nameOf, numberOf } = shared
   const board = useBoardState((state) => state.board)
   const selected = useBoardState((state) => state.selected)
   const [width, setWidth] = React.useState(0)
@@ -193,6 +194,7 @@ function Slivers({ bar }: { bar: React.RefObject<HTMLDivElement | null> }) {
   // is written here and nowhere else, for a drag and for the settled board alike.
   const put = (amounts: DraftBoard) => {
     const marks = new Map(sliverMarks(amounts, width).map((mark) => [mark.place, mark]))
+    ref.current?.toggleAttribute('data-marks', marks.size > 0)
     const leaders = ref.current?.querySelectorAll('line') ?? []
     const numbers = ref.current?.querySelectorAll('span') ?? []
     for (const [index, line] of lines.entries()) {
@@ -212,7 +214,10 @@ function Slivers({ bar }: { bar: React.RefObject<HTMLDivElement | null> }) {
     <div
       ref={ref}
       aria-hidden
-      className="relative mt-0.5 h-[22px] text-11 leading-4 text-ink-2 tabular-nums contain-layout contain-size"
+      className={cn(
+        'relative mt-0.5 h-[22px] text-11 leading-4 text-ink-2 tabular-nums contain-layout contain-size',
+        !mayEdit && 'md:not-data-marks:h-1.5',
+      )}
     >
       <svg className="absolute inset-x-0 top-0 h-1.5 w-full overflow-visible stroke-ink-3">
         {lines.map((line) => (
