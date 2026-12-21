@@ -27,6 +27,7 @@ const standing = (more: Partial<Item['standing'][number]>): Item['standing'][num
   replyUntil: null,
   objector: 'Дина',
   byReader: false,
+  replyByReader: false,
   awaits: null,
   replied: false,
   ...more,
@@ -217,10 +218,10 @@ describe('where an article stands while the round runs (spec 746 «States»)', (
     expect(refusedReply({ awaits: 'objector', byReader: true })).toBe(
       'Автор ответил ещё раз. Вы можете снять возражение до конца 11 марта.',
     )
-    expect(refusedReply({ awaits: 'objector' }, { authorReads: true })).toBe(
+    expect(refusedReply({ awaits: 'objector', replyByReader: true }, { authorReads: true })).toBe(
       'Вы ответили ещё раз. Дина может снять возражение до конца 11 марта.',
     )
-    expect(refusedReply({ awaits: 'author' }, { authorReads: true })).toBe(
+    expect(refusedReply({ awaits: 'author', replyByReader: true }, { authorReads: true })).toBe(
       'Ваш ответ не снял возражение: Дина. Вы можете дополнить ответ до конца 11 марта.',
     )
     expect(refusedReply({ awaits: 'author', byReader: true })).toBe(
@@ -230,6 +231,33 @@ describe('where an article stands while the round runs (spec 746 «States»)', (
     expect(
       itemReason(item({ state: 'objection', standing: [open], authorReads: true }), 'voting'),
     ).toBe('Вы можете ответить до конца 11 марта.')
+  })
+
+  it('EARS-1027/1042: an author appointed later is not told that they wrote the earlier reply', () => {
+    expect(refusedReply({ awaits: 'objector' }, { authorReads: true })).toBe(
+      'Автор ответил ещё раз. Дина может снять возражение до конца 11 марта.',
+    )
+    expect(refusedReply({ awaits: 'author' }, { authorReads: true })).toBe(
+      'Ответ автора не снял возражение: Дина. Вы можете дополнить ответ до конца 11 марта.',
+    )
+    // Whoever wrote it is addressed about it, also when somebody else is the author now.
+    expect(refusedReply({ awaits: 'author', replyByReader: true })).toBe(
+      'Ваш ответ не снял возражение: Дина. Автор может дополнить ответ до конца 11 марта.',
+    )
+    // Two objections, and only one of the replies is the reader's.
+    const mixed = ['Дина', 'Егор'].map((objector, index) =>
+      standing({
+        status: 'rejected',
+        awaits: 'objector',
+        replied: true,
+        replyUntil,
+        objector,
+        replyByReader: index === 0,
+      }),
+    )
+    expect(
+      itemReason(item({ state: 'objection', standing: mixed, authorReads: true }), 'answering'),
+    ).toBe('Автор ответил ещё раз. Снять возражение до конца 11 марта могут: Дина, Егор.')
   })
 
   it('EARS-1028: a refused article waits for nobody once the deadline has passed', () => {

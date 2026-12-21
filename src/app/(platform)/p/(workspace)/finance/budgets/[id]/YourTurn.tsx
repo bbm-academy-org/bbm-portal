@@ -6,8 +6,14 @@ import { currentVote, turnsOf, untilText, type Thread } from '../vote-view'
 
 import { useRound } from './round-context'
 
-const articles = (threads: Thread[]) =>
-  [...new Set(threads.map(({ item }) => `«${item.articleName}»`))].join(', ')
+const namesOf = (threads: Thread[]) => [
+  ...new Set(threads.map(({ item }) => `«${item.articleName}»`)),
+]
+const articles = (threads: Thread[]) => namesOf(threads).join(', ')
+const onlyLifted = (threads: Thread[]) =>
+  namesOf(threads).length === 1
+    ? `${articles(threads)} пройдёт, только если возражение снимут.`
+    : `${articles(threads)} пройдут, только если возражения снимут.`
 
 /**
  * What the round waits for from this reader (EARS-1027, 1028): the author's reply, the
@@ -25,19 +31,24 @@ export function YourTurn() {
   const [doubted] = voting ? [] : turns.lift
   const votesFirst =
     voting && rights.vote && round.items.some((item) => currentVote(item, rights.memberId) === null)
-  const refused = turns.reply.every(
-    ({ vote }) => vote.objection!.status === 'rejected' && vote.replies.length > 0,
-  )
+  const rejected = turns.reply.filter(({ vote }) => vote.objection!.status === 'rejected')
+  const allRejected = rejected.length === turns.reply.length
+  const refused = allRejected && rejected.every(({ vote }) => vote.replies.length > 0)
+  // An author appointed later owes the reply and did not write the one before it.
+  const own = rejected.every(({ vote }) => vote.replies.at(-1)?.author.id === rights.memberId)
+  const title = !refused
+    ? 'От вас ждут ответа на возражение'
+    : `${own ? 'Ваш' : 'Прежний'} ответ не снял возражение`
+  // After a rejection a reply alone is not enough: the objection has to be lifted.
+  const passes = allRejected
+    ? 'Статья пройдёт, только если возражение снимут.'
+    : `Пока возражение без ответа, статья не пройдёт.${rejected.length === 0 ? '' : ` ${onlyLifted(rejected)}`}`
   return (
     <>
       {owed !== undefined && (
         <Turn
-          title={`${refused ? 'Ваш ответ не снял возражение' : 'От вас ждут ответа на возражение'}: ${articles(turns.reply)}`}
-          detail={
-            refused
-              ? `Дополнить его можно ${untilText(owed.vote.objection!.replyUntil!)}. Статья пройдёт, только если возражение снимут.`
-              : `Ответить можно ${untilText(owed.vote.objection!.replyUntil!)}. Пока возражение без ответа, статья не пройдёт.`
-          }
+          title={`${title}: ${articles(turns.reply)}`}
+          detail={`${refused ? 'Дополнить его' : 'Ответить'} можно ${untilText(owed.vote.objection!.replyUntil!)}. ${passes}`}
           action={owed.vote.replies.length === 0 ? 'Ответить на возражение' : 'Дополнить ответ'}
           secondary={votesFirst}
           onClick={() => goTo(owed.vote.id, true)}

@@ -249,10 +249,16 @@ export async function viewOfRound(
   const objectionOf = (objection: StandingObjection) => {
     const { vote, replies, reactions } = votes.find((one) => one.vote.id === objection.voteId)!
     const memberId = memberOf.get(vote.voterId)!
+    // A rejection outlives new words, so the reply it is about may stand under the words before.
+    const lastReply = votes
+      .filter((one) => one.vote.lineId === vote.lineId && one.vote.voterId === vote.voterId)
+      .flatMap((one) => one.replies)
+      .at(-1)
     return {
       ...objection,
       objector: name(memberId),
       byReader: memberId === readerId,
+      replyByReader: lastReply !== undefined && lastReply.authorMemberId === readerId,
       awaits: awaitedBy(objection, { replies, reactions }),
       replied: replies.length > 0,
     }

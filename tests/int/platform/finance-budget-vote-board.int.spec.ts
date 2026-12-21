@@ -260,9 +260,9 @@ describe('the board in one read (spec 746 §E)', () => {
       preview: { needed: 2, voters: [{ name: 'Анна' }, { name: 'Борис' }, { name: 'Вера' }] },
       rights: { editDraft: true, openRound: false, vote: false },
     })
-    expect(board.preview!.obstacles).toMatchObject([
+    expect(board.preview!.obstacles).toEqual([
       {
-        short: expect.stringMatching(/^Не распределено 0,50/),
+        short: 'Не распределено 0,50 RUB',
         text: expect.stringMatching(/^Не распределено .*«Резерв».*EARS-1015/),
       },
     ])
@@ -450,6 +450,12 @@ describe('whose word an objection waits for (spec 746 §C)', () => {
     const second = answerOf(twice, 'anna').replies[1].id
     await expectRefusal(rejectReply(ANNA, second), /уже сказали/, /EARS-1027/)
     expect((await told(DINA))[0]).toBe('objector')
+
+    // Another author from now on: neither of those replies is theirs.
+    expect((await told(AUTHOR))[1]).toBe(`Вы ответили ещё раз. Анна может ${lift}.`)
+    await appointBudgetAuthor(ADMIN, round.budgetId, ids.dina)
+    expect((await told(DINA))[1]).toBe(`Автор ответил ещё раз. Анна может ${lift}.`)
+    expect((await told(AUTHOR))[1]).toBe(`Вы ответили ещё раз. Анна может ${lift}.`)
 
     clockAt(after(DEADLINE, 3 * 24 * HOUR))
     expect(await told(DINA)).toEqual([null, '2 за из 3, но ответ автора не снял возражение.', null])

@@ -1114,6 +1114,8 @@ describe('whose word an objection waits for (spec 746 §C)', () => {
     [['reply', 'reject'], 'author'],
     // Example 10: the objection is still «rejected», and the word is the objector's.
     [TWICE, 'objector'],
+    // The server refuses a second rejection (EARS-1027), so no round comes to these states:
+    // the rows, and those with one below, only complete the pure function.
     [[...TWICE, 'reject'], 'author'],
     [[...TWICE, 'reject', 'reply'], 'objector'],
   ])(

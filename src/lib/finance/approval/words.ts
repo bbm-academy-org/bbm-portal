@@ -40,6 +40,8 @@ type Objection = Pick<StandingObjection, 'status' | 'rejectUntil' | 'replyUntil'
   objector: string
   /** It is the reader's own. */
   byReader: boolean
+  /** The reader wrote the last reply to it. The author now may be another than the one then. */
+  replyByReader: boolean
   /** Whose word it waits for. */
   awaits: 'author' | 'objector' | null
   /** These very words have a reply; one to the words before them does not count here. */
@@ -96,7 +98,7 @@ export function itemReason(item: Item, stage: RoundResult['stage']): string {
   const [unreplied] = of('no_reply')
   if (unreplied !== undefined) return step(unreplied) ?? 'Автор не ответил на возражение.'
   const rejected = of('rejected')
-  if (rejected.length > 0) return rejectedReason(rejected, item.authorReads, step)
+  if (rejected.length > 0) return rejectedReason(rejected, step)
   // Each reply has its own time to react; the first to run out is the one to hurry for.
   const [replied] = of('replied').sort(
     (a, b) => (a.rejectUntil?.getTime() ?? 0) - (b.rejectUntil?.getTime() ?? 0),
@@ -111,22 +113,23 @@ export function itemReason(item: Item, stage: RoundResult['stage']): string {
 /** A rejected reply: the author may add to it, and after that only a lifted objection helps. */
 function rejectedReason(
   rejected: Objection[],
-  authorReads: boolean,
   step: (objection: Objection) => string | null,
 ): string {
+  const allByReader = (objections: Objection[]) =>
+    objections.every(({ replyByReader }) => replyByReader)
   const names = (objections: Objection[]) =>
     objections.map(({ objector, byReader }) => (byReader ? 'вы' : objector)).join(', ')
   const refused = rejected.filter(({ awaits }) => awaits !== 'objector')
   const [first] = refused
   if (first !== undefined) {
-    const reply = authorReads ? 'Ваш ответ' : 'Ответ автора'
+    const reply = allByReader(refused) ? 'Ваш ответ' : 'Ответ автора'
     const whose =
       refused.length === 1 && first.byReader ? 'ваше возражение' : `возражение: ${names(refused)}`
     const next = step(first)
     return `${reply} не снял ${whose}.${next === null ? '' : ` ${next}`}`
   }
   const [lifting] = rejected
-  const again = authorReads ? 'Вы ответили ещё раз.' : 'Автор ответил ещё раз.'
+  const again = allByReader(rejected) ? 'Вы ответили ещё раз.' : 'Автор ответил ещё раз.'
   return rejected.length === 1
     ? `${again} ${step(lifting)}`
     : `${again} Снять возражение ${untilWords(lifting.replyUntil!)} могут: ${names(rejected)}.`

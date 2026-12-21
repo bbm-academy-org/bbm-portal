@@ -423,6 +423,42 @@ describe('the answering stage says whose turn it is (EARS-1028)', () => {
     expect(button('Снимаю возражение')).toBeTruthy()
   })
 
+  it('EARS-1027/1042: an author appointed later is not told that the rejected reply is theirs', () => {
+    const refused = answering(objection('rejected', { replies: [REPLY], reactions: [REJECTION] }))
+    show(boardOfRound(refused, { memberId: 6, reply: [3] }))
+    expect(page()).toContain('Прежний ответ не снял возражение: «Платформа»')
+    expect(page()).toContain('Дополнить его можно до конца 15 января.')
+    expect(page()).not.toContain('Ваш ответ')
+  })
+
+  it('EARS-1027/1028: a reply alone is not said to be enough where one was rejected', () => {
+    const rejected = objection('rejected', { replies: [REPLY], reactions: [REJECTION] })
+    const other = voteOf(8, 12, 'objection', {
+      comment: 'Дорого',
+      objection: waiting('no_reply'),
+    })
+    const both = roundOf(
+      [
+        itemOf(1, 'Контент', '42000000', { state: 'objection', votes: [other] }),
+        itemOf(2, 'Платформа', '20000000', { state: 'objection', votes: [rejected] }),
+      ],
+      { stage: 'answering', latestResultAt: '2027-01-17T21:00:00.000Z' },
+    )
+    show(boardOfRound(both, { memberId: 5, reply: [3, 8] }))
+    expect(page()).toContain('От вас ждут ответа на возражение: «Контент», «Платформа»')
+    expect(page()).toContain(
+      'Пока возражение без ответа, статья не пройдёт. «Платформа» пройдёт, только если возражение снимут.',
+    )
+    cleanup()
+    // Reworded after the rejection: the new words have no reply, and the rejection stays.
+    show(boardOfRound(answering(objection('rejected')), { memberId: 5, reply: [3] }))
+    expect(page()).toContain('От вас ждут ответа на возражение: «Платформа»')
+    expect(page()).toContain(
+      'Ответить можно до конца 15 января. Статья пройдёт, только если возражение снимут.',
+    )
+    expect(page()).not.toContain('Пока возражение без ответа')
+  })
+
   it('EARS-1028: two objections to one article may wait for both sides at once', () => {
     const other = voteOf(8, 12, 'objection', {
       comment: 'Дорого',
