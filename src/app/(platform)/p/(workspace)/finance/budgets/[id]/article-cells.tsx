@@ -23,6 +23,7 @@ import {
   countedOf,
   spendingText,
   UNDISTRIBUTED,
+  type ArticleMoneyView,
   type Refused,
 } from '../board-view'
 
@@ -296,17 +297,18 @@ function Refusal({ line, refused }: { line: LineId; refused: Refused }) {
   )
 }
 
+export const isUnspent = (spending: ArticleMoneyView | null): spending is null =>
+  spending === null ||
+  (countedOf(spending) === 0n &&
+    spending.spent.status === 'known' &&
+    spending.promised.status === 'known')
+
 /** Spent and promised, and the warning that refuses nothing (EARS-1012). */
 export const SpendingCell = React.memo(function SpendingCell({ line }: { line: LineId }) {
   const { money, spendingOf } = useBoard()
   const amount = useBoardState(({ board }) => amountAt(board, line))
   const spending = spendingOf(line)
-  const nothing =
-    spending === null ||
-    (countedOf(spending) === 0n &&
-      spending.spent.status === 'known' &&
-      spending.promised.status === 'known')
-  if (nothing) return <span className="text-12 leading-8 text-ink-3">трат нет</span>
+  if (isUnspent(spending)) return <span className="text-12 leading-8 text-ink-3">трат нет</span>
   const warning = articleWarning(amount, spending)
   return (
     <div className="text-12 leading-4 text-ink-2 tabular-nums">

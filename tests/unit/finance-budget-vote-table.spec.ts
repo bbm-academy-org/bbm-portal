@@ -1,0 +1,226 @@
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { boardOfRound, itemOf, roundOf, voteOf } from '../helpers/budget-round'
+import { browserParts, GOES_ON, plain, serve, show } from '../helpers/budget-screen'
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }) }))
+
+/**
+ * The table of a vote and of its result — spec 746 EARS-1012, 1014, 1018, 1020, 1025 (issue
+ * #769). Every name and amount is invented.
+ */
+const OBJECTION = voteOf(3, 13, 'objection', {
+  comment: 'Уже оплачено',
+  objection: { status: 'no_reply', replyUntil: null, rejectUntil: null },
+})
+const CONTENT = itemOf(1, 'Контент', '42000000', {
+  state: 'majority',
+  yes: 2,
+  reason: 'Возражений нет.',
+  note: 'Шесть выпусков',
+  votes: [
+    voteOf(1, 11, 'yes'),
+    voteOf(2, 12, 'yes_with_wish', { comment: 'Снимать короче' }),
+    voteOf(9, 13, 'yes', { current: false }),
+  ],
+})
+const PLATFORM = itemOf(2, 'Платформа', '20000000', {
+  state: 'objection',
+  yes: 1,
+  objections: 1,
+  reason: 'Автору нужно ответить до 15 января.',
+  votes: [voteOf(4, 12, 'abstention'), OBJECTION],
+})
+const VOTING = roundOf([CONTENT, PLATFORM])
+const VOTER = { memberId: 11, vote: true }
+
+const text = () => plain(document.body.textContent)
+const row = (name: string) =>
+  screen
+    .getAllByRole('row')
+    .find((one) => within(one).queryByRole('button', { name: new RegExp(`^${name}$`) }) !== null)!
+const own = (name: string) => screen.getByRole('group', { name: `Ваш ответ: ${name}` })
+const answer = (article: string, name: string) => within(own(article)).getByRole('button', { name })
+const pressed = (article: string) =>
+  within(own(article))
+    .getAllByRole('button')
+    .filter((one) => one.ariaPressed === 'true')
+    .map((one) => one.ariaLabel ?? one.textContent)
+
+beforeAll(browserParts)
+beforeEach(() => {
+  vi.stubGlobal('fetch', vi.fn())
+})
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+describe('what the table says about an article', () => {
+  it('EARS-1020: the answers are named, and silence is one of them', () => {
+    show(boardOfRound(VOTING))
+    const said = within(within(row('Контент')).getByRole('list', { name: 'Кто как ответил' }))
+      .getAllByRole('listitem')
+      .map((one) => one.title)
+    expect(said).toEqual([
+      'Анна Примерова: согласен',
+      'Борис Образцов: согласен, есть пожелание',
+      'Вера Тестова: нет ответа',
+    ])
+    expect(plain(row('Платформа').textContent)).toContain('Вера Тестова: возражает')
+  })
+
+  it('EARS-1025: the count stands with the votes that are needed, the state with its reason', () => {
+    show(boardOfRound(VOTING))
+    const platform = plain(row('Платформа').textContent)
+    expect(platform).toContain('1 за из 3, нужно 2')
+    expect(platform).toContain('Есть возражениеАвтору нужно ответить до 15 января.')
+    expect(platform).toMatch(/200 000 ₽ ?32,3 %/)
+    expect(plain(row('Контент').textContent)).toContain('Шесть выпусков')
+  })
+
+  it('EARS-1012: money already spent and promised stands under the name, with its warning', () => {
+    const board = boardOfRound(VOTING)
+    board.spending.articles = [
+      {
+        categoryId: 2,
+        articleName: 'Платформа',
+        spent: { status: 'known', amount: '15000000' },
+        promised: { status: 'known', amount: '8000000' },
+      },
+    ]
+    show(board)
+    expect(plain(row('Платформа').textContent)).toContain(
+      'потрачено 150 000 ₽обещано 80 000 ₽Не хватает 30 000 ₽',
+    )
+    expect(plain(row('Контент').textContent)).not.toContain('потрачено')
+  })
+
+  it('EARS-1014: a name selects the article in every view', () => {
+    const { container } = show(boardOfRound(VOTING))
+    fireEvent.click(within(row('Контент')).getByRole('button', { name: 'Контент' }))
+    expect(container.querySelector('[data-segment="1"]')!.ariaPressed).toBe('true')
+    expect(container.querySelector('[data-cell="1"]')!.ariaPressed).toBe('true')
+  })
+
+  it('a result tells the project amount, the amount in force, the reason and both totals', () => {
+    const done = roundOf(
+      [
+        { ...CONTENT, open: false, accepted: true, reason: '2 за из 3, возражений нет.' },
+        { ...PLATFORM, open: false, accepted: false, reason: 'Автор не ответил на возражение.' },
+      ],
+      { stage: 'finished' },
+    )
+    show(boardOfRound(done, { memberId: 11 }))
+    expect(plain(row('Контент').textContent)).toContain('Согласована2 за из 3, возражений нет.')
+    const platform = plain(row('Платформа').textContent)
+    expect(platform).toMatch(/200 000 ₽.*0 ₽/)
+    expect(platform).toContain('Не согласованаАвтор не ответил на возражение.')
+    const total = screen.getAllByRole('row').at(-1)!
+    expect(plain(total.textContent)).toMatch(/^Итого.*620 000 ₽.*420 000 ₽/)
+    expect(screen.queryByRole('group', { name: /Ваш ответ/ })).toBeNull()
+  })
+})
+
+describe('the own answer to an article (EARS-1018)', () => {
+  it('EARS-1018: shows the answer that counts, and there are four to choose from', () => {
+    show(boardOfRound(VOTING, VOTER))
+    expect(
+      within(own('Контент'))
+        .getAllByRole('button')
+        .map((one) => one.ariaLabel ?? one.textContent),
+    ).toEqual(['Согласен', 'Согласен, есть пожелание', 'Возражаю', 'Воздерживаюсь'])
+    expect(pressed('Контент')).toEqual(['Согласен'])
+    expect(pressed('Платформа')).toEqual([])
+  })
+
+  it('EARS-1020: another answer is sent at once and keeps the focus', async () => {
+    const after = {
+      ...PLATFORM,
+      votes: [...PLATFORM.votes, voteOf(5, 11, 'abstention')],
+    }
+    const sent = serve(boardOfRound(roundOf([CONTENT, after]), VOTER), GOES_ON)
+    show(boardOfRound(VOTING, VOTER))
+    const abstain = answer('Платформа', 'Воздерживаюсь')
+    abstain.focus()
+    fireEvent.click(abstain)
+    await waitFor(() => expect(pressed('Платформа')).toEqual(['Воздерживаюсь']))
+    expect(sent.map(({ body }) => body)).toEqual([
+      { answers: [{ lineId: 102, answer: 'abstention' }] },
+      { answers: [{ lineId: 102, answer: 'abstention' }] },
+    ])
+    expect(document.activeElement).toBe(abstain)
+    await waitFor(() => expect(text()).toContain('Ответ записан: Платформа, воздерживаюсь'))
+  })
+
+  it('EARS-1018: an objection asks for its reason, and the round may end under the refusal', async () => {
+    // Meanwhile the time ran out: the answer column stays while there is something typed in it.
+    const over = roundOf(
+      [
+        { ...CONTENT, open: false, accepted: true },
+        { ...PLATFORM, open: false, accepted: false },
+      ],
+      { stage: 'finished' },
+    )
+    const sent = serve(boardOfRound(over, { memberId: 11 }), {
+      status: 422,
+      text: 'Срок голосования прошёл.',
+    })
+    show(boardOfRound(VOTING, VOTER))
+    fireEvent.click(answer('Платформа', 'Возражаю'))
+    const field = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Причина: Платформа' })
+    expect(document.activeElement).toBe(field)
+    fireEvent.click(screen.getByRole('button', { name: 'Возразить' }))
+    await screen.findByText('Напишите причину.')
+    expect(sent).toEqual([])
+    fireEvent.change(field, { target: { value: 'Нет расчёта' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Возразить' }))
+    await screen.findByText('Срок голосования прошёл.')
+    expect(text()).toContain('Вступило в силу')
+    expect(field.isConnected).toBe(true)
+    expect(field.value).toBe('Нет расчёта')
+    fireEvent.click(screen.getByRole('button', { name: 'Отмена' }))
+    expect(screen.queryByRole('group', { name: /Ваш ответ/ })).toBeNull()
+    expect(document.activeElement?.textContent).toBe('Платформа')
+  })
+
+  it('EARS-1018: a wish goes with a yes; a closed form keeps what was typed', async () => {
+    const sent = serve(boardOfRound(VOTING, VOTER), GOES_ON)
+    show(boardOfRound(VOTING, VOTER))
+    const wish = answer('Платформа', 'Согласен, есть пожелание')
+    fireEvent.click(wish)
+    const field = () => screen.getByRole('textbox', { name: 'Пожелание: Платформа' })
+    fireEvent.change(field(), { target: { value: 'Сверить тариф' } })
+    fireEvent.keyDown(field(), { key: 'Escape' })
+    expect(document.activeElement).toBe(wish)
+    fireEvent.click(wish)
+    expect((field() as HTMLTextAreaElement).value).toBe('Сверить тариф')
+    fireEvent.click(screen.getByRole('button', { name: 'Отправить' }))
+    await waitFor(() => expect(sent).toHaveLength(2))
+    expect(sent[1]!.body).toEqual({
+      answers: [{ lineId: 102, answer: 'yes_with_wish', comment: 'Сверить тариф' }],
+    })
+    await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull())
+    expect(document.activeElement).toBe(wish)
+  })
+
+  it('the refusal of a one-click answer stands in its row', async () => {
+    serve(boardOfRound(VOTING, VOTER), { status: 422, text: 'Статья в архиве.' })
+    show(boardOfRound(VOTING, VOTER))
+    fireEvent.click(answer('Платформа', 'Согласен'))
+    expect(await within(row('Платформа')).findByText('Статья в архиве.')).toBeTruthy()
+    expect(plain(row('Контент').textContent)).not.toContain('Статья в архиве.')
+  })
+
+  it('EARS-1027: a lifted objection is no pressed answer, and the row says what it counts as', () => {
+    const lifted = voteOf(6, 11, 'objection', {
+      comment: 'Дорого',
+      reactions: [{ id: 1, kind: 'objection_withdrawn', reactedAt: '2027-01-03T08:00:00.000Z' }],
+    } as never)
+    show(boardOfRound(roundOf([{ ...PLATFORM, votes: [lifted] }]), VOTER))
+    expect(pressed('Платформа')).toEqual([])
+    expect(plain(own('Платформа').parentElement!.textContent)).toContain('Возражение снято')
+    expect(plain(row('Платформа').textContent)).toContain('Анна Примерова: возражение снято')
+  })
+})

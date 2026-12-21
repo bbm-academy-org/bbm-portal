@@ -19,6 +19,7 @@ import {
   FILL,
   FOCUS_ON_FILL,
   LiveText,
+  ribbonFill,
   useBoard,
   useBoardState,
   useLive,
@@ -97,7 +98,8 @@ export const Ribbon = React.memo(function Ribbon() {
 })
 
 const Segment = React.memo(function Segment({ place }: { place: Place }) {
-  const { send, total, money, nameOf, numberOf, colourOf } = useBoard()
+  const shared = useBoard()
+  const { send, total, money, nameOf, numberOf } = shared
   const ref = React.useRef<HTMLButtonElement>(null)
   const amount = useBoardState(({ board }) => amountAt(board, place))
   const on = useBoardState(({ selected }) => selected === place)
@@ -122,7 +124,8 @@ const Segment = React.memo(function Segment({ place }: { place: Place }) {
     (next) => ref.current?.querySelector('[data-amount]')?.setAttribute('class', amountClass(next)),
   )
   const text = money.text(amount)
-  const share = `${shareText(amount, total)} %`
+  const state = free ? undefined : shared.standingOf?.(place)
+  const says = state === undefined ? `${shareText(amount, total)} %` : state.word
   return (
     // primitives-first-ok: a segment of the bar, sized by its amount; the kit button has its own size and padding
     <button
@@ -130,10 +133,10 @@ const Segment = React.memo(function Segment({ place }: { place: Place }) {
       type="button"
       data-segment={place}
       aria-pressed={on}
-      aria-label={`${nameOf(place)}: ${text}, ${share}`}
-      title={`${nameOf(place)}: ${text}`}
+      aria-label={`${nameOf(place)}: ${text}, ${says}`}
+      title={`${nameOf(place)}: ${text}${state === undefined ? '' : `, ${state.word}`}`}
       onClick={() => send({ type: 'select', place })}
-      style={{ ...style(width), ...(!free && colourOf(place)) }}
+      style={{ ...style(width), ...(!free && ribbonFill(shared, place)) }}
       className={cn(
         '@container relative h-full min-w-0 flex-none overflow-hidden border-r-2 border-panel text-left text-13 text-ink-1 focus-visible:z-1 md:text-14',
         free
@@ -156,13 +159,17 @@ const Segment = React.memo(function Segment({ place }: { place: Place }) {
         )}
         <span className={free ? FREE_NAME : SEGMENT_NAME}>{nameOf(place)}</span>
         <LiveText data-amount="" className={amountClass(room)} read={amountOf} />
-        <LiveText
-          className={cn(
-            'hidden text-12 tabular-nums',
-            free ? 'rounded-sm bg-panel px-1 @min-[154px]:block' : '@min-[84px]:block',
-          )}
-          read={({ state }) => `${shareText(amountAt(state.board, place), total)} %`}
-        />
+        {state === undefined ? (
+          <LiveText
+            className={cn(
+              'hidden text-12 tabular-nums',
+              free ? 'rounded-sm bg-panel px-1 @min-[154px]:block' : '@min-[84px]:block',
+            )}
+            read={(live) => `${shareText(amountAt(live.state.board, place), total)} %`}
+          />
+        ) : (
+          <span className="hidden text-12 @min-[84px]:block">{state.word}</span>
+        )}
       </span>
     </button>
   )
@@ -171,7 +178,8 @@ const Segment = React.memo(function Segment({ place }: { place: Place }) {
 /** The numbers of the segments too narrow for one. Their line is always there: an article
  *  turned into a sliver by a drag must not push the table. */
 function Slivers({ bar }: { bar: React.RefObject<HTMLDivElement | null> }) {
-  const { lines, nameOf, numberOf, colourOf } = useBoard()
+  const shared = useBoard()
+  const { lines, nameOf, numberOf } = shared
   const board = useBoardState((state) => state.board)
   const selected = useBoardState((state) => state.selected)
   const [width, setWidth] = React.useState(0)
@@ -216,7 +224,7 @@ function Slivers({ bar }: { bar: React.RefObject<HTMLDivElement | null> }) {
           key={line}
           data-sliver={line}
           title={nameOf(line)}
-          style={{ ...colourOf(line), display: 'none' }}
+          style={{ ...ribbonFill(shared, line), display: 'none' }}
           className={cn(
             'absolute top-1.5 -translate-x-1/2 rounded-[2px] bg-(--article-on) px-px text-ink-1',
             selected === line && 'font-semibold ring-2 ring-brand',

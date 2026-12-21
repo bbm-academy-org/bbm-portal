@@ -1,0 +1,289 @@
+'use client'
+
+import React from 'react'
+
+import { shareText } from '@/lib/finance/approval/moves'
+import { Alert, AlertDescription } from '@/ui/alert'
+import { Button } from '@/ui/button'
+import { KpiChip } from '@/ui/kpi-tile'
+import { cn } from '@/ui/utils'
+
+import { refusalText } from '../board-view'
+import {
+  ANSWER_WORDS,
+  ANSWERS,
+  currentVote,
+  isLifted,
+  lineOf,
+  MARKS,
+  needsWords,
+  standingOf,
+  voterMarks,
+  type Answer,
+  type ItemWire,
+  type Tone,
+} from '../vote-view'
+
+import { ArticleCell, isUnspent, SpendingCell } from './article-cells'
+import { useBoard } from './board-context'
+import { WORDS } from './ExceptSheet'
+import { useRound } from './round-context'
+import { WAITING } from './WholeVote'
+import { WordsForm } from './WordsForm'
+
+type Cell = { item: ItemWire }
+
+export const TONE_CHIP = {
+  pos: 'good',
+  warn: 'warn',
+  neg: 'bad',
+  quiet: 'neutral',
+} as const satisfies Record<Tone, React.ComponentProps<typeof KpiChip>['tone']>
+export const TONE_TEXT: Record<Tone, string> = {
+  pos: 'text-pos',
+  warn: 'text-warn',
+  neg: 'text-neg',
+  quiet: 'text-ink-2',
+}
+
+/** What a column is called, where the narrow list has no heads. */
+function CardLabel({ children }: { children: string }) {
+  return (
+    <span className="hidden text-12 font-normal text-ink-3 @max-[71.875rem]/votes:block">
+      {children}
+    </span>
+  )
+}
+
+export function VoteArticleCell({ item }: Cell) {
+  const { spendingOf } = useBoard()
+  const line = lineOf(item)
+  return (
+    <>
+      <ArticleCell line={line} />
+      {!isUnspent(spendingOf(line)) && (
+        <div className="pl-7">
+          <SpendingCell line={line} />
+        </div>
+      )}
+    </>
+  )
+}
+
+export function AmountCell({ item, project = false }: Cell & { project?: boolean }) {
+  const { money, total } = useBoard()
+  const amount = BigInt(item.amount)
+  if (project) {
+    return (
+      <div className="leading-8 text-ink-2 tabular-nums">
+        <CardLabel>Было в проекте</CardLabel>
+        {money.text(amount)}
+      </div>
+    )
+  }
+  return (
+    <div className="py-1.5 leading-5 tabular-nums">
+      <span className="font-semibold whitespace-nowrap text-ink-1">{money.text(amount)}</span>{' '}
+      <span className="block text-12 text-ink-3">{shareText(amount, total)} %</span>
+    </div>
+  )
+}
+
+export function InForceCell({ item }: Cell) {
+  const { money } = useBoard()
+  return (
+    <div className="font-semibold text-ink-1 leading-8 tabular-nums @max-[71.875rem]/votes:flex @max-[71.875rem]/votes:items-center @max-[71.875rem]/votes:gap-2">
+      <CardLabel>В силе</CardLabel>
+      {money.text(item.accepted ? BigInt(item.amount) : 0n)}
+    </div>
+  )
+}
+
+export function TotalCell({ of }: { of: 'total' | 'inForce' }) {
+  const { money } = useBoard()
+  const { board } = useRound()
+  return (
+    <span className="font-semibold text-ink-1 tabular-nums">
+      {of === 'inForce' && <CardLabel>В силе</CardLabel>}
+      {money.text(BigInt(board.money?.[of] ?? '0'))}
+    </span>
+  )
+}
+
+const RING = {
+  pos: 'border-pos bg-good-bg text-pos',
+  warn: 'border-warn bg-warn-bg text-warn',
+  neg: 'border-neg bg-bad-bg text-neg',
+  quiet: 'border-line-strong bg-raised text-ink-2',
+} satisfies Record<Tone, string>
+
+/** Every voter by initials, with the sign of the answer under them (EARS-1020). */
+export function WhoCell({ item }: Cell) {
+  const { round } = useRound()
+  return (
+    <ul aria-label="Кто как ответил" className="flex flex-wrap gap-x-1.5 gap-y-1">
+      {voterMarks(item, round.voters).map(({ memberId, name, initials, kind }) => {
+        const { sign, word, tone } = MARKS[kind]
+        return (
+          <li
+            key={memberId}
+            title={`${name}: ${word}`}
+            className="flex w-[26px] flex-col items-center text-11"
+          >
+            <span className="sr-only">{`${name}: ${word}`}</span>
+            <span
+              aria-hidden
+              className={cn(
+                'grid size-[26px] place-items-center rounded-full border font-medium',
+                kind === 'silent' ? 'border-dashed border-line-strong text-ink-3' : RING[tone],
+              )}
+            >
+              {initials}
+            </span>
+            <span aria-hidden className={cn('leading-4 font-semibold', TONE_TEXT[tone])}>
+              {sign}
+            </span>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+/** The votes for, on a bar with the mark of how many are needed (EARS-1025). */
+export function CountCell({ item: { yes, voters, needed } }: Cell) {
+  const share = (votes: number) => `${voters === 0 ? 0 : (100 * votes) / voters}%`
+  return (
+    <div className="max-w-40 py-1 tabular-nums">
+      <span className="text-ink-2">
+        <span className="font-semibold text-ink-1">{yes}</span> за из {voters}
+        <span className="sr-only">, нужно {needed}</span>
+      </span>
+      <div aria-hidden className="relative mt-1.5 h-1.5 rounded-full bg-sunken">
+        <div
+          style={{ width: share(yes) }}
+          className={cn(
+            'h-full rounded-full transition-[width] duration-200 motion-reduce:transition-none',
+            yes >= needed ? 'bg-pos' : 'bg-ink-3',
+          )}
+        />
+        <div
+          style={{ left: share(needed) }}
+          className="absolute -inset-y-[3px] w-0.5 -translate-x-1/2 bg-ink-1"
+        />
+      </div>
+    </div>
+  )
+}
+
+export function StateCell({ item }: Cell) {
+  const { round } = useRound()
+  const { word, tone } = standingOf(item, round.stage)
+  return (
+    <div className="py-1">
+      <KpiChip tone={TONE_CHIP[tone]}>{word}</KpiChip>
+      <p className="mt-1 text-12 break-words text-ink-2">{refusalText(item.reason)}</p>
+    </div>
+  )
+}
+
+/** Short enough for four in a row; the full words are the name of the button. */
+const SHORT: Partial<Record<Answer, string>> = { yes_with_wish: 'Есть пожелание' }
+
+/** The voter's own answer: one of four, two of them with words (EARS-1018, 1020). */
+export function OwnAnswerCell({ item }: Cell) {
+  const { board, busy, vote, typed, keepTyped, writing, setWriting } = useRound()
+  const [refusal, setRefusal] = React.useState<string | null>(null)
+  const group = React.useRef<HTMLDivElement>(null)
+  const { lineId, articleName } = item
+  const mine = currentVote(item, board.rights.memberId)
+  const lifted = mine !== null && isLifted(mine)
+  const form = writing.find((one) => one.lineId === lineId)?.answer ?? null
+  const buttonOf = (answer: Answer) =>
+    group.current?.querySelector<HTMLButtonElement>(`[data-answer=${answer}]`)
+  const send = (answer: Answer, comment?: string) =>
+    vote(
+      { answers: [{ lineId, answer, ...(comment !== undefined && { comment }) }] },
+      `Ответ записан: ${articleName}, ${ANSWER_WORDS[answer].toLowerCase()}`,
+    )
+  const choose = async (answer: Answer) => {
+    setRefusal(null)
+    if (needsWords(answer)) return setWriting(lineId, answer)
+    setWriting(lineId, null)
+    if (mine?.answer !== answer) setRefusal((await send(answer)) ?? null)
+  }
+  // The right went while a text was being typed: its form stays, the choice does not.
+  if (!board.rights.vote && form === null) return null
+  const close = (answer: Answer) => {
+    setWriting(lineId, null)
+    // Without the vote there is no such button any more: the name of the article is next to it.
+    const name = group.current?.closest('tr')?.querySelector<HTMLButtonElement>('button')
+    ;(buttonOf(answer) ?? name)?.focus()
+  }
+  const field = `${lineId}-${form}`
+  return (
+    <div className="@container/own flex flex-col gap-2">
+      <div
+        ref={group}
+        role="group"
+        aria-label={`Ваш ответ: ${articleName}`}
+        className="grid grid-cols-2 gap-1 @min-[25rem]/own:grid-cols-[repeat(4,auto)] @min-[25rem]/own:justify-start"
+      >
+        {board.rights.vote &&
+          ANSWERS.map((answer) => {
+            const on = mine?.answer === answer && !lifted
+            return (
+              <Button
+                key={answer}
+                variant="outline"
+                size="sm"
+                data-answer={answer}
+                aria-label={ANSWER_WORDS[answer]}
+                aria-pressed={on}
+                aria-expanded={needsWords(answer) ? form === answer : undefined}
+                aria-disabled={busy || undefined}
+                onClick={() => {
+                  if (!busy) void choose(answer)
+                }}
+                className={cn(
+                  WAITING,
+                  'px-2 font-normal text-ink-2 aria-expanded:bg-raised max-md:h-11',
+                  on &&
+                    'border-brand bg-brand-soft font-medium text-ink-1 hover:bg-brand-soft dark:border-brand dark:bg-brand-soft',
+                )}
+              >
+                {SHORT[answer] ?? ANSWER_WORDS[answer]}
+              </Button>
+            )
+          })}
+      </div>
+      {form === null && lifted && (
+        <p className="text-12 text-ink-2">Возражение снято и считается как «Воздерживаюсь».</p>
+      )}
+      {form === null && !lifted && mine !== null && mine.comment !== null && (
+        <p className="text-12 break-words whitespace-pre-line text-ink-2">{mine.comment}</p>
+      )}
+      {refusal !== null && (
+        <Alert variant="destructive">
+          <AlertDescription>{refusal}</AlertDescription>
+        </Alert>
+      )}
+      {form !== null && needsWords(form) && (
+        <WordsForm
+          key={field}
+          label={`${WORDS[form].label}: ${articleName}`}
+          missing={WORDS[form].missing}
+          submit={form === 'objection' ? 'Возразить' : 'Отправить'}
+          busyText="Отправляем…"
+          first={typed.get(field) ?? (mine?.answer === form ? (mine.comment ?? '') : '')}
+          keep={(text) => {
+            keepTyped(field, text)
+            if (text === null) close(form)
+          }}
+          onSubmit={(comment) => send(form, comment)}
+          onCancel={() => close(form)}
+        />
+      )}
+    </div>
+  )
+}

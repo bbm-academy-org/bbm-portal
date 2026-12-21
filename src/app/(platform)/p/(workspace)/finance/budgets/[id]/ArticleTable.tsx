@@ -85,7 +85,7 @@ const TABLE = cn(
 )
 
 /** The row of the selected article is known by its pressed name, so no selection draws the table. */
-const ROW = cn(
+export const ROW = cn(
   'group/line border-line hover:bg-raised',
   'has-[button[aria-pressed=true]]:bg-brand-soft has-[button[aria-pressed=true]]:[&_.text-ink-3]:text-ink-2',
   'max-md:has-[button[aria-pressed=true]]:shadow-[inset_3px_0_0_var(--brand)] md:has-[button[aria-pressed=true]]:[&>td]:first:shadow-[inset_3px_0_0_var(--brand)]',

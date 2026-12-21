@@ -4,34 +4,27 @@ import React from 'react'
 import { toast } from 'sonner'
 import { CircleAlertIcon } from 'lucide-react'
 
-import { pointerStep, sliderStep, type LineId } from '@/lib/finance/approval/moves'
+import type { LineId } from '@/lib/finance/approval/moves'
 import { Alert, AlertDescription, AlertTitle } from '@/ui/alert'
 import { Button } from '@/ui/button'
-import { KpiChip } from '@/ui/kpi-tile'
 import { Toaster } from '@/ui/sonner'
 
-import { PageBody, PageHead } from '../../PageHead'
+import type { BudgetBoardBody } from '../../api/budgets/budget-contract'
+import { PageBody } from '../../PageHead'
 import {
   draftBody,
-  articleColours,
-  figureOf,
-  moneyOf,
   openBoard,
-  periodText,
-  refusalText,
-  RESERVE,
-  STATE_WORDS,
   undistributedOf,
-  UNDISTRIBUTED,
-  type ArticleMoneyView,
   type BoardState,
   type BudgetWire,
-  type SpendingWire,
 } from '../board-view'
+import { dayText } from '../vote-view'
 
 import { ArticleTable } from './ArticleTable'
+import { BeforeVote } from './BeforeVote'
 import {
   BoardContext,
+  boardOf,
   createBoardStore,
   useBoard,
   useBoardState,
@@ -40,86 +33,93 @@ import {
   type Board,
 } from './board-context'
 import { AppointAuthor, DeleteDraft } from './BudgetActs'
+import { BudgetHead, focusHeading } from './BudgetHead'
+import { DaySheet } from './DaySheet'
 import { KeyFigures } from './KeyFigures'
 import { MoveForm } from './MoveForm'
 import { MoveSideText } from './MoveLine'
 import { OutsideSpending } from './OutsideSpending'
+import { ask, BUDGETS_API, readBoard } from './requests'
 import { Ribbon } from './Ribbon'
+import { RoundScreen } from './RoundScreen'
 import { Treemap } from './Treemap'
 
 type BudgetBoardProps = {
-  budget: BudgetWire
-  spending: SpendingWire
+  /** Everything the page shows, read at one moment. */
+  board: BudgetBoardBody
   /** The articles of the directory that a line may name. */
   articles: { id: number; name: string }[]
   precision: number
-  mayEdit: boolean
   /** The active members, for whoever may appoint another author; null for everyone else. */
   appointees: { id: number; name: string }[] | null
 }
 
-/** The draft board of a budget — spec 746 §A, `design-source/finance/budget-approval/`. */
-export function BudgetBoard(props: BudgetBoardProps) {
-  const { budget, appointees } = props
-  const author = React.useRef(budget.author.id)
+/** One budget: its draft, its vote or its result — spec 746, `design-source/finance/budget-approval/`. */
+export function BudgetBoard({ board: read, ...props }: BudgetBoardProps) {
+  // An act reads the board again by itself; what the page sends later replaces that.
+  const [shown, setShown] = React.useState({ read, board: read })
+  if (shown.read !== read) setShown({ read, board: read })
+  const { board } = shown
+  const onFresh = React.useCallback(
+    (fresh: BudgetBoardBody) => setShown((now) => ({ ...now, board: fresh })),
+    [],
+  )
+  const { budget, round } = board
+  const screen = `${budget.author.id}/${budget.draft === null ? round?.id : 'draft'}`
+  const last = React.useRef(screen)
   React.useEffect(() => {
-    if (author.current === budget.author.id) return
-    author.current = budget.author.id
+    if (last.current === screen) return
+    last.current = screen
     // The new board has new buttons: the one the focus would return to is gone.
-    const heading = document.getElementById('budget-heading')
-    heading?.setAttribute('tabindex', '-1')
-    heading?.focus()
-  }, [budget.author.id])
+    focusHeading()
+  }, [screen])
+  React.useEffect(() => {
+    if (shown.board === shown.read) return
+    // An act can also take away the control it was made with, once its dialog has closed.
+    const timer = setTimeout(() => {
+      if (document.activeElement === document.body) focusHeading()
+    }, 350)
+    return () => clearTimeout(timer)
+  }, [shown])
   return (
     <>
       <Toaster position="bottom-right" richColors closeButton />
       {budget.draft !== null ? (
         // Another author is another board: what the former one has not saved goes with them.
-        <DraftBoardScreen key={budget.author.id} {...props} draft={budget.draft} />
+        <DraftBoardScreen
+          key={budget.author.id}
+          {...props}
+          board={board}
+          draft={budget.draft}
+          onFresh={onFresh}
+        />
+      ) : round !== null ? (
+        <RoundScreen key={round.id} {...props} board={board} round={round} onFresh={onFresh} />
       ) : (
-        <NoDraftScreen budget={budget} appointees={appointees} />
+        <NoDraftScreen budget={budget} appointees={props.appointees} />
       )}
     </>
   )
 }
 
-function NoDraftScreen({ budget, appointees }: Pick<BudgetBoardProps, 'budget' | 'appointees'>) {
+function NoDraftScreen({
+  budget,
+  appointees,
+}: { budget: BudgetWire } & Pick<BudgetBoardProps, 'appointees'>) {
   return (
     <section aria-labelledby="budget-heading">
-      <Head
+      <BudgetHead
         budget={budget}
         actions={
-          appointees === null || budget.state === 'closed' ? undefined : (
-            <AppointAuthor budget={budget} members={appointees} />
-          )
+          appointees === null ? undefined : <AppointAuthor budget={budget} members={appointees} />
         }
       />
       <PageBody>
         <p className="rounded-lg border border-line bg-panel px-5 py-4 text-13 text-ink-2">
-          Черновика у этого бюджета нет: его уже выносили на голосование.
+          У этого бюджета нет ни черновика, ни голосования.
         </p>
       </PageBody>
     </section>
-  )
-}
-
-function Head({ budget, actions }: { budget: BudgetWire; actions?: React.ReactNode }) {
-  return (
-    <PageHead
-      title={budget.name}
-      titleId="budget-heading"
-      back={{ href: '/p/finance/budgets', label: 'Бюджеты' }}
-      sub={
-        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <KpiChip tone="neutral">{STATE_WORDS[budget.state]}</KpiChip>
-          <span>
-            {budget.project.isFund ? 'BBM в целом' : budget.project.name},{' '}
-            {periodText(budget.startsOn, budget.endsOn)}, автор бюджета {budget.author.name}
-          </span>
-        </span>
-      }
-      actions={actions}
-    />
   )
 }
 
@@ -170,19 +170,21 @@ function RibbonHint() {
 }
 
 function DraftBoardScreen({
-  budget,
+  board: { budget, spending, preview, rights },
   draft,
-  spending,
   articles,
   precision,
-  mayEdit,
   appointees,
-}: BudgetBoardProps & { draft: NonNullable<BudgetWire['draft']> }) {
+  onFresh,
+}: BudgetBoardProps & {
+  draft: NonNullable<BudgetWire['draft']>
+  onFresh: (board: BudgetBoardBody) => void
+}) {
+  const mayEdit = rights.editDraft
   const [store] = React.useState(() => createBoardStore(openBoard(draft)))
   const { send } = store
   const [version, setVersion] = React.useState(draft.version)
   const [saved, setSaved] = React.useState(() => JSON.stringify(draftBody(openBoard(draft))))
-  const [taken, setTaken] = React.useState(spending)
   // The draft the board was opened from; another one gets fresh fields (`count`).
   const [opened, setOpened] = React.useState({ lines: draft.lines, count: 0 })
   const [busy, setBusy] = React.useState<'save' | 'reload' | null>(null)
@@ -197,6 +199,8 @@ function DraftBoardScreen({
     ) || refusedMove
   const saveButton = React.useRef<HTMLButtonElement>(null)
   const idle = busy !== null || !dirty
+  const ready = rights.openRound && !dirty && !refusedEntry && busy === null
+  const [opening, setOpening] = React.useState(false)
 
   React.useEffect(() => {
     if (!dirty) return
@@ -208,57 +212,61 @@ function DraftBoardScreen({
     setBusy('save')
     setRefusal(null)
     const sent = draftBody(store.get())
-    try {
-      const response = await fetch(`/p/finance/api/budgets/${budget.id}`, {
-        method: 'PUT',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ version, ...sent }),
-      })
-      if (!response.ok) {
-        setRefusal({
-          stale: response.status === 409,
-          message: refusalText(await response.text()) || 'Повторите попытку.',
-        })
-        return
-      }
-      const answer = (await response.json()) as { budget: BudgetWire }
-      if (answer.budget.draft !== null) setVersion(answer.budget.draft.version)
-      setSaved(JSON.stringify(sent))
-      toast.success('Черновик сохранён')
-    } catch {
+    const answer = await ask<{ budget: BudgetWire }>(`${BUDGETS_API}/${budget.id}`, 'PUT', {
+      version,
+      ...sent,
+    })
+    if (!answer.ok) {
       setRefusal({
-        stale: false,
-        message: 'Портал не ответил. Введённое осталось на экране, повторите попытку.',
+        stale: answer.status === 409,
+        message:
+          answer.status === null
+            ? 'Портал не ответил. Введённое осталось на экране, повторите попытку.'
+            : answer.message,
       })
-    } finally {
-      setBusy(null)
+      return setBusy(null)
     }
+    if (answer.body.budget.draft !== null) setVersion(answer.body.budget.draft.version)
+    setSaved(JSON.stringify(sent))
+    toast.success('Черновик сохранён')
+    // What is left to do before the vote is counted of the saved draft.
+    const fresh = await readBoard(budget.id)
+    if (fresh.ok) onFresh(fresh.body)
+    setBusy(null)
   }
 
   /** The saved draft instead of what is on the screen: only on the author's word (EARS-1011). */
   async function reload() {
     setBusy('reload')
-    try {
-      const response = await fetch(`/p/finance/api/budgets/${budget.id}`, { cache: 'no-store' })
-      if (!response.ok) throw new Error(await response.text())
-      const answer = (await response.json()) as { budget: BudgetWire; spending: SpendingWire }
-      // It was put to the vote meanwhile: there is no draft to show.
-      if (answer.budget.draft === null) return window.location.reload()
-      const fresh = openBoard(answer.budget.draft)
-      const { lines } = answer.budget.draft
+    const answer = await readBoard(budget.id)
+    setBusy(null)
+    if (!answer.ok) {
+      toast.error('Сохранённый черновик не загрузился. Повторите попытку.')
+      return
+    }
+    const next = answer.body.budget.draft
+    if (next !== null) {
+      const fresh = openBoard(next)
       send({ type: 'open', state: fresh })
-      setOpened(({ count }) => ({ lines, count: count + 1 }))
-      setVersion(answer.budget.draft.version)
+      setOpened(({ count }) => ({ lines: next.lines, count: count + 1 }))
+      setVersion(next.version)
       setSaved(JSON.stringify(draftBody(fresh)))
-      setTaken(answer.spending)
       setRefusal(null)
       // The button that was pressed goes away with the refusal.
       saveButton.current?.focus()
-    } catch {
-      toast.error('Сохранённый черновик не загрузился. Повторите попытку.')
-    } finally {
-      setBusy(null)
     }
+    // Without a draft it was put to the vote meanwhile, and the page shows that.
+    onFresh(answer.body)
+  }
+
+  async function openVote(deadlineOn: string): Promise<string | null> {
+    const answer = await ask(`${BUDGETS_API}/${budget.id}/round`, 'POST', { version, deadlineOn })
+    if (!answer.ok) return answer.message
+    toast.success(`Голосование открыто до ${dayText(deadlineOn)}`)
+    const fresh = await readBoard(budget.id)
+    if (fresh.ok) onFresh(fresh.body)
+    else window.location.reload()
+    return null
   }
 
   const order = useStoreState(store, ({ board }) => board.lines.map(({ id }) => id).join())
@@ -267,59 +275,40 @@ function DraftBoardScreen({
     () => (order === '' ? [] : order.split(',').map((id) => (id === 'reserve' ? id : Number(id)))),
     [order],
   )
-  const shared = React.useMemo<Board>(() => {
-    const names = new Map<LineId, string>([['reserve', RESERVE]])
-    for (const { categoryId, articleName } of opened.lines) {
-      if (categoryId !== null) names.set(categoryId, articleName ?? `Статья ${categoryId}`)
-    }
-    for (const { categoryId, articleName } of taken.articles) names.set(categoryId, articleName)
-    for (const { id, name } of articles) names.set(id, name)
-    const spent = new Map<LineId, ArticleMoneyView>(
-      taken.articles.map((row) => [
-        row.categoryId,
-        { spent: figureOf(row.spent), promised: figureOf(row.promised) },
-      ]),
-    )
-    const archived = new Set<LineId>(
-      opened.lines.flatMap((line) =>
-        line.archived && line.categoryId !== null ? [line.categoryId] : [],
-      ),
-    )
-    const unit = 10n ** BigInt(precision)
-    const colours = articleColours(lines)
-    return {
-      store,
-      send: store.send,
-      drag: store.drag,
-      drop: store.drop,
-      lines,
-      total,
-      mayEdit,
-      money: moneyOf(budget.currency, precision),
-      step: sliderStep(total, unit),
-      pointerStep: (pixels) => pointerStep(total, pixels, unit),
-      nameOf: (place) =>
-        place === 'undistributed' ? UNDISTRIBUTED : (names.get(place) ?? `Статья ${place}`),
-      numberOf: (place) => lines.indexOf(place as LineId) + 1 || null,
-      colourOf: (line) => {
-        const its = colours.get(line)
-        return {
-          '--article': `var(${its})`,
-          '--article-on': `var(${its}-on)`,
-          '--article-line': `var(${its}-line)`,
-          '--article-mark': `var(${its}-mark)`,
-        } as React.CSSProperties
-      },
-      archived: (line) => archived.has(line),
-      spendingOf: (line) => spent.get(line) ?? null,
-    }
-  }, [store, lines, total, mayEdit, taken, articles, opened, budget.currency, precision])
+  const shared = React.useMemo<Board>(
+    () =>
+      boardOf({
+        store,
+        lines,
+        total,
+        mayEdit,
+        currency: budget.currency,
+        precision,
+        named: [
+          ...opened.lines.flatMap(({ categoryId, articleName }) =>
+            categoryId === null || articleName === null
+              ? []
+              : [{ id: categoryId, name: articleName }],
+          ),
+          ...spending.articles.map(({ categoryId, articleName }) => ({
+            id: categoryId,
+            name: articleName,
+          })),
+          ...articles,
+        ],
+        archived: opened.lines.flatMap(({ archived, categoryId }) =>
+          archived && categoryId !== null ? [categoryId] : [],
+        ),
+        spending,
+      }),
+    [store, lines, total, mayEdit, spending, articles, opened, budget.currency, precision],
+  )
   const hasTotal = total > 0n
 
   return (
     <BoardContext.Provider value={shared}>
       <section aria-labelledby="budget-heading">
-        <Head
+        <BudgetHead
           budget={budget}
           actions={
             <>
@@ -344,14 +333,32 @@ function DraftBoardScreen({
               {mayEdit && (
                 // Not `disabled`: after each save that would drop the focus of the keyboard.
                 <Button
+                  id="save-draft"
                   ref={saveButton}
+                  variant="outline"
                   aria-disabled={idle || undefined}
-                  className="aria-disabled:cursor-default aria-disabled:opacity-50 aria-disabled:hover:bg-primary"
+                  className="aria-disabled:cursor-default aria-disabled:opacity-50 aria-disabled:hover:bg-background"
                   onClick={() => {
                     if (!idle) void save()
                   }}
                 >
                   {busy === 'save' ? 'Сохраняем…' : 'Сохранить черновик'}
+                </Button>
+              )}
+              {mayEdit && preview !== null && (
+                // Pressed too early it leads to what is left to do instead of doing nothing.
+                <Button
+                  aria-describedby={ready ? undefined : 'budget-before-vote'}
+                  aria-disabled={!ready || undefined}
+                  className="aria-disabled:opacity-50 aria-disabled:hover:bg-primary"
+                  onClick={() => {
+                    if (ready) return setOpening(true)
+                    const todo = document.getElementById('before-vote')
+                    todo?.scrollIntoView({ block: 'center' })
+                    todo?.focus({ preventScroll: true })
+                  }}
+                >
+                  Открыть голосование
                 </Button>
               )}
             </>
@@ -388,7 +395,7 @@ function DraftBoardScreen({
             aria-labelledby="budget-ribbon"
             className="flex flex-col gap-3.5 rounded-lg border border-line bg-panel px-3.5 pt-3.5 pb-4 md:px-5 md:pt-4 md:pb-5"
           >
-            <KeyFigures key={`figures-${opened.count}`} overallRest={taken.overallRest} />
+            <KeyFigures key={`figures-${opened.count}`} overallRest={spending.overallRest} />
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
               <h2 id="budget-ribbon" className="text-14 font-semibold text-ink-1">
                 Весь бюджет
@@ -404,10 +411,43 @@ function DraftBoardScreen({
             <ArticleTable key={opened.count} articles={articles} />
             <div className="flex min-w-0 flex-col gap-3">
               <Treemap />
-              <OutsideSpending spending={taken} articles={articles} />
+              <OutsideSpending spending={spending} articles={articles} />
             </div>
           </div>
+          {preview !== null && (
+            <BeforeVote
+              preview={preview}
+              ofOneProject={!budget.project.isFund}
+              unsaved={dirty || refusedEntry}
+            />
+          )}
         </PageBody>
+        {preview !== null && preview.deadline !== null && (
+          <DaySheet
+            open={opening}
+            onOpenChange={setOpening}
+            title="Открыть голосование"
+            description={`«${budget.name}», ${shared.money.text(total)}`}
+            submit="Открыть голосование"
+            busyText="Открываем…"
+            bounds={preview.deadline}
+            first={preview.deadline.offered}
+            onSubmit={openVote}
+          >
+            <ul className="flex list-disc flex-col gap-1.5 pl-4 text-13 text-ink-2 marker:text-ink-3">
+              <li>
+                Голосуют: {preview.voters.map(({ name }) => name).join(', ')}. Этот список
+                закрепится.
+              </li>
+              <li>
+                Чтобы статья прошла, нужно {preview.needed} из {preview.voters.length} и ответ на
+                каждое возражение.
+              </li>
+              <li>Суммы больше нельзя будет менять. До итога голосование можно отозвать.</li>
+              <li>Статьи без суммы на голосование не выносятся.</li>
+            </ul>
+          </DaySheet>
+        )}
       </section>
     </BoardContext.Provider>
   )

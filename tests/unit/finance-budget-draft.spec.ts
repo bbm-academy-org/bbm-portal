@@ -17,9 +17,7 @@ const FUNCTIONS = [
   'saveBudgetDraft',
   'deleteBudgetDraft',
   'appointBudgetAuthor',
-  'getVotedBudget',
   'listVotedBudgets',
-  'getBudgetSpending',
   'openBudgetRound',
   'moveRoundDeadline',
   'withdrawBudgetRound',
@@ -32,7 +30,7 @@ const FUNCTIONS = [
 ] as const
 
 /** Parts of the board that no page may read on their own, at another moment than the rest. */
-const PARTS = ['getRoundPreview', 'getBudgetRound'] as const
+const PARTS = ['getVotedBudget', 'getBudgetSpending', 'getRoundPreview', 'getBudgetRound'] as const
 
 /** The address a file of the app directory serves, without its route groups. */
 const addressOf = (path: string) =>
