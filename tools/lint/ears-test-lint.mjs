@@ -205,9 +205,9 @@ const DEFERRALS_BY_ISSUE = {
       'spec 746 — the vote and its result on the board. The list is EMPTY because #769 landed: EARS-1019 is asserted in tests/int/platform/finance-budget-vote-board.int.spec.ts, with what the board reads for EARS-1027/1031/1041/1043/1048.',
   },
   770: {
-    ids: ['EARS-1004', 'EARS-1030', 'EARS-1045'],
+    ids: ['EARS-1004', 'EARS-1022', 'EARS-1023', 'EARS-1045'],
     reason:
-      'spec 746 — the repeat round, starting over, and what waits for each member; written before any code. #770, a slice of #747, builds these clauses with tests named after these ids and drops them from this list.',
+      'spec 746 — a new amount inside the open vote, the ways out of it, starting over, and what waits for each member; written before any code. #770, a slice of #747, builds these clauses with tests named after these ids and drops them from this list.',
   },
   771: {
     ids: ['EARS-1047'],
