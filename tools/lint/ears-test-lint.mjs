@@ -195,19 +195,9 @@ const DEFERRALS_BY_ISSUE = {
       'spec 746 — create a budget and keep its draft, server side. The list is EMPTY because #766 landed: EARS-1001/1002/1003/1005/1008/1011/1042/1044 are asserted in tests/int/platform/finance-budget-draft.int.spec.ts. The part of EARS-1001 about parts of a project is built by #706; refusing a GROUP of articles (EARS-1008) waits for #738, which gives the directory its groups.',
   },
   768: {
-    ids: [
-      'EARS-1015',
-      'EARS-1016',
-      'EARS-1017',
-      'EARS-1018',
-      'EARS-1020',
-      'EARS-1021',
-      'EARS-1041',
-      'EARS-1043',
-      'EARS-1048',
-    ],
+    ids: [],
     reason:
-      'spec 746 — open a round, vote, object and reply, server side; written before any code. #768, a slice of #747, builds these clauses with tests named after these ids and drops them from this list. #768 also builds the open-vote half of EARS-1134 of spec 748 (the stored voter list does not change, in a repeat round too); #748 tests only the half that asks who may vote.',
+      'spec 746 — open a round, vote, object and reply, server side. The list is EMPTY because #768 landed: EARS-1015/1016/1017/1018/1020/1021/1041/1043/1048 are asserted in tests/int/platform/finance-budget-vote.int.spec.ts, with the open-vote half of EARS-1134 of spec 748. The checks of EARS-1015 about a change proposal are built by #772; the version of a limit proposal (EARS-1016) by #774.',
   },
   769: {
     ids: ['EARS-1019'],

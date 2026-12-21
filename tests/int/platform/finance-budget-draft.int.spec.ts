@@ -33,6 +33,7 @@ import {
   financeBudgetVoter,
 } from '@/lib/platform/db/schema/finance/finance-budget-proposal'
 import { financeProject } from '@/lib/platform/db/schema/finance/finance-project'
+import type { PlatformTx } from '@/lib/platform/db/transaction'
 
 import { auditEventsFor, auditEventsSince, auditWatermark } from './audit-helpers'
 import {
@@ -137,58 +138,90 @@ async function expectAccessRefusal(promise: Promise<unknown>, ...words: RegExp[]
 const votedCount = () => db.$count(financeBudget, eq(financeBudget.mode, 'voted'))
 
 /**
- * A round of the budget's draft, inserted by hand until #768 opens real ones: one
- * frozen line and three voters, two of whom said yes and one objected.
+ * A round of the budget's draft, inserted by hand so that its clock may stand in the
+ * past: one frozen line and three voters, two of whom said yes and one objected.
  */
-async function insertRound(budget: VotedBudgetView, deadlineOn: string): Promise<void> {
+async function writeRound(
+  tx: PlatformTx,
+  budget: VotedBudgetView,
+  deadlineOn: string,
+): Promise<void> {
+  const [{ startsOn, endsOn }] = await tx
+    .select()
+    .from(financeBudget)
+    .where(eq(financeBudget.id, budget.id))
+  const [proposal] = await tx
+    .update(financeBudgetProposal)
+    .set({ votingDays: 7, minVotingDays: 1, replyDays: 3, reactionDays: 2, minVoters: 2 })
+    .where(eq(financeBudgetProposal.budgetId, budget.id))
+    .returning()
+  const [round] = await tx
+    .insert(financeBudgetRound)
+    .values({
+      proposalId: proposal.id,
+      roundNumber: 1,
+      versionNumber: 1,
+      openedAt: new Date(Date.now() - 20 * DAY_MS),
+      deadlineOn,
+      projectId: budget.project.id,
+      startsOn,
+      endsOn,
+    })
+    .returning()
+  const [line] = await tx
+    .insert(financeBudgetLine)
+    .values({
+      proposalId: proposal.id,
+      roundId: round.id,
+      categoryId: servers,
+      articleName: 'Серверы',
+      amount: 100n,
+    })
+    .returning()
+  const list = await tx
+    .insert(financeBudgetVoter)
+    .values(voters.map((memberId) => ({ proposalId: proposal.id, memberId, roles: [] })))
+    .returning()
+  await tx.insert(financeBudgetVote).values(
+    list.map((voter, index) => ({
+      roundId: round.id,
+      lineId: line.id,
+      voterId: voter.id,
+      answer: index === 0 ? ('objection' as const) : ('yes' as const),
+      comment: index === 0 ? 'дорого' : null,
+      votedAt: new Date(Date.now() - 15 * DAY_MS),
+    })),
+  )
+}
+
+const insertRound = (budget: VotedBudgetView, deadlineOn: string) =>
+  fixtureWrite((tx) => writeRound(tx, budget, deadlineOn))
+
+async function untilSomebodyWaits(): Promise<void> {
+  await expect
+    .poll(async () => {
+      const { rows } = await db.execute(
+        sql`select pid from pg_stat_activity
+            where datname = current_database() and wait_event_type = 'Lock'`,
+      )
+      return rows.length
+    })
+    .toBe(1)
+}
+
+/** Create a budget while somebody holds `held`, and let `meanwhile` change it first. */
+async function createWhileHeld(
+  held: VotedBudgetView,
+  meanwhile: (tx: PlatformTx) => Promise<unknown>,
+): Promise<PromiseSettledResult<VotedBudgetView>> {
+  let waiting: Promise<PromiseSettledResult<VotedBudgetView>[]> | undefined
   await fixtureWrite(async (tx) => {
-    const [{ startsOn, endsOn }] = await tx
-      .select()
-      .from(financeBudget)
-      .where(eq(financeBudget.id, budget.id))
-    const [proposal] = await tx
-      .update(financeBudgetProposal)
-      .set({ votingDays: 7, minVotingDays: 1, replyDays: 3, reactionDays: 2, minVoters: 2 })
-      .where(eq(financeBudgetProposal.budgetId, budget.id))
-      .returning()
-    const [round] = await tx
-      .insert(financeBudgetRound)
-      .values({
-        proposalId: proposal.id,
-        roundNumber: 1,
-        versionNumber: 1,
-        openedAt: new Date(Date.now() - 20 * DAY_MS),
-        deadlineOn,
-        projectId: budget.project.id,
-        startsOn,
-        endsOn,
-      })
-      .returning()
-    const [line] = await tx
-      .insert(financeBudgetLine)
-      .values({
-        proposalId: proposal.id,
-        roundId: round.id,
-        categoryId: servers,
-        articleName: 'Серверы',
-        amount: 100n,
-      })
-      .returning()
-    const list = await tx
-      .insert(financeBudgetVoter)
-      .values(voters.map((memberId) => ({ proposalId: proposal.id, memberId, roles: [] })))
-      .returning()
-    await tx.insert(financeBudgetVote).values(
-      list.map((voter, index) => ({
-        roundId: round.id,
-        lineId: line.id,
-        voterId: voter.id,
-        answer: index === 0 ? ('objection' as const) : ('yes' as const),
-        comment: index === 0 ? 'дорого' : null,
-        votedAt: new Date(Date.now() - 15 * DAY_MS),
-      })),
-    )
+    await tx.select().from(financeBudget).where(eq(financeBudget.id, held.id)).for('update')
+    waiting = Promise.allSettled([create({ name: 'Ждущий' })])
+    await untilSomebodyWaits()
+    await meanwhile(tx)
   })
+  return (await waiting!)[0]
 }
 
 /** Move a budget's period by hand: the module creates none that is already over. */
@@ -325,15 +358,7 @@ describe('creating a budget (spec 746 §A)', () => {
         .where(eq(financeProject.id, project))
         .for('no key update')
       waiting = Promise.allSettled([create({ name: 'Ждущий' })])
-      await expect
-        .poll(async () => {
-          const { rows } = await db.execute(
-            sql`select pid from pg_stat_activity
-                where datname = current_database() and wait_event_type = 'Lock'`,
-          )
-          return rows.length
-        })
-        .toBe(1)
+      await untilSomebodyWaits()
       await tx.insert(financeBudget).values({
         projectId: project,
         name: 'Успевший',
@@ -349,6 +374,29 @@ describe('creating a budget (spec 746 §A)', () => {
       status: 'rejected',
       reason: { message: expect.stringContaining('«Успевший»') },
     })
+  })
+
+  it('EARS-1002: a creation waits for a deletion of the other budget under way, and then takes its days', async () => {
+    const held = await create({ name: 'Удаляемый' })
+    const result = await createWhileHeld(held, async (tx) => {
+      await tx.delete(financeBudgetProposal).where(eq(financeBudgetProposal.budgetId, held.id))
+      await tx.delete(financeBudget).where(eq(financeBudget.id, held.id))
+    })
+    expect(result).toMatchObject({ status: 'fulfilled', value: { name: 'Ждущий' } })
+    expect(await votedCount()).toBe(1)
+  })
+
+  it('EARS-1002: a creation waits for a round of the other budget being opened, and is refused in words', async () => {
+    const held = await create({ name: 'Открываемый' })
+    const result = await createWhileHeld(held, (tx) => writeRound(tx, held, day(3)))
+    expect(result).toMatchObject({
+      status: 'rejected',
+      reason: {
+        name: 'FinanceRefusal',
+        message: expect.stringMatching(/«Открываемый».*EARS-1002/s),
+      },
+    })
+    expect(await votedCount()).toBe(1)
   })
 
   it('EARS-1003: refuses a currency other than that of the overall limit', async () => {

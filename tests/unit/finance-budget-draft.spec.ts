@@ -22,6 +22,19 @@ const DRAFT_FUNCTIONS = [
   'getBudgetSpending',
 ] as const
 
+/** The acts of a vote and their reads (#768): no address reaches them before #769. */
+const VOTE_FUNCTIONS = [
+  'getRoundPreview',
+  'openBudgetRound',
+  'moveRoundDeadline',
+  'withdrawBudgetRound',
+  'castBudgetVotes',
+  'replyToObjection',
+  'liftObjection',
+  'rejectReply',
+  'getBudgetRound',
+] as const
+
 /** The address a file of the app directory serves, without its route groups. */
 const addressOf = (path: string) =>
   '/' +
@@ -41,7 +54,16 @@ describe('a budget draft is reached only at unreleased addresses (spec 746, #767
     expect(mentions.filter((path) => !isUnreleased(path))).toEqual([])
   })
 
-  it('no web source imports the draft files around the public API', () => {
-    expect(webMentions(/finance\/approval\/(drafts|views|spending)/)).toEqual([])
+  it('no web source imports the files of a draft or a vote around the public API', () => {
+    expect(
+      webMentions(/finance\/approval\/(drafts|views|spending|locks|rounds|round-view|votes)/),
+    ).toEqual([])
+  })
+})
+
+describe('a vote is reached at no address yet (spec 746, #768)', () => {
+  it.each(VOTE_FUNCTIONS)('%s is named by no web source', (name) => {
+    expect(finance[name]).toBeTypeOf('function')
+    expect(webMentions(new RegExp(`\\b${name}\\b`))).toEqual([])
   })
 })

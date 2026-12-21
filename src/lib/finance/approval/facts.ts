@@ -138,6 +138,7 @@ async function readProposals(
       settings: settingsOf(proposal, own.length > 0),
       voterIds: voters.filter((voter) => voter.proposalId === proposal.id).map(({ id }) => id),
       rounds: own.map((round): RoundFacts => ({
+        id: round.id,
         number: round.roundNumber === 1 ? 1 : 2,
         openedAt: round.openedAt,
         deadlineOn: round.deadlineOn,

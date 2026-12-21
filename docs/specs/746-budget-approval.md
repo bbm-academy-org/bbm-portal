@@ -1,7 +1,7 @@
 ---
 status: In dev
 issue: 746
-updated: 2026-12-16
+updated: 2026-12-21
 ---
 
 # Budget approval: drafting a budget and approving it by its holders — spec (issue #746)
@@ -400,7 +400,10 @@ unnecessary. Not taken: share-weighted votes, tolerance thresholds, silence as c
 - **EARS-1020.** A voter may change any answer until the round's deadline, or until
   its result if that comes earlier (EARS-1029); the last one counts. Votes are named
   and visible to every member as soon as they are given. An item a voter has not
-  answered is **silence**.
+  answered is **silence**. Saving the same answer with the same text again records
+  nothing, so a reply to an objection and its time to react stand. WHEN the text of a
+  standing objection is changed, it needs a new reply, and the time to react starts again
+  from that reply (`agent-proposed`).
 - **EARS-1021.** The author may withdraw a round until it has a result. Withdrawing a
   first round ends the proposal as «Отозвано»: its votes are kept, nothing of it comes
   into force, and the same or corrected lines may be put forward as a new proposal

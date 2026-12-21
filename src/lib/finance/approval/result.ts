@@ -24,6 +24,7 @@ import type {
 import type { ApprovalSettings } from './settings'
 
 const DAY_MS = 24 * 60 * 60 * 1000
+const MOSCOW_OFFSET_MS = 3 * 60 * 60 * 1000
 
 /** The key of the one item of a change or limit proposal (EARS-1025). */
 export const WHOLE_PROPOSAL = 'whole'
@@ -50,6 +51,7 @@ export type ItemFacts = {
 }
 
 export type RoundFacts = {
+  id: number
   number: 1 | 2
   openedAt: Date
   /** The Moscow calendar day at whose end the voting stops. */
@@ -88,14 +90,30 @@ export type BudgetFacts = {
 export type ResultCause =
   { cause: 'time' } | { cause: 'act'; act: 'vote' | 'reply' | 'reaction'; id: number }
 
+type ObjectionStatus = 'answered' | 'replied' | 'rejected' | 'no_reply'
+
+/** An objection its voter has neither changed nor lifted (EARS-1027). */
+export type StandingObjection = {
+  voteId: number
+  status: ObjectionStatus
+  /** Until when «Ответ не снимает возражение» is accepted; null when it is not offered. */
+  rejectUntil: Date | null
+}
+
 export type ItemResult = {
   key: string
   amount: bigint | null
+  /**
+   * Whether an act on this item still counts: on every item until the deadline, then
+   * only on one whose answering stage is running (EARS-1028).
+   */
+  open: boolean
   voters: number
   needed: number
   yes: number
   /** Standing objections, the answered ones too. */
   objections: number
+  standing: StandingObjection[]
   /** The objections among them that nothing has answered. */
   unanswered: number
   abstentions: number
@@ -109,6 +127,7 @@ export type ItemResult = {
 }
 
 export type RoundResult = {
+  id: number
   number: 1 | 2
   stage: 'voting' | 'answering' | 'finished' | 'withdrawn'
   deadline: Date
@@ -170,6 +189,16 @@ export function moscowDayEnd(day: string): Date {
   return new Date(moscowDayStart(day) + DAY_MS)
 }
 
+/** The Moscow calendar day of a moment, `YYYY-MM-DD`. */
+export function moscowDayOf(moment: Date): string {
+  return new Date(moment.getTime() + MOSCOW_OFFSET_MS).toISOString().slice(0, 10)
+}
+
+/** The calendar day `days` after `day`. */
+export function daysAfter(day: string, days: number): string {
+  return new Date(Date.parse(`${day}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10)
+}
+
 function moscowDayStart(day: string): number {
   return new Date(`${day}T00:00:00+03:00`).getTime()
 }
@@ -204,8 +233,6 @@ type Clock = {
 function rejectUntil(firstReplyAt: number, clock: Clock): number {
   return Math.max(firstReplyAt + clock.reactionMs, clock.deadline)
 }
-
-type ObjectionStatus = 'answered' | 'replied' | 'rejected' | 'no_reply'
 
 /** EARS-1027. A changed or withdrawn objection is no longer one and never gets here. */
 function objectionStatus(answer: Answer, at: number, clock: Clock): ObjectionStatus {
@@ -343,7 +370,13 @@ function evaluateRound(facts: ProposalFacts, given: RoundFacts, nowDate: Date): 
   const ballots = new Map<string, Ballots>(round.items.map((item) => [item.key, new Map()]))
   const acts = actsOf(round, voters, now)
 
-  const result = (stage: RoundResult['stage'], settled: Settled | null, at: number) => ({
+  const result = (
+    stage: RoundResult['stage'],
+    settled: Settled | null,
+    at: number,
+    isOpen: (key: string) => boolean = () => false,
+  ) => ({
+    id: round.id,
     number: round.number,
     stage,
     deadline: new Date(deadline),
@@ -355,11 +388,14 @@ function evaluateRound(facts: ProposalFacts, given: RoundFacts, nowDate: Date): 
         at,
         clock,
         finished: settled !== null,
+        open: isOpen(item.key),
       }),
     ),
   })
-  const running = (stage: 'voting' | 'answering'): RoundResult =>
-    result(withdrawnAt <= nowDate.getTime() ? 'withdrawn' : stage, null, now)
+  const running = (stage: 'voting' | 'answering', isOpen: (key: string) => boolean): RoundResult =>
+    withdrawnAt <= nowDate.getTime()
+      ? result('withdrawn', null, now)
+      : result(stage, null, now, isOpen)
 
   // Until the deadline: the round ends early once everybody has answered every
   // item and no objection is unanswered (EARS-1029).
@@ -371,12 +407,12 @@ function evaluateRound(facts: ProposalFacts, given: RoundFacts, nowDate: Date): 
     )
     if (complete) return result('finished', { at, by: causeOf(moment[moment.length - 1]) }, at)
   }
-  if (now < deadline) return running('voting')
+  if (now < deadline) return running('voting', () => true)
 
   // From the deadline on only an item with a majority and an unanswered objection waits.
   const late = acts.filter((act) => act.at >= deadline && act.kind !== 'vote')
   let last: Settled = { at: deadline, by: { cause: 'time' } }
-  let waiting = false
+  const waiting = new Set<string>()
   for (const item of round.items) {
     const own = ballots.get(item.key)!
     if (yesVotes(own) < needed) continue
@@ -386,32 +422,43 @@ function evaluateRound(facts: ProposalFacts, given: RoundFacts, nowDate: Date): 
       clock,
       now,
     )
-    if (settled === null) waiting = true
+    if (settled === null) waiting.add(item.key)
     else if (settled.at > last.at) last = settled
   }
-  return waiting ? running('answering') : result('finished', last, last.at)
+  return waiting.size > 0
+    ? running('answering', (key) => waiting.has(key))
+    : result('finished', last, last.at)
 }
 
 function itemResult(
   item: ItemFacts,
   ballots: Ballots,
-  context: { voters: number; at: number; clock: Clock; finished: boolean },
+  context: { voters: number; at: number; clock: Clock; finished: boolean; open: boolean },
 ): ItemResult {
   const { voters, clock, finished } = context
   const answers = [...ballots.values()]
   const needed = votesNeeded(voters)
   const yes = yesVotes(ballots)
   const open = openObjections(ballots, context.at, clock)
+  const standing = answers
+    .filter(({ answer }) => answer === 'objection')
+    .map((answer): StandingObjection => {
+      const status = objectionStatus(answer, context.at, clock)
+      const until = status === 'replied' ? rejectUntil(answer.firstReplyAt!, clock) : null
+      return { voteId: answer.voteId, status, rejectUntil: until === null ? null : new Date(until) }
+    })
   const reasons: ItemResult['reasons'] = []
   if (finished && yes < needed) reasons.push('no_majority')
   if (finished && open.length > 0) reasons.push('objection_unanswered')
   return {
     key: item.key,
     amount: item.amount,
+    open: context.open,
     voters,
     needed,
     yes,
-    objections: answers.filter(({ answer }) => answer === 'objection').length,
+    objections: standing.length,
+    standing,
     unanswered: open.length,
     abstentions: answers.filter(({ answer }) => answer === 'abstention').length,
     silent: voters - answers.length,
