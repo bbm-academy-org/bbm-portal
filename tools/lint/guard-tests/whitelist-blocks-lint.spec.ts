@@ -10,6 +10,7 @@ import {
   registryClasses,
   runWhitelistBlocksLint,
   severityFromArgv,
+  usage,
 } from '../whitelist-blocks-lint.mjs'
 
 /**
@@ -418,6 +419,119 @@ describe('whitelist-blocks-lint: the KPI tile and Ranked bar list rows (#703)', 
 })
 
 /**
+ * #767 settles the slider. A hand-built one is read by the Radix primitive it
+ * would be built on, or by the native `<input type="range">`.
+ */
+describe('whitelist-blocks-lint: the Slider row (#767)', () => {
+  const CELLS = 'src/app/(platform)/p/(workspace)/finance/budgets/[id]/article-cells.tsx'
+
+  function findings(path: string, lines: string[]) {
+    const r = checkWhitelistBlocks({ pr: { number: 1, body: '', files: [file(path, lines)] } })
+    return r.findings.map((f) => f.class)
+  }
+
+  const NATIVE = [
+    '<input',
+    '  onChange={(event) => setAmount(Number(event.target.value))}',
+    '  type="range"',
+    '  max={total}',
+    '/>',
+  ]
+
+  it('flags a slider built on the Radix primitive, from either package', () => {
+    expect(
+      findings(CELLS, ["import { Slider as SliderPrimitive } from 'radix-ui'", '<Row />']),
+    ).toEqual(['Slider'])
+    expect(findings(CELLS, ['import {', '  Dialog,', '  Slider,', "} from 'radix-ui'"])).toEqual([
+      'Slider',
+    ])
+    expect(findings(CELLS, ["import * as Slider from '@radix-ui/react-slider'"])).toEqual([
+      'Slider',
+    ])
+  })
+
+  it('flags a native range input, also with an arrow function before its type', () => {
+    expect(findings(CELLS, NATIVE)).toEqual(['Slider'])
+    expect(findings(CELLS, ["<Input type={'range'} max={total} />"])).toEqual(['Slider'])
+  })
+
+  it('names the kit slider in the finding', () => {
+    const r = checkWhitelistBlocks({ pr: { number: 1, body: '', files: [file(CELLS, NATIVE)] } })
+    expect(r.message).toContain('@/ui/slider')
+  })
+
+  it('passes a surface that uses the kit slider, and the kit file itself', () => {
+    expect(
+      findings(CELLS, [
+        "import { Slider, SliderInput } from '@/ui/slider'",
+        '<Slider label={name} value={amount} max={total} step={step} reach={reach} />',
+        '<SliderInput label={name} value={text} onCommit={commit} />',
+      ]),
+    ).toEqual([])
+    // Beside a departure, so that it is the import that clears the file.
+    expect(findings(CELLS, ["import { Slider } from '@/ui/slider'", ...NATIVE])).toEqual([])
+    expect(
+      findings('src/ui/slider.tsx', ["import { Slider as SliderPrimitive } from 'radix-ui'"]),
+    ).toEqual([])
+  })
+
+  it('is not cleared by the read-only track alone', () => {
+    expect(findings(CELLS, ["import { SliderReadout } from '@/ui/slider'", ...NATIVE])).toEqual([
+      'Slider',
+    ])
+  })
+
+  it('flags a range input whose handler is typed or compares, and the InputGroup one', () => {
+    expect(
+      findings(CELLS, [
+        '<input',
+        '  onChange={(e: React.ChangeEvent<HTMLInputElement>) => {',
+        '    set({ amount: e.target.value })',
+        '  }}',
+        '  type="range"',
+        '/>',
+      ]),
+    ).toEqual(['Slider'])
+    expect(findings(CELLS, ['<input disabled={a > b} type="range" />'])).toEqual(['Slider'])
+    expect(findings(CELLS, ['<InputGroupInput type="range" />'])).toEqual(['Slider'])
+  })
+
+  it('does not read the type of a later tag as the input’s own', () => {
+    // Only added lines are joined: the `/>` of this input is a context line.
+    expect(findings(CELLS, ['<input', '  name="a"', '<Calendar type="range" />'])).toEqual([])
+  })
+
+  it('does not flag a type import or a package name in a string', () => {
+    expect(findings(CELLS, ["import { type Slider } from 'radix-ui'"])).toEqual([])
+    expect(findings(CELLS, ["import type { Slider } from 'radix-ui'"])).toEqual([])
+    expect(findings(CELLS, ["import type { SliderProps } from '@radix-ui/react-slider'"])).toEqual(
+      [],
+    )
+    expect(findings(CELLS, ["const name = '@radix-ui/react-slider'"])).toEqual([])
+  })
+
+  it('does not flag another Radix primitive or another input type', () => {
+    expect(findings(CELLS, ["import { Slot } from 'radix-ui'"])).toEqual([])
+    expect(findings(CELLS, ['<input type="number" />', '<Calendar mode="range" />'])).toEqual([])
+    expect(findings(CELLS, ['<input name="a" />', '<Chart type="range" />'])).toEqual([])
+  })
+
+  it('leaves the hours calculator alone — its body keeps its own look (spec 311 EARS-429)', () => {
+    expect(findings('src/modules/hours/view/Calculator.tsx', NATIVE)).toEqual([])
+    expect(findings('src/modules/hours/view/PeriodSelect.tsx', NATIVE)).toEqual(['Slider'])
+  })
+
+  it('exempts the hours calculator from this row only', () => {
+    expect(
+      findings('src/modules/hours/view/Calculator.tsx', [
+        "import { Table } from '@/ui/table'",
+        ...NATIVE,
+      ]),
+    ).toEqual(['List'])
+  })
+})
+
+/**
  * Round-1 review of PR #489, both blockers: two departure signals had a live
  * false-BLOCK class, and on a BLOCK dial §4 demotes the guard on the FIRST
  * confirmed false block. The shapes below are taken from this repo's current
@@ -566,8 +680,12 @@ describe('whitelist-blocks-lint: the guard table cannot drift from the registry'
 
   it('knows exactly the classes the shipped registry settles', () => {
     expect(WHITELIST_ROWS.map((r) => r.class).sort()).toEqual(
-      ['Feedback', 'Form', 'List', 'KPI tile', 'Ranked bar list'].sort(),
+      ['Feedback', 'Form', 'List', 'KPI tile', 'Ranked bar list', 'Slider'].sort(),
     )
+  })
+
+  it('names every settled class in its --help', () => {
+    for (const row of WHITELIST_ROWS) expect(usage()).toContain(row.class)
   })
 
   it('reports a registry row the guard does not cover — but only on a PR touching the registry', () => {

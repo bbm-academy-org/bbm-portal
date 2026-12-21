@@ -321,8 +321,8 @@ jobs:
   # Reads linked-issue comments as well as the body — the owner may record the
   # `Bespoke-UI: GO` on the issue rather than on the PR — hence `issues: read`.
   # The reason it is not WARN like its two round-1 neighbours: their rule is
-  # violated all over the existing corpus, this one's is not (the registry has
-  # three rows and the diff is the unit of judgement), and the recurrence it
+  # violated all over the existing corpus, this one's is not (only the
+  # settled rows of the registry count, and the diff is the unit of judgement), and the recurrence it
   # answers is an owner rejection of a live stand, not a style preference.
   whitelist-blocks:
     runs-on: ubuntu-latest

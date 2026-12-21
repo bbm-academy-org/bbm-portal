@@ -51,12 +51,13 @@
 // guard and the registry cannot drift silently — and check (2) proves they have
 // not.
 //
-// EVERY row's DEPARTURE signal is an added IMPORT, with no exception — and the
-// exception this file used to make for `Form` is exactly what round-1 review of
-// PR #489 rejected. An import is what says «this diff introduces this build
-// here»; a bare JSX tag says only «this line was edited», and on a BLOCK dial §4
-// demotes the guard on the FIRST confirmed false block. Where a row needs more
-// than an import to be sure of the CLASS, it adds a `requires` predicate over the
+// A DEPARTURE signal is an added IMPORT wherever the class has one to read: an
+// import says «this diff introduces this build here», a bare JSX tag says only
+// «this line was edited», and on a BLOCK dial §4 demotes the guard on the FIRST
+// confirmed false block (round-1 review of PR #489 rejected a raw `<form>`). A
+// native element that IS the class and needs no import is read by its tag: a raw
+// `<table>`, an `<input type="range">`; `Feedback` reads a call. Where a row needs
+// more than that to be sure of the CLASS, it adds a `requires` predicate over the
 // same added lines — a second CONDITION, never a second signal.
 //
 //   | Class    | Settled implementation (registry)                   | Departure import                  | + requires                    |
@@ -66,11 +67,17 @@
 //   | Feedback | Refine notification provider → `@/ui/sonner` toasts | —                                 | `alert()`                     |
 //   | KPI tile | `@/ui/kpi-tile` (#703)                              | `@/ui/card`                       | `tabular-nums` + a `text-26`/`2xl`+ figure |
 //   | Ranked bar list | `@/ui/ranked-bars` (#703)                    | `@/ui/button`                     | a percentage `width:` bar     |
+//   | Slider   | `@/ui/slider` (#767)                                | the Radix `Slider` (or an `<input type="range">`) | —           |
 //
 // The two #703 rows read a hand-built copy the same way `Form` does: the kit
 // primitive it would be built from, and a second condition that the class is
 // really there (a card with no headline figure, a button with no bar beside it,
 // is not). A copy built from bare `<div>`s imports nothing and is a MISS.
+//
+// The `Slider` row carries the one `exempt` file: the hours `Calculator` draws
+// two native ranges in its own look, and spec 311 EARS-429 keeps that page body as
+// it is until its reskin, so an edit of such a line there is no departure. The
+// field goes away with that reskin.
 //
 // WHY `Form` IS SHAPED THAT WAY. A raw `<form>` tag is NOT the class. Three
 // shapes live on `main` today that collect no fields at all — the sign-out
@@ -150,6 +157,7 @@ export const REGISTRY_PATH = 'docs/design/ui-whitelist.md'
  * The settled rows of `docs/design/ui-whitelist.md`, as the guard reads them.
  * `departure` — the shapes a HAND-BUILT instance of the class takes in a diff.
  * `settled` — importing (or composing) any of these clears the file for that row.
+ * `exempt` — a file whose instance of the class predates the row and stays as it is.
  * See the header's table and its «honest limit» paragraph for why each signal is
  * what it is.
  */
@@ -205,6 +213,19 @@ export const WHITELIST_ROWS = Object.freeze([
     requires: /\bwidth:\s*(?:`[^`]*%`|[^,}\n]*\+\s*['"]%['"])/,
     settled: /['"`]@\/ui\/ranked-bars['"`]|<RankedBars(?=[\s/>])/,
     hint: 'compose the kit `RankedBars` — `@/ui/ranked-bars` (name · amount · share, a track scaled to the largest line, `onSelect` makes every line a button)',
+  }),
+  Object.freeze({
+    class: 'Slider',
+    settledImplementation: '`@/ui/slider` (`Slider`, `SliderInput`, `SliderReadout`)',
+    // The Radix primitive from either package (never as a type), or a range input.
+    // An attribute's `{…}` is skipped whole, three braces deep, and no `<` or `>` is
+    // crossed outside one, so the `type` read is this tag's own.
+    departure:
+      /import\s*\{[^}]*(?<!\btype\s+)\bSlider\b[^}]*\}\s*from\s*['"]radix-ui['"]|\bimport\s+(?!type\b)[^'";]*?\bfrom\s*['"]@radix-ui\/react-slider['"]|<(?:input|Input|InputGroupInput)\s(?:\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}|[^<>{}])*?(?<=\s)type=\{?['"`]range['"`]/,
+    // `Slider` by name: `SliderReadout` alone sets nothing.
+    settled: /import\s*\{[^}]*\bSlider\b[^}]*\}\s*from\s*['"]@\/ui\/slider['"]/,
+    exempt: /^src\/modules\/hours\/view\/Calculator\.tsx$/,
+    hint: 'compose the kit `Slider` with its exact field `SliderInput` — `@/ui/slider` (`SliderReadout` for a reader who may not set the value)',
   }),
 ])
 
@@ -381,6 +402,7 @@ export function checkWhitelistBlocks({ pr, issueComments = [], registry = null }
     if (lines.length === 0) continue
     const src = addedSource(lines)
     for (const row of WHITELIST_ROWS) {
+      if (row.exempt?.test(f.path.replace(/\\/g, '/'))) continue
       // A row may demand a second condition before its import counts as this
       // element class at all — see `WHITELIST_ROWS`, the `requires` field.
       if (row.requires && !row.requires.test(src.text)) continue
@@ -637,14 +659,14 @@ export function runWhitelistBlocksLint({
 
 // ── CLI ──────────────────────────────────────────────────────────────────────
 
-function usage() {
+export function usage() {
   return [
     'Usage: pnpm lint:whitelist-blocks <PR number> [--severity warn|block]',
     '',
     'Fails a UI PR that builds an element class `docs/design/ui-whitelist.md` has',
-    'already settled (Form / List / Feedback) out of primitives instead of importing',
-    "that row's block, unless the PR body or a linked-issue comment records the",
-    "OWNER's decision (#482):",
+    `already settled (${WHITELIST_ROWS.map((r) => r.class).join(' / ')})`,
+    "out of primitives instead of importing that row's block, unless the PR body or",
+    "a linked-issue comment records the OWNER's decision (#482):",
     '',
     ...SHAPES,
     '',
