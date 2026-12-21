@@ -71,14 +71,14 @@ export async function getVotedBudget(
   id: number,
 ): Promise<VotedBudgetView | null> {
   assertVotedBudgetReadAccess(actor)
-  return platformReadTransaction((tx) => readVotedBudget(tx, id))
+  return platformReadTransaction((tx) => readVotedBudget(tx, id, new Date()))
 }
 
 /** Every budget, the latest period first. */
 export async function listVotedBudgets(actor: FinanceActor): Promise<VotedBudgetSummary[]> {
   assertVotedBudgetReadAccess(actor)
   return platformReadTransaction(async (tx) => {
-    const views = await readViews(tx)
+    const views = await readViews(tx, new Date())
     return views.map(({ draft, ...budget }) => ({
       ...budget,
       draft:
@@ -89,13 +89,17 @@ export async function listVotedBudgets(actor: FinanceActor): Promise<VotedBudget
   })
 }
 
-/** The same view inside the caller's transaction, for the acts that answer with it. */
-export async function readVotedBudget(tx: PlatformTx, id: number): Promise<VotedBudgetView | null> {
-  const [view] = await readViews(tx, id)
+/** The same view inside the caller's transaction and at their moment. */
+export async function readVotedBudget(
+  tx: PlatformTx,
+  id: number,
+  now: Date,
+): Promise<VotedBudgetView | null> {
+  const [view] = await readViews(tx, now, id)
   return view ?? null
 }
 
-async function readViews(tx: PlatformTx, id?: number): Promise<VotedBudgetView[]> {
+async function readViews(tx: PlatformTx, now: Date, id?: number): Promise<VotedBudgetView[]> {
   const rows = await tx
     .select({ budget: financeBudget, project: financeProject })
     .from(financeBudget)
@@ -113,7 +117,7 @@ async function readViews(tx: PlatformTx, id?: number): Promise<VotedBudgetView[]
   )
   const views: VotedBudgetView[] = []
   for (const { budget, project } of rows) {
-    const { state, limit } = await evaluateStored(tx, budget.id, new Date())
+    const { state, limit } = await evaluateStored(tx, budget.id, now)
     views.push({
       id: budget.id,
       name: budget.name,

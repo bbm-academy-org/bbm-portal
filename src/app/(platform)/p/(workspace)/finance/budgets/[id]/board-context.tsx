@@ -10,15 +10,28 @@ import {
   type CSSProperties,
 } from 'react'
 
-import type { DraftBoard, LineId, Place } from '@/lib/finance/approval/moves'
+import {
+  pointerStep,
+  sliderStep,
+  type DraftBoard,
+  type LineId,
+  type Place,
+} from '@/lib/finance/approval/moves'
 
 import {
   act,
+  articleColours,
+  figureOf,
+  moneyOf,
+  RESERVE,
+  UNDISTRIBUTED,
   type ArticleMoneyView,
   type BoardAct,
   type BoardState,
   type Money,
+  type SpendingWire,
 } from '../board-view'
+import type { Standing, Tone } from '../vote-view'
 
 /**
  * What a view shows: the state, or while a pointer is down what it would become if the pointer
@@ -124,6 +137,93 @@ export type Board = Pick<BoardStore, 'send' | 'drag' | 'drop'> & {
   /** The article went to the archive after the line was added. */
   archived: (line: LineId) => boolean
   spendingOf: (line: LineId) => ArticleMoneyView | null
+  /** In a vote and its result: the state of the article, which is then its colour in the ribbon. */
+  standingOf?: (line: LineId) => Standing
+}
+
+/** The quiet fill of a state, in the variables of an article's own colour (EARS-1014). */
+const STATE_FILL = Object.fromEntries(
+  (['pos', 'warn', 'neg', 'quiet'] as const).map((tone) => {
+    const ink = tone === 'quiet' ? 'var(--ink-3)' : `var(--${tone})`
+    const mix = (share: number) => `color-mix(in srgb, ${ink} ${share}%, var(--bg-panel))`
+    const [fill, on, line] = tone === 'quiet' ? [6, 13, 26] : [12, 20, 34]
+    return [
+      tone,
+      {
+        '--article': mix(fill!),
+        '--article-on': mix(on!),
+        '--article-line': mix(line!),
+        '--article-mark': ink,
+      } as CSSProperties,
+    ]
+  }),
+) as Record<Tone, CSSProperties>
+
+/** What the ribbon paints an article with: its state once there is a vote, else its own colour. */
+export const ribbonFill = ({ colourOf, standingOf }: Board, line: LineId): CSSProperties =>
+  standingOf === undefined ? colourOf(line) : STATE_FILL[standingOf(line).tone]
+
+export const stateFill = (tone: Tone): CSSProperties => STATE_FILL[tone]
+
+/** The names, colours and money of the articles, the same for a draft and for a vote. */
+export function boardOf({
+  store,
+  lines,
+  total,
+  mayEdit,
+  currency,
+  precision,
+  named,
+  archived = [],
+  spending,
+  standingOf,
+}: Pick<Board, 'store' | 'lines' | 'total' | 'mayEdit' | 'standingOf'> & {
+  currency: string
+  precision: number
+  /** The names by the id of the article; of two for one id the later stands. */
+  named: readonly { id: number; name: string }[]
+  archived?: readonly number[]
+  spending: SpendingWire
+}): Board {
+  const names = new Map<LineId, string>([
+    ...named.map(({ id, name }) => [id, name] as const),
+    ['reserve', RESERVE],
+  ])
+  const spent = new Map<LineId, ArticleMoneyView>(
+    spending.articles.map((row) => [
+      row.categoryId,
+      { spent: figureOf(row.spent), promised: figureOf(row.promised) },
+    ]),
+  )
+  const unit = 10n ** BigInt(precision)
+  const colours = articleColours(lines)
+  return {
+    store,
+    send: store.send,
+    drag: store.drag,
+    drop: store.drop,
+    lines,
+    total,
+    mayEdit,
+    money: moneyOf(currency, precision),
+    step: sliderStep(total, unit),
+    pointerStep: (pixels) => pointerStep(total, pixels, unit),
+    nameOf: (place) =>
+      place === 'undistributed' ? UNDISTRIBUTED : (names.get(place) ?? `Статья ${place}`),
+    numberOf: (place) => lines.indexOf(place as LineId) + 1 || null,
+    colourOf: (line) => {
+      const its = colours.get(line)
+      return {
+        '--article': `var(${its})`,
+        '--article-on': `var(${its}-on)`,
+        '--article-line': `var(${its}-line)`,
+        '--article-mark': `var(${its}-mark)`,
+      } as CSSProperties
+    },
+    archived: (line) => line !== 'reserve' && archived.includes(line),
+    spendingOf: (line) => spent.get(line) ?? null,
+    standingOf,
+  }
 }
 
 /** A fill of the article's colour with a line around it. */

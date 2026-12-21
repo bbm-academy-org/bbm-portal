@@ -22,7 +22,8 @@
  */
 import { sql } from 'drizzle-orm'
 
-import { getPlatformDb } from '@/lib/platform/db/client'
+import { getPlatformDb, type PlatformDb } from '@/lib/platform/db/client'
+import type { PlatformTx } from '@/lib/platform/db/transaction'
 
 import { assertFinancePlatformMember, type FinanceActor } from '../core/actor'
 import { displayRateBasis } from '../fx/display-rate'
@@ -73,21 +74,27 @@ export async function getBudgetReading(actor: FinanceActor): Promise<BudgetReadi
   })
 }
 
-async function budgetOperationFacts(): Promise<BudgetOperationFact[]> {
-  const db = getPlatformDb()
-  const [operationResult, stepResult, postingResult] = await Promise.all([
-    db.execute(sql`
+/**
+ * Where a reading asks. Inside a caller's transaction there is one connection, and it
+ * takes one query at a time: whatever may be given one never asks in parallel.
+ */
+type ReadingDb = Pick<PlatformDb, 'select' | 'execute'>
+
+async function budgetOperationFacts(
+  db: ReadingDb = getPlatformDb(),
+): Promise<BudgetOperationFact[]> {
+  const operationResult = await db.execute(sql`
       select o.id, o.occurred_on, o.reverses, i.id as intake_item_id, i.settles_item_id
         from core.finance_operation o
         left join core.finance_intake_item i on i.operation_id = o.id
        order by o.occurred_on, o.id
-    `),
-    db.execute(sql`
+    `)
+  const stepResult = await db.execute(sql`
       select operation_id, step_no, from_currency, to_currency
         from core.finance_conversion_step
        order by operation_id, step_no
-    `),
-    db.execute(sql`
+    `)
+  const postingResult = await db.execute(sql`
       select p.id, p.operation_id, p.account_id, a.kind as account_kind, a.is_system,
              p.currency, p.amount::text as amount, p.project_id, p.member_id, p.category_id,
              cs.step_no as conversion_step_no
@@ -95,8 +102,7 @@ async function budgetOperationFacts(): Promise<BudgetOperationFact[]> {
         join core.finance_account a on a.id = p.account_id
         left join core.finance_conversion_step cs on cs.id = p.conversion_step_id
        order by p.operation_id, p.id
-    `),
-  ])
+    `)
 
   const nullableNumber = (value: unknown) => (value === null ? null : Number(value))
   const operations = new Map<number, BudgetOperationFact>()
@@ -148,6 +154,7 @@ export const budgetReadingDay = (): string => moscowToday()
 async function provisionalValuer(
   B: string,
   operations: readonly BudgetOperationFact[],
+  db: ReadingDb = getPlatformDb(),
 ): Promise<ProvisionalValuer> {
   const debtCurrencies = new Set<string>()
   let lastDay = '0000-01-01'
@@ -162,10 +169,8 @@ async function provisionalValuer(
   if (debtCurrencies.size === 0) return () => null
 
   const quoted = new Set([...debtCurrencies, B].map(marketQuoteCurrency))
-  const [series, precisions] = await Promise.all([
-    rateSeries([...quoted], '0001-01-01', lastDay),
-    currencyPrecisions([...debtCurrencies, B]),
-  ])
+  const series = await rateSeries([...quoted], '0001-01-01', lastDay, { db })
+  const precisions = await currencyPrecisions([...debtCurrencies, B], db)
   return (currency, occurredOn, quantity) =>
     valueAt(series, precisions, currency, B, occurredOn, quantity)
 }
@@ -188,8 +193,11 @@ function valueAt(
   return convertAtRubRates(quantity, from, to, precisionFrom, precisionTo).amount
 }
 
-async function currencyPrecisions(codes: readonly string[]): Promise<Map<string, number>> {
-  const result = await getPlatformDb().execute(sql`
+async function currencyPrecisions(
+  codes: readonly string[],
+  db: ReadingDb,
+): Promise<Map<string, number>> {
+  const result = await db.execute(sql`
     select code, precision from core.finance_currency
      where code in (${sql.join(
        codes.map((code) => sql`${code}`),
@@ -216,8 +224,8 @@ export type CommittedItem = {
 
 type AttributedItem = CommittedItem & { projectId: number; categoryId: number | null }
 
-async function committedItems(): Promise<AttributedItem[]> {
-  const result = await getPlatformDb().execute(sql`
+async function committedItems(db: ReadingDb = getPlatformDb()): Promise<AttributedItem[]> {
+  const result = await db.execute(sql`
     select i.currency, i.amount::text as amount, i.already_paid,
            i.occurred_on::text as occurred_on, i.project_id, p.category_id
       from core.finance_intake_item i
@@ -399,10 +407,10 @@ export async function budgetDisplayReadingOf(
   }
 }
 
-async function allCurrencyPrecisions(): Promise<Map<string, number>> {
-  const result = await getPlatformDb().execute(
-    sql`select code, precision from core.finance_currency`,
-  )
+async function allCurrencyPrecisions(
+  db: ReadingDb = getPlatformDb(),
+): Promise<Map<string, number>> {
+  const result = await db.execute(sql`select code, precision from core.finance_currency`)
   return new Map(
     (result.rows as { code: string; precision: number }[]).map((row) => [
       row.code,
@@ -419,30 +427,32 @@ export type ArticleMoney = { spent: BudgetFigure; promised: BudgetFigure }
  * EARS-1012 — what is spent on each article in the days of a budget, and what is
  * promised: the items of EARS-733 item 4, each article's own sum of them. Every one
  * of `articles` is in the answer; money without an article is under null. A null
- * `projectId` reads BBM as a whole.
+ * `projectId` reads BBM as a whole. Read inside the caller's transaction, as of their day.
  */
-export async function articleMoneyOf(budget: {
-  currency: string
-  startsOn: string
-  endsOn: string
-  projectId: number | null
-  articles: readonly number[]
-}): Promise<Map<number | null, ArticleMoney>> {
-  const today = moscowToday()
+export async function articleMoneyOf(
+  budget: {
+    currency: string
+    startsOn: string
+    endsOn: string
+    projectId: number | null
+    articles: readonly number[]
+  },
+  { db, today }: { db: PlatformTx; today: string },
+): Promise<Map<number | null, ArticleMoney>> {
   const B = budget.currency
-  const [operations, toPay] = await Promise.all([budgetOperationFacts(), committedItems()])
+  const operations = await budgetOperationFacts(db)
+  const toPay = await committedItems(db)
   const mine = (projectId: number | null) =>
     budget.projectId === null || projectId === budget.projectId
   const promised = toPay.filter((item) => mine(item.projectId))
-  const [provisionalValue, series, precisions] = await Promise.all([
-    provisionalValuer(B, operations),
-    rateSeries(
-      [...new Set([B, ...toPay.map((item) => item.currency)].map(marketQuoteCurrency))],
-      '0001-01-01',
-      today,
-    ),
-    allCurrencyPrecisions(),
-  ])
+  const provisionalValue = await provisionalValuer(B, operations, db)
+  const series = await rateSeries(
+    [...new Set([B, ...toPay.map((item) => item.currency)].map(marketQuoteCurrency))],
+    '0001-01-01',
+    today,
+    { db },
+  )
+  const precisions = await allCurrencyPrecisions(db)
   const reading = replayBudget({
     budget: { currency: B, limitAmount: 0n, startsOn: budget.startsOn },
     operations,

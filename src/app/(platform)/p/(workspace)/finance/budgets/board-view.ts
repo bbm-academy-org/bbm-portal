@@ -135,12 +135,17 @@ export function askedOf({ field, typed }: Refused, total: bigint, precision: num
 
 /**
  * A refusal of the server as the reader gets it: without the ids of the clauses, which are
- * for the log, and with its days written as everywhere on these screens.
+ * for the log, and with its days and money written as everywhere on these screens.
  */
 export function refusalText(message: string): string {
   return message
     .replace(/\s*\(EARS-[^)]*\)/g, '')
     .replace(/\b\d{4}-(?:0[1-9]|1[0-2])-\d{2}\b/g, longDate)
+    .replace(
+      /(\d[\d\u00a0]*),(\d\d) ([A-Z]{3})\b/g,
+      (_, whole: string, cents: string, currency: string) =>
+        formatMoney(BigInt(whole.replaceAll('\u00a0', '') + cents), currency, 2, { cents: true }),
+    )
 }
 
 export type BoardState = {

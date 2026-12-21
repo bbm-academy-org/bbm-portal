@@ -84,11 +84,11 @@ const TABLE = cn(
   'max-md:[&_[data-slot=input-group]]:h-11',
 )
 
-/** The row of the selected article is known by its pressed name, so no selection draws the table. */
-const ROW = cn(
+/** The selected article is known by its pressed name, so no selection draws the table (an answer is a pressed button too). */
+export const ROW = cn(
   'group/line border-line hover:bg-raised',
-  'has-[button[aria-pressed=true]]:bg-brand-soft has-[button[aria-pressed=true]]:[&_.text-ink-3]:text-ink-2',
-  'max-md:has-[button[aria-pressed=true]]:shadow-[inset_3px_0_0_var(--brand)] md:has-[button[aria-pressed=true]]:[&>td]:first:shadow-[inset_3px_0_0_var(--brand)]',
+  'has-[button[data-article][aria-pressed=true]]:bg-brand-soft has-[button[data-article][aria-pressed=true]]:[&_.text-ink-3]:text-ink-2',
+  'max-md:has-[button[data-article][aria-pressed=true]]:shadow-[inset_3px_0_0_var(--brand)] md:has-[button[data-article][aria-pressed=true]]:[&>td]:first:shadow-[inset_3px_0_0_var(--brand)]',
 )
 
 /** The table of all articles with the three controls of each (EARS-1006, 1009, 1013). */

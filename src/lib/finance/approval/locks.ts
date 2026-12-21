@@ -3,8 +3,10 @@
  * spec 746 «Data model» (issues #766 and #768).
  *
  * The order is always the node's project row, then budgets by id, then the rest. The
- * moment of an act is taken only after its last lock: whoever waited acts at the
- * moment they got through, not at the one they asked at.
+ * moment of an act is taken only after the lock on its budget, and after every other lock
+ * the moment decides about: whoever waited acts at the moment they got through, not at the
+ * one they asked at. Saving a draft takes it before it locks the articles: nothing the
+ * save checks about an article depends on the time.
  */
 import { and, asc, eq, gte, inArray, lte } from 'drizzle-orm'
 
@@ -110,12 +112,16 @@ export async function momentOf(
 ): Promise<{ now: Date; result: BudgetResult }> {
   const now = new Date()
   const result = await evaluateStored(tx, budget.id, now)
-  if (result.state === 'closed') {
+  assertNotClosed(budget, result)
+  return { now, result }
+}
+
+export function assertNotClosed(budget: FinanceBudgetRow, { state }: BudgetResult): void {
+  if (state === 'closed') {
     throw new FinanceRefusal(
       `Бюджет «${budget.name}» закрыт: его можно читать, но не менять (EARS-1040).`,
     )
   }
-  return { now, result }
 }
 
 /**

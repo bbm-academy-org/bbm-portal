@@ -19,6 +19,7 @@ import {
   FILL,
   FOCUS_ON_FILL,
   LiveText,
+  ribbonFill,
   useBoard,
   useBoardState,
   useLive,
@@ -44,6 +45,13 @@ const FREE_NAME = cn(
   'hidden rounded-sm bg-panel px-1 font-semibold @min-[26px]:block',
   '@min-[26px]:@max-[154px]:text-12 @min-[26px]:@max-[154px]:font-medium @min-[26px]:@max-[154px]:[writing-mode:vertical-rl]',
 )
+
+/**
+ * Words that are shown whole or not at all, whatever their length: what does not fit the first
+ * line of this box goes to the second one, which is cut off. Its display is the caller's.
+ */
+export const WHOLE =
+  "flex-wrap content-start overflow-hidden whitespace-nowrap [block-size:1lh] before:[block-size:1lh] before:[inline-size:0] before:content-[''] *:flex-none"
 
 /** An amount is shown whole or not at all: from the width its own length needs. */
 function amountRoom(text: string): string {
@@ -97,7 +105,8 @@ export const Ribbon = React.memo(function Ribbon() {
 })
 
 const Segment = React.memo(function Segment({ place }: { place: Place }) {
-  const { send, total, money, nameOf, numberOf, colourOf } = useBoard()
+  const shared = useBoard()
+  const { send, total, money, nameOf, numberOf } = shared
   const ref = React.useRef<HTMLButtonElement>(null)
   const amount = useBoardState(({ board }) => amountAt(board, place))
   const on = useBoardState(({ selected }) => selected === place)
@@ -122,7 +131,8 @@ const Segment = React.memo(function Segment({ place }: { place: Place }) {
     (next) => ref.current?.querySelector('[data-amount]')?.setAttribute('class', amountClass(next)),
   )
   const text = money.text(amount)
-  const share = `${shareText(amount, total)} %`
+  const state = free ? undefined : shared.standingOf?.(place)
+  const says = state === undefined ? `${shareText(amount, total)} %` : state.word
   return (
     // primitives-first-ok: a segment of the bar, sized by its amount; the kit button has its own size and padding
     <button
@@ -130,10 +140,10 @@ const Segment = React.memo(function Segment({ place }: { place: Place }) {
       type="button"
       data-segment={place}
       aria-pressed={on}
-      aria-label={`${nameOf(place)}: ${text}, ${share}`}
-      title={`${nameOf(place)}: ${text}`}
+      aria-label={`${nameOf(place)}: ${text}, ${says}`}
+      title={`${nameOf(place)}: ${text}${state === undefined ? '' : `, ${state.word}`}`}
       onClick={() => send({ type: 'select', place })}
-      style={{ ...style(width), ...(!free && colourOf(place)) }}
+      style={{ ...style(width), ...(!free && ribbonFill(shared, place)) }}
       className={cn(
         '@container relative h-full min-w-0 flex-none overflow-hidden border-r-2 border-panel text-left text-13 text-ink-1 focus-visible:z-1 md:text-14',
         free
@@ -156,22 +166,30 @@ const Segment = React.memo(function Segment({ place }: { place: Place }) {
         )}
         <span className={free ? FREE_NAME : SEGMENT_NAME}>{nameOf(place)}</span>
         <LiveText data-amount="" className={amountClass(room)} read={amountOf} />
-        <LiveText
-          className={cn(
-            'hidden text-12 tabular-nums',
-            free ? 'rounded-sm bg-panel px-1 @min-[154px]:block' : '@min-[84px]:block',
-          )}
-          read={({ state }) => `${shareText(amountAt(state.board, place), total)} %`}
-        />
+        {state === undefined ? (
+          <LiveText
+            className={cn(
+              'hidden text-12 tabular-nums',
+              free ? 'rounded-sm bg-panel px-1 @min-[154px]:block' : '@min-[84px]:block',
+            )}
+            read={(live) => `${shareText(amountAt(live.state.board, place), total)} %`}
+          />
+        ) : (
+          <span className={cn(WHOLE, 'hidden text-12 @min-[84px]:flex')}>
+            <span>{state.word}</span>
+          </span>
+        )}
       </span>
     </button>
   )
 })
 
-/** The numbers of the segments too narrow for one. Their line is always there: an article
- *  turned into a sliver by a drag must not push the table. */
+/** The numbers of the segments too narrow for one. Their line is always there in a draft: an
+ *  article turned into a sliver by a drag must not push the table. Amounts that nobody moves
+ *  need it only where there is a number in it. */
 function Slivers({ bar }: { bar: React.RefObject<HTMLDivElement | null> }) {
-  const { lines, nameOf, numberOf, colourOf } = useBoard()
+  const shared = useBoard()
+  const { lines, mayEdit, nameOf, numberOf } = shared
   const board = useBoardState((state) => state.board)
   const selected = useBoardState((state) => state.selected)
   const [width, setWidth] = React.useState(0)
@@ -185,6 +203,7 @@ function Slivers({ bar }: { bar: React.RefObject<HTMLDivElement | null> }) {
   // is written here and nowhere else, for a drag and for the settled board alike.
   const put = (amounts: DraftBoard) => {
     const marks = new Map(sliverMarks(amounts, width).map((mark) => [mark.place, mark]))
+    ref.current?.toggleAttribute('data-marks', marks.size > 0)
     const leaders = ref.current?.querySelectorAll('line') ?? []
     const numbers = ref.current?.querySelectorAll('span') ?? []
     for (const [index, line] of lines.entries()) {
@@ -204,7 +223,10 @@ function Slivers({ bar }: { bar: React.RefObject<HTMLDivElement | null> }) {
     <div
       ref={ref}
       aria-hidden
-      className="relative mt-0.5 h-[22px] text-11 leading-4 text-ink-2 tabular-nums contain-layout contain-size"
+      className={cn(
+        'relative mt-0.5 h-[22px] text-11 leading-4 text-ink-2 tabular-nums contain-layout contain-size',
+        !mayEdit && 'md:not-data-marks:h-1.5',
+      )}
     >
       <svg className="absolute inset-x-0 top-0 h-1.5 w-full overflow-visible stroke-ink-3">
         {lines.map((line) => (
@@ -216,7 +238,7 @@ function Slivers({ bar }: { bar: React.RefObject<HTMLDivElement | null> }) {
           key={line}
           data-sliver={line}
           title={nameOf(line)}
-          style={{ ...colourOf(line), display: 'none' }}
+          style={{ ...ribbonFill(shared, line), display: 'none' }}
           className={cn(
             'absolute top-1.5 -translate-x-1/2 rounded-[2px] bg-(--article-on) px-px text-ink-1',
             selected === line && 'font-semibold ring-2 ring-brand',

@@ -13,16 +13,23 @@ import { parseAmount, undistributedOf, UNDISTRIBUTED } from '../board-view'
 
 import { useBoard, useBoardState, useLive } from './board-context'
 
-type FigureText = { text: string; note: string; tone?: 'warn' | 'pos' }
+type FigureText = { text: string; note: React.ReactNode; tone?: 'warn' | 'pos' | 'neg' }
 
-function Figure({
+export function Figure({
   label,
   text,
   note,
   tone,
   big = false,
+  words = false,
   ref,
-}: FigureText & { label: string; big?: boolean; ref?: React.Ref<HTMLDivElement> }) {
+}: FigureText & {
+  label: string
+  big?: boolean
+  /** The text is no amount: «21 декабря» has no symbol to draw apart. */
+  words?: boolean
+  ref?: React.Ref<HTMLDivElement>
+}) {
   return (
     <div
       ref={ref}
@@ -30,20 +37,31 @@ function Figure({
       className={cn('group/figure flex min-w-0 flex-col gap-px', big && 'max-md:col-span-full')}
     >
       <span className="text-12 text-ink-2">{label}</span>
-      <Amount
-        size={big ? 'xl' : 'l'}
-        text={text}
-        className={cn(
-          // 36 px and its line, as the accepted draft sets its first figure.
-          big ? 'h-[42px] text-4xl leading-[42px]' : 'h-8 leading-8',
-          'group-data-[tone=warn]/figure:text-warn group-data-[tone=warn]/figure:[&_span]:text-warn',
-          'group-data-[tone=pos]/figure:text-pos group-data-[tone=pos]/figure:[&_span]:text-pos',
-        )}
-      />
+      {words ? (
+        <span className="h-8 text-20 leading-8 font-medium tracking-[-0.01em] whitespace-nowrap tabular-nums">
+          {text}
+        </span>
+      ) : (
+        <Amount
+          size={big ? 'xl' : 'l'}
+          text={text}
+          className={cn(
+            // 36 px and its line, as the accepted draft sets its first figure.
+            big ? 'h-[42px] text-4xl leading-[42px]' : 'h-8 leading-8',
+            'group-data-[tone=warn]/figure:text-warn group-data-[tone=warn]/figure:[&_span]:text-warn',
+            'group-data-[tone=pos]/figure:text-pos group-data-[tone=pos]/figure:[&_span]:text-pos',
+            'group-data-[tone=neg]/figure:text-neg group-data-[tone=neg]/figure:[&_span]:text-neg',
+          )}
+        />
+      )}
       <span className="text-12 text-ink-2">{note}</span>
     </div>
   )
 }
+
+/** The row the figures of a draft, a vote and a result stand in. */
+export const FIGURES =
+  'grid grid-cols-2 items-start gap-3 md:flex md:flex-wrap md:items-end md:gap-x-8 min-[106.25rem]:gap-x-12'
 
 /** One of the two figures that a move between the articles and «Не распределено» changes. */
 function LiveFigure({
@@ -53,7 +71,7 @@ function LiveFigure({
 }: {
   label: string
   big?: boolean
-  of: (rest: bigint) => FigureText
+  of: (rest: bigint) => FigureText & { note: string }
 }) {
   const { money } = useBoard()
   const ref = React.useRef<HTMLDivElement>(null)
@@ -102,7 +120,7 @@ export const KeyFigures = React.memo(function KeyFigures({
       : `В статьях уже ${money.text(result.distributed)}. Сначала верните ${money.text(result.toReturn)} в «${UNDISTRIBUTED}».`
   }
   return (
-    <div className="grid grid-cols-2 items-end gap-3 md:flex md:flex-wrap md:gap-x-8 min-[106.25rem]:gap-x-12">
+    <div className={FIGURES}>
       <LiveFigure
         big
         label={UNDISTRIBUTED}

@@ -5,6 +5,7 @@ import { createElement as h, Profiler } from 'react'
 import { renderToString } from 'react-dom/server'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { BudgetBoardBody } from '@/app/(platform)/p/(workspace)/finance/api/budgets/budget-contract'
 import {
   ARTICLE_COLOURS,
   articleColours,
@@ -17,6 +18,9 @@ import {
   type SpendingWire,
 } from '@/app/(platform)/p/(workspace)/finance/budgets/board-view'
 import { BudgetBoard } from '@/app/(platform)/p/(workspace)/finance/budgets/[id]/BudgetBoard'
+import type { RoundWire } from '@/app/(platform)/p/(workspace)/finance/budgets/vote-view'
+
+import { itemOf, NO_RIGHTS, roundOf, SETTINGS } from '../helpers/budget-round'
 
 const router = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => router }))
@@ -73,21 +77,49 @@ const SPENDING: SpendingWire = {
   overallRest: '100000000',
 }
 
-const board = (props: Partial<Parameters<typeof BudgetBoard>[0]> = {}) =>
+type Shown = {
+  budget: BudgetWire
+  spending: SpendingWire
+  /** Whether the reader is the author: with the draft goes the right to edit it. */
+  mayEdit: boolean
+  round: RoundWire | null
+}
+/** One read of the board: the draft and all that stands beside it, of one moment. */
+const read = ({
+  budget = BUDGET,
+  spending = SPENDING,
+  mayEdit = true,
+  round = null,
+}: Partial<Shown> = {}): BudgetBoardBody => ({
+  asOf: '2027-02-20T09:00:00.000Z',
+  budget,
+  money: null,
+  spending,
+  settings: SETTINGS,
+  earlierSettings: [],
+  preview: null,
+  round,
+  history: [],
+  rights: { ...NO_RIGHTS, editDraft: mayEdit },
+})
+const element = (
+  shown: Partial<Shown> = {},
+  props: Partial<Omit<Parameters<typeof BudgetBoard>[0], 'board'>> = {},
+) => h(BudgetBoard, { board: read(shown), articles: [], precision: 2, appointees: null, ...props })
+
+const board = ({
+  appointees = null,
+  ...shown
+}: Partial<Shown> & Partial<Pick<Parameters<typeof BudgetBoard>[0], 'appointees'>> = {}) =>
   render(
-    h(BudgetBoard, {
-      budget: BUDGET,
-      spending: SPENDING,
+    element(shown, {
       articles: [
         { id: 1, name: 'Контент' },
         { id: 2, name: 'Эксперты' },
         { id: 3, name: 'Продвижение' },
         { id: 4, name: 'Переводы' },
       ],
-      precision: 2,
-      mayEdit: true,
-      appointees: null,
-      ...props,
+      appointees,
     }),
   )
 
@@ -476,21 +508,7 @@ describe('a drag (EARS-1009)', () => {
     ])
   /** The ribbon and the way of every thumb are 1,200 pixels, a thousand roubles each. */
   const show = () => {
-    const { budget, spending } = { budget: BUDGET, spending: SPENDING }
-    render(
-      h(
-        Profiler,
-        { id: 'board', onRender: rendered },
-        h(BudgetBoard, {
-          budget,
-          spending,
-          articles: [],
-          precision: 2,
-          mayEdit: true,
-          appointees: null,
-        }),
-      ),
-    )
+    render(h(Profiler, { id: 'board', onRender: rendered }, element()))
   }
   const press = (name: string, clientX: number) => {
     fireEvent.pointerDown(slider(name), { button: 0, clientX, pointerId: 1 })
@@ -793,16 +811,7 @@ describe('an article too narrow for a label (EARS-1014)', () => {
 describe('the page as the server sends it', () => {
   it('EARS-1014: has no number of a narrow article before the ribbon is measured', () => {
     const page = document.createElement('div')
-    page.innerHTML = renderToString(
-      h(BudgetBoard, {
-        budget: BUDGET,
-        spending: SPENDING,
-        articles: [],
-        precision: 2,
-        mayEdit: true,
-        appointees: null,
-      }),
-    )
+    page.innerHTML = renderToString(element())
     const marks = [...page.querySelectorAll<HTMLElement>('[data-sliver]')]
     expect(marks).toHaveLength(3)
     for (const mark of marks) expect(mark.style.display).toBe('none')
@@ -819,7 +828,7 @@ describe('one place keeps a refused entry (EARS-1009, 1011)', () => {
   const stale = async () => {
     vi.mocked(fetch)
       .mockResolvedValueOnce(new Response('Черновик изменили.', { status: 409 }))
-      .mockResolvedValueOnce(Response.json({ budget: BUDGET, spending: SPENDING }))
+      .mockResolvedValueOnce(Response.json(read()))
     type(amountField('Контент'), '430000')
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить черновик' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Загрузить сохранённый черновик' }))
@@ -928,6 +937,14 @@ describe('what the board says', () => {
     )
   })
 
+  it('a sentence of the server writes its money as the screen does', () => {
+    expect(
+      refusalText(
+        'Не распределено 40\u00a0000,00 RUB, а сумма 1\u00a0160\u00a0000,50 RUB (EARS-1015).',
+      ),
+    ).toBe('Не распределено 40\u00a0000\u00a0₽, а сумма 1\u00a0160\u00a0000,50\u00a0₽.')
+  })
+
   it('a refusal of the server is shown without the id of its clause', async () => {
     vi.mocked(fetch).mockResolvedValueOnce(
       new Response('Загрузите черновик заново (EARS-1011).', { status: 409 }),
@@ -1024,7 +1041,11 @@ describe('deleting a draft and appointing another author (EARS-1042)', () => {
   })
 
   it('EARS-1042: a budget that was put to the vote has nothing to delete', () => {
-    board({ budget: { ...BUDGET, state: 'in_approval', draft: null }, appointees: MEMBERS })
+    board({
+      budget: { ...BUDGET, state: 'in_approval', draft: null },
+      round: roundOf([itemOf(1, 'Контент', '42000000')]),
+      appointees: MEMBERS,
+    })
     expect(remove()).toBeNull()
     expect(appoint()).not.toBeNull()
   })

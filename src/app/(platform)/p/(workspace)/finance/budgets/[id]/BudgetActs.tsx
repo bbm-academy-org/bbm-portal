@@ -8,15 +8,6 @@ import { toast } from 'sonner'
 import { z } from 'zod'
 
 import { Alert, AlertDescription } from '@/ui/alert'
-import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/ui/alert-dialog'
 import { Button } from '@/ui/button'
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/ui/form'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/select'
@@ -27,47 +18,16 @@ import {
   FinanceSheetBody,
   FinanceSheetFoot,
   FinanceSheetHead,
-  useReturnFocus,
 } from '../../FinanceSheet'
-import { refusalText, type BudgetWire } from '../board-view'
+import type { BudgetWire } from '../board-view'
 
-const NO_ANSWER = 'Портал не ответил. Проверьте связь и повторите попытку.'
-
-/** What the server refused in its own words, or null when it was done. */
-async function send(url: string, method: string, body?: unknown): Promise<string | null> {
-  try {
-    const response = await fetch(url, {
-      method,
-      ...(body !== undefined && {
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(body),
-      }),
-    })
-    return response.ok
-      ? null
-      : refusalText(await response.text()) || 'Не получилось. Повторите попытку.'
-  } catch {
-    return NO_ANSWER
-  }
-}
+import { ConfirmDialog } from './ConfirmDialog'
+import { ask, BUDGETS_API } from './requests'
 
 /** «Удалить черновик»: its author only, and only before any round (EARS-1042). */
 export function DeleteDraft({ budget }: { budget: BudgetWire }) {
   const router = useRouter()
-  const focus = useReturnFocus()
   const [open, setOpen] = React.useState(false)
-  const [busy, setBusy] = React.useState(false)
-  const [refusal, setRefusal] = React.useState<string | null>(null)
-
-  async function remove() {
-    setBusy(true)
-    setRefusal(null)
-    const said = await send(`/p/finance/api/budgets/${budget.id}`, 'DELETE')
-    // Busy stays on after a success: the page of the deleted budget is being left.
-    if (said === null) return router.replace('/p/finance/budgets')
-    setRefusal(said)
-    setBusy(false)
-  }
 
   return (
     <>
@@ -75,42 +35,26 @@ export function DeleteDraft({ budget }: { budget: BudgetWire }) {
         variant="ghost"
         size="sm"
         className="text-ink-2 hover:text-neg"
-        onClick={() => {
-          setRefusal(null)
-          setOpen(true)
-        }}
+        onClick={() => setOpen(true)}
       >
         Удалить черновик
       </Button>
-      <AlertDialog open={open} onOpenChange={(next) => !busy && setOpen(next)}>
-        <AlertDialogContent
-          {...focus}
-          className="gap-0 rounded-lg p-0 data-[size=default]:max-w-[calc(100%-2rem)] data-[size=default]:sm:max-w-[28rem]"
-        >
-          <AlertDialogHeader className="place-items-start gap-1 px-5 pt-4 pb-4 text-left">
-            <AlertDialogTitle className="max-w-full text-16 font-semibold break-words text-ink-1">
-              Удалить черновик «{budget.name}»?
-            </AlertDialogTitle>
-            <AlertDialogDescription className="text-13 text-ink-2">
-              Бюджет исчезнет вместе со всеми статьями и суммами, вернуть его будет нельзя.
-            </AlertDialogDescription>
-            {refusal !== null && (
-              <Alert variant="destructive" className="mt-2">
-                <AlertDescription>{refusal}</AlertDescription>
-              </Alert>
-            )}
-          </AlertDialogHeader>
-          <AlertDialogFooter className="m-0 rounded-b-lg border-line bg-transparent px-5 py-3">
-            <AlertDialogCancel size="sm" disabled={busy}>
-              Оставить
-            </AlertDialogCancel>
-            {/* Not AlertDialogAction: that one closes the dialog before the server answers. */}
-            <Button variant="destructive" size="sm" disabled={busy} onClick={() => void remove()}>
-              {busy ? 'Удаляем…' : 'Удалить'}
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={open}
+        onOpenChange={setOpen}
+        title={`Удалить черновик «${budget.name}»?`}
+        description="Бюджет исчезнет вместе со всеми статьями и суммами, вернуть его будет нельзя."
+        cancel="Оставить"
+        confirm="Удалить"
+        busyText="Удаляем…"
+        destructive
+        onConfirm={async () => {
+          const answer = await ask(`${BUDGETS_API}/${budget.id}`, 'DELETE')
+          if (!answer.ok) return answer.message
+          // Busy stays on after a success: the page of the deleted budget is being left.
+          router.replace('/p/finance/budgets')
+        }}
+      />
     </>
   )
 }
@@ -154,10 +98,10 @@ function AppointForm({
 
   async function submit({ memberId }: Values) {
     setRefusal(null)
-    const said = await send(`/p/finance/api/budgets/${budget.id}/author`, 'PUT', {
+    const answer = await ask(`${BUDGETS_API}/${budget.id}/author`, 'PUT', {
       memberId: Number(memberId),
     })
-    if (said !== null) return setRefusal(said)
+    if (!answer.ok) return setRefusal(answer.message)
     toast.success(`Новый автор: ${others.find(({ id }) => String(id) === memberId)?.name}`)
     onDone()
     router.refresh()
@@ -201,8 +145,9 @@ function AppointForm({
             )}
           />
           <p className="text-13 text-ink-2">
-            Черновик перейдёт к новому автору, и менять его сможет только он. Суммы останутся как
-            есть.
+            {budget.draft === null
+              ? 'Новый автор будет отвечать на возражения и сможет перенести срок или отозвать голосование. Ответы и суммы останутся как есть.'
+              : 'Черновик перейдёт к новому автору, и менять его сможет только он. Суммы останутся как есть.'}
           </p>
           {unsaved && (
             <p className="text-13 text-warn">

@@ -665,7 +665,10 @@ surface.
   application role of EARS-30, which explicitly **keeps `SELECT`** on the ledger
   and has lost everything else on it — with the result pasted into the
   issue — the shape spec 124 (EARS-19, scenario 7) already established for alias
-  resolution. No page, no route, no host change.
+  resolution. No page, no route, no host change. One page reads single facts of it
+  for display only and is no UI over the ledger: the board of a budget (#769) shows
+  who moved the deadline of a round and who withdrew it, by the name in the member
+  registry and never by email. No rule is computed from what it reads.
 
 ## How it lands in our pipeline
 

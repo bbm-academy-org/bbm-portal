@@ -7,23 +7,27 @@ import { Panel } from '@/ui/panel'
 import { cn } from '@/ui/utils'
 
 import { amountAt, treemapCells, type Cell } from '../board-view'
+import { REFUSED } from '../vote-view'
 
 import { CHOSEN, FILL, FOCUS_ON_FILL, useBoard, useBoardState } from './board-context'
-import { HATCH } from './Ribbon'
+import { HATCH, WHOLE } from './Ribbon'
 
 const ASPECT = 1.25
+const HATCH_ARTICLE =
+  'bg-[repeating-linear-gradient(135deg,var(--article)_0_6px,var(--bg-panel)_6px_12px)] shadow-[inset_0_0_0_1px_var(--article-line)]'
 
-/** What fits the cell: number, share, name; a tall narrow one turns the name on its side. */
+/** What fits the cell: number, share, name whole; a tall narrow one turns it on its side. */
 const CELL_TEXT = cn(
   'flex h-full flex-col items-start overflow-hidden px-[3px] py-1 whitespace-nowrap *:max-w-full *:flex-none *:truncate [@container(max-height:21.9px)]:justify-center [@container(max-height:21.9px)]:py-0',
   '[@container(min-width:60px)_and_(min-height:50px)]:pt-1.5 [@container(min-width:60px)_and_(min-height:50px)]:pl-2',
   '[@container(min-width:100px)_and_(min-height:20px)_and_(max-height:49.9px)]:flex-row [@container(min-width:100px)_and_(min-height:20px)_and_(max-height:49.9px)]:items-center [@container(min-width:100px)_and_(min-height:20px)_and_(max-height:49.9px)]:gap-1.5 [@container(min-width:100px)_and_(min-height:20px)_and_(max-height:49.9px)]:px-2 [@container(min-width:100px)_and_(min-height:20px)_and_(max-height:49.9px)]:py-0',
 )
 const CELL_NAME = cn(
+  WHOLE,
   'hidden font-medium',
-  '[@container(min-width:60px)_and_(min-height:50px)]:block',
-  '[@container(min-width:100px)_and_(min-height:20px)_and_(max-height:49.9px)]:block [@container(min-width:100px)_and_(min-height:20px)_and_(max-height:49.9px)]:shrink!',
-  '[@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:block [@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:min-h-0 [@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:shrink [@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:text-12 [@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:[writing-mode:vertical-rl]',
+  '[@container(min-width:60px)_and_(min-height:50px)]:flex',
+  '[@container(min-width:100px)_and_(min-height:20px)_and_(max-height:49.9px)]:flex [@container(min-width:100px)_and_(min-height:20px)_and_(max-height:49.9px)]:shrink!',
+  '[@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:flex [@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:min-h-0 [@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:shrink [@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:text-12 [@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:mt-[3px] [@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:-ml-1 [@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:[writing-mode:vertical-rl]',
 )
 /** «Не распределено» is never cut: on its side, in two lines or in one, or not at all. */
 const FREE_NAME = cn(
@@ -76,13 +80,15 @@ export const Treemap = React.memo(function Treemap({ className }: { className?: 
 })
 
 const Area = React.memo(function Area({ place, left, top, width, height }: Cell) {
-  const { send, total, money, nameOf, numberOf, colourOf } = useBoard()
+  const { send, total, money, nameOf, numberOf, colourOf, standingOf } = useBoard()
   const amount = useBoardState(({ board }) => amountAt(board, place))
   const on = useBoardState(({ selected }) => selected === place)
   const free = place === 'undistributed'
   const share = `${shareText(amount, total)} %`
-  const label = `${nameOf(place)}: ${money.text(amount)}, ${share}`
-  const plate = free && 'rounded-sm bg-panel px-1'
+  // Money a vote did not agree to goes nowhere yet: its area is hatched, as the accepted result has it.
+  const outside = !free && standingOf?.(place).legend === REFUSED.legend
+  const label = `${nameOf(place)}: ${money.text(amount)}, ${share}${outside ? ', не согласовано' : ''}`
+  const plate = (free || outside) && 'rounded-sm bg-panel px-1'
   return (
     // primitives-first-ok: an area of the treemap, placed and sized by its amount
     <button
@@ -103,7 +109,9 @@ const Area = React.memo(function Area({ place, left, top, width, height }: Cell)
         'absolute [container-type:size] overflow-hidden border-r-2 border-b-2 border-panel text-left text-13 leading-[17px] text-ink-1 transition-[left,top,width,height] duration-200 focus-visible:z-2 motion-reduce:transition-none',
         free
           ? cn(HATCH, 'shadow-[inset_0_0_0_1px_var(--line-strong)]')
-          : cn(FILL, 'hover:bg-(--article-on) active:bg-(--article-line)'),
+          : outside
+            ? cn(HATCH_ARTICLE, 'hover:brightness-95 active:brightness-90')
+            : cn(FILL, 'hover:bg-(--article-on) active:bg-(--article-line)'),
         FOCUS_ON_FILL,
         on &&
           cn(
@@ -116,11 +124,22 @@ const Area = React.memo(function Area({ place, left, top, width, height }: Cell)
     >
       <span className={CELL_TEXT}>
         {!free && (
-          <span className="hidden text-11 leading-[14px] text-ink-2 [@container(max-height:17px)]:leading-[10px] [@container(min-width:14px)]:block [button:hover_&]:text-ink-1">
+          <span
+            className={cn(
+              'hidden text-11 leading-[14px] text-ink-2 [@container(max-height:17px)]:leading-[10px] [@container(min-width:14px)]:block [button:hover_&]:text-ink-1',
+              plate,
+            )}
+          >
             {numberOf(place)}
           </span>
         )}
-        <span className={cn(free ? FREE_NAME : CELL_NAME, plate)}>{nameOf(place)}</span>
+        {free ? (
+          <span className={cn(FREE_NAME, plate)}>{nameOf(place)}</span>
+        ) : (
+          <span className={CELL_NAME}>
+            <span className={cn(plate)}>{nameOf(place)}</span>
+          </span>
+        )}
         <span className={cn(CELL_SHARE, plate)}>{share}</span>
       </span>
     </button>

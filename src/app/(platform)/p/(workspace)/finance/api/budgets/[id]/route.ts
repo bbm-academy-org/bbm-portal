@@ -1,9 +1,4 @@
-import {
-  deleteBudgetDraft,
-  getBudgetSpending,
-  getVotedBudget,
-  saveBudgetDraft,
-} from '@/lib/finance'
+import { deleteBudgetDraft, getBudgetBoard, saveBudgetDraft } from '@/lib/finance'
 
 import { financeRequestActor, jsonResponse } from '../../requests/request-utils'
 import { toWire } from '../budget-contract'
@@ -13,17 +8,15 @@ export const dynamic = 'force-dynamic'
 
 type Context = { params: Promise<{ id: string }> }
 
-/** `GET /p/finance/api/budgets/<id>` — the budget, its draft and its spending (EARS-1012, 1044). */
+/** `GET /p/finance/api/budgets/<id>` — everything the page of it shows (EARS-1041, 1044). */
 export async function GET(_request: Request, { params }: Context): Promise<Response> {
   const gate = await financeRequestActor()
   if (gate.refusal !== null) return gate.refusal
   const id = budgetIdOf((await params).id)
   if (id === null) return budgetNotFound()
   try {
-    const budget = await getVotedBudget(gate.actor, id)
-    const spending = budget === null ? null : await getBudgetSpending(gate.actor, id)
-    if (budget === null || spending === null) return budgetNotFound()
-    return jsonResponse(toWire({ budget, spending }))
+    const board = await getBudgetBoard(gate.actor, id)
+    return board === null ? budgetNotFound() : jsonResponse(toWire(board))
   } catch (cause) {
     return budgetApiError(cause)
   }

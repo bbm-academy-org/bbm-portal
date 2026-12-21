@@ -5,15 +5,9 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import {
   appointBudgetAuthor,
   castBudgetVotes,
-  changeParticipations,
-  createBudget,
-  createCategory,
-  createCurrency,
   createProject,
-  createVotedBudget,
   DEFAULT_APPROVAL_SETTINGS,
   deleteBudgetDraft,
-  FinanceAccessRefusal,
   FinanceRefusal,
   FinanceStaleDraftRefusal,
   getBudgetRound,
@@ -21,7 +15,6 @@ import {
   getRoundPreview,
   liftObjection,
   moveRoundDeadline,
-  openBudgetRound,
   rejectReply,
   replyToObjection,
   retireReferenceRow,
@@ -30,8 +23,6 @@ import {
   withdrawBudgetRound,
   type ApprovalSettings,
   type BudgetRoundView,
-  type FinanceActor,
-  type VotedBudgetView,
 } from '@/lib/finance'
 import { closePlatformDb, getPlatformDb } from '@/lib/platform/db/client'
 import { financeApprovalSettings } from '@/lib/platform/db/schema/finance/finance-approval-settings'
@@ -47,83 +38,53 @@ import {
 } from '@/lib/platform/db/schema/finance/finance-budget-proposal'
 import type { PlatformTx } from '@/lib/platform/db/transaction'
 
+import { ADMIN, APPROVER, fixtureWrite, fundProjectId } from './finance-helpers'
 import {
-  ADMIN,
-  APPROVER,
-  fixtureWrite,
-  fundProjectId,
-  seedMember,
-  truncateFinanceTables,
-} from './finance-helpers'
+  ANNA,
+  AUTHOR,
+  BORIS,
+  DEADLINE,
+  DINA,
+  GLEB,
+  HOUR,
+  MINUTE,
+  OPENED,
+  PEOPLE,
+  type Person,
+  VERA,
+  YES,
+  after,
+  answerOf,
+  assign,
+  changeRoles,
+  clockAt,
+  design,
+  drafted,
+  expectAccessRefusal,
+  expectRefusal,
+  ids,
+  objected,
+  objection,
+  open,
+  openedOne,
+  openedTwo,
+  project,
+  refusalOf,
+  reply,
+  saveSettings,
+  seedVote,
+  servers,
+  signedIn,
+  tick,
+  vote,
+} from './finance-vote-fixture'
 
 /**
  * The acts of a vote — spec 746 §B, §C, §E (issue #768), against the really migrated
  * database. Invented people, articles and figures.
- *
- * Only `Date` is replaced, so the clock stands where a test puts it: the round opens
- * on 1 March 2027 at noon in Moscow. A vote and a reply move it a minute on first.
  */
 const db = getPlatformDb()
-const OPENED = new Date('2027-03-01T09:00:00Z')
-/** The end of 8 March in Moscow: seven days ahead of the opening. */
-const DEADLINE = new Date('2027-03-08T21:00:00Z')
-const MINUTE = 60_000
-const HOUR = 60 * MINUTE
-const after = (from: Date, ms: number) => new Date(from.getTime() + ms)
-
-const PEOPLE = {
-  author: 'Автор Бюджета',
-  anna: 'Анна',
-  boris: 'Борис',
-  vera: 'Вера',
-  gleb: 'Глеб',
-  dina: 'Дина',
-}
-type Person = keyof typeof PEOPLE
-const mail = (who: string) => `${who}@example.test`
-const signedIn = (who: string): FinanceActor => ({ email: mail(who), roles: ['platform-user'] })
-const AUTHOR = signedIn('author')
-/** An investor, an author and a co-author of the project. */
-const ANNA = signedIn('anna')
-const BORIS = signedIn('boris')
-const VERA = signedIn('vera')
-/** A contractor of the project, and a member with no role on it. */
-const GLEB = signedIn('gleb')
-const DINA = signedIn('dina')
-
-let ids: Record<Person, number>
-let project: number
-let servers: number
-let design: number
-
-beforeEach(async () => {
-  vi.useFakeTimers({ toFake: ['Date'], now: OPENED })
-  await truncateFinanceTables()
-  await saveSettings(DEFAULT_APPROVAL_SETTINGS)
-  const seeded: Partial<Record<Person, number>> = {}
-  for (const [who, name] of Object.entries(PEOPLE)) {
-    seeded[who as Person] = await seedMember(mail(who), name)
-  }
-  ids = seeded as Record<Person, number>
-  await seedMember(ADMIN.email, 'Администратор')
-  await seedMember(APPROVER.email, 'Финансист')
-  await createCurrency(ADMIN, { code: 'RUB', name: 'Рубль', precision: 2 })
-  project = (await createProject(ADMIN, { name: 'Проект X' })).id
-  servers = (await createCategory(ADMIN, { name: 'Серверы', allocable: false })).id
-  design = (await createCategory(ADMIN, { name: 'Дизайн', allocable: false })).id
-  await createBudget(APPROVER, {
-    name: 'Общий лимит',
-    limitAmount: 9_000_00n,
-    currency: 'RUB',
-    startsOn: '2026-01-01',
-  })
-  await assign(
-    ['anna', 'investor'],
-    ['boris', 'author'],
-    ['vera', 'co_author'],
-    ['gleb', 'contractor'],
-  )
-})
+beforeEach(seedVote)
 
 afterEach(() => {
   vi.useRealTimers()
@@ -133,111 +94,6 @@ afterAll(async () => {
   await saveSettings(DEFAULT_APPROVAL_SETTINGS)
   await closePlatformDb()
 })
-
-const clockAt = (moment: Date) => vi.setSystemTime(moment)
-const tick = (ms = MINUTE) => clockAt(after(new Date(), ms))
-
-function saveSettings(values: Partial<ApprovalSettings>) {
-  return fixtureWrite((tx) => tx.update(financeApprovalSettings).set(values))
-}
-
-const changeRoles = (...changes: unknown[]) =>
-  changeParticipations(ADMIN, changes, { source: 'cli:finance-participation', apply: true })
-
-const assign = (...roles: [who: Person, role: string, project?: string][]) =>
-  changeRoles(
-    ...roles.map(([who, role, on = 'Проект X']) => ({
-      act: 'add',
-      member: mail(who),
-      project: on,
-      role,
-      from: '2027-01-01',
-      basis: 'решение владельца',
-    })),
-  )
-
-type Line = { categoryId: number | null; amount: bigint; note?: string }
-
-async function drafted(
-  lines: Line[],
-  more: { total?: bigint; projectId?: number; startsOn?: string; endsOn?: string } = {},
-): Promise<VotedBudgetView> {
-  const budget = await createVotedBudget(APPROVER, {
-    name: 'Бюджет X',
-    projectId: more.projectId ?? project,
-    startsOn: more.startsOn ?? '2027-01-01',
-    endsOn: more.endsOn ?? '2027-12-31',
-    currency: 'RUB',
-    authorMemberId: ids.author,
-  })
-  const total = more.total ?? lines.reduce((sum, line) => sum + line.amount, 0n)
-  return saveBudgetDraft(AUTHOR, budget.id, { version: budget.draft!.version, total, lines })
-}
-
-const open = (budget: VotedBudgetView, deadlineOn?: string, actor = AUTHOR) =>
-  openBudgetRound(actor, budget.id, { version: budget.draft!.version, deadlineOn })
-
-const openedOne = async () => open(await drafted([{ categoryId: servers, amount: 100n }]))
-const openedTwo = async () =>
-  open(
-    await drafted([
-      { categoryId: servers, amount: 600n },
-      { categoryId: design, amount: 400n },
-    ]),
-  )
-
-type Given = { answer: 'yes' | 'yes_with_wish' | 'objection' | 'abstention'; comment?: string }
-const YES: Given = { answer: 'yes' }
-const objection = (comment: string): Given => ({ answer: 'objection', comment })
-
-/** The answers of one person to the items, in the order of the items. */
-function vote(actor: FinanceActor, round: BudgetRoundView, ...given: Given[]) {
-  tick()
-  return castBudgetVotes(
-    actor,
-    round.id,
-    given.map((one, index) => ({ lineId: round.items[index].lineId, ...one })),
-  )
-}
-
-/** The answer of one person that counts on one item. */
-const answerOf = (round: BudgetRoundView, who: Person, item = 0) =>
-  round.items[item].votes.find((one) => one.current && one.memberId === ids[who])!
-
-/** One article: Boris and Vera say yes and Anna objects. */
-async function objected() {
-  const round = await openedOne()
-  await vote(BORIS, round, YES)
-  await vote(VERA, round, YES)
-  return vote(ANNA, round, objection('дорого'))
-}
-
-/** A written reply to Anna's objection. */
-function reply(round: BudgetRoundView, body = 'обоснование', actor = AUTHOR) {
-  tick()
-  return replyToObjection(actor, answerOf(round, 'anna').id, body)
-}
-
-async function refusalOf(promise: Promise<unknown>): Promise<Error> {
-  try {
-    await promise
-  } catch (error) {
-    return error as Error
-  }
-  throw new Error('expected a refusal')
-}
-
-async function expectRefusal(promise: Promise<unknown>, ...words: RegExp[]) {
-  const refusal = await refusalOf(promise)
-  expect(refusal).toBeInstanceOf(FinanceRefusal)
-  for (const word of words) expect(refusal.message).toMatch(word)
-}
-
-async function expectAccessRefusal(promise: Promise<unknown>, ...words: RegExp[]) {
-  const refusal = await refusalOf(promise)
-  expect(refusal).toBeInstanceOf(FinanceAccessRefusal)
-  for (const word of words) expect(refusal.message).toMatch(word)
-}
 
 async function untilSomebodyWaits(): Promise<void> {
   for (let attempt = 0; attempt < 200; attempt++) {
@@ -442,7 +298,7 @@ describe('the deadline (spec 746 §B)', () => {
     const budget = await drafted([{ categoryId: servers, amount: 100n }], { endsOn: '2027-03-01' })
     expect(await getRoundPreview(AUTHOR, budget.id)).toMatchObject({
       deadline: null,
-      obstacles: [expect.stringMatching(/EARS-1017/)],
+      obstacles: [{ text: expect.stringMatching(/EARS-1017/) }],
     })
     await expectRefusal(open(budget), /2027-03-01/, /EARS-1017/)
   })
@@ -522,10 +378,10 @@ describe('the answers (spec 746 §B)', () => {
     )
     const foreign = { lineId: other.items[0].lineId, answer: 'yes' as const }
     const own = { lineId: round.items[0].lineId, answer: 'yes' as const }
-    await expectRefusal(castBudgetVotes(ANNA, round.id, [foreign]), /EARS-1018/)
-    await expectRefusal(castBudgetVotes(ANNA, round.id, [own, own]), /дважды/)
-    await expectRefusal(castBudgetVotes(ANNA, round.id, []), /EARS-1018/)
-    await expectRefusal(castBudgetVotes(ANNA, 9999, [own]), /9999/)
+    await expectRefusal(castBudgetVotes(ANNA, round.id, { answers: [foreign] }), /EARS-1018/)
+    await expectRefusal(castBudgetVotes(ANNA, round.id, { answers: [own, own] }), /дважды/)
+    await expectRefusal(castBudgetVotes(ANNA, round.id, { answers: [] }), /EARS-1018/)
+    await expectRefusal(castBudgetVotes(ANNA, 9999, { answers: [own] }), /9999/)
   })
 
   it('EARS-1018: answers to several items are one act of one moment', async () => {
@@ -574,6 +430,9 @@ describe('the answers (spec 746 §B)', () => {
     expect(answerOf(again, 'anna').objection).toEqual({
       status: 'replied',
       rejectUntil: after(DEADLINE, 47 * HOUR),
+      replyUntil: null,
+      awaits: 'objector',
+      next: 'Анна может сказать, что ответ не снимает возражение, до 23:00 10 марта',
     })
   })
 
@@ -661,8 +520,8 @@ describe('withdrawing a round (spec 746 §B)', () => {
       state: 'draft',
       limit: null,
     })
-    await expectRefusal(vote(BORIS, round, YES), /отозван/)
-    await expectRefusal(withdrawBudgetRound(AUTHOR, round.id), /отозван/)
+    await expectRefusal(vote(BORIS, round, YES), /отозвал автор/)
+    await expectRefusal(withdrawBudgetRound(AUTHOR, round.id), /отозвал автор/)
     await expectRefusal(deleteBudgetDraft(AUTHOR, round.budgetId), /голосован/)
   })
 
@@ -742,7 +601,8 @@ describe('objections and replies (spec 746 §C)', () => {
     )
     expect(waited).toMatchObject(refusedWith(/итог/))
     clockAt(after(over, -1))
-    expect(answerOf(await rejectReply(ANNA, replyId), 'anna').objection?.status).toBe('rejected')
+    const rejected = await rejectReply(ANNA, replyId, { endingAccepted: true })
+    expect(answerOf(rejected, 'anna').objection?.status).toBe('rejected')
   })
 
   it('EARS-1027: only the objector lifts the objection, and then counts as an abstention', async () => {
@@ -752,7 +612,7 @@ describe('objections and replies (spec 746 §C)', () => {
       await expectAccessRefusal(liftObjection(actor, voteId), /EARS-1027/)
     }
     tick()
-    const lifted = await liftObjection(ANNA, voteId)
+    const lifted = await liftObjection(ANNA, voteId, { endingAccepted: true })
     // Everybody has answered and nothing is left unanswered, so this act ends the round.
     expect(lifted).toMatchObject({ stage: 'finished', finishedBy: { act: 'reaction' } })
     expect(lifted.items[0]).toMatchObject({ accepted: true, yes: 2, abstentions: 1 })
@@ -768,7 +628,7 @@ describe('objections and replies (spec 746 §C)', () => {
     clockAt(after(DEADLINE, HOUR))
     await expectRefusal(vote(ANNA, round, YES), /EARS-1020/)
     expect((await reply(round)).stage).toBe('answering')
-    const lifted = await liftObjection(ANNA, answerOf(round, 'anna').id)
+    const lifted = await liftObjection(ANNA, answerOf(round, 'anna').id, { endingAccepted: true })
     expect(lifted).toMatchObject({ stage: 'finished', items: [{ accepted: true }] })
   })
 
@@ -825,7 +685,13 @@ describe('objections and replies (spec 746 §C)', () => {
     expect(round).toMatchObject({ number: 2, version: 2, needed: 2, voters: first.voters })
     await expectAccessRefusal(vote(DINA, round, YES), /EARS-1043/)
     const answer = answerOf(await reply(await vote(ANNA, round, objection('дорого'))), 'anna')
-    expect(answer.objection).toEqual({ status: 'answered', rejectUntil: null })
+    expect(answer.objection).toEqual({
+      status: 'answered',
+      rejectUntil: null,
+      replyUntil: null,
+      awaits: null,
+      next: null,
+    })
     await expectRefusal(rejectReply(ANNA, answer.replies[0].id), /повторн/, /EARS-1027/)
   })
 })

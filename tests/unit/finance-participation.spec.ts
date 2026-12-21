@@ -25,7 +25,7 @@ describe('no web address (spec 748 §C)', () => {
     expect(webMentions(/changeParticipations|finance-participation/)).toEqual([])
   })
 
-  it('EARS-1121: no page or address shows who holds a role before the budget board does', () => {
+  it('EARS-1121: the budget board shows who votes with their roles, and nothing else asks for them', () => {
     expect(webMentions(/listParticipations|eligibleVoters/)).toEqual([])
   })
 })

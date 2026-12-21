@@ -1,0 +1,238 @@
+'use client'
+
+import { zodResolver } from '@hookform/resolvers/zod'
+import React from 'react'
+import { useForm, useWatch, type Control } from 'react-hook-form'
+import { z } from 'zod'
+
+import { Alert, AlertDescription } from '@/ui/alert'
+import { Button } from '@/ui/button'
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/ui/form'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/select'
+import { SheetClose } from '@/ui/sheet'
+import { Textarea } from '@/ui/textarea'
+
+import {
+  FinanceSheet,
+  FinanceSheetBody,
+  FinanceSheetFoot,
+  FinanceSheetHead,
+} from '../../FinanceSheet'
+import {
+  ANSWER_WORDS,
+  ANSWERS,
+  currentVote,
+  isLifted,
+  needsWords,
+  type Answer,
+  type ItemWire,
+} from '../vote-view'
+
+import { useBoard } from './board-context'
+import { useRound } from './round-context'
+
+/** What the field of an answer with words is called, and what an empty one says. */
+export const WORDS = {
+  objection: {
+    label: (article: string) => `Почему вы против? Статья «${article}»`,
+    missing: 'Напишите причину.',
+  },
+  yes_with_wish: {
+    label: (article: string) => `Пожелание к статье «${article}»`,
+    missing: 'Напишите пожелание.',
+  },
+}
+
+const schema = z.object({
+  answers: z.array(
+    z
+      .object({
+        answer: z.enum(['yes', 'yes_with_wish', 'objection', 'abstention']),
+        comment: z.string().trim(),
+      })
+      .superRefine(({ answer, comment }, context) => {
+        if (!needsWords(answer) || comment !== '') return
+        context.addIssue({ code: 'custom', path: ['comment'], message: WORDS[answer].missing })
+      }),
+  ),
+})
+type Values = z.infer<typeof schema>
+
+/** A yes to the whole budget with another answer to the named articles (EARS-1019). */
+export function ExceptSheet({
+  open,
+  onOpenChange,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}) {
+  // What was chosen and typed waits here while the sheet is closed.
+  const [kept, setKept] = React.useState<Values | null>(null)
+  return (
+    <FinanceSheet open={open} onOpenChange={onOpenChange} width="form">
+      {open && <ExceptForm kept={kept} onKeep={setKept} onDone={() => onOpenChange(false)} />}
+    </FinanceSheet>
+  )
+}
+
+function ExceptForm({
+  kept,
+  onKeep,
+  onDone,
+}: {
+  kept: Values | null
+  onKeep: (values: Values | null) => void
+  onDone: () => void
+}) {
+  const { board, round, vote } = useRound()
+  const [refusal, setRefusal] = React.useState<string | null>(null)
+  const form = useForm<Values>({
+    resolver: zodResolver(schema),
+    // It begins with the answers given so far: a yes in their place would go unseen.
+    defaultValues: kept ?? {
+      answers: round.items.map((item) => {
+        const mine = currentVote(item, board.rights.memberId)
+        if (mine === null) return { answer: 'yes', comment: '' }
+        return isLifted(mine)
+          ? { answer: 'abstention', comment: '' }
+          : { answer: mine.answer, comment: mine.comment ?? '' }
+      }),
+    },
+  })
+  const busy = form.formState.isSubmitting
+  const keep = () => onKeep(structuredClone(form.getValues()))
+
+  async function send({ answers }: Values) {
+    setRefusal(null)
+    const exceptions = answers.flatMap(({ answer, comment }, index) =>
+      answer === 'yes'
+        ? []
+        : { lineId: round.items[index]!.lineId, answer, ...(needsWords(answer) && { comment }) },
+    )
+    if (exceptions.length === 0) {
+      setRefusal(
+        'Выберите другой ответ хотя бы для одной статьи. Если согласны со всеми, закройте это окно и нажмите «Согласен со всем бюджетом».',
+      )
+      return
+    }
+    const said = await vote(
+      { whole: { answer: 'yes' }, answers: exceptions },
+      'Ваши ответы по всему бюджету записаны',
+    )
+    if (said === null) {
+      onKeep(null)
+      onDone()
+    } else setRefusal(said ?? null)
+  }
+  return (
+    <Form {...form}>
+      <form
+        noValidate
+        onChange={keep}
+        onSubmit={form.handleSubmit(send)}
+        className="flex min-h-0 flex-1 flex-col"
+      >
+        <FinanceSheetHead
+          title="Согласен, кроме…"
+          description="Выберите статьи, по которым ответ другой. Со всеми остальными вы согласитесь."
+        />
+        <FinanceSheetBody className="flex flex-col divide-y divide-line py-1">
+          {round.items.map((item, index) => (
+            <ExceptRow
+              key={item.lineId}
+              item={item}
+              index={index}
+              control={form.control}
+              onPick={keep}
+            />
+          ))}
+        </FinanceSheetBody>
+        {refusal !== null && (
+          <Alert variant="destructive" className="mx-5 mb-3 w-auto">
+            <AlertDescription>{refusal}</AlertDescription>
+          </Alert>
+        )}
+        <FinanceSheetFoot>
+          <SheetClose asChild>
+            <Button type="button" variant="outline">
+              Отмена
+            </Button>
+          </SheetClose>
+          <Button type="submit" disabled={busy}>
+            {busy ? 'Отправляем…' : 'Отправить ответы'}
+          </Button>
+        </FinanceSheetFoot>
+      </form>
+    </Form>
+  )
+}
+
+function ExceptRow({
+  item,
+  index,
+  control,
+  onPick,
+}: {
+  item: ItemWire
+  index: number
+  control: Control<Values>
+  onPick: () => void
+}) {
+  const { money } = useBoard()
+  const answer = useWatch({ control, name: `answers.${index}.answer` })
+  return (
+    <div className="flex flex-col gap-2 py-3">
+      <FormField
+        control={control}
+        name={`answers.${index}.answer`}
+        render={({ field }) => (
+          <FormItem className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+            <FormLabel className="block min-w-0 flex-1 basis-40 text-13 leading-5 break-words text-ink-1">
+              {item.articleName}{' '}
+              <span className="block text-12 font-normal text-ink-3 tabular-nums">
+                {money.text(BigInt(item.amount))}
+              </span>
+            </FormLabel>
+            <Select
+              value={field.value}
+              onValueChange={(next: Answer) => {
+                field.onChange(next)
+                onPick()
+              }}
+            >
+              <FormControl>
+                <SelectTrigger className="w-[236px] max-md:h-11! max-md:w-full">
+                  <SelectValue />
+                </SelectTrigger>
+              </FormControl>
+              <SelectContent position="popper">
+                {ANSWERS.map((one) => (
+                  <SelectItem key={one} value={one}>
+                    {ANSWER_WORDS[one]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </FormItem>
+        )}
+      />
+      {needsWords(answer) && (
+        <FormField
+          control={control}
+          name={`answers.${index}.comment`}
+          render={({ field }) => (
+            <FormItem className="gap-1.5">
+              <FormLabel className="text-12 font-normal text-ink-2">
+                {WORDS[answer].label(item.articleName)}
+              </FormLabel>
+              <FormControl>
+                <Textarea {...field} className="max-h-60 text-13 text-ink-1 md:text-13" />
+              </FormControl>
+              <FormMessage className="text-12" />
+            </FormItem>
+          )}
+        />
+      )}
+    </div>
+  )
+}

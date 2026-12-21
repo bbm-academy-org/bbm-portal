@@ -15,7 +15,7 @@
  */
 import { and, desc, eq, gte, inArray, lte, max } from 'drizzle-orm'
 
-import { getPlatformDb } from '@/lib/platform/db/client'
+import { getPlatformDb, type PlatformDb } from '@/lib/platform/db/client'
 import { financeCurrency } from '@/lib/platform/db/schema/finance/finance-currency'
 import { financeFxRate } from '@/lib/platform/db/schema/finance/finance-fx-rate'
 import { platformTransaction, type AuditContext } from '@/lib/platform/db/transaction'
@@ -72,10 +72,11 @@ export async function rateSeries(
   currencies: readonly string[],
   from: string,
   to: string,
+  options: { db?: Pick<PlatformDb, 'select'> } = {},
 ): Promise<FxRate[]> {
   const quoted = currencies.filter((c) => c !== 'RUB')
   if (quoted.length === 0) return []
-  return getPlatformDb()
+  return (options.db ?? getPlatformDb())
     .select({
       currency: financeFxRate.currency,
       rateDate: financeFxRate.rateDate,
