@@ -1,0 +1,13 @@
+import { liftObjection } from '@/lib/finance'
+
+import { asRound, budgetCall, OBJECTION_MISSING } from '../../../budget-utils'
+
+/** `POST /p/finance/api/budgets/objections/<voteId>/lift` — «Снимаю возражение», by the objector (EARS-1027). */
+export async function POST(
+  _request: Request,
+  { params }: { params: Promise<{ voteId: string }> },
+): Promise<Response> {
+  return budgetCall((await params).voteId, OBJECTION_MISSING, (actor, id) =>
+    asRound(liftObjection(actor, id)),
+  )
+}

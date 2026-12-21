@@ -10,9 +10,9 @@ import { webMentions } from '../helpers/web-mentions'
 
 /**
  * Budgets approved by vote stay hidden until their release (#775): only the addresses
- * on the unreleased list may name the functions of a draft (#766, #767).
+ * on the unreleased list may name the functions of a draft and of a vote (#766…#769).
  */
-const DRAFT_FUNCTIONS = [
+const FUNCTIONS = [
   'createVotedBudget',
   'saveBudgetDraft',
   'deleteBudgetDraft',
@@ -20,11 +20,6 @@ const DRAFT_FUNCTIONS = [
   'getVotedBudget',
   'listVotedBudgets',
   'getBudgetSpending',
-] as const
-
-/** The acts of a vote and their reads (#768): no address reaches them before #769. */
-const VOTE_FUNCTIONS = [
-  'getRoundPreview',
   'openBudgetRound',
   'moveRoundDeadline',
   'withdrawBudgetRound',
@@ -32,8 +27,12 @@ const VOTE_FUNCTIONS = [
   'replyToObjection',
   'liftObjection',
   'rejectReply',
-  'getBudgetRound',
+  'checkBudgetVotes',
+  'getBudgetBoard',
 ] as const
+
+/** Parts of the board that no page may read on their own, at another moment than the rest. */
+const PARTS = ['getRoundPreview', 'getBudgetRound'] as const
 
 /** The address a file of the app directory serves, without its route groups. */
 const addressOf = (path: string) =>
@@ -46,8 +45,8 @@ const addressOf = (path: string) =>
 const isUnreleased = (path: string) =>
   UNRELEASED_PATH_PREFIXES.some((prefix) => addressOf(path).startsWith(`${prefix}/`))
 
-describe('a budget draft is reached only at unreleased addresses (spec 746, #767)', () => {
-  it.each(DRAFT_FUNCTIONS)('%s is named by unreleased web sources only', (name) => {
+describe('a budget and its vote are reached only at unreleased addresses (spec 746, #769)', () => {
+  it.each(FUNCTIONS)('%s is named by unreleased web sources only', (name) => {
     expect(finance[name]).toBeTypeOf('function')
     const mentions = webMentions(new RegExp(`\\b${name}\\b`))
     expect(mentions).not.toEqual([])
@@ -56,13 +55,15 @@ describe('a budget draft is reached only at unreleased addresses (spec 746, #767
 
   it('no web source imports the files of a draft or a vote around the public API', () => {
     expect(
-      webMentions(/finance\/approval\/(drafts|views|spending|locks|rounds|round-view|votes)/),
+      webMentions(
+        /finance\/approval\/(board|drafts|facts|views|spending|locks|rounds|round-view|votes)/,
+      ),
     ).toEqual([])
   })
 })
 
-describe('a vote is reached at no address yet (spec 746, #768)', () => {
-  it.each(VOTE_FUNCTIONS)('%s is named by no web source', (name) => {
+describe('the board is read in one piece (spec 746, #769)', () => {
+  it.each(PARTS)('%s is named by no web source', (name) => {
     expect(finance[name]).toBeTypeOf('function')
     expect(webMentions(new RegExp(`\\b${name}\\b`))).toEqual([])
   })

@@ -1,7 +1,16 @@
-import type { BudgetSpending, VotedBudgetSummary, VotedBudgetView } from '@/lib/finance'
+import type {
+  BudgetBoard,
+  BudgetRoundView,
+  BudgetVotesCheck,
+  VotedBudgetSummary,
+  VotedBudgetView,
+} from '@/lib/finance'
 
-/** The same shape in JSON: an amount is a decimal string of minor units, never a number. */
-export type Wire<T> = T extends bigint
+/**
+ * The same shape in JSON: an amount is a decimal string of minor units, never a number,
+ * and a moment is an ISO string in UTC.
+ */
+export type Wire<T> = T extends bigint | Date
   ? string
   : T extends readonly (infer Item)[]
     ? Wire<Item>[]
@@ -13,8 +22,12 @@ export type Wire<T> = T extends bigint
 export type BudgetListBody = Wire<{ budgets: VotedBudgetSummary[] }>
 /** What creating, saving and appointing an author answer. */
 export type BudgetBody = Wire<{ budget: VotedBudgetView }>
-/** `GET /p/finance/api/budgets/<id>`: the budget with what its articles already took. */
-export type BudgetBoardBody = Wire<{ budget: VotedBudgetView; spending: BudgetSpending }>
+/** `GET /p/finance/api/budgets/<id>`: everything the page shows, of one moment. */
+export type BudgetBoardBody = Wire<BudgetBoard>
+/** What every act on a round answers; the page then reads the board again. */
+export type BudgetRoundBody = Wire<{ round: BudgetRoundView }>
+/** `POST /p/finance/api/budgets/rounds/<roundId>/votes/check`. */
+export type BudgetVotesCheckBody = Wire<BudgetVotesCheck>
 
 export function toWire<T>(value: T): Wire<T> {
   const text = JSON.stringify(value, (_key, part: unknown) =>
