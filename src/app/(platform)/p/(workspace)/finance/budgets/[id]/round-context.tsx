@@ -77,7 +77,11 @@ export function RoundActsProvider({
     })
 
   /** One act at a time, and the board read after it whatever came of it: rights go with time. */
-  async function run(said: string, send: () => Promise<Outcome>): Promise<Outcome> {
+  async function run(
+    said: string,
+    send: () => Promise<Outcome>,
+    oneClick = false,
+  ): Promise<Outcome> {
     if (running.current) return WAIT
     running.current = true
     setBusy(true)
@@ -87,6 +91,9 @@ export function RoundActsProvider({
       const ended = fresh.ok && fresh.body.round?.stage === 'finished'
       toast.success(ended ? `${said}. Голосование закончилось, итог подведён` : said)
       if (!fresh.ok) toast.error('Записано, но экран не обновился. Обновите страницу.')
+    } else if (outcome !== undefined && oneClick && fresh.ok && !fresh.body.rights.vote) {
+      // The answers leave the table with the vote, and the place of this refusal with them.
+      toast.error(outcome, { duration: 10_000 })
     }
     if (fresh.ok) onFresh(fresh.body)
     running.current = false
@@ -100,26 +107,33 @@ export function RoundActsProvider({
       return answer.ok ? null : answer.message
     })
 
-  const vote: RoundActs['vote'] = (ballot, said) =>
-    run(said, async () => {
-      const votes = `${BUDGETS_API}/rounds/${round.id}/votes`
-      const check = await ask<BudgetVotesCheckBody>(`${votes}/check`, 'POST', ballot)
-      if (!check.ok) return check.message
-      const { replaces, endsRound, message } = check.body
-      if (endsRound || replaces.length > 0) {
-        const agreed = await confirm({ replaces, ending: endsRound ? (message ?? '') : null })
-        if (!agreed) return undefined
-      }
-      const send = (endingAccepted: boolean) =>
-        ask(votes, 'POST', { ...ballot, ...(endingAccepted && { endingAccepted }) })
-      let answer = await send(endsRound)
-      if (!answer.ok && answer.status === 409 && !endsRound) {
-        // Another answer came in between, and now this one would end the round.
-        if (!(await confirm({ replaces: [], ending: answer.message }))) return undefined
-        answer = await send(true)
-      }
-      return answer.ok ? null : answer.message
-    })
+  const vote: RoundActs['vote'] = (ballot, said) => {
+    const oneClick =
+      ballot.whole === undefined && !ballot.answers?.some(({ comment }) => comment !== undefined)
+    return run(
+      said,
+      async () => {
+        const votes = `${BUDGETS_API}/rounds/${round.id}/votes`
+        const check = await ask<BudgetVotesCheckBody>(`${votes}/check`, 'POST', ballot)
+        if (!check.ok) return check.message
+        const { replaces, endsRound, message } = check.body
+        if (endsRound || replaces.length > 0) {
+          const agreed = await confirm({ replaces, ending: endsRound ? (message ?? '') : null })
+          if (!agreed) return undefined
+        }
+        const send = (endingAccepted: boolean) =>
+          ask(votes, 'POST', { ...ballot, ...(endingAccepted && { endingAccepted }) })
+        let answer = await send(endsRound)
+        if (!answer.ok && answer.status === 409 && !endsRound) {
+          // Another answer came in between, and now this one would end the round.
+          if (!(await confirm({ replaces: [], ending: answer.message }))) return undefined
+          answer = await send(true)
+        }
+        return answer.ok ? null : answer.message
+      },
+      oneClick,
+    )
+  }
 
   const keepTyped = (field: string, text: string | null) => {
     if (text === null) typed.delete(field)

@@ -213,6 +213,21 @@ describe('the own answer to an article (EARS-1018)', () => {
     expect(plain(row('Контент').textContent)).not.toContain('Статья в архиве.')
   })
 
+  it('EARS-1018: a one-click answer refused because the round is over is told though its column is gone', async () => {
+    const over = roundOf(
+      [
+        { ...CONTENT, open: false },
+        { ...PLATFORM, open: false },
+      ],
+      { stage: 'withdrawn' },
+    )
+    serve(boardOfRound(over, { memberId: 11 }), { status: 422, text: 'Голосование уже отозвано.' })
+    show(boardOfRound(VOTING, VOTER))
+    fireEvent.click(answer('Платформа', 'Согласен'))
+    expect(await screen.findByText('Голосование уже отозвано.')).toBeTruthy()
+    expect(screen.queryByRole('group', { name: /Ваш ответ/ })).toBeNull()
+  })
+
   it('EARS-1027: a lifted objection is no pressed answer, and the row says what it counts as', () => {
     const lifted = voteOf(6, 11, 'objection', {
       comment: 'Дорого',
