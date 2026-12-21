@@ -61,6 +61,7 @@ const thread = (page: Page, key: Article) =>
     .filter({ has: page.getByRole('heading', { name: article(key), exact: true }) })
 const button = (page: Page | Locator, name: string) =>
   page.getByRole('button', { name, exact: true })
+const whyAgainst = (name: string) => `Почему вы против? Статья «${name}»`
 const openVote = (page: Page) => button(page, 'Открыть голосование')
 
 /** The act is recorded and the board has been read again: nothing waits any more. */
@@ -168,8 +169,9 @@ test.describe('the vote on a budget and its result (spec 746 §B, §C, #769)', (
     await expect(votes(page).getByRole('textbox')).toHaveCount(0)
     await expect(total).toHaveCount(0)
     const times = region(page, 'Правила этого голосования')
+    await expectSays(times, `Последний день голосования ${dayWords(dayAt(7))}`)
     await expectSays(times, 'закреплены при открытии')
-    await expectSays(times, 'Голосование по умолчанию 7 дней')
+    await expectSays(times, 'Срок, который предлагается при открытии 7 дней')
     await expectSays(times, 'Автору бюджета на ответ 3 дня')
     await expectSays(times, 'Возражавшему на реакцию 2 дня')
   })
@@ -197,7 +199,7 @@ test.describe('the vote on a budget and its result (spec 746 §B, §C, #769)', (
     await button(sheet, 'Отправить ответы').click()
     await expect(sheet.getByText('Напишите причину.')).toBeVisible()
     expect(await answersOf('gleb', id), 'an objection without a reason is not recorded').toEqual([])
-    await sheet.getByLabel(`Причина: ${article('platform')}`).fill('Хостинг уже оплачен')
+    await sheet.getByLabel(whyAgainst(article('platform'))).fill('Хостинг уже оплачен')
     await button(sheet, 'Отправить ответы').click()
     await expectToast(gleb, 'Ваши ответы по всему бюджету записаны')
     await expect(sheet).toHaveCount(0)
@@ -266,7 +268,7 @@ test.describe('the vote on a budget and its result (spec 746 §B, §C, #769)', (
     const { id } = await voteOn()
     const page = await as(browser, baseURL, 'anna', id)
     await answer(page, 'content', 'Возражаю').click()
-    await page.getByLabel(`Причина: ${article('content')}`).fill('Нет сметы')
+    await page.getByLabel(whyAgainst(article('content'))).fill('Нет сметы')
     await button(page, 'Возразить').click()
     await expectToast(page, `Ответ записан: ${article('content')}, возражаю`)
 
@@ -281,7 +283,7 @@ test.describe('the vote on a budget and its result (spec 746 §B, §C, #769)', (
     await button(sheet, 'Отправить ответы').click()
     const question = page.getByRole('alertdialog', { name: 'Заменить ваши ответы?' })
     await expectSays(question, `${article('content')}: сейчас «Возражаю»`)
-    await expect(button(question, 'Не отвечать')).toBeFocused()
+    await expect(button(question, 'Вернуться')).toBeFocused()
 
     await page.keyboard.press('Escape')
     await expect(question).toHaveCount(0)
@@ -329,7 +331,7 @@ test.describe('the vote on a budget and its result (spec 746 §B, §C, #769)', (
     }
     const latest = region(page, 'История').getByRole('listitem').first()
     await expectSays(latest, 'Итог по сроку')
-    await expectSays(latest, `Раунд 1, голосование до конца ${dayWords(dayAt(-6))}`)
+    await expectSays(latest, `Первое голосование, до конца ${dayWords(dayAt(-6))}`)
     await expectSays(latest, 'ответы на возражения до')
     const told = await textOf(latest)
     for (const name of Object.values(PEOPLE)) expect(told).not.toContain(name)
@@ -402,7 +404,7 @@ test.describe('the vote on a budget and its result (spec 746 §B, §C, #769)', (
     await expectToast(b, `Ответ записан: ${article('experts')}, согласен`)
     letGo()
     await expectSays(ending(a), 'Голос ещё не записан')
-    await button(ending(a), 'Не отвечать').click()
+    await button(ending(a), 'Вернуться').click()
     await expect(ending(a)).toHaveCount(0)
     await expect(a.locator('main [aria-disabled=true]')).toHaveCount(0)
     await expect(answer(a, 'content', 'Согласен')).toHaveAttribute('aria-pressed', 'false')
@@ -416,7 +418,7 @@ test.describe('the vote on a budget and its result (spec 746 §B, §C, #769)', (
     await expectToast(b, 'Голосование закончилось, итог подведён')
     await expectSays(region(b, 'Что согласовано'), 'Вступило в силу 150 000₽')
     await button(ending(a), 'Ответить и закончить').click()
-    await expectToast(a, 'Голос не записан: у раунда уже есть итог.')
+    await expectToast(a, 'Голос не записан: у голосования уже есть итог.')
     await expectSays(region(a, 'Что согласовано'), 'Вступило в силу 150 000₽')
     await expect(a.getByRole('heading', { level: 1 })).toBeFocused()
   })
@@ -475,7 +477,7 @@ test.describe('the vote on a budget and its result (spec 746 §B, §C, #769)', (
     await expect(answer(page, 'content', 'Согласен')).toBeFocused()
     await tabTo(answer(page, 'experts', 'Возражаю'))
     await keyboard.press('Space')
-    await expect(page.getByLabel(`Причина: ${article('experts')}`)).toBeFocused()
+    await expect(page.getByLabel(whyAgainst(article('experts')))).toBeFocused()
     await keyboard.type('Дорого')
     await keyboard.press('Tab')
     await keyboard.press('Enter')

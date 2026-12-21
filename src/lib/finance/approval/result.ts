@@ -588,21 +588,17 @@ export function votesWouldEnd(
   return wouldEnd(facts, roundId, (recorded) => [...recorded, ...votes], now)
 }
 
-/** The same of «Снимаю возражение», said at `now` to this objection. */
-export function liftWouldEnd(
+/** The same of what the objector says at `now`: the objection lifted, or the reply rejected. */
+export function reactionWouldEnd(
   facts: BudgetFacts,
   roundId: number,
-  voteId: number,
+  { voteId, kind }: { voteId: number; kind: FinanceReactionKind },
   now: Date,
 ): boolean {
-  const lift = {
-    id: Number.MAX_SAFE_INTEGER,
-    kind: 'objection_withdrawn' as const,
-    reactedAt: now,
-  }
-  const lifted = (vote: VoteFacts): VoteFacts =>
-    vote.id === voteId ? { ...vote, reactions: [...vote.reactions, lift] } : vote
-  return wouldEnd(facts, roundId, (recorded) => recorded.map(lifted), now)
+  const said = { id: Number.MAX_SAFE_INTEGER, kind, reactedAt: now }
+  const after = (vote: VoteFacts): VoteFacts =>
+    vote.id === voteId ? { ...vote, reactions: [...vote.reactions, said] } : vote
+  return wouldEnd(facts, roundId, (recorded) => recorded.map(after), now)
 }
 
 function wouldEnd(

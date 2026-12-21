@@ -518,8 +518,8 @@ describe('withdrawing a round (spec 746 §B)', () => {
       state: 'draft',
       limit: null,
     })
-    await expectRefusal(vote(BORIS, round, YES), /отозван/)
-    await expectRefusal(withdrawBudgetRound(AUTHOR, round.id), /отозван/)
+    await expectRefusal(vote(BORIS, round, YES), /отозвал автор/)
+    await expectRefusal(withdrawBudgetRound(AUTHOR, round.id), /отозвал автор/)
     await expectRefusal(deleteBudgetDraft(AUTHOR, round.budgetId), /голосован/)
   })
 
@@ -599,7 +599,8 @@ describe('objections and replies (spec 746 §C)', () => {
     )
     expect(waited).toMatchObject(refusedWith(/итог/))
     clockAt(after(over, -1))
-    expect(answerOf(await rejectReply(ANNA, replyId), 'anna').objection?.status).toBe('rejected')
+    const rejected = await rejectReply(ANNA, replyId, { endingAccepted: true })
+    expect(answerOf(rejected, 'anna').objection?.status).toBe('rejected')
   })
 
   it('EARS-1027: only the objector lifts the objection, and then counts as an abstention', async () => {

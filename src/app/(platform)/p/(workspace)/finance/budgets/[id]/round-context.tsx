@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 
 import type {
   BudgetBoardBody,
-  BudgetLiftCheckBody,
+  BudgetReactionCheckBody,
   BudgetVotesCheckBody,
 } from '../../api/budgets/budget-contract'
 import { refusalText } from '../board-view'
@@ -33,6 +33,8 @@ type RoundActs = {
   vote: (ballot: Ballot, said: string) => Promise<Outcome>
   /** «Снимаю возражение», checked and confirmed the same way. */
   lift: (voteId: number, said: string) => Promise<Outcome>
+  /** «Ответ не снимает возражение», the same. */
+  reject: (replyId: number, said: string) => Promise<Outcome>
   /** The objections with an open form of a reply. */
   replying: readonly number[]
   setReplying: (voteId: number, open: boolean) => void
@@ -55,7 +57,7 @@ export function useRound(): RoundActs {
 }
 
 type Question = {
-  act: 'vote' | 'lift'
+  act: 'vote' | 'lift' | 'reject'
   replaces: BudgetVotesCheckBody['replaces']
   /** What the server says about an answer that ends the round; null when it goes on. */
   ending: string | null
@@ -129,7 +131,7 @@ export function RoundActsProvider({
     body: object | undefined,
   ): Promise<Outcome> {
     const address = `${BUDGETS_API}/${path}`
-    const check = await ask<BudgetLiftCheckBody & Partial<BudgetVotesCheckBody>>(
+    const check = await ask<BudgetReactionCheckBody & Partial<BudgetVotesCheckBody>>(
       `${address}/check`,
       'POST',
       body,
@@ -153,6 +155,8 @@ export function RoundActsProvider({
 
   const lift: RoundActs['lift'] = (voteId, said) =>
     run(said, () => confirmed('lift', `objections/${voteId}/lift`, undefined))
+  const reject: RoundActs['reject'] = (replyId, said) =>
+    run(said, () => confirmed('reject', `replies/${replyId}/reject`, undefined))
 
   const vote: RoundActs['vote'] = (ballot, said) => {
     const oneClick =
@@ -189,6 +193,7 @@ export function RoundActsProvider({
         act,
         vote,
         lift,
+        reject,
         replying,
         setReplying,
         goTo,
@@ -214,6 +219,13 @@ export function RoundActsProvider({
   )
 }
 
+/** What the dialog asks about each act, and its button. */
+const ENDING_WORDS: Record<Question['act'], [title: string, confirm: string]> = {
+  vote: ['Закончить голосование этим ответом?', 'Ответить и закончить'],
+  lift: ['Снять возражение и закончить голосование?', 'Снять и закончить'],
+  reject: ['Оставить возражение и закончить голосование?', 'Оставить и закончить'],
+}
+
 function BallotQuestion({
   question: { act, replaces, ending, answer },
   open,
@@ -223,26 +235,19 @@ function BallotQuestion({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
-  const lifting = act === 'lift'
+  const [title, confirm] =
+    ending === null ? ['Заменить ваши ответы?', 'Заменить'] : ENDING_WORDS[act]
   return (
     <ConfirmDialog
       open={open}
       onOpenChange={onOpenChange}
-      title={
-        lifting
-          ? 'Снять возражение и закончить голосование?'
-          : ending === null
-            ? 'Заменить ваши ответы?'
-            : 'Закончить голосование этим ответом?'
-      }
+      title={title}
       description={
         ending === null
           ? 'По этим статьям вы уже ответили иначе. Ответ на весь бюджет заменит ваши ответы.'
           : refusalText(ending)
       }
-      confirm={
-        lifting ? 'Снять и закончить' : ending === null ? 'Заменить' : 'Ответить и закончить'
-      }
+      confirm={confirm}
       busyText="Отправляем…"
       cancel="Вернуться"
       onConfirm={async () => {

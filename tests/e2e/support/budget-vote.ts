@@ -302,7 +302,9 @@ export async function voteOn(plan: Plan = {}, past?: { opened: Date; deadlineOn:
     },
     async rejects(who: Who, key: Article, moment?: Date) {
       const reply = objectionOf(who, key).replies.at(-1)!
-      round = await clockAt(moment, () => rejectReply(signedIn(who), reply.id))
+      round = await clockAt(moment, () =>
+        rejectReply(signedIn(who), reply.id, { endingAccepted: true }),
+      )
     },
   }
 }

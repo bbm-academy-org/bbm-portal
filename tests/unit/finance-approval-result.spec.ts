@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   evaluateBudget,
   evaluateProposal,
-  liftWouldEnd,
+  reactionWouldEnd,
   daysAfter,
   moscowDayEnd,
   moscowDayOf,
@@ -994,13 +994,18 @@ describe('what a vote would do before it is given (spec 746 §C)', () => {
   })
 })
 
-describe('lifting an objection that ends the round (spec 746 §C)', () => {
+describe('a word on an objection that ends the round (spec 746 §C)', () => {
   const now = at(DEADLINE, HOUR)
-  const wouldEnd = (votes: VoteFacts[], voteId: number, moment = now) =>
-    liftWouldEnd(
+  const wouldEnd = (
+    votes: VoteFacts[],
+    voteId: number,
+    moment = now,
+    kind: 'objection_withdrawn' | 'reply_rejected' = 'objection_withdrawn',
+  ) =>
+    reactionWouldEnd(
       { lastDay: '2027-12-31', closedOn: null, proposals: [proposal(7, votes)] },
       1,
-      voteId,
+      { voteId, kind },
       moment,
     )
 
@@ -1016,6 +1021,13 @@ describe('lifting an objection that ends the round (spec 746 §C)', () => {
     expect(wouldEnd(full, full[5]!.id, at(DURING, HOUR))).toBe(true)
     const silent = ballots(5, [{}])
     expect(wouldEnd(silent, silent[5]!.id, at(DURING, HOUR))).toBe(false)
+  })
+
+  it('EARS-1029: a rejected reply ends it only once the author has no time left to add to it', () => {
+    const replied = ballots(5, [{ replies: [reply(at(DEADLINE, 2 * DAY))] }])
+    const rejectedAt = (moment: Date) => wouldEnd(replied, replied[5]!.id, moment, 'reply_rejected')
+    expect(rejectedAt(at(DEADLINE, 3 * DAY - MS))).toBe(false)
+    expect(rejectedAt(at(DEADLINE, 3 * DAY))).toBe(true)
   })
 })
 

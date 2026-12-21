@@ -26,6 +26,8 @@ const FUNCTIONS = [
   'liftObjection',
   'rejectReply',
   'checkBudgetVotes',
+  'checkObjectionLift',
+  'checkReplyRejection',
   'getBudgetBoard',
 ] as const
 

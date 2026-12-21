@@ -142,7 +142,17 @@ function missingWord({ item, vote }: Thread): string | null {
 
 function ObjectionThread(thread: Thread) {
   const { item, vote } = thread
-  const { board, round, busy, act, lift: liftIt, typed, keepTyped, ...forms } = useRound()
+  const {
+    board,
+    round,
+    busy,
+    act,
+    lift: liftIt,
+    reject: rejectIt,
+    typed,
+    keepTyped,
+    ...forms
+  } = useRound()
   // The words of the table, so that one article does not read as two.
   const { word, tone } = standingOf(item, round.stage)
   const { reply, lift, reject } = board.rights
@@ -219,10 +229,8 @@ function ObjectionThread(thread: Thread) {
               'Ответ не снимает возражение',
               () =>
                 void run('reject', () =>
-                  act(
-                    'POST',
-                    `replies/${rejectable.id}/reject`,
-                    undefined,
+                  rejectIt(
+                    rejectable.id,
                     `Записано: ответ по статье «${item.articleName}» не снимает возражение`,
                   ),
                 ),

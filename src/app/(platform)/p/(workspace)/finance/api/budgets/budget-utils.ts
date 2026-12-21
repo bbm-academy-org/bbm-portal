@@ -22,8 +22,8 @@ export const budgetNotFound = () => textResponse(404, BUDGET_MISSING)
 /**
  * The refusals of the module in its own words. A 409 is one the person can settle on the
  * spot, and no address has two of them: on a draft it is a newer version, so what was typed
- * is kept and a reload offered (spec 746 EARS-1011); on votes it is an answer, or an objection
- * lifted, that would end the round, so it is sent again once confirmed (EARS-1029).
+ * is kept and a reload offered (spec 746 EARS-1011); on votes it is an answer, or a word
+ * on an objection, that would end the round, so it is sent again once confirmed (EARS-1029).
  */
 const CONFLICTS = ['FinanceStaleDraftRefusal', 'FinanceRoundEndingRefusal']
 

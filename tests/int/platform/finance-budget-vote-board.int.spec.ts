@@ -5,8 +5,9 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import {
   appointBudgetAuthor,
   castBudgetVotes,
-  checkObjectionLift,
   checkBudgetVotes,
+  checkObjectionLift,
+  checkReplyRejection,
   createProject,
   DEFAULT_APPROVAL_SETTINGS,
   FinanceAccessRefusal,
@@ -41,6 +42,7 @@ import {
   GLEB,
   HOUR,
   ids,
+  MINUTE,
   objected,
   objection,
   open,
@@ -196,6 +198,26 @@ describe('the answer that ends the round (spec 746 §C)', () => {
     expect(answerOf((await boardOf(VERA, round.budgetId)).round!, 'vera', 1).reactions).toEqual([])
     const ended = await liftObjection(VERA, second, { endingAccepted: true })
     expect(ended).toMatchObject({ stage: 'finished', finishedBy: { act: 'reaction' } })
+  })
+
+  it('EARS-1029: a rejected reply that ends it is told and confirmed the same way', async () => {
+    const round = await objected()
+    clockAt(after(DEADLINE, 48 * HOUR))
+    const [{ id: replyId }] = answerOf(await reply(round), 'anna').replies
+    // A minute before the author's time is over the vote would still go on.
+    clockAt(after(DEADLINE, 72 * HOUR - 2 * MINUTE))
+    expect(await checkReplyRejection(ANNA, replyId)).toEqual({ endsRound: false, message: null })
+    await expect(checkReplyRejection(BORIS, replyId)).rejects.toThrow(/EARS-1027/)
+    // Between that question and the act the time runs out.
+    clockAt(after(DEADLINE, 73 * HOUR))
+    const refusal = await refusalOf(rejectReply(ANNA, replyId))
+    expect(refusal).toBeInstanceOf(FinanceRoundEndingRefusal)
+    expect(refusal.message).toMatch(/^Отметка ещё не записана.*EARS-1029/)
+    expect(await checkReplyRejection(ANNA, replyId)).toMatchObject({ endsRound: true })
+    expect(answerOf((await boardOf(ANNA, round.budgetId)).round!, 'anna').reactions).toEqual([])
+    const ended = await rejectReply(ANNA, replyId, { endingAccepted: true })
+    expect(ended).toMatchObject({ stage: 'finished', finishedBy: { act: 'reaction' } })
+    expect(ended.items[0]).toMatchObject({ accepted: false })
   })
 
   it('EARS-1019: the voter is told which earlier answers one to the whole budget replaces', async () => {

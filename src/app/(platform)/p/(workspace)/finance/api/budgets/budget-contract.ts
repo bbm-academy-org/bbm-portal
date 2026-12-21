@@ -1,6 +1,6 @@
 import type {
   BudgetBoard,
-  BudgetLiftCheck,
+  BudgetReactionCheck,
   BudgetRoundView,
   BudgetVotesCheck,
   VotedBudgetSummary,
@@ -29,8 +29,8 @@ export type BudgetBoardBody = Wire<BudgetBoard>
 export type BudgetRoundBody = Wire<{ round: BudgetRoundView }>
 /** `POST /p/finance/api/budgets/rounds/<roundId>/votes/check`. */
 export type BudgetVotesCheckBody = Wire<BudgetVotesCheck>
-/** `POST /p/finance/api/budgets/objections/<voteId>/lift/check`. */
-export type BudgetLiftCheckBody = Wire<BudgetLiftCheck>
+/** `POST …/budgets/objections/<voteId>/lift/check` and `…/replies/<replyId>/reject/check`. */
+export type BudgetReactionCheckBody = Wire<BudgetReactionCheck>
 
 export function toWire<T>(value: T): Wire<T> {
   const text = JSON.stringify(value, (_key, part: unknown) =>

@@ -112,7 +112,7 @@ describe('objections and replies (EARS-1027)', () => {
         { id: 1, kind: 'reply_rejected', reactedAt: '2027-01-04T09:00:00.000Z' },
       ] as never,
     })
-    const sent = serve(boardOfRound(round(rejected), { memberId: 13, lift: [3] }))
+    const sent = serve(boardOfRound(round(rejected), { memberId: 13, lift: [3] }), GOES_ON)
     show(
       boardOfRound(round(objection('replied', { replies: [REPLY] })), {
         memberId: 13,
@@ -122,7 +122,10 @@ describe('objections and replies (EARS-1027)', () => {
     )
     fireEvent.click(button('Ответ не снимает возражение'))
     await waitFor(() => expect(says()).toContain('Вера Тестова: ответ не снимает возражение'))
-    expect(sent).toEqual([{ method: 'POST', path: '/replies/70/reject', body: undefined }])
+    expect(sent).toEqual([
+      { method: 'POST', path: '/replies/70/reject/check', body: undefined },
+      { method: 'POST', path: '/replies/70/reject', body: undefined },
+    ])
     // The button is gone with the act: the focus is on what is left beside it.
     await waitFor(() => expect(document.activeElement).toBe(button('Снимаю возражение')))
   })
@@ -175,6 +178,45 @@ describe('objections and replies (EARS-1027)', () => {
     expect(sent.at(-1)).toEqual({
       method: 'POST',
       path: '/objections/3/lift',
+      body: { endingAccepted: true },
+    })
+  })
+
+  const REJECT_ENDS = 'Если ответ не снимает возражение, голосование закончится (EARS-1029).'
+  const rejecting = () => {
+    show(
+      boardOfRound(round(objection('replied', { replies: [REPLY] })), {
+        memberId: 13,
+        lift: [3],
+        reject: [70],
+      }),
+    )
+    fireEvent.click(button('Ответ не снимает возражение'))
+    return screen.findByRole('alertdialog')
+  }
+
+  it('EARS-1029: a rejected reply that ends the vote is confirmed before it is recorded', async () => {
+    const sent = serve(boardOfRound(round()), { endsRound: true, message: REJECT_ENDS })
+    const dialog = await rejecting()
+    expect(plain(dialog.textContent)).toContain('Оставить возражение и закончить голосование?')
+    expect(plain(dialog.textContent)).toContain('голосование закончится.')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Вернуться' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(sent.map(({ path }) => path)).toEqual(['/replies/70/reject/check'])
+  })
+
+  it('EARS-1029: so is one that ends it because time ran out after the question', async () => {
+    const sent = serve(
+      boardOfRound(round()),
+      { endsRound: false, message: null },
+      { status: 409, text: REJECT_ENDS },
+    )
+    const dialog = await rejecting()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Оставить и закончить' }))
+    await waitFor(() => expect(sent).toHaveLength(3))
+    expect(sent.at(-1)).toEqual({
+      method: 'POST',
+      path: '/replies/70/reject',
       body: { endingAccepted: true },
     })
   })

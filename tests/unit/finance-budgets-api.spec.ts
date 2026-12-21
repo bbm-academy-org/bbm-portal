@@ -27,6 +27,7 @@ const lib = vi.hoisted(() => ({
   liftObjection: vi.fn(),
   checkObjectionLift: vi.fn(),
   rejectReply: vi.fn(),
+  checkReplyRejection: vi.fn(),
 }))
 vi.mock('@/auth', () => ({ auth: async () => state.session }))
 vi.mock('@/lib/finance', async (original) => ({
@@ -40,6 +41,7 @@ import * as one from '@/app/(platform)/p/(workspace)/finance/api/budgets/[id]/ro
 import * as lifting from '@/app/(platform)/p/(workspace)/finance/api/budgets/objections/[voteId]/lift/route'
 import * as liftCheck from '@/app/(platform)/p/(workspace)/finance/api/budgets/objections/[voteId]/lift/check/route'
 import * as replies from '@/app/(platform)/p/(workspace)/finance/api/budgets/objections/[voteId]/replies/route'
+import * as rejectionCheck from '@/app/(platform)/p/(workspace)/finance/api/budgets/replies/[replyId]/reject/check/route'
 import * as rejection from '@/app/(platform)/p/(workspace)/finance/api/budgets/replies/[replyId]/reject/route'
 import * as many from '@/app/(platform)/p/(workspace)/finance/api/budgets/route'
 import * as deadline from '@/app/(platform)/p/(workspace)/finance/api/budgets/rounds/[roundId]/deadline/route'
@@ -101,6 +103,7 @@ const ADDRESSES: [string, () => Promise<Response>, ReturnType<typeof vi.fn>][] =
   ['lift', () => lifting.POST(send('POST'), objection('9')), lib.liftObjection],
   ['lift check', () => liftCheck.POST(send('POST'), objection('9')), lib.checkObjectionLift],
   ['reject', () => rejection.POST(send('POST'), reply('4')), lib.rejectReply],
+  ['reject check', () => rejectionCheck.POST(send('POST'), reply('4')), lib.checkReplyRejection],
 ]
 
 beforeEach(() => {
@@ -252,7 +255,13 @@ describe('a vote over the wire (spec 746 §B, #769)', () => {
       [9, { endingAccepted: true }],
       200,
     ],
-    ['EARS-1027', lib.rejectReply, () => rejection.POST(send('POST'), reply('4')), [4], 200],
+    [
+      'EARS-1027',
+      lib.rejectReply,
+      () => rejection.POST(send('POST', { endingAccepted: true }), reply('4')),
+      [4, { endingAccepted: true }],
+      200,
+    ],
   ])('%s: an act answers with the round as it stands after it', async (_id, fn, call, args, ok) => {
     fn.mockResolvedValue(view)
     const response = await call()
@@ -285,6 +294,19 @@ describe('a vote over the wire (spec 746 §B, #769)', () => {
     const refused = await lifting.POST(send('POST'), objection('9'))
     expect(refused.status).toBe(409)
     expect(await refused.text()).toMatch(/^Возражение ещё не снято/)
+  })
+
+  it('EARS-1029: so is a rejected reply', async () => {
+    const told = { endsRound: true, message: 'Голосование закончится.' }
+    lib.checkReplyRejection.mockResolvedValue(told)
+    const asked = await rejectionCheck.POST(send('POST'), reply('4'))
+    expect(lib.checkReplyRejection).toHaveBeenCalledWith(actor, 4)
+    expect([asked.status, await asked.json()]).toEqual([200, told])
+
+    lib.rejectReply.mockRejectedValue(new FinanceRoundEndingRefusal('reject'))
+    const refused = await rejection.POST(send('POST'), reply('4'))
+    expect(refused.status).toBe(409)
+    expect(await refused.text()).toMatch(/^Отметка ещё не записана.*голосование закончится/)
   })
 
   it('EARS-1018: a number that cannot be one is 404, and no body at all is judged by the module', async () => {

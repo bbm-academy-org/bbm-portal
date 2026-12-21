@@ -193,6 +193,12 @@ export const LIFT_ENDS_ROUND =
   'Если снять возражение, голосование закончится: итог будет подведён сразу, и вернуть ' +
   'возражение уже будет нельзя (EARS-1029).'
 
+/** What an objector reads before rejecting the reply in the last moment the round waits for. */
+export const REJECT_ENDS_ROUND =
+  'Если ответ не снимает возражение, голосование закончится: время автора на новый ответ ' +
+  'прошло. Итог будет подведён сразу, статья не пройдёт, и снять возражение уже будет нельзя ' +
+  '(EARS-1029).'
+
 /** Why whoever is signed in has no vote in the running round (EARS-1043). */
 export const NOT_ON_THE_LIST =
   'Список взят из ролей в проектах в день открытия и не меняется: роль, полученная ' +
