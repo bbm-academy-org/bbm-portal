@@ -937,6 +937,14 @@ describe('what the board says', () => {
     )
   })
 
+  it('a sentence of the server writes its money as the screen does', () => {
+    expect(
+      refusalText(
+        'Не распределено 40\u00a0000,00 RUB, а сумма 1\u00a0160\u00a0000,50 RUB (EARS-1015).',
+      ),
+    ).toBe('Не распределено 40\u00a0000\u00a0₽, а сумма 1\u00a0160\u00a0000,50\u00a0₽.')
+  })
+
   it('a refusal of the server is shown without the id of its clause', async () => {
     vi.mocked(fetch).mockResolvedValueOnce(
       new Response('Загрузите черновик заново (EARS-1011).', { status: 409 }),

@@ -159,7 +159,7 @@ export function CountCell({ item: { yes, voters, needed } }: Cell) {
         <span className="font-semibold text-ink-1">{yes}</span> за из {voters}
         <span className="sr-only">, нужно {needed}</span>
       </span>
-      <div aria-hidden className="relative mt-1.5 h-1.5 rounded-full bg-line">
+      <div aria-hidden className="relative mt-1.5 h-1.5 rounded-full bg-line dark:bg-sunken">
         <div
           style={{ width: share(yes) }}
           className={cn(
