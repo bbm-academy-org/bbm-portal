@@ -405,7 +405,7 @@ describe('what is in force (spec 746 EARS-1035)', () => {
     expect(evaluateBudget({ ...facts, proposals: [] }, LATER).state).toBe('draft')
   })
 
-  it('EARS-1023: the end of the period ends the vote and closes the budget', () => {
+  it('EARS-1035: the end of the period leaves the amounts in force and returns the rest to «Не распределено»', () => {
     const lastDay = daysAfter('2027-03-01', 12)
     const facts = wholeBudget({ lastDay })
     expect(evaluateBudget(facts, at(endOf(12), -MS))).toMatchObject({ state: 'partly_approved' })
@@ -420,7 +420,7 @@ describe('what is in force (spec 746 EARS-1035)', () => {
     expect(evaluateBudget(facts, LATER)).toEqual(after)
   })
 
-  it('EARS-1040: a budget closed without a vote is closed from that Moscow day', () => {
+  it('a budget closed without a vote is closed from that Moscow day', () => {
     const facts: BudgetFacts = { lastDay: '2027-12-31', closedOn: '2027-03-05', proposals: [] }
     expect(evaluateBudget(facts, at(moscowDayEnd('2027-03-04'), -MS)).state).toBe('draft')
     expect(evaluateBudget(facts, moscowDayEnd('2027-03-04')).state).toBe('closed')
@@ -436,16 +436,16 @@ describe('what is in force (spec 746 EARS-1035)', () => {
   })
 })
 
-describe('the end of the period (spec 746 EARS-1023)', () => {
+describe('the end of the period (spec 746 §B)', () => {
   const lastDay = daysAfter('2027-03-01', 7)
 
-  it('EARS-1023: an item whose term ends with the period still passes', () => {
+  it('EARS-1025: an item whose term ends with the period still passes', () => {
     const facts = single(7, ballots(5), { lastDay })
     expectPasses(facts, endOf(7), BY_TERM)
     expect(evaluateProposal(facts, LATER)).toMatchObject({ state: 'accepted', overAt: endOf(7) })
   })
 
-  it('EARS-1023: a time to reconsider that ends with the period counts, one that ends later does not', () => {
+  it('EARS-1027: a time to reconsider that ends with the period counts, one that ends later does not', () => {
     const answeredAt = (moment: Date) =>
       single(7, ballots(5, [{ replies: replied(moment) }]), { lastDay })
     expectPasses(answeredAt(at(endOf(7), -2 * DAY)), endOf(7), BY_TERM)
@@ -459,7 +459,7 @@ describe('the end of the period (spec 746 EARS-1023)', () => {
     })
   })
 
-  it('EARS-1023: an act at the end of the period or later is too late', () => {
+  it('EARS-1025: an act at the end of the period or later is too late', () => {
     const facts = (votedAt: Date) =>
       single(7, [...ballots(3), vote(4, 'yes', { votedAt })], { lastDay })
     expect(evaluateProposal(facts(at(endOf(7), -MS)), LATER).state).toBe('accepted')
@@ -467,7 +467,7 @@ describe('the end of the period (spec 746 EARS-1023)', () => {
     expect(evaluateProposal(facts(day(9)), LATER).state).toBe('not_accepted')
   })
 
-  it('EARS-1023: cancelling after the period changes nothing', () => {
+  it('EARS-1021: cancelling after the period changes nothing', () => {
     const facts = single(7, ballots(3), { lastDay })
     const cancelled = { ...facts, round: { ...facts.round!, withdrawnAt: day(9) } }
     expect(evaluateProposal(cancelled, LATER)).toMatchObject({
@@ -476,7 +476,7 @@ describe('the end of the period (spec 746 EARS-1023)', () => {
     })
   })
 
-  it('EARS-1054: a limit proposal has no period and stays open', () => {
+  it('EARS-1017: the term closes nothing, so a limit proposal, which has no period, stays open', () => {
     const one = item(WHOLE_PROPOSAL, version(ballots(3), { amount: null, lineId: null }))
     const facts = proposal(7, [one], { kind: 'limit', total: null, lastDay: null })
     expect(evaluateProposal(facts, new Date('2035-01-01T00:00:00Z')).state).toBe('voting')
@@ -558,7 +558,7 @@ describe('objections and replies (spec 746 EARS-1027)', () => {
   })
 })
 
-describe('changed amounts (spec 746 EARS-1022)', () => {
+describe('changed amounts (spec 746 §B)', () => {
   const changed = (putAt: Date, amount = 80n, votes: VoteFacts[] = []) =>
     version(votes, {
       version: 2,
@@ -567,7 +567,7 @@ describe('changed amounts (spec 746 EARS-1022)', () => {
       termEndsOn: amount === 0n ? null : daysAfter('2027-03-01', 14),
     })
 
-  it('EARS-1022: a change recorded after the item has passed does not count', () => {
+  it('EARS-1029: a change recorded after the item has passed does not count', () => {
     for (const putAt of [endOf(7), day(9)]) {
       const facts = proposal(7, [item('content', version(ballots(5)), changed(putAt))])
       expectPasses(facts, endOf(7), BY_TERM)
@@ -575,27 +575,27 @@ describe('changed amounts (spec 746 EARS-1022)', () => {
     }
   })
 
-  it('EARS-1022: a vote of the moment of the change counts first', () => {
+  it('EARS-1025: a vote of the moment of the change counts first', () => {
     const facts = proposal(2, [
       item('content', version(ballots(2, [], 0, day(5))), changed(day(5))),
     ])
     expectPasses(facts, day(5), byAct('vote'))
   })
 
-  it('EARS-1022: an answer to the earlier amount recorded later counts nowhere', () => {
+  it('EARS-1020: an answer to the earlier amount recorded later counts nowhere', () => {
     const facts = proposal(2, [
       item('content', version(ballots(2, [], 0, day(6))), changed(day(5))),
     ])
     expect(look(facts, LATER)).toMatchObject({ status: 'open', yes: 0, silent: 2 })
   })
 
-  it('EARS-1022: before its moment the change is not there yet', () => {
+  it('EARS-1031: before its moment the change is not there yet', () => {
     const facts = proposal(7, [item('content', version(ballots(3)), changed(day(5)))])
     expect(look(facts, at(day(5), -MS))).toMatchObject({ version: 1, amount: 100n, yes: 3 })
     expect(look(facts, day(5))).toMatchObject({ version: 2, amount: 80n, termEndsAt: endOf(14) })
   })
 
-  it('EARS-1022: an article set to zero is out at once, and the rest makes it «Утверждён»', () => {
+  it('EARS-1035: an article set to zero is out at once, and the rest makes it «Утверждён»', () => {
     const facts: BudgetFacts = {
       lastDay: '2027-12-31',
       closedOn: null,

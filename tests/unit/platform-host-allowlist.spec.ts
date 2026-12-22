@@ -433,15 +433,13 @@ describe('unreleased paths — the release switch of the budget vote (#765, lift
     for (const path of [
       '/7',
       '/7/round',
-      '/rounds/5/deadline',
       '/rounds/5/withdraw',
       '/rounds/5/votes',
       '/rounds/5/votes/check',
       '/objections/9/replies',
+      '/objections/9/replies/check',
       '/objections/9/lift',
       '/objections/9/lift/check',
-      '/replies/4/reject',
-      '/replies/4/reject/check',
     ].map((tail) => `/p/finance/api/budgets${tail}`)) {
       expect(evaluateRequest(PORTAL, path, 'production'), path).toBe('not-found')
       expect(evaluateRequest(PORTAL, path, 'development'), path).toBe('pass')

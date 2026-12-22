@@ -2,7 +2,7 @@ import { castBudgetVotes, type BudgetBallotInput } from '@/lib/finance'
 
 import { asRound, bodyOf, budgetCall, ROUND_MISSING } from '../../../budget-utils'
 
-/** `POST /p/finance/api/budgets/rounds/<roundId>/votes` — `{ whole?, answers?, endingAccepted? }` (EARS-1018, 1019). */
+/** `POST /p/finance/api/budgets/rounds/<roundId>/votes` — `{ whole?, answers?, passAccepted? }`; `whole` carries the `version` read (EARS-1018 to 1020). */
 export async function POST(
   request: Request,
   { params }: { params: Promise<{ roundId: string }> },

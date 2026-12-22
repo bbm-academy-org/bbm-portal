@@ -135,7 +135,7 @@ describe('the settings row of the vote (spec 746 «Data model»)', () => {
     expect(APPROVAL_SETTINGS.votingDays.max).toBe(LONGEST_TERM_DAYS)
   })
 
-  it('EARS-1047: neither term may be below two days', async () => {
+  it('neither term may be below two days', async () => {
     expect(await constraintOf(save({ minVotingDays: 1 }))).toBe(
       'finance_approval_settings_min_voting_days',
     )
@@ -528,7 +528,7 @@ describe('migration 0025 on a database filled under 0024', () => {
 })
 
 describe('an amount changed inside the vote (spec 746 «Data model»)', () => {
-  it('EARS-1022: is a new row of the same article with a version of its own', async () => {
+  it('EARS-1016: is a new row of the same article with a version of its own', async () => {
     const project = (await createProject(ADMIN, { name: 'Курс' })).id
     const budget = await votedBudget(project)
     const { proposal, round } = await fixtureWrite(async (tx) => {

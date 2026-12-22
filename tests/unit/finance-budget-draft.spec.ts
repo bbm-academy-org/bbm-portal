@@ -19,15 +19,13 @@ const FUNCTIONS = [
   'appointBudgetAuthor',
   'listVotedBudgets',
   'openBudgetRound',
-  'moveRoundDeadline',
   'withdrawBudgetRound',
   'castBudgetVotes',
   'replyToObjection',
   'liftObjection',
-  'rejectReply',
   'checkBudgetVotes',
   'checkObjectionLift',
-  'checkReplyRejection',
+  'checkObjectionReply',
   'getBudgetBoard',
 ] as const
 

@@ -13,7 +13,6 @@ import {
   getLiveBudget,
   listProjects,
   openBudgetRound,
-  rejectReply,
   replyToObjection,
   saveBudgetDraft,
   type BudgetRoundView,
@@ -24,11 +23,11 @@ import { platformTransaction } from '@/lib/platform/db/transaction'
 
 /**
  * People, projects, articles and budgets for the browser cases of a vote (spec 746, issue
- * #769), written by the module's own functions and removed by `removeAll`. All invented, and
+ * #769 and #788), written by the module's own functions and removed by `removeAll`. All invented, and
  * every name or address carries the mark of the run, so a run touches only rows of its own.
  *
  * Two things have no address of the portal and are why this is not done over HTTP: roles in a
- * project, and a round whose deadline has passed. For the second the clock of THIS process is
+ * project, and a vote whose term is over. For the second the clock of THIS process is
  * set for the length of one call, so no stored moment is ever updated.
  */
 export const run = randomUUID().slice(0, 6)
@@ -220,7 +219,7 @@ export async function removeAll(): Promise<void> {
   )
 }
 
-// ── budgets and rounds ───────────────────────────────────────────────────────
+// ── budgets and votes ────────────────────────────────────────────────────────
 
 /** Far years nobody plans, up to 2100: the days of a project may be taken once (EARS-1002). */
 let year = 2040 + Math.floor(Math.random() * 45)
@@ -268,7 +267,7 @@ const YES: Answer = { answer: 'yes' }
 export const ABSTAINS: Answer = { answer: 'abstention' }
 export const objects = (comment: string): Answer => ({ answer: 'objection', comment })
 
-/** An open round, and the acts of its people at the moments given, now when none is. */
+/** An open vote, and the acts of its people at the moments given, now when none is. */
 export async function voteOn(plan: Plan = {}, past?: { opened: Date; deadlineOn: string }) {
   const author = signedIn(plan.author ?? 'igor')
   const budget = await drafted(plan)
@@ -282,29 +281,26 @@ export async function voteOn(plan: Plan = {}, past?: { opened: Date; deadlineOn:
     round.items
       .find(({ articleName }) => articleName === article(key))!
       .votes.find((vote) => vote.current && vote.memberId === memberIds.get(who))!
+  /** Here nobody is asked: whatever an act makes pass has been agreed to (EARS-1029). */
+  const passAccepted = round.items.map(({ lineId }) => lineId)
   return {
     id: budget.id,
     roundId: round.id,
-    /** «Да» to every article that `except` does not name; null leaves one unanswered. */
+    /** «Да» to every open article that `except` does not name; null leaves one unanswered. */
     async says(who: Who, except: Partial<Record<Article, Answer | null>> = {}, moment?: Date) {
       const other = new Map(keysOf(except).map((key) => [article(key), except[key]!]))
-      const answers = round.items.flatMap(({ lineId, articleName }) => {
+      const answers = round.items.flatMap(({ lineId, articleName, status }) => {
+        if (status !== 'open') return []
         const given = other.has(articleName) ? other.get(articleName)! : YES
         return given === null ? [] : [{ lineId, ...given }]
       })
       round = await clockAt(moment, () =>
-        castBudgetVotes(signedIn(who), round.id, { answers, endingAccepted: true }),
+        castBudgetVotes(signedIn(who), round.id, { answers, passAccepted }),
       )
     },
     async replies(to: Who, key: Article, body: string, moment?: Date) {
       const vote = objectionOf(to, key)
-      round = await clockAt(moment, () => replyToObjection(author, vote.id, body))
-    },
-    async rejects(who: Who, key: Article, moment?: Date) {
-      const reply = objectionOf(who, key).replies.at(-1)!
-      round = await clockAt(moment, () =>
-        rejectReply(signedIn(who), reply.id, { endingAccepted: true }),
-      )
+      round = await clockAt(moment, () => replyToObjection(author, vote.id, { body, passAccepted }))
     },
   }
 }

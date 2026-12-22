@@ -1,13 +1,13 @@
 /**
- * One round as people see it: the frozen version, the voter list, every answer by
- * name with its replies, and what the votes give at the moment of the read — spec 746
- * EARS-1016, 1020, 1041, 1044, 1048 (issues #768 and #769).
+ * The vote of a proposal as people see it: what it votes on, the voter list, every answer
+ * by name with its replies, and what the votes give at the moment of the read — spec 746
+ * EARS-1016, 1020, 1041, 1044, 1048 (issues #768, #769 and #788).
  *
- * The counts, the stage, the answer that counts and the state of an objection come from
- * `./result`, and why an item stands as it does from `./words`; nothing here decides them
- * again.
+ * The counts, the states, the answer that counts and the state of an objection come from
+ * `./result`, and why an article stands as it does from `./words`; nothing here decides
+ * them again.
  */
-import { asc, desc, eq, inArray, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm'
 
 import { getMembersByIds } from '@/lib/member'
 import {
@@ -24,7 +24,6 @@ import {
   financeBudgetVoter,
   type FinanceBudgetProposalRow,
   type FinanceBudgetRoundRow,
-  type FinanceReactionKind,
   type FinanceVoteAnswer,
   type FinanceVoterRole,
 } from '@/lib/platform/db/schema/finance/finance-budget-proposal'
@@ -33,14 +32,12 @@ import { platformReadTransaction, type PlatformTx } from '@/lib/platform/db/tran
 
 import { assertVotedBudgetReadAccess, type FinanceActor } from '../core/actor'
 import { FinanceRefusal } from '../core/errors'
-import { lineKey } from './facts'
 import { assertNotClosed, lockBudget, momentOf } from './locks'
 import {
-  awaitedBy,
   votesNeeded,
   type BudgetResult,
   type ItemResult,
-  type RoundResult,
+  type ProposalResult,
   type StandingObjection,
 } from './result'
 import type { ApprovalSettings } from './settings'
@@ -61,49 +58,57 @@ export type BudgetVoteView = {
   current: boolean
   /** Where the objection stands; null for another answer and for one replaced or lifted. */
   objection:
-    | (Omit<StandingObjection, 'voteId'> & {
-        /** Whose word decides about it now; null when nobody's does. */
-        awaits: ReturnType<typeof awaitedBy>
-        /** What they may do and until when, said to this reader. */
-        next: string | null
+    | (Omit<StandingObjection, 'voteId' | 'voterId'> & {
+        /** What it waits for, said to this reader. */
+        next: string
       })
     | null
   replies: { id: number; author: Named; body: string; repliedAt: Date }[]
-  /** «Снимаю возражение» and «Ответ не снимает возражение». */
-  reactions: { id: number; kind: FinanceReactionKind; replyId: number | null; reactedAt: Date }[]
+  /** «Снимаю возражение»: from then on it counted as an abstention. */
+  lifting: { id: number; liftedAt: Date } | null
 }
 
+/**
+ * An article at its own moment: `closedAt`, `passedBy` and `termEndsAt` are its own, and
+ * `status` alone says whether it still takes answers.
+ */
 export type BudgetRoundItem = Omit<ItemResult, 'key' | 'standing' | 'answers' | 'amount'> & {
+  /** The version of the article voted on; an answer names it (EARS-1020). */
   lineId: number
   /** Null: «Резерв». */
   categoryId: number | null
-  /** As it read when the round opened. */
+  /** As it read when the vote opened. */
   articleName: string
   amount: bigint
   note: string | null
-  /** Why it was or was not accepted or, while the round runs, what it waits for (EARS-1031). */
+  /** When this amount was put to the vote: the opening, or the change that made it. */
+  putAt: Date
+  /** Why the author changed the amount inside the vote; null for the one it opened with. */
+  changeReason: string | null
+  /** Why it was or was not accepted or, while it is open, what it waits for (EARS-1031). */
   reason: string
-  /** Every answer ever given here, in order, the replaced ones too. */
+  /** Every answer given to this amount, in order, the replaced ones too. */
   votes: BudgetVoteView[]
 }
 
 export type BudgetRoundView = {
   id: number
   budgetId: number
-  number: 1 | 2
-  /** The number of the budget's version it votes on. */
+  /** The number of the budget's version it opened with. */
+  openedVersion: number
+  /** Its latest version; an answer to the whole budget names it (EARS-1019, 1020). */
   version: number
-  stage: RoundResult['stage']
+  state: ProposalResult['state']
+  /** Something in it is open, so it takes answers, also after the term. */
+  open: boolean
   openedAt: Date
-  /** The round runs to the end of this Moscow day. */
+  /** The term chosen on opening runs to the end of this Moscow day and closes nothing. */
   deadlineOn: string
-  /** Every time it was moved later; `by` is null when the registry has no such member. */
-  deadlineMoves: { from: string; to: string; movedAt: Date; by: string | null }[]
-  finishedAt: Date | null
-  finishedBy: RoundResult['finishedBy']
-  latestResultAt: RoundResult['latestResultAt']
+  /** From when an administrator may cancel it too (EARS-1021). */
+  usualTermEndsAt: Date
+  overAt: Date | null
   withdrawnAt: Date | null
-  /** Null also when the registry has no such member. */
+  /** Whoever cancelled it; null also when the registry has no such member. */
   withdrawnBy: string | null
   project: { id: number; name: string; isFund: boolean }
   startsOn: string
@@ -120,7 +125,7 @@ export type BudgetRoundView = {
   items: BudgetRoundItem[]
 }
 
-/** The latest round of a budget; null while it has opened none. */
+/** The latest vote of a budget; null while it has opened none. */
 export async function getBudgetRound(
   actor: FinanceActor,
   budgetId: number,
@@ -138,7 +143,7 @@ export async function getBudgetRound(
   })
 }
 
-// ── a round and the moment it is asked about ─────────────────────────────────
+// ── a vote and the moment it is asked about ─────────────────────────────────
 
 export type RoundAtMoment = {
   budget: FinanceBudgetRow
@@ -146,15 +151,15 @@ export type RoundAtMoment = {
   round: FinanceBudgetRoundRow
   /** For an act: taken after the lock, and what is written carries it. */
   now: Date
-  result: RoundResult
+  result: ProposalResult
 }
 
-/** Lock the budget of a round, and only then ask what the round has come to. */
+/** Lock the budget of a vote, and only then ask what the vote has come to. */
 export async function lockRound(tx: PlatformTx, roundId: number): Promise<RoundAtMoment> {
   const found = await requireRound(tx, roundId)
   const budget = await lockBudget(tx, found.proposal.budgetId!)
   const { now, result } = await momentOf(tx, budget)
-  // Read again: its deadline may have been moved while the lock was waited for.
+  // Read again: it may have been cancelled while the lock was waited for.
   const { proposal, round } = await requireRound(tx, roundId)
   return { budget, proposal, round, now, result: resultOf(result, roundId) }
 }
@@ -178,14 +183,15 @@ async function requireRound(tx: PlatformTx, roundId: number) {
   return found
 }
 
-/** Refuse an act on a round that was withdrawn or already has its result (EARS-1021, 1029). */
-export function assertRunning({ stage }: RoundResult, refused: string): void {
-  if (stage === 'withdrawn') {
-    throw new FinanceRefusal(`${refused}: голосование отозвал автор бюджета (EARS-1021).`)
+/** Refuse an act on a vote that is over: cancelled, or with every article closed. */
+export function assertOpen({ open, state }: ProposalResult, refused: string): void {
+  if (open) return
+  if (state === 'withdrawn' || state === 'partly_accepted') {
+    throw new FinanceRefusal(`${refused}: голосование отозвано (EARS-1021).`)
   }
-  if (stage === 'finished') {
-    throw new FinanceRefusal(`${refused}: у голосования уже есть итог (EARS-1020, EARS-1029).`)
-  }
+  throw new FinanceRefusal(
+    `${refused}: у голосования уже есть итог по каждой статье (EARS-1020, EARS-1029).`,
+  )
 }
 
 async function findRound(tx: PlatformTx, roundId: number) {
@@ -197,10 +203,8 @@ async function findRound(tx: PlatformTx, roundId: number) {
   return found ?? null
 }
 
-function resultOf(budget: BudgetResult, roundId: number): RoundResult {
-  const result = budget.proposals
-    .flatMap((proposal) => proposal.rounds)
-    .find((round) => round.id === roundId)
+function resultOf(budget: BudgetResult, roundId: number): ProposalResult {
+  const result = budget.proposals.find((proposal) => proposal.roundId === roundId)
   if (result === undefined) throw new Error(`Round #${roundId} has not opened yet by this clock.`)
   return result
 }
@@ -208,7 +212,7 @@ function resultOf(budget: BudgetResult, roundId: number): RoundResult {
 // ── the view ─────────────────────────────────────────────────────────────────
 
 /**
- * The round at the moment and inside the transaction of the caller. `readerId` is the member
+ * The vote at the moment and inside the transaction of the caller. `readerId` is the member
  * the words are for: they are addressed about their own acts.
  */
 export async function viewOfRound(
@@ -246,82 +250,67 @@ export async function viewOfRound(
   const memberOf = new Map(voters.map((voter) => [voter.id, voter.memberId]))
 
   const authorReads = readerId !== null && budget.authorMemberId === readerId
-  const objectionOf = (objection: StandingObjection) => {
-    const { vote, replies, reactions } = votes.find((one) => one.vote.id === objection.voteId)!
-    const memberId = memberOf.get(vote.voterId)!
-    // A rejection outlives new words, so the reply it is about may stand under the words before.
-    const lastReply = votes
-      .filter((one) => one.vote.lineId === vote.lineId && one.vote.voterId === vote.voterId)
-      .flatMap((one) => one.replies)
-      .at(-1)
+  const objectionOf = ({ status, reconsiderUntil, voterId, voteId }: StandingObjection) => {
+    const memberId = memberOf.get(voterId)!
+    const lastReply = votes.find(({ vote }) => vote.id === voteId)!.replies.at(-1)
     return {
-      ...objection,
+      status,
+      reconsiderUntil,
       objector: name(memberId),
       byReader: memberId === readerId,
-      replyByReader: lastReply !== undefined && lastReply.authorMemberId === readerId,
-      awaits: awaitedBy(objection, { replies, reactions }),
-      replied: replies.length > 0,
+      repliedByReader: lastReply !== undefined && lastReply.authorMemberId === readerId,
     }
   }
 
-  const voteViews = (lineId: number, { answers, standing }: ItemResult): BudgetVoteView[] => {
-    const own = votes.filter(({ vote }) => vote.lineId === lineId)
-    return own.map(({ vote, replies, reactions }) => {
-      const memberId = memberOf.get(vote.voterId)!
-      const found = standing.find((one) => one.voteId === vote.id)
-      const objection = found === undefined ? null : objectionOf(found)
-      return {
-        id: vote.id,
-        memberId,
-        name: name(memberId),
-        answer: vote.answer,
-        comment: vote.comment,
-        votedAt: vote.votedAt,
-        current: answers.some(({ voteId }) => voteId === vote.id),
-        objection:
-          objection === null
-            ? null
-            : {
-                status: objection.status,
-                rejectUntil: objection.rejectUntil,
-                replyUntil: objection.replyUntil,
-                awaits: objection.awaits,
-                next: objectionStep(objection, authorReads),
-              },
-        replies: replies.map(({ id, authorMemberId, body, repliedAt }) => ({
-          id,
-          author: { id: authorMemberId, name: name(authorMemberId) },
-          body,
-          repliedAt,
-        })),
-        reactions: reactions.map(({ id, kind, replyId, reactedAt }) => ({
-          id,
-          kind,
-          replyId,
-          reactedAt,
-        })),
-      }
-    })
-  }
+  const voteViews = ({ lineId, answers, standing }: ItemResult): BudgetVoteView[] =>
+    votes
+      .filter(({ vote }) => vote.lineId === lineId)
+      .map(({ vote, replies, lifting }) => {
+        const memberId = memberOf.get(vote.voterId)!
+        const objection = standing.find((one) => one.voteId === vote.id)
+        return {
+          id: vote.id,
+          memberId,
+          name: name(memberId),
+          answer: vote.answer,
+          comment: vote.comment,
+          votedAt: vote.votedAt,
+          current: answers.some(({ voteId }) => voteId === vote.id),
+          objection:
+            objection === undefined
+              ? null
+              : {
+                  status: objection.status,
+                  reconsiderUntil: objection.reconsiderUntil,
+                  next: objectionStep(objectionOf(objection), authorReads),
+                },
+          replies: replies.map(({ id, authorMemberId, body, repliedAt }) => ({
+            id,
+            author: { id: authorMemberId, name: name(authorMemberId) },
+            body,
+            repliedAt,
+          })),
+          lifting,
+        }
+      })
 
-  const { deadlineMoves, withdrawnBy } = await readAuthorActs(tx, round)
+  const withdrawn = round.withdrawnAt !== null
   const reasonOf = (item: ItemResult) =>
-    itemReason({ ...item, standing: item.standing.map(objectionOf), authorReads }, result.stage)
+    itemReason({ ...item, standing: item.standing.map(objectionOf), authorReads, withdrawn })
 
   return {
     id: round.id,
     budgetId: budget.id,
-    number: result.number,
-    version: round.versionNumber,
-    stage: result.stage,
+    openedVersion: round.versionNumber,
+    version: latestVersion(round, result),
+    state: result.state,
+    open: result.open,
     openedAt: round.openedAt,
     deadlineOn: round.deadlineOn,
-    deadlineMoves,
-    finishedAt: result.finishedAt,
-    finishedBy: result.finishedBy,
-    latestResultAt: result.latestResultAt,
+    usualTermEndsAt: result.usualTermEndsAt!,
+    overAt: result.overAt,
     withdrawnAt: round.withdrawnAt,
-    withdrawnBy,
+    withdrawnBy: withdrawn ? await cancelledBy(tx, round) : null,
     project: { id: project.id, name: project.name, isFund: project.isFund },
     startsOn: round.startsOn!,
     endsOn: round.endsOn!,
@@ -331,8 +320,8 @@ export async function viewOfRound(
     voters: voters.map(({ memberId, roles }) => ({ memberId, name: name(memberId), roles })),
     needed: votesNeeded(voters.length),
     items: result.items.map((item) => {
-      const { key, standing: _standing, answers: _answers, ...counts } = item
-      const line = lines.find((one) => lineKey(one.categoryId) === key)!
+      const { key: _key, standing: _standing, answers: _answers, ...counts } = item
+      const line = lines.find(({ id }) => id === item.lineId)!
       return {
         ...counts,
         lineId: line.id,
@@ -340,14 +329,20 @@ export async function viewOfRound(
         articleName: line.articleName!,
         amount: line.amount,
         note: line.note,
+        putAt: line.putAt ?? round.openedAt,
+        changeReason: line.changeReason,
         reason: reasonOf(item),
-        votes: voteViews(line.id, item),
+        votes: voteViews(item),
       }
     }),
   }
 }
 
-/** The answers of a round in the order they were given, each with what was said to it. */
+/** The number of the last version put to this vote. */
+export const latestVersion = (round: FinanceBudgetRoundRow, { items }: ProposalResult): number =>
+  Math.max(round.versionNumber, ...items.map(({ version }) => version))
+
+/** The answers of a vote in the order they were given, each with what was said to it. */
 async function readVotes(tx: PlatformTx, roundId: number) {
   const votes = await tx
     .select()
@@ -363,13 +358,22 @@ async function readVotes(tx: PlatformTx, roundId: number) {
   const reactions = await tx
     .select()
     .from(financeBudgetReaction)
-    .where(inArray(financeBudgetReaction.voteId, ids))
+    .where(
+      and(
+        inArray(financeBudgetReaction.voteId, ids),
+        // `reply_rejected` is of the earlier rules and is shown nowhere any more (#791).
+        eq(financeBudgetReaction.kind, 'objection_withdrawn'),
+      ),
+    )
     .orderBy(asc(financeBudgetReaction.id))
-  return votes.map((vote) => ({
-    vote,
-    replies: replies.filter((reply) => reply.voteId === vote.id),
-    reactions: reactions.filter((reaction) => reaction.voteId === vote.id),
-  }))
+  return votes.map((vote) => {
+    const lifted = reactions.find((reaction) => reaction.voteId === vote.id)
+    return {
+      vote,
+      replies: replies.filter((reply) => reply.voteId === vote.id),
+      lifting: lifted === undefined ? null : { id: lifted.id, liftedAt: lifted.reactedAt },
+    }
+  })
 }
 
 async function namesOf(tx: PlatformTx, ids: number[]): Promise<(id: number) => string> {
@@ -379,55 +383,35 @@ async function namesOf(tx: PlatformTx, ids: number[]): Promise<(id: number) => s
 }
 
 /**
- * The round keeps only its deadline of today and not who withdrew it; the edit audit is
- * the record of both, read here for display only (spec 201 EARS-23). It has no table
- * object on purpose, hence the raw query. Every member reads this, so whoever the registry
- * does not know stays without a name: their address is not shown in its place.
+ * The row keeps when the vote was cancelled and not by whom; the edit audit is the record of
+ * that, read here for display only (spec 201 EARS-23). It has no table object on purpose,
+ * hence the raw query. Every member reads this, so whoever the registry does not know stays
+ * without a name: their address is not shown in its place.
  */
-async function readAuthorActs(
-  tx: PlatformTx,
-  round: FinanceBudgetRoundRow,
-): Promise<Pick<BudgetRoundView, 'deadlineMoves' | 'withdrawnBy'>> {
-  const { rows } = await tx.execute<{
-    from_day: string | null
-    to_day: string | null
-    withdrawn: boolean
-    acted_at: string
-    acted_by: string | null
-  }>(sql`
-    select event.diff -> 'deadline_on' ->> 'old' as from_day,
-           event.diff -> 'deadline_on' ->> 'new' as to_day,
-           floor(extract(epoch from event.created_at) * 1000)::bigint::text as acted_at,
-           event.diff -> 'withdrawn_at' ->> 'new' is not null as withdrawn,
-           member.name as acted_by
+async function cancelledBy(tx: PlatformTx, round: FinanceBudgetRoundRow): Promise<string | null> {
+  const { rows } = await tx.execute<{ name: string | null }>(sql`
+    select member.name
     from core.audit_event event
     left join core.member member on member.email = event.actor_email
     where event.table_name = 'finance_budget_round'
       and event.event_type = 'data.finance_budget_round.update'
       and event.pk = jsonb_build_object('id', ${round.id}::int)
       and event.created_at >= ${round.createdAt.toISOString()}::timestamptz
-      and event.diff ?| array['deadline_on', 'withdrawn_at']
-    order by event.id`)
-  return {
-    deadlineMoves: rows.flatMap(({ from_day, to_day, acted_at, acted_by }) =>
-      from_day === null || to_day === null
-        ? []
-        : [{ from: from_day, to: to_day, movedAt: new Date(Number(acted_at)), by: acted_by }],
-    ),
-    withdrawnBy: rows.find(({ withdrawn }) => withdrawn)?.acted_by ?? null,
-  }
+      and event.diff -> 'withdrawn_at' ->> 'new' is not null
+    order by event.id
+    limit 1`)
+  return rows[0]?.name ?? null
 }
 
 function keptSettings(proposal: FinanceBudgetProposalRow): ApprovalSettings {
-  const { votingDays, minVotingDays, replyDays, reactionDays, minVoters } = proposal
+  const { votingDays, minVotingDays, reactionDays, minVoters } = proposal
   if (
     votingDays === null ||
     minVotingDays === null ||
-    replyDays === null ||
     reactionDays === null ||
     minVoters === null
   ) {
     throw new Error(`Proposal #${proposal.id} was opened without its settings.`)
   }
-  return { votingDays, minVotingDays, replyDays, reactionDays, minVoters }
+  return { votingDays, minVotingDays, reactionDays, minVoters }
 }

@@ -152,14 +152,13 @@ async function writeRound(
     .where(eq(financeBudget.id, budget.id))
   const [proposal] = await tx
     .update(financeBudgetProposal)
-    .set({ votingDays: 7, minVotingDays: 1, replyDays: 3, reactionDays: 2, minVoters: 2 })
+    .set({ votingDays: 7, minVotingDays: 2, reactionDays: 2, minVoters: 2 })
     .where(eq(financeBudgetProposal.budgetId, budget.id))
     .returning()
   const [round] = await tx
     .insert(financeBudgetRound)
     .values({
       proposalId: proposal.id,
-      roundNumber: 1,
       versionNumber: 1,
       openedAt: new Date(Date.now() - 20 * DAY_MS),
       deadlineOn,
@@ -176,6 +175,9 @@ async function writeRound(
       categoryId: servers,
       articleName: 'Серверы',
       amount: 100n,
+      versionNumber: round.versionNumber,
+      putAt: round.openedAt,
+      termEndsOn: deadlineOn,
     })
     .returning()
   const list = await tx
@@ -322,20 +324,26 @@ describe('creating a budget (spec 746 §A)', () => {
   })
 
   it.each([
-    ['voting', 3],
-    ['waiting for a reply to an objection', -1],
-  ])(
-    'EARS-1002: a budget whose round is still %s keeps its days after its last day',
-    async (_stage, deadline) => {
-      const running = await create({ name: 'Ещё голосуют' })
-      await movePeriod(running.id, day(-30), day(-2))
-      await insertRound(running, day(deadline))
-      expect((await getVotedBudget(MEMBER, running.id))?.state).toBe('in_approval')
+    ['before the end of its term', 3],
+    ['after its term, waiting for a reply to an objection', -1],
+  ])('EARS-1002: a budget with an open vote %s keeps its days', async (_stage, termEnds) => {
+    const running = await create({ name: 'Ещё голосуют' })
+    await movePeriod(running.id, day(-30), day(5))
+    await insertRound(running, day(termEnds))
+    expect((await getVotedBudget(MEMBER, running.id))?.state).toBe('in_approval')
 
-      await expectRefusal(create({ startsOn: day(-2), endsOn: day(30) }), /«Ещё голосуют»/)
-      await create({ startsOn: day(-1), endsOn: day(30) })
-    },
-  )
+    await expectRefusal(create({ startsOn: day(5), endsOn: day(30) }), /«Ещё голосуют»/)
+    await create({ startsOn: day(6), endsOn: day(30) })
+  })
+
+  it('EARS-1002: a vote that ended with the period and put nothing in force frees the days', async () => {
+    const over = await create({ name: 'Не успели' })
+    await movePeriod(over.id, day(-30), day(-2))
+    await insertRound(over, day(-3))
+    expect((await getVotedBudget(MEMBER, over.id))?.state).toBe('closed')
+
+    await create({ startsOn: day(-2), endsOn: day(30) })
+  })
 
   it('EARS-1002: of two budgets created at the same moment for the same days one is refused', async () => {
     const results = await Promise.allSettled([

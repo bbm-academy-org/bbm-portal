@@ -1,10 +1,11 @@
 /**
- * The reasons and the history of a vote in words — spec 746 EARS-1031 (issue #769). Pure.
+ * The reasons, the warnings and the history of a vote in words — spec 746 EARS-1029, 1031
+ * (issues #769 and #788). Pure.
  *
  * The board prints these sentences and composes none of its own. What they say is
  * decided in `./result`; a moment is told in Moscow time.
  */
-import type { ItemResult, RoundResult, StandingObjection } from './result'
+import type { ItemResult, ResultCause, StandingObjection } from './result'
 
 const MOSCOW_OFFSET_MS = 3 * 60 * 60 * 1000
 const MONTHS = [
@@ -35,232 +36,172 @@ export function untilWords(moment: Date): string {
   return `до конца ${dayWords(new Date(moscow.getTime() - 1))}`
 }
 
-type Objection = Pick<StandingObjection, 'status' | 'rejectUntil' | 'replyUntil'> & {
+const quoted = (names: readonly string[]) => names.map((name) => `«${name}»`).join(', ')
+
+// ── an article ───────────────────────────────────────────────────────────────
+
+type Objection = Pick<StandingObjection, 'status' | 'reconsiderUntil'> & {
   /** The name of whoever objects. */
   objector: string
   /** It is the reader's own. */
   byReader: boolean
-  /** The reader wrote the last reply to it. The author now may be another than the one then. */
-  replyByReader: boolean
-  /** Whose word it waits for. */
-  awaits: 'author' | 'objector' | null
-  /** These very words have a reply; one to the words before them does not count here. */
-  replied: boolean
+  /** The last reply to it is: the budget may have another author by now. */
+  repliedByReader: boolean
 }
 type Item = Pick<
   ItemResult,
-  | 'voters'
-  | 'needed'
-  | 'yes'
-  | 'objections'
-  | 'unanswered'
-  | 'abstentions'
-  | 'silent'
-  | 'state'
-  | 'accepted'
-  | 'reasons'
+  'status' | 'state' | 'voters' | 'needed' | 'yes' | 'termEndsAt' | 'passedBy'
 > & {
   standing: readonly Objection[]
   /** The reader is the author of the budget. */
   authorReads: boolean
+  /** The vote was cancelled; an article left out otherwise was so by the end of the period. */
+  withdrawn: boolean
 }
 
-/** Who may do what about an objection and until when, without the full stop (EARS-1028). */
-export function objectionStep(objection: Objection, authorReads: boolean): string | null {
-  const { status, awaits, rejectUntil, replyUntil, replied, objector, byReader } = objection
-  const until = status === 'replied' ? rejectUntil : replyUntil
-  if (awaits === null || until === null) return null
-  const may = (reads: boolean, name: string) => (reads ? 'Вы можете' : `${name} может`)
-  if (awaits === 'author') {
-    const act = replied ? 'дополнить ответ' : 'ответить'
-    return `${may(authorReads, 'Автор')} ${act} ${untilWords(until)}`
+/** Why an article was accepted or left out or, while it is open, what it waits for. */
+export function itemReason(item: Item): string {
+  switch (item.status) {
+    case 'open':
+      return waitingReason(item)
+    case 'accepted':
+      return `${passTitle(item.passedBy!)}: ${item.yes} за из ${item.voters}, ${objectionWords(item)}.`
+    case 'not_accepted': {
+      const what = item.withdrawn ? 'Голосование отозвано' : 'Период бюджета закончился'
+      return `${what} раньше, чем статья прошла: ${item.yes} за из ${item.voters}, нужно ${item.needed}.`
+    }
+    case 'removed':
+      return 'Автор снял статью с голосования.'
   }
-  const act =
-    status === 'replied'
-      ? `сказать, что ответ не снимает возражение, ${untilWords(until)}`
-      : `снять возражение ${untilWords(until)}`
-  return `${may(byReader, objector)} ${act}`
 }
 
-/** Why an article was or was not accepted or, while the round runs, what it waits for. */
-export function itemReason(item: Item, stage: RoundResult['stage']): string {
-  if (stage === 'withdrawn') return 'Голосование отозвано, итога нет.'
-  if (item.accepted !== null) return decidedReason(item)
-  const missing = item.needed - item.yes
-  if (stage === 'answering' && missing > 0) {
-    return `Не хватило голосов: ${missing}. Срок голосования прошёл, ответы больше не меняются.`
+function waitingReason(item: Item): string {
+  const { standing, state, needed, yes, voters, authorReads, termEndsAt } = item
+  const told: string[] = []
+  const unanswered = standing.filter(({ status }) => status === 'no_reply')
+  const replied = standing.filter(({ status }) => status === 'replied')
+  if (unanswered.length > 0) {
+    const whose = authorReads ? 'вашего ответа' : 'ответа автора'
+    const what = unanswered.length === 1 ? 'возражение' : 'возражения'
+    told.push(`Ждёт ${whose} на ${what}: ${namesOf(unanswered)}.`)
+  } else if (replied.length > 0) {
+    const last = Math.max(...replied.map(({ reconsiderUntil }) => reconsiderUntil!.getTime()))
+    told.push(`${replyWords(replied)} ${untilWords(new Date(last))}: ${namesOf(replied)}.`)
   }
-  const of = (status: Objection['status']) => item.standing.filter((one) => one.status === status)
-  const step = (objection: Objection) => {
-    const words = objectionStep(objection, item.authorReads)
-    return words === null ? null : `${words}.`
+  if (yes < needed) {
+    told.push(`Не хватает голосов: ${needed - yes}.`)
+    if (yes * 2 === voters) told.push('Ровно половина — не большинство.')
+  } else if (state === 'majority' && termEndsAt !== null) {
+    const against = standing.length === 0 ? '' : `, ${answeredWords(standing)}`
+    const sooner = standing.length === 0 ? ', или раньше, если ответят все' : ''
+    told.push(`Большинство есть${against}.`)
+    told.push(`Статья пройдёт в конце срока, ${untilWords(termEndsAt)}${sooner}.`)
   }
-  const [unreplied] = of('no_reply')
-  if (unreplied !== undefined) return step(unreplied) ?? 'Автор не ответил на возражение.'
-  const rejected = of('rejected')
-  if (rejected.length > 0) return rejectedReason(rejected, step)
-  // Each reply has its own time to react; the first to run out is the one to hurry for.
-  const [replied] = of('replied').sort(
-    (a, b) => (a.rejectUntil?.getTime() ?? 0) - (b.rejectUntil?.getTime() ?? 0),
+  return told.join(' ')
+}
+
+const namesOf = (objections: readonly Objection[]) =>
+  objections.map(({ objector, byReader }) => (byReader ? 'вы' : objector)).join(', ')
+
+const replyWords = (replied: readonly Objection[]) =>
+  `${replied.every(({ repliedByReader }) => repliedByReader) ? 'Вы ответили' : 'Автор ответил'}. Время подумать над ответом —`
+
+const answeredWords = ({ length }: readonly Objection[]) =>
+  `на ${length === 1 ? 'возражение' : 'возражения'} автор ответил`
+
+const objectionWords = ({ standing }: Item) =>
+  standing.length === 0 ? 'возражений нет' : `${answeredWords(standing)}, решило большинство`
+
+/** What one standing objection waits for, without the full stop (EARS-1027). */
+export function objectionStep(objection: Objection, authorReads: boolean): string {
+  const { status, reconsiderUntil, byReader, objector } = objection
+  switch (status) {
+    case 'no_reply':
+      return authorReads ? 'Ждёт вашего ответа' : 'Ждёт ответа автора'
+    case 'replied':
+      return `${byReader ? 'Вы можете' : `${objector} может`} подумать над ответом ${untilWords(reconsiderUntil!)}`
+    case 'answered':
+      return 'Время подумать над ответом закончилось, решает большинство'
+  }
+}
+
+// ── the history ──────────────────────────────────────────────────────────────
+
+type Told = { title: string; detail: string }
+type PassingAct = Extract<ResultCause, { cause: 'act' }>['act']
+
+const PASSED_BY: Record<PassingAct, { title: string; person: string }> = {
+  vote: { title: 'Принято с ответом голосующего', person: 'Ответ' },
+  reply: { title: 'Принято с ответом автора', person: 'Ответ на возражение' },
+  lifting: { title: 'Принято со снятым возражением', person: 'Возражение снято' },
+}
+
+const passTitle = (by: ResultCause) =>
+  by.cause === 'time' ? 'Принято по сроку' : PASSED_BY[by.act].title
+
+/** Articles that passed at one moment. What passed by time names no person (EARS-1031). */
+export function passedWords(
+  articles: readonly string[],
+  by: ResultCause,
+  person: string | null,
+): Told {
+  const how =
+    by.cause === 'act'
+      ? `${PASSED_BY[by.act].person}: ${person}.`
+      : by.ended === 'term'
+        ? 'Закончился срок голосования.'
+        : 'Закончилось время подумать над ответом автора.'
+  return { title: passTitle(by), detail: `${quoted(articles)}. ${how}` }
+}
+
+export const openedWords = (deadlineOn: string): Told => ({
+  title: 'Голосование открыто',
+  detail: `Срок — до конца ${calendarDay(deadlineOn)}.`,
+})
+
+/** `left`: the articles the vote ended without; `inForce`: something had passed by then. */
+export const cancelledWords = (left: readonly string[], inForce: boolean): Told => ({
+  title: 'Голосование отозвано',
+  detail: leftWords(left, inForce),
+})
+
+export const periodEndedWords = (left: readonly string[], inForce: boolean): Told => ({
+  title: 'Период бюджета закончился',
+  detail: leftWords(left, inForce),
+})
+
+const leftWords = (left: readonly string[], inForce: boolean) =>
+  `Не согласованы: ${quoted(left)}. ` +
+  (inForce ? 'Принятое остаётся в силе.' : 'Ни одна статья не вступила в силу.')
+
+// ── before an act ────────────────────────────────────────────────────────────
+
+const PASSES_WITH = {
+  vote: 'С вашим ответом',
+  lift: 'Если снять возражение,',
+  reply: 'С вашим ответом на возражение',
+}
+export type ActToConfirm = keyof typeof PASSES_WITH
+
+/** What is read before an act that makes these articles pass at once (EARS-1029). */
+export function passWarning(act: ActToConfirm, articles: readonly string[]): string {
+  const one = articles.length === 1
+  return (
+    `${PASSES_WITH[act]} ${one ? 'пройдёт статья' : 'пройдут статьи'} ${quoted(articles)}. ` +
+    `${one ? 'Она сразу вступит' : 'Они сразу вступят'} в силу, и изменить по ` +
+    `${one ? 'ней' : 'ним'} уже ничего будет нельзя (EARS-1029).`
   )
-  if (replied !== undefined) {
-    return step(replied) ?? 'Автор ответил на возражение.'
-  }
-  if (missing > 0) return `Не хватает голосов: ${missing}.`
-  return item.objections === 0 ? 'Возражений нет.' : `${capital(answeredWords(item))}.`
 }
 
-/** A rejected reply: the author may add to it, and after that only a lifted objection helps. */
-function rejectedReason(
-  rejected: Objection[],
-  step: (objection: Objection) => string | null,
-): string {
-  const allByReader = (objections: Objection[]) =>
-    objections.every(({ replyByReader }) => replyByReader)
-  const names = (objections: Objection[]) =>
-    objections.map(({ objector, byReader }) => (byReader ? 'вы' : objector)).join(', ')
-  const refused = rejected.filter(({ awaits }) => awaits !== 'objector')
-  const [first] = refused
-  if (first !== undefined) {
-    const reply = allByReader(refused) ? 'Ваш ответ' : 'Ответ автора'
-    const whose =
-      refused.length === 1 && first.byReader ? 'ваше возражение' : `возражение: ${names(refused)}`
-    const next = step(first)
-    return `${reply} не снял ${whose}.${next === null ? '' : ` ${next}`}`
-  }
-  const [lifting] = rejected
-  const again = allByReader(rejected) ? 'Вы ответили ещё раз.' : 'Автор ответил ещё раз.'
-  return rejected.length === 1
-    ? `${again} ${step(lifting)}`
-    : `${again} Снять возражение ${untilWords(lifting.replyUntil!)} могут: ${names(rejected)}.`
-}
-
-function decidedReason(item: Item): string {
-  const count = `${item.yes} за из ${item.voters}`
-  const objections = objectionWords(item)
-  if (item.reasons.includes('no_majority')) {
-    const why = item.yes * 2 === item.voters ? 'ровно половина — не большинство' : 'большинства нет'
-    const also = item.reasons.includes('objection_unanswered') ? ` ${capital(objections)}.` : ''
-    return `${count}, а нужно ${item.needed}: ${why}.${also}`
-  }
-  if (item.reasons.includes('objection_unanswered')) return `${count}, но ${objections}.`
-  return `${count}, ${item.objections === 0 ? 'возражений нет' : answeredWords(item)}.`
-}
-
-/** What became of the objections. A reply counts as given also where nobody waits for it. */
-function objectionWords(item: Item): string {
-  const { standing } = item
-  const count = (status: Objection['status']) =>
-    standing.filter((objection) => objection.status === status).length
-  const [silent, rejected] = [count('no_reply'), count('rejected')]
-  if (silent > 0 && silent === standing.length) {
-    return `автор не ответил на ${silent === 1 ? 'возражение' : 'возражения'}`
-  }
-  if (silent > 0) {
-    const also = rejected > 0 ? ', и не каждый ответ снял возражение' : ''
-    return `автор ответил не на все возражения${also}`
-  }
-  if (rejected === 0) return answeredWords(item)
-  if (rejected < standing.length) return 'не каждый ответ автора снял возражение'
-  return rejected === 1 ? 'ответ автора не снял возражение' : 'ответы автора не сняли возражения'
-}
-
-const answeredWords = ({ objections }: Item) =>
-  objections === 1 ? 'на возражение автор ответил' : 'на все возражения автор ответил'
-
-const capital = (text: string) => text[0].toUpperCase() + text.slice(1)
-
-/** «Повторный раунд» is the word of the spec; people take part in a vote. */
-const ROUND = { 1: 'Первое голосование', 2: 'Повторный раунд' } as const
-
-/** The act a result arrived with. */
-export type EndingAct = 'vote' | 'reply' | 'objection_withdrawn' | 'reply_rejected'
-
-const ENDINGS: Record<EndingAct, [title: string, person: string]> = {
-  vote: ['Итог после последнего голоса', 'Последний ответ'],
-  reply: ['Итог после ответа автора', 'Ответ автора'],
-  objection_withdrawn: ['Итог после снятого возражения', 'Возражение снято'],
-  reply_rejected: ['Итог после отклонённого ответа', 'Ответ не снял возражение'],
-}
-
-/** A result in the history. One that arrived by time names no person (EARS-1031). */
-export function resultWords(result: {
-  number: 1 | 2
-  deadlineOn: string
-  /** The end of the answering stage; null when the round had none. */
-  answeringEndedAt: Date | null
-  /** Null: it arrived by time. */
-  by: { cause: EndingAct; person: string } | null
-}): { title: string; detail: string } {
-  const { number, deadlineOn, answeringEndedAt, by } = result
-  if (by !== null) {
-    const [title, person] = ENDINGS[by.cause]
-    return { title, detail: `${ROUND[number]}. ${person}: ${by.person}.` }
-  }
-  const stage =
-    answeringEndedAt === null ? '' : `, ответы на возражения ${untilWords(answeringEndedAt)}`
-  return {
-    title: 'Итог по сроку',
-    detail: `${ROUND[number]}, до конца ${calendarDay(deadlineOn)}${stage}.`,
-  }
-}
-
-/** What the author did with a round, in the history. */
-export function roundActWords(
-  number: 1 | 2,
-  act:
-    | { kind: 'opened'; deadlineOn: string }
-    | { kind: 'deadline_moved'; from: string; to: string }
-    | { kind: 'withdrawn' },
-): { title: string; detail: string } {
-  const round = ROUND[number]
-  switch (act.kind) {
-    case 'opened':
-      return {
-        title: 'Голосование открыто',
-        detail: `${round}, до конца ${calendarDay(act.deadlineOn)}.`,
-      }
-    case 'deadline_moved':
-      return {
-        title: 'Срок перенесён',
-        detail: `${round}: с ${calendarDay(act.from)} на ${calendarDay(act.to)}.`,
-      }
-    case 'withdrawn':
-      return {
-        title: 'Голосование отозвано',
-        detail: `${round}, отозвано до итога. ${number === 1 ? 'Ни одна статья' : 'Ни одна статья из него'} не вступила в силу.`,
-      }
-  }
-}
-
-/** What a voter reads before the answer that ends the round (EARS-1029). */
-export const ENDS_ROUND =
-  'С вашим ответом голосование закончится: итог будет подведён сразу, и изменить ответы уже ' +
-  'будет нельзя (EARS-1029).'
-
-/** What an objector reads before lifting the objection that ends the round. */
-export const LIFT_ENDS_ROUND =
-  'Если снять возражение, голосование закончится: итог будет подведён сразу, и вернуть ' +
-  'возражение уже будет нельзя (EARS-1029).'
-
-/** What an objector reads before rejecting the reply in the last moment the round waits for. */
-export const REJECT_ENDS_ROUND =
-  'Если ответ не снимает возражение, голосование закончится: время автора на новый ответ ' +
-  'прошло. Итог будет подведён сразу, статья не пройдёт, и снять возражение уже будет нельзя ' +
-  '(EARS-1029).'
-
-/** Why whoever is signed in has no vote in the running round (EARS-1043). */
+/** Why whoever is signed in has no vote in the open vote (EARS-1043). */
 export const NOT_ON_THE_LIST =
   'Список взят из ролей в проектах в день открытия и не меняется: роль, полученная ' +
   'позже, даст голос в следующем голосовании.'
 
-/** Why whoever is signed in cannot answer the running round. */
+/** Why whoever is signed in cannot answer. */
 export const NO_VOTE = {
   stranger:
     'Голосовать может участник из списка, а вас нет в реестре участников. Завести запись ' +
     'может администратор платформы (EARS-1043).',
   notListed: `Вас нет в списке голосующих (EARS-1043). ${NOT_ON_THE_LIST}`,
-  votingOver:
-    'Срок голосования прошёл, ответы больше не меняются. Идут ответы на возражения ' +
-    '(EARS-1028).',
 }
