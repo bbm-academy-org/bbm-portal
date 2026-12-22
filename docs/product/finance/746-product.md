@@ -184,6 +184,6 @@ questions 2 to 8 on 2026-12-15: voters come from roles on the project; votes are
 person's change is a draft until the team approves it; the role data now and their screen
 later; a vote may raise a budget's total; everyone with a vote on any project votes for BBM
 as a whole; a contractor who also holds a voting role votes. The go on the specs is of the same day. On
-2026-12-21 he decided on one open vote and that the majority decides over a standing objection; his go on
-the rewritten rules is still to be given. What he was not asked one by one is in the spec,
+2026-12-21 he decided on one open vote and that the majority decides over a standing objection; on
+2026-12-22 he gave the go on the rewritten rules. What he was not asked one by one is in the spec,
 «Agent decisions, not shown to the owner one by one».

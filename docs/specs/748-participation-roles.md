@@ -1,7 +1,7 @@
 ---
 status: In dev
 issue: 748
-updated: 2026-12-15
+updated: 2026-12-22
 ---
 
 # Participation roles: who is an investor, author, co-author or contractor on a project, and when — spec (issue #748)
