@@ -74,10 +74,27 @@ describe('what the table says about an article', () => {
   it('EARS-1025: the count stands with the votes that are needed, the state with its reason', () => {
     show(boardOfRound(VOTING))
     const platform = plain(row('Платформа').textContent)
-    expect(platform).toContain('1 за из 3, нужно 2')
+    expect(platform).toContain('1 из 3 за, нужно 2')
     expect(platform).toContain('Есть возражениеАвтор может ответить до 15 января.')
     expect(platform).toMatch(/200 000 ₽ ?32,3 %/)
     expect(plain(row('Контент').textContent)).toContain('Шесть выпусков')
+  })
+
+  it('a term of its own and a new amount are told only where there are any', () => {
+    show(boardOfRound(VOTING))
+    expect(text()).not.toContain('Срок этой статьи')
+    expect(text()).not.toContain('Новая сумма')
+    cleanup()
+    const changed = {
+      ...PLATFORM,
+      putAt: '2027-01-04T09:00:00.000Z',
+      changeReason: 'Нашли дешевле',
+      termEndsAt: '2027-01-15T21:00:00.000Z',
+    }
+    show(boardOfRound(roundOf([CONTENT, changed])))
+    expect(plain(row('Платформа').textContent)).toContain('Срок этой статьи — 15 января.')
+    expect(plain(row('Платформа').textContent)).toContain('Новая сумма с 4 января: Нашли дешевле')
+    expect(plain(row('Контент').textContent)).not.toMatch(/Срок этой статьи|Новая сумма/)
   })
 
   it('EARS-1012: money already spent and promised stands under the name, with its warning', () => {
@@ -107,16 +124,16 @@ describe('what the table says about an article', () => {
   it('a result tells the project amount, the amount in force, the reason and both totals', () => {
     const done = roundOf(
       [
-        closed(CONTENT, 'accepted', { reason: '2 за из 3, возражений нет.' }),
-        closed(PLATFORM, 'not_accepted', { reason: 'Голосование отозвано раньше.' }),
+        closed(CONTENT, 'accepted', { reason: '2 из 3 за, возражений нет.' }),
+        closed(PLATFORM, 'not_accepted', { reason: 'Голосование отменено раньше.' }),
       ],
       { state: 'partly_accepted', open: false },
     )
     show(boardOfRound(done, { memberId: 11 }))
-    expect(plain(row('Контент').textContent)).toContain('Согласована2 за из 3, возражений нет.')
+    expect(plain(row('Контент').textContent)).toContain('Согласована2 из 3 за, возражений нет.')
     const platform = plain(row('Платформа').textContent)
     expect(platform).toMatch(/200 000 ₽.*0 ₽/)
-    expect(platform).toContain('Не согласованаГолосование отозвано раньше.')
+    expect(platform).toContain('Не согласованаГолосование отменено раньше.')
     const total = screen.getAllByRole('row').at(-1)!
     expect(plain(total.textContent)).toMatch(/^Итого.*620 000 ₽.*420 000 ₽/)
     expect(screen.queryByRole('group', { name: /Ваш ответ/ })).toBeNull()
@@ -178,7 +195,7 @@ describe('the own answer to an article (EARS-1018)', () => {
     })
     const sent = serve(boardOfRound(over, { memberId: 11 }), {
       status: 422,
-      text: 'Голосование отозвано.',
+      text: 'Голосование отменено.',
     })
     show(boardOfRound(VOTING, VOTER))
     fireEvent.click(answer('Платформа', 'Возражаю'))
@@ -191,7 +208,7 @@ describe('the own answer to an article (EARS-1018)', () => {
     expect(sent).toEqual([])
     fireEvent.change(field, { target: { value: 'Нет расчёта' } })
     fireEvent.click(screen.getByRole('button', { name: 'Возразить' }))
-    await screen.findByText('Голосование отозвано.')
+    await screen.findByText('Голосование отменено.')
     expect(text()).toContain('Вступило в силу')
     expect(field.isConnected).toBe(true)
     expect(field.value).toBe('Нет расчёта')
@@ -271,10 +288,10 @@ describe('the own answer to an article (EARS-1018)', () => {
       open: false,
       withdrawnAt: '2027-01-04T09:00:00.000Z',
     })
-    serve(boardOfRound(over, { memberId: 11 }), { status: 422, text: 'Голосование уже отозвано.' })
+    serve(boardOfRound(over, { memberId: 11 }), { status: 422, text: 'Голосование уже отменено.' })
     show(boardOfRound(VOTING, VOTER))
     fireEvent.click(answer('Платформа', 'Согласен'))
-    expect(await screen.findByText('Голосование уже отозвано.')).toBeTruthy()
+    expect(await screen.findByText('Голосование уже отменено.')).toBeTruthy()
     expect(screen.queryByRole('group', { name: /Ваш ответ/ })).toBeNull()
   })
 

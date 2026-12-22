@@ -16,6 +16,7 @@ import {
   CountCell,
   InForceCell,
   OwnAnswerCell,
+  RunningTotals,
   StateCell,
   TONE_TEXT,
   TotalCell,
@@ -68,6 +69,14 @@ const RUNNING: ColumnDef<ItemWire>[] = [
     cell: ({ row }) => <StateCell item={row.original} />,
   },
 ]
+/** Something is in force already, so there are two sums to tell apart. */
+const PARTLY: ColumnDef<ItemWire>[] = RUNNING.map((column) =>
+  column.id === 'article'
+    ? { ...column, footer: () => <RunningTotals of="names" /> }
+    : column.id === 'amount'
+      ? { ...column, footer: () => <RunningTotals of="sums" /> }
+      : column,
+)
 const RESULT: ColumnDef<ItemWire>[] = [
   { ...ARTICLE, footer: 'Итого' },
   {
@@ -97,6 +106,8 @@ const RESULT: ColumnDef<ItemWire>[] = [
 const TABLES = {
   running: RUNNING,
   runningOwn: [...RUNNING, OWN],
+  partly: PARTLY,
+  partlyOwn: [...PARTLY, OWN],
   result: RESULT,
   resultOwn: [...RESULT, OWN],
 }
@@ -115,7 +126,7 @@ const TABLE = cn(
   // or two abreast where a tablet has the room.
   '@max-[71.875rem]/votes:[&_tbody_td:nth-child(n+3)]:col-span-full',
   '@min-[42rem]/votes:@max-[71.875rem]/votes:[&_tbody_tr]:grid-cols-2! @min-[42rem]/votes:@max-[71.875rem]/votes:[&_tbody_td:nth-child(n+3)]:col-span-1!',
-  '@max-[71.875rem]/votes:[&_tfoot_td:nth-child(3)]:col-span-full @max-[71.875rem]/votes:[&_tfoot_td:nth-child(n+4)]:hidden',
+  '@max-[71.875rem]/votes:[&_tfoot_td:nth-child(3)]:col-span-full @max-[71.875rem]/votes:[&_tfoot_td:nth-child(3)]:empty:hidden @max-[71.875rem]/votes:[&_tfoot_td:nth-child(n+4)]:hidden',
 )
 
 /** The bar of the selected article runs along the whole card, where `ROW` marks a first cell. */
@@ -134,10 +145,11 @@ export function VoteTable() {
   const own = board.rights.vote || writing.length > 0
   const over = hasResult(round)
   const rows = round.items
+  const partly = round.open && rows.some(({ status }) => status === 'accepted')
   // eslint-disable-next-line react-hooks/incompatible-library -- TanStack's table is not memoizable, as in every register here
   const reactTable = useReactTable({
     data: rows,
-    columns: TABLES[`${over ? 'result' : 'running'}${own ? 'Own' : ''}`],
+    columns: TABLES[`${over ? 'result' : partly ? 'partly' : 'running'}${own ? 'Own' : ''}`],
     getCoreRowModel: getCoreRowModel(),
     getRowId: ({ lineId }) => String(lineId),
   })

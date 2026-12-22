@@ -480,10 +480,10 @@ unnecessary. Not taken: share-weighted votes, tolerance thresholds, silence as c
 - **EARS-1021.** The author may **cancel** a vote at any time while something in it is open.
   What is in force stays in force. The open items are not accepted, their answers are kept in
   the history, and their money becomes «Не распределено» (EARS-1035). An initial proposal with
-  nothing in force ends as «Отозвано», and the author may correct the budget and put it forward
+  nothing in force ends as «Отменено», and the author may correct the budget and put it forward
   again (EARS-1004); with something in force it ends as «Принято частично», and the articles
   left out may be put forward by change proposals, together or one by one (EARS-1036).
-  Votes start again there. A cancelled change or limit proposal ends as «Отозвано»: the amounts
+  Votes start again there. A cancelled change or limit proposal ends as «Отменено»: the amounts
   in force stay, and it may be put forward again.
 
   So that nobody can hold a budget by keeping a hopeless vote open, a `platform-admin` may
@@ -605,7 +605,11 @@ unnecessary. Not taken: share-weighted votes, tolerance thresholds, silence as c
   it and no person is named. The budget's history, which joins the audited acts and the
   computed results, shall show it as «Принято по сроку», with the articles and what ended: the
   term or the time to reconsider. An item that passes with somebody's vote, reply or lifted
-  objection names that act (`agent-proposed`).
+  objection names that person and act, and says why it passed then (`agent-proposed`). Before
+  the end of its term: «Принято досрочно: ответили все» and, where all had answered already, also
+  what this act brought: «набралось большинство», «возражение заменили другим ответом» or
+  «возражение снято». After it, «Принято после срока», with what had been missing: one of these
+  three or «автор ответил на возражение».
 
 **Worked examples.** One item each, a line of an initial
 proposal unless said otherwise. `N` is the voter list, `Y` yes votes, `O` standing
@@ -664,7 +668,11 @@ is 12,000.
   never spread over other lines. Once the proposal is over, the money of a line that did not
   pass becomes
   «Не распределено», or the starting amount of its line if nothing is in force and a new
-  initial proposal is begun (EARS-1004) (`agent-proposed`). The budget reads «Утверждён»
+  initial proposal is begun (EARS-1004) (`agent-proposed`). The figures of the result show that
+  money once, as «Не распределено», and say how much of it the articles left out make, so that
+  it and the money in force add up to the total. After a vote cancelled with nothing in force they
+  show one sum instead, the total as «Было на согласовании»: that money goes back to the lines of
+  a new proposal (`agent-proposed`). The budget reads «Утверждён»
   when every line still in the proposal has passed, and «Утверждён
   частично» when some have.
 - **EARS-1036.** The author of the budget, or any member who may vote on that budget that
@@ -1015,10 +1023,12 @@ for #772: before the first voted budget no project has a limit for its selector 
   частично». A change proposal never moves the
   state, except by closing.
 - **Proposal:** «Черновик» → «Идёт голосование» → «Принято» / «Принято частично» /
-  «Отозвано» / «Не принято». An initial proposal ends as «Принято частично» when it was
+  «Отменено» / «Не принято». An initial proposal ends as «Принято частично» when it was
   cancelled, or the period ended, with something in force. «Не принято» is only for a proposal
   that the end of the period found with nothing passed. A change proposal ends as «Принято»,
-  «Отозвано» or «Не принято», a limit proposal as «Принято» or «Отозвано».
+  «Отменено» or «Не принято», a limit proposal as «Принято» or «Отменено».
+  Ending a vote early has one word everywhere, «отменить», as in the rules on the page
+  («отозвать» until #789; a change of wording alone, `agent-proposed`).
 - **Overall limit:** no states of its own: the amount in force and, beside it,
   «Изменение на согласовании» while a limit proposal is open.
 - **Article, while open:** «Есть возражение» when a standing objection has no reply;
@@ -1354,7 +1364,7 @@ eighth has one only on another project.
     before, and stays it after the budget has closed, until the next one begins. With
     #740: the plan equals the amounts in force.
 11. **Nothing approved** (EARS-1002, 1004, 1021, 1040). Cancel a vote before anything has passed:
-    it reads «Отозвано». The new draft holds the previous lines and amounts. Change the period
+    it reads «Отменено». The new draft holds the previous lines and amounts. Change the period
     and two articles and open a new vote: all answers start again, and the first vote is
     still in the history. Cancel it too and close the budget
     without a vote: another budget for the same days can be created. On a budget with

@@ -449,7 +449,7 @@ describe('the answers (spec 746 §B)', () => {
     expect(answerOf(again, 'anna').objection).toEqual({
       status: 'answered',
       reconsiderUntil,
-      next: 'Время подумать над ответом закончилось, решает большинство',
+      next: 'Время подумать над ответом закончилось',
     })
     expect(again.items[0]).toMatchObject({ status: 'open', state: 'majority', unanswered: 0 })
   })
@@ -635,8 +635,8 @@ describe('cancelling a vote (spec 746 §B)', () => {
       state: 'draft',
       limit: null,
     })
-    await expectRefusal(vote(BORIS, round, YES), /отозвано/, /EARS-1021/)
-    await expectRefusal(withdrawBudgetRound(AUTHOR, round.id), /отозвано/)
+    await expectRefusal(vote(BORIS, round, YES), /отменено/, /EARS-1021/)
+    await expectRefusal(withdrawBudgetRound(AUTHOR, round.id), /отменено/)
     await expectRefusal(deleteBudgetDraft(AUTHOR, round.budgetId), /голосован/)
   })
 
@@ -656,7 +656,7 @@ describe('cancelling a vote (spec 746 §B)', () => {
       state: 'partly_approved',
       limit: 600n,
     })
-    await expectRefusal(withdrawBudgetRound(AUTHOR, round.id), /отозвано/)
+    await expectRefusal(withdrawBudgetRound(AUTHOR, round.id), /отменено/)
   })
 
   it('EARS-1021: a vote whose last article passed while the act waited for the lock is not cancelled', async () => {

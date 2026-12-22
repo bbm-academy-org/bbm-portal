@@ -13,6 +13,7 @@ import {
   FinancePassRefusal,
   getBudgetBoard,
   liftObjection,
+  listVotedBudgets,
   replyToObjection,
   withdrawBudgetRound,
   type BudgetRoundView,
@@ -409,22 +410,22 @@ describe('what an objection waits for (spec 746 §C)', () => {
     await reply(round)
     const time = 'Время подумать над ответом — до 01:01 11 марта'
     expect(await told(DINA)).toEqual([
-      `Автор ответил. ${time}: Анна.`,
+      `${time}: Анна.`,
       'Анна может подумать над ответом до 01:01 11 марта',
     ])
     expect(await told(ANNA)).toEqual([
-      'Автор ответил. Вы можете подумать над ответом до 01:01 11 марта.',
+      'Вы можете подумать над ответом до 01:01 11 марта.',
       'Вы можете подумать над ответом до 01:01 11 марта',
     ])
-    expect((await told(AUTHOR))[0]).toBe(`Вы ответили. ${time}: Анна.`)
-    // Another author from now on: that reply is not theirs.
+    expect((await told(AUTHOR))[0]).toBe(`${time}: Анна.`)
+    // It names no author, so another one from now on changes nothing in it.
     await appointBudgetAuthor(ADMIN, round.budgetId, ids.dina)
-    expect((await told(DINA))[0]).toBe(`Автор ответил. ${time}: Анна.`)
-    expect((await told(AUTHOR))[0]).toBe(`Вы ответили. ${time}: Анна.`)
+    expect((await told(DINA))[0]).toBe(`${time}: Анна.`)
+    expect((await told(AUTHOR))[0]).toBe(`${time}: Анна.`)
 
     clockAt(after(DEADLINE, 49 * HOUR + MINUTE))
     expect((await told(DINA))[0]).toBe(
-      'Принято по сроку: 2 за из 3, на возражение автор ответил, решило большинство.',
+      'Принято по сроку. 2 из 3 за, на возражение автор ответил, решило большинство.',
     )
   })
 })
@@ -444,7 +445,7 @@ describe('what has passed and the history (spec 746 §C, §D)', () => {
     expect(board.budget).toMatchObject({ state: 'partly_approved', limit: 600n })
     expect(board.money).toEqual({ total: 1000n, inForce: 600n, inVote: 400n, undistributed: 0n })
     expect(board.round!.items.map(({ reason }) => reason)).toEqual([
-      'Принято с ответом голосующего: 3 за из 3, возражений нет.',
+      'Принято досрочно: ответили все. 3 из 3 за, возражений нет.',
       'Ждёт ответа автора на возражение: Вера.',
     ])
     expect(board.history).toEqual([
@@ -463,7 +464,7 @@ describe('what has passed and the history (spec 746 §C, §D)', () => {
         version: 1,
         person: 'Вера',
         articles: ['Серверы'],
-        title: 'Принято с ответом голосующего',
+        title: 'Принято досрочно: ответили все',
         detail: '«Серверы». Ответ: Вера.',
       },
     ])
@@ -519,12 +520,35 @@ describe('what has passed and the history (spec 746 §C, §D)', () => {
     ])
   })
 
+  it('EARS-1031: an answer changed before the term says what it brought to each article', async () => {
+    const round = await openedTwo()
+    const abstention = { answer: 'abstention' } as const
+    await vote(ANNA, round, YES, YES)
+    await vote(VERA, round, abstention, YES)
+    await vote(BORIS, round, abstention, objection('дорого'))
+    await vote(BORIS, round, YES, YES)
+    expect((await historyFor(round)).slice(1)).toMatchObject([
+      {
+        person: 'Борис',
+        articles: ['Серверы'],
+        title: 'Принято досрочно: ответили все, набралось большинство',
+      },
+      {
+        person: 'Борис',
+        articles: ['Дизайн'],
+        title: 'Принято досрочно: ответили все, возражение заменили другим ответом',
+      },
+    ])
+    const { items } = (await boardOf(ANNA, round.budgetId)).round!
+    expect(items[0].reason).toMatch(/^Принято досрочно: ответили все, набралось большинство\. /)
+  })
+
   it('EARS-1031: a lifted objection names the objector, and a reply its author', async () => {
     const lifted = await objected()
     await liftObjection(ANNA, answerOf(lifted, 'anna').id, { passAccepted: everyLine(lifted) })
     expect((await historyFor(lifted)).at(-1)).toMatchObject({
       person: 'Анна',
-      title: 'Принято со снятым возражением',
+      title: 'Принято досрочно: ответили все, возражение снято',
     })
     clockAt(OPENED)
     const projectId = await fundProjectId()
@@ -538,7 +562,7 @@ describe('what has passed and the history (spec 746 §C, §D)', () => {
     await reply(reworded, 'смета')
     expect((await historyFor(round)).at(-1)).toMatchObject({
       person: 'Автор Бюджета',
-      title: 'Принято с ответом автора',
+      title: 'Принято после срока: автор ответил на возражение',
       detail: '«Серверы». Ответ на возражение: Автор Бюджета.',
     })
   })
@@ -550,6 +574,16 @@ describe('what has passed and the history (spec 746 §C, §D)', () => {
     await withdrawBudgetRound(ADMIN, round.id)
     const board = await boardOf(DINA, round.budgetId)
     expect(board.money).toEqual({ total: 1000n, inForce: 600n, inVote: 0n, undistributed: 400n })
+    // EARS-1035: the list has the figure of the board.
+    expect(await listVotedBudgets(DINA)).toMatchObject([
+      {
+        state: 'partly_approved',
+        limit: 600n,
+        undistributed: 400n,
+        voteWithdrawnAt: board.round!.withdrawnAt,
+        draft: null,
+      },
+    ])
     expect(board.history).toMatchObject([
       { kind: 'opened' },
       { kind: 'passed', at: DEADLINE, person: null },
@@ -558,7 +592,7 @@ describe('what has passed and the history (spec 746 §C, §D)', () => {
         at: after(DEADLINE, HOUR),
         person: 'Администратор',
         articles: ['Дизайн'],
-        title: 'Голосование отозвано',
+        title: 'Голосование отменено',
         detail: 'Не согласованы: «Дизайн». Принятое остаётся в силе.',
       },
     ])
@@ -570,6 +604,16 @@ describe('what has passed and the history (spec 746 §C, §D)', () => {
     await appointBudgetAuthor(ADMIN, budgetId, ids.dina)
     const board = await boardOf(ANNA, budgetId)
     expect(board.budget.author.name).toBe('Дина')
+    // Nothing is in force: the money is back in the lines of a new proposal.
+    expect(await listVotedBudgets(ANNA)).toMatchObject([
+      {
+        state: 'draft',
+        limit: null,
+        undistributed: null,
+        voteWithdrawnAt: board.round!.withdrawnAt,
+        draft: null,
+      },
+    ])
     expect(board.history.at(-1)).toMatchObject({ kind: 'withdrawn', person: 'Автор Бюджета' })
   })
 

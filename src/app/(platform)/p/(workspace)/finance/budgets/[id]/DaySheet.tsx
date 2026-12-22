@@ -1,10 +1,12 @@
 'use client'
 
 import { zodResolver } from '@hookform/resolvers/zod'
+import { TriangleAlertIcon } from 'lucide-react'
 import React from 'react'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { z } from 'zod'
 
+import { LONGEST_TERM_DAYS } from '@/lib/finance/approval/settings'
 import { Alert, AlertDescription } from '@/ui/alert'
 import { Button } from '@/ui/button'
 import {
@@ -26,6 +28,7 @@ import {
   FinanceSheetHead,
 } from '../../FinanceSheet'
 import { longDate } from '../../reports/budget/budget-view'
+import { refusalText } from '../board-view'
 
 type DayFormProps = {
   title: string
@@ -35,6 +38,8 @@ type DayFormProps = {
   /** The days the read offers; the server checks them again. */
   bounds: { earliest: string; latest: string }
   first: string
+  /** Told for a day later than `after`; it stops nothing (EARS-1023). */
+  late: { after: string; text: string } | null
   children?: React.ReactNode
   /** The refusal, or null when it was done. */
   onSubmit: (day: string) => Promise<string | null>
@@ -60,6 +65,7 @@ function DayForm({
   busyText,
   bounds: { earliest, latest },
   first,
+  late,
   children,
   onSubmit,
   onDone,
@@ -79,6 +85,8 @@ function DayForm({
     defaultValues: { day: first },
   })
   const busy = form.formState.isSubmitting
+  const day = useWatch({ control: form.control, name: 'day' })
+  const isLate = late !== null && day > late.after && day <= latest
 
   return (
     <Form {...form}>
@@ -109,13 +117,22 @@ function DayForm({
                   <Input {...field} type="date" min={earliest} max={latest} />
                 </FormControl>
                 <FormDescription className="text-12">
-                  {range} Срок закончится с концом этого дня по московскому времени. Если решения по
+                  {range} Срок не бывает дольше {LONGEST_TERM_DAYS} дней и позже последнего дня
+                  бюджета. Он закончится с концом этого дня по московскому времени. Если решения по
                   статье ещё не будет, голосование по ней продолжится.
                 </FormDescription>
                 <FormMessage />
               </FormItem>
             )}
           />
+          {isLate && (
+            <Alert>
+              <TriangleAlertIcon aria-hidden className="text-warn!" />
+              <AlertDescription className="text-ink-1">
+                {refusalText(late.text)} Открыть голосование можно и так.
+              </AlertDescription>
+            </Alert>
+          )}
           {children}
         </FinanceSheetBody>
         <FinanceSheetFoot>

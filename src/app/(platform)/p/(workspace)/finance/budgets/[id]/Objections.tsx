@@ -11,11 +11,11 @@ import { Panel } from '@/ui/panel'
 
 import {
   ANSWER_WORDS,
-  momentText,
   isLifted,
+  momentText,
+  objectionState,
   replacedOf,
   saidAfter,
-  standingOf,
   threadsOf,
   wishesOf,
   type ItemWire,
@@ -130,8 +130,8 @@ function earlierReply({ item, vote }: Thread): VoteWire['replies'][number] | und
   return undefined
 }
 
-/** What the thread itself does not show: a reply that never came, or one to earlier words. */
-function missingWord(thread: Thread, { memberId, isAuthor }: Reader): string | null {
+/** What the thread itself does not show: a reply to earlier words of this objection. */
+function missingWord(thread: Thread, memberId: number | null): string | null {
   const { item, vote } = thread
   if (vote.replies.length > 0 || vote.objection === null) return null
   const open = item.status === 'open'
@@ -141,30 +141,21 @@ function missingWord(thread: Thread, { memberId, isAuthor }: Reader): string | n
   if (earlier !== undefined) {
     return `${answered} на прежние слова этого возражения. Ответ ниже, в «Прежних ответах», а на новые слова ответа ${open ? 'ещё нет' : 'не было'}.`
   }
-  if (open) return null
-  return isAuthor ? 'Вы на это возражение не ответили.' : 'Автор на это возражение не ответил.'
+  return null
 }
-
-type Reader = { memberId: number | null; isAuthor: boolean }
 
 function ObjectionThread(thread: Thread) {
   const { item, vote } = thread
   const { board, busy, reply: replyTo, lift: liftIt, typed, keepTyped, ...forms } = useRound()
-  // The words of the table, so that one article does not read as two.
-  const { word, tone } = standingOf(item)
   const { reply, lift } = board.rights
   const replying = forms.replying.includes(vote.id)
   const setReplying = (open: boolean) => forms.setReplying(vote.id, open)
   const [refusal, setRefusal] = React.useState<string | null>(null)
   const ref = React.useRef<HTMLLIElement>(null)
   const field = `reply-${vote.id}`
-  // An article that is closed waits for nobody any more.
-  const next = item.status === 'open' ? (vote.objection?.next ?? null) : null
   const { memberId } = board.rights
-  const missing = missingWord(thread, {
-    memberId,
-    isAuthor: board.budget.author.id === memberId,
-  })
+  const { word, tone, line } = objectionState(thread, memberId)
+  const missing = missingWord(thread, memberId)
 
   // Once drawn anew, the focus goes to the button of the act, or to what is left in the thread.
   const [done, setDone] = React.useState<{ action: string } | null>(null)
@@ -219,7 +210,7 @@ function ObjectionThread(thread: Thread) {
       </div>
       <SaidAfter vote={vote} />
       {missing !== null && <p className="text-12 text-ink-2">{missing}</p>}
-      {next !== null && <p className="text-12 text-ink-2">{next}</p>}
+      {line !== null && <p className="text-12 text-ink-2">{line}</p>}
       {(canReply || canLift) && (
         <div className="flex flex-wrap gap-2">
           {canReply &&

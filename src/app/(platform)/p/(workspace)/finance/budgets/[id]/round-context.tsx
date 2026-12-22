@@ -302,7 +302,7 @@ function BallotQuestion({
     >
       {replaces.length > 0 && (
         <div className="mt-2 text-13 text-ink-1">
-          {passing && <p className="mb-1">Он заменит и ваши прежние ответы:</p>}
+          {passing && <p className="mb-1">Ответ на весь бюджет заменит и ваши прежние ответы:</p>}
           <ul className="flex max-h-60 list-disc flex-col gap-1 overflow-y-auto pl-4 marker:text-ink-3">
             {replaces.map((one) => (
               <li key={one.lineId} className="break-words">

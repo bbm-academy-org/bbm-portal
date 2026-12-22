@@ -23,7 +23,7 @@ const REPLY: VoteWire['replies'][number] = {
 const NEXT = {
   no_reply: 'Ждёт ответа автора',
   replied: 'Вера Тестова может подумать над ответом до 18:00 5 января',
-  answered: 'Время подумать над ответом закончилось, решает большинство',
+  answered: 'Время подумать над ответом закончилось',
 }
 const objection = (status: keyof typeof NEXT, rest: Partial<VoteWire> = {}) =>
   voteOf(3, 13, 'objection', {
@@ -71,10 +71,10 @@ describe('objections and replies (EARS-1027)', () => {
   it('EARS-1027: an objection stands with its name, its reason and what it waits for', () => {
     show(boardOfRound(round(objection('no_reply'))))
     expect(says()).toContain('Возражения и ответы 1')
-    expect(says()).toContain('ПлатформаЕсть возражение')
+    expect(says()).toContain('ПлатформаЖдёт ответа автора')
     expect(says()).toContain('Вера Тестова возражает')
     expect(says()).toContain('Уже оплачено')
-    expect(says()).toContain('Ждёт ответа автора')
+    expect(says().match(/Ждёт ответа автора/g)).toHaveLength(1)
     noButtons()
   })
 
@@ -209,7 +209,6 @@ describe('objections and replies (EARS-1027)', () => {
     cleanup()
     show(boardOfRound(left(earlier, objection('no_reply'))))
     expect(says()).toContain('Ответ ниже, в «Прежних ответах», а на новые слова ответа не было.')
-    expect(says()).not.toContain('Автор на это возражение не ответил')
     cleanup()
     // Another answer in between: the objection is a new one, and nobody has replied to it.
     const between = voteOf(4, 13, 'yes', { current: false })
@@ -229,10 +228,34 @@ describe('objections and replies (EARS-1027)', () => {
     expect(says()).not.toContain('Игорь Набросков')
   })
 
-  it('EARS-1031: one article reads the same in the table and here, and a missing reply is told', () => {
+  it('EARS-1027: each objection to one article tells its own state, not that of the article', () => {
+    const other = voteOf(8, 12, 'objection', {
+      comment: 'Дорого',
+      objection: waiting('answered', NEXT.answered),
+      replies: [REPLY],
+    })
+    show(boardOfRound(round(objection('no_reply'), other)))
+    const [first, second] = within(panel()).getAllByRole('heading', { level: 3 })
+    expect(plain(first!.parentElement!.textContent)).toBe('ПлатформаЖдёт ответа автора')
+    expect(plain(second!.parentElement!.textContent)).toBe('ПлатформаОтвет дан')
+  })
+
+  it('EARS-1027: once the article is closed its objections say how they ended', () => {
+    const ended = (status: 'accepted' | 'not_accepted', vote: VoteWire) => {
+      cleanup()
+      const item = closed(itemOf(2, 'Платформа', '20000000', { votes: [vote] }), status)
+      show(boardOfRound(roundOf([item], { open: false, state: 'accepted' })))
+      return says()
+    }
+    const answered = objection('answered', { replies: [REPLY] })
+    expect(ended('accepted', answered)).toContain('ПлатформаРешило большинство')
+    expect(ended('not_accepted', answered)).toContain('ПлатформаАвтор ответил')
+    expect(ended('not_accepted', again())).not.toContain('может подумать')
+  })
+
+  it('EARS-1031: a reply that never came is told, and waits for nobody', () => {
     show(boardOfRound(left(objection('no_reply'))))
-    expect(says()).toContain('ПлатформаНе согласована')
-    expect(says()).toContain('Автор на это возражение не ответил.')
+    expect(says()).toContain('ПлатформаОсталось без ответа')
     // What is closed waits for nobody.
     expect(says()).not.toContain('Ждёт ответа автора')
   })
@@ -278,7 +301,7 @@ describe('whose turn it is (EARS-1027)', () => {
     cleanup()
     // Answered already: the author owes nothing and may still add to it.
     show(boardOfRound(replied(), { memberId: 5, reply: [3] }))
-    expect(page()).toContain('Возразившие думают над ответом1 статьяПлатформа')
+    expect(page()).toContain('Возразившие думают1 статьяПлатформа')
     expect(page()).not.toContain('Ждём ответа автора')
     expect(page()).not.toContain('От вас ждут')
     expect(screen.getAllByRole('button', { name: 'Дополнить ответ' })).toHaveLength(1)
@@ -287,7 +310,8 @@ describe('whose turn it is (EARS-1027)', () => {
     show(boardOfRound(round(objection('answered', { replies: [REPLY] })), { lift: [3] }))
     expect(page()).not.toContain('Возразившие думают')
     expect(page()).not.toContain('Автор ответил на ваше возражение')
-    expect(says()).toContain('Время подумать над ответом закончилось, решает большинство')
+    expect(says()).toContain('Ответ дан')
+    expect(says()).toContain('Время подумать над ответом закончилось')
     expect(button('Снимаю возражение')).toBeTruthy()
   })
 
@@ -299,7 +323,7 @@ describe('whose turn it is (EARS-1027)', () => {
     })
     show(boardOfRound(round(objection('no_reply'), other)))
     expect(page()).toContain('Ждём ответа автора1 статьяПлатформа')
-    expect(page()).toContain('Возразившие думают над ответом1 статьяПлатформа')
+    expect(page()).toContain('Возразившие думают1 статьяПлатформа')
   })
 
   it('EARS-1027: the objector is told of the reply, until when to think and what follows', async () => {

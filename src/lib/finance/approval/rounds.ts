@@ -209,7 +209,7 @@ export async function withdrawBudgetRound(
   })
 }
 
-const CANCEL_REFUSED = 'Голосование не отозвано'
+const CANCEL_REFUSED = 'Голосование не отменено'
 
 /** Whoever cancels is in the registry: the history names them. */
 async function requireCanceller(
@@ -217,18 +217,18 @@ async function requireCanceller(
   actor: FinanceActor,
   { budget, result, now }: RoundAtMoment,
 ): Promise<void> {
-  const member = await requireMember(tx, actor, 'голосование отзывает участник')
+  const member = await requireMember(tx, actor, 'голосование отменяет участник')
   if (member.id === budget.authorMemberId) return
   if (!actor.roles.includes(PLATFORM_ADMIN_ROLE)) {
     throw new FinanceAccessRefusal(
-      `Бюджет «${budget.name}»: голосование отзывает его автор, а после обычного срока ещё и ` +
+      `Бюджет «${budget.name}»: голосование отменяет его автор, а после обычного срока ещё и ` +
         'администратор платформы (EARS-1021).',
     )
   }
   if (now < result.usualTermEndsAt!) {
     throw new FinanceRefusal(
       `${CANCEL_REFUSED}: администратор может сделать это, когда пройдёт обычный срок ` +
-        `голосования, ${untilWords(result.usualTermEndsAt!)}. Раньше отозвать его может ` +
+        `голосования, ${untilWords(result.usualTermEndsAt!)}. Раньше отменить его может ` +
         'только автор бюджета (EARS-1021).',
     )
   }

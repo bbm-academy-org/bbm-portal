@@ -54,7 +54,7 @@ describe('the state of an article (EARS-1014, 1035)', () => {
       itemOf(2, 'Эксперты', '250', { state: 'majority' }),
     ])
     expect(sumsByStanding(round).map(({ legend, amount }) => [legend, amount])).toEqual([
-      ['Согласовано, в силе', 100n],
+      ['В силе', 100n],
       ['Большинство есть', 250n],
     ])
   })
@@ -67,7 +67,7 @@ describe('the state of an article (EARS-1014, 1035)', () => {
     ])
     expect(sumsByStanding(round).map(({ legend, amount }) => [legend, amount])).toEqual([
       ['Большинство есть', 150n],
-      ['Не хватает голосов', 250n],
+      ['Нет большинства', 250n],
     ])
   })
 

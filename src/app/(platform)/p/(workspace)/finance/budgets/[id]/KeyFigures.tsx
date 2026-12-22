@@ -13,7 +13,7 @@ import { parseAmount, undistributedOf, UNDISTRIBUTED } from '../board-view'
 
 import { useBoard, useBoardState, useLive } from './board-context'
 
-type FigureText = { text: string; note: React.ReactNode; tone?: 'warn' | 'pos' | 'neg' }
+type FigureText = { text: string; note: React.ReactNode; tone?: 'warn' | 'pos' }
 
 export function Figure({
   label,
@@ -50,7 +50,6 @@ export function Figure({
             big ? 'h-[42px] text-4xl leading-[42px]' : 'h-8 leading-8',
             'group-data-[tone=warn]/figure:text-warn group-data-[tone=warn]/figure:[&_span]:text-warn',
             'group-data-[tone=pos]/figure:text-pos group-data-[tone=pos]/figure:[&_span]:text-pos',
-            'group-data-[tone=neg]/figure:text-neg group-data-[tone=neg]/figure:[&_span]:text-neg',
           )}
         />
       )}

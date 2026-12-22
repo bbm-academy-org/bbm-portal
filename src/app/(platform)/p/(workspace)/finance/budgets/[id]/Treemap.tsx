@@ -16,18 +16,24 @@ const ASPECT = 1.25
 const HATCH_ARTICLE =
   'bg-[repeating-linear-gradient(135deg,var(--article)_0_6px,var(--bg-panel)_6px_12px)] shadow-[inset_0_0_0_1px_var(--article-line)]'
 
-/** What fits the cell: number, share, name whole; a tall narrow one turns it on its side. */
+/** What fits the cell: number, share, name; a tall narrow one turns it on its side. */
 const CELL_TEXT = cn(
   'flex h-full flex-col items-start overflow-hidden px-[3px] py-1 whitespace-nowrap *:max-w-full *:flex-none *:truncate [@container(max-height:21.9px)]:justify-center [@container(max-height:21.9px)]:py-0',
   '[@container(min-width:60px)_and_(min-height:50px)]:pt-1.5 [@container(min-width:60px)_and_(min-height:50px)]:pl-2',
   '[@container(min-width:100px)_and_(min-height:20px)_and_(max-height:49.9px)]:flex-row [@container(min-width:100px)_and_(min-height:20px)_and_(max-height:49.9px)]:items-center [@container(min-width:100px)_and_(min-height:20px)_and_(max-height:49.9px)]:gap-1.5 [@container(min-width:100px)_and_(min-height:20px)_and_(max-height:49.9px)]:px-2 [@container(min-width:100px)_and_(min-height:20px)_and_(max-height:49.9px)]:py-0',
 )
+/**
+ * Under its number a name that is too long ends in «…», and has a second line where the cell is
+ * high enough. In a flat cell or on its side it leaves no gap, so it is shown whole or not at all.
+ */
 const CELL_NAME = cn(
   WHOLE,
   'hidden font-medium',
-  '[@container(min-width:60px)_and_(min-height:50px)]:flex',
+  '[@container(min-width:60px)_and_(max-width:99.9px)_and_(min-height:50px)_and_(max-height:83.9px)]:block',
+  '[@container(min-width:100px)_and_(min-height:50px)_and_(max-height:83.9px)]:block',
+  '[@container(min-width:100px)_and_(min-height:84px)]:line-clamp-2 [@container(min-width:100px)_and_(min-height:84px)]:[block-size:auto] [@container(min-width:100px)_and_(min-height:84px)]:break-words [@container(min-width:100px)_and_(min-height:84px)]:whitespace-normal [@container(min-width:100px)_and_(min-height:84px)]:before:content-none',
   '[@container(min-width:100px)_and_(min-height:20px)_and_(max-height:49.9px)]:flex [@container(min-width:100px)_and_(min-height:20px)_and_(max-height:49.9px)]:shrink!',
-  '[@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:flex [@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:min-h-0 [@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:shrink [@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:text-12 [@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:mt-[3px] [@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:-ml-1 [@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:[writing-mode:vertical-rl]',
+  '[@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:flex [@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:min-h-0 [@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:shrink [@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:text-12 [@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:order-1 [@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:mt-[3px] [@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:-ml-1 [@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:[writing-mode:vertical-rl]',
 )
 /** «Не распределено» is never cut: on its side, in two lines or in one, or not at all. */
 const FREE_NAME = cn(
@@ -41,7 +47,8 @@ const CELL_SHARE = cn(
   'hidden text-12 tabular-nums',
   '[@container(min-width:60px)_and_(min-height:50px)]:block',
   '[@container(min-width:100px)_and_(min-height:20px)_and_(max-height:49.9px)]:block',
-  '[@container(min-width:34px)_and_(max-width:99.9px)_and_(min-height:84px)]:hidden!',
+  // Under its number and before the name on its side: a name that does not fit leaves it alone.
+  '[@container(min-width:50px)_and_(max-width:99.9px)_and_(min-height:84px)]:block',
 )
 
 /**
@@ -137,7 +144,7 @@ const Area = React.memo(function Area({ place, left, top, width, height }: Cell)
           <span className={cn(FREE_NAME, plate)}>{nameOf(place)}</span>
         ) : (
           <span className={CELL_NAME}>
-            <span className={cn(plate)}>{nameOf(place)}</span>
+            <span className={cn(plate, 'box-decoration-clone')}>{nameOf(place)}</span>
           </span>
         )}
         <span className={cn(CELL_SHARE, plate)}>{share}</span>

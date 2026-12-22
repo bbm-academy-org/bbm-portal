@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  cancelledVoteOf,
   daysAfter,
   evaluateBudget,
   evaluateProposal,
@@ -17,6 +18,7 @@ import {
   type VoteFacts,
 } from '@/lib/finance/approval/result'
 import { DEFAULT_APPROVAL_SETTINGS } from '@/lib/finance/approval/settings'
+import { passTitle } from '@/lib/finance/approval/words'
 
 /**
  * The function that computes a vote (spec 746 EARS-1031) on the worked examples of
@@ -348,6 +350,19 @@ describe('what is in force (spec 746 EARS-1035)', () => {
     })
   })
 
+  it('EARS-1021: the list is told of a cancelled vote alone, with a part in force or with nothing', () => {
+    const told = (round: Partial<RoundFacts>, now: Date, lastDay?: string) => {
+      const { state, proposals } = evaluateBudget(wholeBudget({ round, lastDay }), now)
+      return [state, cancelledVoteOf(proposals)]
+    }
+    const late = day(10, '18:00')
+    expect(told({ withdrawnAt: late }, LATER)).toEqual(['partly_approved', late])
+    expect(told({ withdrawnAt: day(2) }, LATER)).toEqual(['draft', day(2)])
+    expect(told({}, day(2))).toEqual(['in_approval', null])
+    expect(told({}, day(5))).toEqual(['partly_approved', null])
+    expect(told({}, LATER, daysAfter('2027-03-01', 8))).toEqual(['closed', null])
+  })
+
   it('EARS-1021: cancelling keeps what is in force and releases the rest', () => {
     const withdrawnAt = day(10, '18:00')
     const facts = wholeBudget({ round: { withdrawnAt } })
@@ -379,7 +394,7 @@ describe('what is in force (spec 746 EARS-1035)', () => {
   })
 
   it.each(['change', 'limit'] as const)(
-    'EARS-1021: a cancelled %s proposal is «Отозвано»',
+    'EARS-1021: a cancelled %s proposal is «Отменено»',
     (kind) => {
       const one = item(WHOLE_PROPOSAL, version(ballots(5), { amount: null, lineId: null }))
       const facts = proposal(7, [], { kind, round: round([one], { withdrawnAt: day(3) }) })
@@ -788,5 +803,87 @@ describe('what an act would do before it is recorded (spec 746 EARS-1029)', () =
     expect(reply(reworded, at(day(8), -MS))).toEqual([])
     expect(reply(reworded, endOf(7))).toEqual([])
     expect(reply(reworded, day(9))).toEqual(['content'])
+  })
+})
+
+describe('every way an act passes an item, in words (spec 746 §C)', () => {
+  const silent = [{}]
+  const early = 'Принято досрочно: ответили все'
+  const late = 'Принято после срока'
+  const reworded = { replies: replied(day(6)) }
+
+  it.each<[string, VoteFacts[], string]>([
+    [
+      'the last answer inside the term',
+      [...ballots(5, [], 1), vote(7, 'abstention', { votedAt: day(3) })],
+      early,
+    ],
+    [
+      'the last answer inside the term, which is the yes that was missing too',
+      [...ballots(3, [], 3), vote(7, 'yes', { votedAt: day(3) })],
+      early,
+    ],
+    [
+      'an abstention that becomes the missing yes inside the term, when all had answered',
+      [...ballots(3, [], 4), vote(4, 'yes', { votedAt: day(5) })],
+      `${early}, набралось большинство`,
+    ],
+    [
+      'an objector who says yes inside the term and completes the majority',
+      [...ballots(3, silent, 3), vote(4, 'yes', { votedAt: day(5) })],
+      `${early}, набралось большинство`,
+    ],
+    [
+      'an objector who says yes inside the term, where the votes sufficed',
+      [...ballots(4, silent, 2), vote(5, 'yes', { votedAt: day(5) })],
+      `${early}, возражение заменили другим ответом`,
+    ],
+    [
+      'an objector who abstains inside the term, where the votes just sufficed',
+      [...ballots(4, silent, 2), vote(5, 'abstention', { votedAt: day(5) })],
+      `${early}, возражение заменили другим ответом`,
+    ],
+    [
+      'the last objection lifted inside the term, when all had answered',
+      ballots(6, [{ liftings: lifted(day(5)) }]),
+      `${early}, возражение снято`,
+    ],
+    [
+      'the yes that completes the majority after the term, with somebody silent',
+      [...ballots(3), vote(4, 'yes', { votedAt: day(12) })],
+      `${late}: набралось большинство`,
+    ],
+    [
+      'an objector who says yes after the term and completes the majority',
+      [...ballots(3, silent), vote(4, 'yes', { votedAt: day(12) })],
+      `${late}: набралось большинство`,
+    ],
+    [
+      'an objector who says yes after the term, where the votes sufficed',
+      [...ballots(4, silent), vote(5, 'yes', { votedAt: day(12) })],
+      `${late}: возражение заменили другим ответом`,
+    ],
+    [
+      'an objector who abstains after the term, where the votes just sufficed',
+      [...ballots(4, silent), vote(5, 'abstention', { votedAt: day(12) })],
+      `${late}: возражение заменили другим ответом`,
+    ],
+    [
+      'an objection lifted after the term, with somebody silent',
+      ballots(5, [{ liftings: lifted(day(12)) }]),
+      `${late}: возражение снято`,
+    ],
+    [
+      'a second reply once the time to reconsider is over',
+      [
+        ...ballots(5, [reworded]),
+        vote(6, 'objection', { votedAt: day(7), replies: replied(day(10)) }),
+      ],
+      `${late}: автор ответил на возражение`,
+    ],
+  ])('EARS-1031: %s', (_, votes, title) => {
+    const result = look(single(7, votes), LATER)
+    expect(result.passedBy).toMatchObject({ cause: 'act' })
+    expect(passTitle({ ...result, votes })).toBe(title)
   })
 })

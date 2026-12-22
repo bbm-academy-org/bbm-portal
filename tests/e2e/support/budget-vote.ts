@@ -221,8 +221,11 @@ export async function removeAll(): Promise<void> {
 
 // ── budgets and votes ────────────────────────────────────────────────────────
 
-/** Far years nobody plans, up to 2100: the days of a project may be taken once (EARS-1002). */
-let year = 2040 + Math.floor(Math.random() * 45)
+/**
+ * Far years nobody plans: the days of a project may be taken once (EARS-1002). Every budget of a
+ * run takes the next one, and 2100 is the last the module accepts, so there is room for thirty.
+ */
+let year = 2040 + Math.floor(Math.random() * 30)
 const rub = (whole: number) => BigInt(whole) * 100n
 
 type Plan = {
@@ -231,6 +234,8 @@ type Plan = {
   lines?: Lines
   /** The sum of the lines unless said otherwise. */
   total?: number
+  /** The first and the last day; a whole year nobody plans unless said otherwise. */
+  days?: [startsOn: string, endsOn: string]
 }
 
 export async function drafted({
@@ -238,13 +243,15 @@ export async function drafted({
   author = 'igor',
   lines = EXAMPLE,
   total = Object.values(lines).reduce((sum, amount) => sum + amount, 0),
+  days,
 }: Plan = {}) {
   year += 1
+  const [startsOn, endsOn] = days ?? [`${year}-01-01`, `${year}-12-31`]
   const budget = await createVotedBudget(OFFICE, {
     name: `Пример ${run}`,
     projectId: projectIds.get(project)!,
-    startsOn: `${year}-01-01`,
-    endsOn: `${year}-12-31`,
+    startsOn,
+    endsOn,
     currency: 'RUB',
     authorMemberId: memberIds.get(author)!,
   })
@@ -270,7 +277,8 @@ export const objects = (comment: string): Answer => ({ answer: 'objection', comm
 /** An open vote, and the acts of its people at the moments given, now when none is. */
 export async function voteOn(plan: Plan = {}, past?: { opened: Date; deadlineOn: string }) {
   const author = signedIn(plan.author ?? 'igor')
-  const budget = await drafted(plan)
+  // Drafted at that moment too: a period that is over by now takes no new budget (EARS-1040).
+  const budget = await clockAt(past?.opened, () => drafted(plan))
   let round: BudgetRoundView = await clockAt(past?.opened, () =>
     openBudgetRound(author, budget.id, {
       version: budget.draft!.version,
