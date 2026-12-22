@@ -141,12 +141,14 @@ export type Board = Pick<BoardStore, 'send' | 'drag' | 'drop'> & {
   standingOf?: (line: LineId) => Standing
 }
 
-/** The quiet fill of a state, in the variables of an article's own colour (EARS-1014). */
+/** The quiet fill of a state, in the variables of an article's own colour (EARS-1014). Money in
+ *  force has the fill of a good month in the budget report, `bg-pos/35`; `--ink-1` is read on it. */
 const STATE_FILL = Object.fromEntries(
-  (['pos', 'warn', 'neg', 'quiet'] as const).map((tone) => {
-    const ink = tone === 'quiet' ? 'var(--ink-3)' : `var(--${tone})`
+  (['inForce', 'pos', 'warn', 'neg', 'quiet'] as const).map((tone) => {
+    const ink = tone === 'quiet' ? 'var(--ink-3)' : `var(--${tone === 'inForce' ? 'pos' : tone})`
     const mix = (share: number) => `color-mix(in srgb, ${ink} ${share}%, var(--bg-panel))`
-    const [fill, on, line] = tone === 'quiet' ? [6, 13, 26] : [12, 20, 34]
+    const [fill, on, line] =
+      tone === 'quiet' ? [6, 13, 26] : tone === 'inForce' ? [35, 40, 46] : [12, 20, 34]
     return [
       tone,
       {
@@ -157,13 +159,14 @@ const STATE_FILL = Object.fromEntries(
       } as CSSProperties,
     ]
   }),
-) as Record<Tone, CSSProperties>
+) as Record<Tone | 'inForce', CSSProperties>
 
 /** What the ribbon paints an article with: its state once there is a vote, else its own colour. */
 export const ribbonFill = ({ colourOf, standingOf }: Board, line: LineId): CSSProperties =>
-  standingOf === undefined ? colourOf(line) : STATE_FILL[standingOf(line).tone]
+  standingOf === undefined ? colourOf(line) : stateFill(standingOf(line))
 
-export const stateFill = (tone: Tone): CSSProperties => STATE_FILL[tone]
+export const stateFill = ({ tone, inForce }: Pick<Standing, 'tone' | 'inForce'>): CSSProperties =>
+  STATE_FILL[inForce ? 'inForce' : tone]
 
 /** The names, colours and money of the articles, the same for a draft and for a vote. */
 export function boardOf({

@@ -1,7 +1,8 @@
 /**
- * Everything the page of one budget shows, in one read — spec 746 §B, §C, §E (issue #769).
+ * Everything the page of one budget shows, in one read — spec 746 §B, §C, §E (issues #769 and
+ * #788).
  *
- * One transaction and one moment, so around a deadline the parts never contradict each
+ * One transaction and one moment, so around the end of a term the parts never contradict each
  * other. What the reader may do is answered here too, by the conditions the acts check
  * again under their locks: the screen derives no right and no rule of its own.
  */
@@ -17,22 +18,25 @@ import {
 import { platformReadTransaction } from '@/lib/platform/db/transaction'
 
 import { assertVotedBudgetReadAccess, type FinanceActor } from '../core/actor'
-import { moscowDayEnd, type BudgetMoney } from './result'
-import { laterDays, previewOf, readSettings, type RoundPreview } from './rounds'
-import { viewOfRound, type BudgetRoundView, type BudgetVoteView } from './round-view'
+import type { BudgetMoney } from './result'
+import { previewOf, readSettings, type RoundPreview } from './rounds'
+import { viewOfRound, type BudgetRoundItem, type BudgetRoundView } from './round-view'
 import { APPROVAL_SETTINGS, type ApprovalSettingName, type ApprovalSettings } from './settings'
 import { spendingOf, type BudgetSpending } from './spending'
 import { evaluateStored, readVotedBudget, type VotedBudgetView } from './views'
-import { NO_VOTE, resultWords, roundActWords, type EndingAct } from './words'
+import { cancelledWords, NO_VOTE, openedWords, passedWords, periodEndedWords } from './words'
 
-/** What happened to the rounds. Single answers and replies are in the round itself. */
+/** What happened to the votes. Single answers and replies are in the vote itself. */
 export type BudgetHistoryEntry = {
-  kind: 'opened' | 'deadline_moved' | 'withdrawn' | 'result'
+  /** `passed`: articles accepted at one moment. `period_ended`: the budget's last day did. */
+  kind: 'opened' | 'passed' | 'withdrawn' | 'period_ended'
   at: Date
-  /** The number of the budget's version the round votes on. */
+  /** The number of the budget's version it is about. */
   version: number
-  /** Null for a result by time, and for whoever the registry does not know. */
+  /** Null for what came by time, and for whoever the registry does not know. */
   person: string | null
+  /** The articles that passed, or that the vote ended without; none for an opening. */
+  articles: string[]
   title: string
   detail: string
 }
@@ -44,16 +48,13 @@ export type BudgetRights = {
   editDraft: boolean
   openRound: boolean
   vote: boolean
-  /** Why this reader does not vote; null when they do and when no round is running. */
+  /** Why this reader does not vote; null when they do and when no vote is open. */
   noVote: string | null
   /** The objections they may reply to, by the id of the vote. */
   reply: number[]
   /** Their own objections they may lift, by the id of the vote. */
   lift: number[]
-  /** The replies they may say do not lift their objection. */
-  reject: number[]
-  /** The days the deadline may be moved to; null when it may not. */
-  moveDeadline: { earliest: string; latest: string } | null
+  /** Cancel the vote: its author, and an administrator once the usual term has run. */
   withdraw: boolean
   appointAuthor: boolean
 }
@@ -67,11 +68,11 @@ export type BudgetBoard = {
   spending: BudgetSpending
   /** The settings in force today. */
   settings: ApprovalSettings
-  /** Those of them the round has another value of: it keeps the earlier one (EARS-1048). */
+  /** Those of them the vote has another value of: it keeps the earlier one (EARS-1048). */
   earlierSettings: ApprovalSettingName[]
   /** What opening the draft today would mean; null when there is no draft. */
   preview: RoundPreview | null
-  /** The latest round; null while none was opened. */
+  /** The latest vote; null while none was opened. */
   round: BudgetRoundView | null
   /** Oldest first. */
   history: BudgetHistoryEntry[]
@@ -114,7 +115,7 @@ export async function getBudgetBoard(
       preview,
       round,
       history: rounds.flatMap(historyOf),
-      rights: rightsOf(actor, member?.id ?? null, { budget, preview, round }),
+      rights: rightsOf(actor, member?.id ?? null, { asOf: now, budget, preview, round }),
     }
   })
 }
@@ -129,129 +130,119 @@ const differing = (today: ApprovalSettings, kept: ApprovalSettings) =>
 function rightsOf(
   actor: FinanceActor,
   memberId: number | null,
-  { budget, preview, round }: Pick<BudgetBoard, 'budget' | 'preview' | 'round'>,
+  { asOf, budget, preview, round }: Pick<BudgetBoard, 'asOf' | 'budget' | 'preview' | 'round'>,
 ): BudgetRights {
   // A closed budget is read, not changed (EARS-1040).
   const changeable = budget.state !== 'closed'
   const isAuthor = changeable && memberId === budget.author.id
   const drafting = isAuthor && budget.draft !== null
-  const running = round !== null && (round.stage === 'voting' || round.stage === 'answering')
+  const isAdmin = actor.roles.includes(PLATFORM_ADMIN_ROLE)
   const base = {
     memberId,
     editDraft: drafting,
     openRound: drafting && preview !== null && preview.obstacles.length === 0,
-    appointAuthor: changeable && actor.roles.includes(PLATFORM_ADMIN_ROLE),
+    appointAuthor: changeable && isAdmin,
   }
-  if (!changeable || !running) {
-    return {
-      ...base,
-      vote: false,
-      noVote: null,
-      reply: [],
-      lift: [],
-      reject: [],
-      moveDeadline: null,
-      withdraw: false,
-    }
+  if (!changeable || round === null || !round.open) {
+    return { ...base, vote: false, noVote: null, reply: [], lift: [], withdraw: false }
   }
 
   const noVote = noVoteReason(memberId, round)
-  const objections = round.items.flatMap(({ open, votes }) =>
-    open ? votes.filter(({ objection }) => objection !== null) : [],
+  const objections = round.items.flatMap(({ status, votes }) =>
+    status === 'open' ? votes.filter(({ objection }) => objection !== null) : [],
   )
   const own = objections.filter((vote) => vote.memberId === memberId)
-  const days = laterDays(round.deadlineOn, round.endsOn)
-  const movable = isAuthor && round.stage === 'voting' && days.earliest <= days.latest
   return {
     ...base,
     vote: noVote === null,
     noVote,
     reply: isAuthor ? objections.map(({ id }) => id) : [],
     lift: own.map(({ id }) => id),
-    reject: own.flatMap(rejectable),
-    moveDeadline: movable ? days : null,
-    withdraw: isAuthor,
+    withdraw: isAuthor || (isAdmin && memberId !== null && asOf >= round.usualTermEndsAt),
   }
 }
 
 function noVoteReason(memberId: number | null, round: BudgetRoundView): string | null {
   if (memberId === null) return NO_VOTE.stranger
   if (!round.voters.some((voter) => voter.memberId === memberId)) return NO_VOTE.notListed
-  return round.stage === 'voting' ? null : NO_VOTE.votingOver
-}
-
-/** The latest reply, which is the one the objector has read last. */
-function rejectable({ objection, replies }: BudgetVoteView): number[] {
-  const latest = replies.at(-1)
-  return objection?.rejectUntil == null || latest === undefined ? [] : [latest.id]
+  return null
 }
 
 // ── the history ──────────────────────────────────────────────────────────────
 
-/** The events of one round in their own order: nothing comes after its end. */
+/** The events of one vote in their order; those of one moment in the order written here. */
 function historyOf(round: BudgetRoundView): BudgetHistoryEntry[] {
-  const { number, version, deadlineOn, deadlineMoves } = round
   const entries: BudgetHistoryEntry[] = [
     {
       kind: 'opened',
       at: round.openedAt,
-      version,
+      version: round.openedVersion,
       person: round.author.name,
-      ...roundActWords(number, {
-        kind: 'opened',
-        deadlineOn: deadlineMoves[0]?.from ?? deadlineOn,
-      }),
+      articles: [],
+      ...openedWords(round.deadlineOn),
     },
-    ...deadlineMoves.map(({ from, to, movedAt, by }) => ({
-      kind: 'deadline_moved' as const,
-      at: movedAt,
-      version,
-      person: by,
-      ...roundActWords(number, { kind: 'deadline_moved', from, to }),
-    })),
+    ...passedTogether(round.items),
   ]
-  if (round.stage === 'withdrawn') {
-    entries.push({
-      kind: 'withdrawn',
-      at: round.withdrawnAt!,
-      version,
-      person: round.withdrawnBy,
-      ...roundActWords(number, { kind: 'withdrawn' }),
-    })
+  const left = round.items.filter(({ status }) => status === 'not_accepted')
+  if (left.length > 0) {
+    const articles = left.map(({ articleName }) => articleName)
+    const inForce = round.items.some(({ status }) => status === 'accepted')
+    const ending = { at: left[0].closedAt!, version: round.version, articles }
+    entries.push(
+      round.withdrawnAt === null
+        ? {
+            kind: 'period_ended',
+            ...ending,
+            person: null,
+            ...periodEndedWords(articles, inForce),
+          }
+        : {
+            kind: 'withdrawn',
+            ...ending,
+            person: round.withdrawnBy,
+            ...cancelledWords(articles, inForce),
+          },
+    )
   }
-  if (round.finishedAt !== null) {
-    const by = endingOf(round)
-    const answered = round.finishedAt > moscowDayEnd(deadlineOn)
-    entries.push({
-      kind: 'result',
-      at: round.finishedAt,
-      version,
-      person: by?.person ?? null,
-      ...resultWords({
-        number,
-        deadlineOn,
-        answeringEndedAt: answered ? round.finishedAt : null,
-        by,
-      }),
-    })
-  }
-  return entries
+  return entries.sort((a, b) => a.at.getTime() - b.at.getTime())
 }
 
-/** The act a result arrived with and who made it; null when it arrived by time. */
-function endingOf(round: BudgetRoundView): { cause: EndingAct; person: string } | null {
-  const by = round.finishedBy
-  if (by === null || by.cause === 'time') return null
-  for (const vote of round.items.flatMap(({ votes }) => votes)) {
-    if (by.act === 'vote' && vote.id === by.id) return { cause: 'vote', person: vote.name }
-    const reply = vote.replies.find(({ id }) => id === by.id)
-    if (by.act === 'reply' && reply !== undefined) {
-      return { cause: 'reply', person: reply.author.name }
-    }
-    const reaction = vote.reactions.find(({ id }) => id === by.id)
-    if (by.act === 'reaction' && reaction !== undefined) {
-      return { cause: reaction.kind, person: vote.name }
-    }
+/**
+ * One entry for the articles that one act, or the end of one period, made pass at one moment.
+ * A ballot writes an answer to each of its articles, so it is told by who gave it.
+ */
+function passedTogether(items: readonly BudgetRoundItem[]): BudgetHistoryEntry[] {
+  const groups = new Map<string, BudgetRoundItem[]>()
+  for (const item of items.filter(({ status }) => status === 'accepted')) {
+    const by = item.passedBy!
+    const what = by.cause === 'time' ? by.ended : `${by.act} ${passerOf(item)!.memberId}`
+    const key = `${item.closedAt!.getTime()} ${item.version} ${what}`
+    groups.set(key, [...(groups.get(key) ?? []), item])
   }
-  throw new Error(`Round #${round.id} was ended by an act that is not in it.`)
+  return [...groups.values()].map((group): BudgetHistoryEntry => {
+    const [first] = group
+    const articles = group.map(({ articleName }) => articleName)
+    const person = passerOf(first)?.name ?? null
+    return {
+      kind: 'passed',
+      at: first.closedAt!,
+      version: first.version,
+      person,
+      articles,
+      ...passedWords(articles, first.passedBy!, person),
+    }
+  })
+}
+
+/** Whoever made the act an article passed with; null when it passed by time. */
+function passerOf({ passedBy, votes }: BudgetRoundItem): { memberId: number; name: string } | null {
+  if (passedBy === null || passedBy.cause === 'time') return null
+  const { act, id } = passedBy
+  for (const vote of votes) {
+    if (act === 'vote' && vote.id === id) return vote
+    if (act === 'lifting' && vote.lifting?.id === id) return vote
+    const reply = act === 'reply' ? vote.replies.find((one) => one.id === id) : undefined
+    if (reply !== undefined) return { memberId: reply.author.id, name: reply.author.name }
+  }
+  throw new Error(`An article passed with ${act} #${id}, which is not in its vote.`)
 }

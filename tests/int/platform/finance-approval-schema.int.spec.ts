@@ -24,6 +24,7 @@ import { evaluateBudget, evaluateProposal, RESERVE_LINE } from '@/lib/finance/ap
 import {
   APPROVAL_SETTINGS,
   DEFAULT_APPROVAL_SETTINGS,
+  LONGEST_TERM_DAYS,
   type ApprovalSettingName,
 } from '@/lib/finance/approval/settings'
 import { closePlatformDb, getPlatformDb, type PlatformDb } from '@/lib/platform/db/client'
@@ -38,6 +39,7 @@ import {
   financeBudgetRound,
   financeBudgetVote,
   financeBudgetVoter,
+  type FinanceBudgetRoundRow,
   type FinanceVoteAnswer,
 } from '@/lib/platform/db/schema/finance/finance-budget-proposal'
 import type { PlatformTx } from '@/lib/platform/db/transaction'
@@ -59,9 +61,10 @@ import { asMigrator } from './privilege-helpers'
 
 /**
  * The tables of the budget vote against a real database — spec 746 «Data model»
- * (issue #765): what the CHECKs refuse, that a voted budget never reads as the
- * overall limit, that migration `0024` leaves today's limit alone, and that the
- * stored rows reach the pure function unchanged. Invented figures.
+ * (issues #765, #788): what the CHECKs refuse, that a voted budget never reads as
+ * the overall limit, that migration `0024` leaves today's limit alone and `0025` what
+ * was voted on under it, and that the stored rows reach the pure function unchanged.
+ * Invented figures.
  */
 const db = getPlatformDb()
 let author: number
@@ -127,17 +130,18 @@ describe('the settings row of the vote (spec 746 «Data model»)', () => {
   const save = (values: Partial<Record<ApprovalSettingName, number>>) =>
     fixtureWrite((tx) => tx.update(financeApprovalSettings).set(values))
 
-  it('the migration writes one row with the defaults the module names', async () => {
-    // Read from the migration itself: the fixture reset writes this row again.
-    const migration = readFileSync(MIGRATION, 'utf8')
-    const { votingDays, minVotingDays, replyDays, reactionDays, minVoters } =
-      DEFAULT_APPROVAL_SETTINGS
-    expect(migration).toContain(
-      `VALUES (1, ${votingDays}, ${minVotingDays}, ${replyDays}, ${reactionDays}, ${minVoters});`,
+  it('EARS-1017: the longest term is the top of the range of the default term', () => {
+    expect(LONGEST_TERM_DAYS).toBe(60)
+    expect(APPROVAL_SETTINGS.votingDays.max).toBe(LONGEST_TERM_DAYS)
+  })
+
+  it('neither term may be below two days', async () => {
+    expect(await constraintOf(save({ minVotingDays: 1 }))).toBe(
+      'finance_approval_settings_min_voting_days',
     )
-    const rows = await db.select().from(financeApprovalSettings)
-    expect(rows).toHaveLength(1)
-    expect(rows[0]).toMatchObject({ id: 1, ...DEFAULT_APPROVAL_SETTINGS })
+    expect(await constraintOf(save({ votingDays: 1, minVotingDays: 1 }))).toMatch(
+      /^finance_approval_settings_(min_)?voting_days$/,
+    )
   })
 
   it.each(Object.keys(APPROVAL_SETTINGS) as ApprovalSettingName[])(
@@ -263,8 +267,8 @@ describe('the edit audit of a vote (spec 201)', () => {
     await fixtureWrite(async (tx) => {
       const proposal = await openedProposal(tx, budget)
       const [voter] = await addVoters(tx, proposal.id, [member])
-      const round = await addRound(tx, proposal.id, 1, project)
-      const [line] = await addLines(tx, proposal.id, round.id, [[null, 1000n]])
+      const round = await addRound(tx, proposal.id, project)
+      const [line] = await addLines(tx, proposal.id, round, [[null, 1000n]])
       await addVote(tx, round.id, line.id, voter.id, 'objection')
       await tx
         .update(financeBudget)
@@ -282,7 +286,10 @@ describe('the edit audit of a vote (spec 201)', () => {
   })
 })
 
-const MIGRATION = 'src/lib/platform/db/migrations/0024_finance_budget_approval.sql'
+const migration = (name: string) =>
+  readFileSync(`src/lib/platform/db/migrations/${name}.sql`, 'utf8')
+const FIRST_RULES = migration('0024_finance_budget_approval')
+const OPEN_VOTE = migration('0025_finance_budget_open_vote')
 
 /** The tables of `0024`, children first. */
 const NEW_TABLES = [
@@ -298,7 +305,7 @@ const NEW_TABLES = [
 ]
 
 /** Back to the `finance_budget` of migrations `0021`–`0023`. */
-async function undoMigration(client: Client): Promise<void> {
+async function undoMigrations(client: Client): Promise<void> {
   for (const table of NEW_TABLES) await client.query(`drop table core.${table}`)
   await client.query(`
     drop index core.finance_budget_one_live_per_project;
@@ -358,9 +365,10 @@ describe('migration 0024 on a database that holds a limit', () => {
       await client.query('begin')
       try {
         const before = (await client.query(shipped)).rows
-        await undoMigration(client)
-        // The file as it ships; its breakpoints are comments to Postgres.
-        await client.query(readFileSync(MIGRATION, 'utf8'))
+        await undoMigrations(client)
+        // The files as they ship; their breakpoints are comments to Postgres.
+        await client.query(FIRST_RULES)
+        await client.query(OPEN_VOTE)
         const after = await client.query(shipped)
         expect(after.rows).toEqual(before)
         expect(after.rows).toHaveLength(2)
@@ -375,6 +383,210 @@ describe('migration 0024 on a database that holds a limit', () => {
 
     expect(await getLiveBudget(MEMBER)).toEqual(limitBefore)
     expect(await getBudgetReading(MEMBER)).toEqual(readingBefore)
+    // Together they write the one row of settings, with the defaults the module names.
+    const settings = await db.select().from(financeApprovalSettings)
+    expect(settings).toHaveLength(1)
+    expect(settings[0]).toMatchObject({ id: 1, ...DEFAULT_APPROVAL_SETTINGS })
+  })
+})
+
+describe('migration 0025 on a database filled under 0024', () => {
+  /** Every row of the tables of the vote, without the columns `0025` adds or stamps. */
+  async function rowsOf(client: Client): Promise<Record<string, unknown[]>> {
+    const rows: Record<string, unknown[]> = {}
+    for (const table of NEW_TABLES) {
+      const { rows: found } = await client.query(
+        `select to_jsonb(t) - array['updated_at', 'updated_by', 'version_number', 'put_at',
+           'term_ends_on', 'change_reason'] as row from core.${table} t order by id`,
+      )
+      rows[table] = found.map(({ row }) => row)
+    }
+    return rows
+  }
+
+  it.each([
+    { stored: [7, 1], raised: [7, 2] },
+    { stored: [1, 1], raised: [2, 2] },
+    { stored: [10, 5], raised: [10, 5] },
+  ])(
+    'keeps every row, gives the lines their version and raises the terms $stored to $raised',
+    async ({ stored, raised }) => {
+      const project = (await createProject(ADMIN, { name: 'Курс' })).id
+      const content = (await createCategory(ADMIN, { name: 'Контент', allocable: true })).id
+
+      await asMigrator(async (client) => {
+        await client.query('begin')
+        try {
+          await undoMigrations(client)
+          await client.query(FIRST_RULES)
+          const {
+            rows: [{ id: budget }],
+          } = await client.query(
+            `insert into core.finance_budget
+               (project_id, name, mode, currency, starts_on, ends_on, author_member_id)
+             values ($1, 'Бюджет', 'voted', 'RUB', '2027-01-01', '2027-12-31', $2)
+             returning id`,
+            [project, author],
+          )
+          await client.query(
+            'update core.finance_approval_settings set voting_days = $1, min_voting_days = $2',
+            stored,
+          )
+          // Proposal 1 is cancelled, 2 is voted on, 3 is a draft.
+          await client.query(
+            `insert into core.finance_budget_proposal
+               (id, kind, budget_id, author_member_id, total_amount,
+                voting_days, min_voting_days, reply_days, reaction_days, min_voters)
+             values (1, 'initial', $1, $2, 1000, 7, 1, 3, 2, 2),
+                    (2, 'initial', $1, $2, 1000, 7, 1, 3, 2, 2),
+                    (3, 'initial', $1, $2, 1000, null, null, null, null, null)`,
+            [budget, author],
+          )
+          await client.query(
+            `insert into core.finance_budget_round
+               (id, proposal_id, round_number, version_number, opened_at, deadline_on,
+                project_id, starts_on, ends_on, withdrawn_at)
+             values (1, 1, 1, 1, '2027-02-01T09:00:00Z', '2027-02-08', $1,
+                     '2027-01-01', '2027-12-31', '2027-02-02T09:00:00Z'),
+                    (2, 2, 1, 2, '2027-03-01T09:00:00Z', '2027-03-08', $1,
+                     '2027-01-01', '2027-12-31', null)`,
+            [project],
+          )
+          await client.query(
+            `insert into core.finance_budget_line
+               (id, proposal_id, round_id, category_id, article_name, amount)
+             values (1, 1, 1, $1, 'Контент', 1000), (2, 2, 2, $1, 'Контент', 1000),
+                    (3, 2, 2, null, 'Резерв', 0), (4, 3, null, $1, null, 1000)`,
+            [content],
+          )
+          await client.query(
+            `insert into core.finance_budget_voter (id, proposal_id, member_id, roles)
+             values (1, 2, $1, '[]')`,
+            [author],
+          )
+          await client.query(`
+            insert into core.finance_budget_vote
+              (id, round_id, line_id, voter_id, answer, comment, voted_at)
+              values (1, 2, 2, 1, 'objection', 'Причина', '2027-03-02T09:00:00Z');
+            insert into core.finance_budget_reply (id, vote_id, author_member_id, body, replied_at)
+              values (1, 1, ${author}, 'Ответ', '2027-03-03T09:00:00Z');
+            insert into core.finance_budget_reaction (id, vote_id, reply_id, kind, reacted_at)
+              values (1, 1, 1, 'reply_rejected', '2027-03-04T09:00:00Z')`)
+
+          const before = await rowsOf(client)
+          await client.query(OPEN_VOTE)
+          const after = await rowsOf(client)
+          const [settings] = before.finance_approval_settings as Record<string, unknown>[]
+          expect(after).toEqual({
+            ...before,
+            finance_approval_settings: [
+              { ...settings, voting_days: raised[0], min_voting_days: raised[1] },
+            ],
+          })
+
+          const lines = await client.query(
+            `select id, version_number, put_at, term_ends_on::text, change_reason
+               from core.finance_budget_line order by id`,
+          )
+          const fresh = { version_number: null, put_at: null, term_ends_on: null }
+          expect(lines.rows).toEqual([
+            {
+              id: 1,
+              version_number: 1,
+              put_at: new Date('2027-02-01T09:00:00Z'),
+              term_ends_on: '2027-02-08',
+              change_reason: null,
+            },
+            {
+              id: 2,
+              version_number: 2,
+              put_at: OPENED,
+              term_ends_on: '2027-03-08',
+              change_reason: null,
+            },
+            { id: 3, version_number: 2, put_at: OPENED, term_ends_on: null, change_reason: null },
+            { id: 4, ...fresh, change_reason: null },
+          ])
+
+          // The release before it may come back: what it writes is still accepted.
+          await client.query(`
+            insert into core.finance_budget_proposal
+              (id, kind, budget_id, author_member_id, total_amount,
+               voting_days, min_voting_days, reply_days, reaction_days, min_voters)
+              values (4, 'initial', ${budget}, ${author}, 1000, 7, 1, 3, 2, 2);
+            insert into core.finance_budget_round
+              (id, proposal_id, round_number, version_number, opened_at, deadline_on)
+              values (4, 4, 1, 3, now(), '2027-04-08');
+            insert into core.finance_budget_line (id, proposal_id, round_id, article_name, amount)
+              values (5, 4, 4, 'Резерв', 1000)`)
+        } finally {
+          await client.query('rollback')
+        }
+      })
+    },
+  )
+})
+
+describe('an amount changed inside the vote (spec 746 «Data model»)', () => {
+  it('EARS-1016: is a new row of the same article with a version of its own', async () => {
+    const project = (await createProject(ADMIN, { name: 'Курс' })).id
+    const budget = await votedBudget(project)
+    const { proposal, round } = await fixtureWrite(async (tx) => {
+      const proposal = await openedProposal(tx, budget)
+      const round = await addRound(tx, proposal.id, project)
+      await addLines(tx, proposal.id, round, [[null, 1000n]])
+      return { proposal, round }
+    })
+    const add = (more: Partial<typeof financeBudgetLine.$inferInsert>) =>
+      fixtureWrite((tx) =>
+        tx.insert(financeBudgetLine).values({
+          proposalId: proposal.id,
+          roundId: round.id,
+          articleName: 'Резерв',
+          amount: 800n,
+          versionNumber: 2,
+          putAt: DURING,
+          termEndsOn: '2027-03-09',
+          changeReason: 'Дешевле',
+          ...more,
+        }),
+      )
+    const mark = await auditWatermark(db)
+    await add({})
+    const [event] = await auditEventsFor(db, mark, 'finance_budget_line')
+    expect(event.diff).toMatchObject({
+      version_number: { new: 2 },
+      term_ends_on: { new: '2027-03-09' },
+      change_reason: { changed: true },
+    })
+
+    expect(await constraintOf(add({}))).toBe('finance_budget_line_one_per_article')
+    const whole = 'finance_budget_line_version_whole'
+    expect(await constraintOf(add({ versionNumber: 3, putAt: null }))).toBe(whole)
+    expect(await constraintOf(add({ versionNumber: 3, termEndsOn: null }))).toBe(whole)
+    expect(await constraintOf(add({ versionNumber: 3, amount: 0n }))).toBe(whole)
+    expect(await constraintOf(add({ versionNumber: 3, roundId: null }))).toBe(whole)
+    expect(await constraintOf(add({ versionNumber: 3, changeReason: ' ' }))).toBe(
+      'finance_budget_line_change_reason_present',
+    )
+    await add({ versionNumber: 3, amount: 0n, termEndsOn: null })
+  })
+
+  it('a proposal has one vote, and its settings are whole without the days to reply', async () => {
+    const project = (await createProject(ADMIN, { name: 'Курс' })).id
+    const budget = await votedBudget(project)
+    const proposal = await fixtureWrite(async (tx) => {
+      const opened = await openedProposal(tx, budget)
+      await addRound(tx, opened.id, project)
+      return opened
+    })
+    expect(proposal.replyDays).toBeNull()
+    expect(await constraintOf(fixtureWrite((tx) => addRound(tx, proposal.id, project)))).toBe(
+      'finance_budget_round_one_per_proposal',
+    )
+    expect(
+      await constraintOf(fixtureWrite((tx) => openedProposal(tx, budget, { reactionDays: null }))),
+    ).toBe('finance_budget_proposal_settings_whole')
   })
 })
 
@@ -382,8 +594,8 @@ describe('migration 0024 on a database that holds a limit', () => {
 
 const OPENED = new Date('2027-03-01T09:00:00Z')
 const DURING = new Date('2027-03-02T09:00:00Z')
-/** The round's deadline day is 8 March: it ends at 9 March 00:00 in Moscow. */
-const DEADLINE = new Date('2027-03-08T21:00:00Z')
+/** The term's last day is 8 March: it is over at 9 March 00:00 in Moscow. */
+const TERM = new Date('2027-03-08T21:00:00Z')
 const hoursAfter = (from: Date, hours: number) => new Date(from.getTime() + hours * 3_600_000)
 
 async function openedProposal(
@@ -408,7 +620,6 @@ async function openedProposal(
 async function addRound(
   tx: PlatformTx,
   proposalId: number,
-  roundNumber: number,
   projectId: number,
   more: Partial<typeof financeBudgetRound.$inferInsert> = {},
 ) {
@@ -416,8 +627,7 @@ async function addRound(
     .insert(financeBudgetRound)
     .values({
       proposalId,
-      roundNumber,
-      versionNumber: roundNumber,
+      versionNumber: 1,
       openedAt: OPENED,
       deadlineOn: '2027-03-08',
       projectId,
@@ -432,7 +642,7 @@ async function addRound(
 async function addLines(
   tx: PlatformTx,
   proposalId: number,
-  roundId: number | null,
+  round: FinanceBudgetRoundRow | null,
   amounts: readonly (readonly [number | null, bigint])[],
 ) {
   return tx
@@ -440,8 +650,15 @@ async function addLines(
     .values(
       amounts.map(([categoryId, amount]) => ({
         proposalId,
-        roundId,
         categoryId,
+        ...(round === null
+          ? {}
+          : {
+              roundId: round.id,
+              versionNumber: round.versionNumber,
+              putAt: round.openedAt,
+              termEndsOn: round.deadlineOn,
+            }),
         articleName: categoryId === null ? 'Резерв' : `Статья ${categoryId}`,
         amount,
       })),
@@ -486,89 +703,99 @@ async function threeMembers(): Promise<number[]> {
 }
 
 describe('the stored facts give the result (spec 746 EARS-1031)', () => {
-  it('EARS-1031: an initial proposal with its repeat round, through every table', async () => {
+  it('EARS-1031: an initial proposal with a changed amount, through every table', async () => {
     const members = await threeMembers()
     const project = (await createProject(ADMIN, { name: 'Курс' })).id
     const content = (await createCategory(ADMIN, { name: 'Контент', allocable: true })).id
     const platform = (await createCategory(ADMIN, { name: 'Платформа', allocable: true })).id
     const budget = await votedBudget(project)
-    const draft = await factsOf(budget)
-    expect(evaluateBudget(draft, OPENED).state).toBe('draft')
+    expect(evaluateBudget(await factsOf(budget), OPENED).state).toBe('draft')
 
-    const repeatOpened = hoursAfter(DEADLINE, 80)
+    const changedAt = hoursAfter(TERM, 80)
     await fixtureWrite(async (tx) => {
       const proposal = await openedProposal(tx, budget)
       const voters = await addVoters(tx, proposal.id, members)
-      const first = await addRound(tx, proposal.id, 1, project)
-      const [a, b, reserve] = await addLines(tx, proposal.id, first.id, [
+      const round = await addRound(tx, proposal.id, project)
+      const [a, b, reserve] = await addLines(tx, proposal.id, round, [
         [content, 600n],
         [platform, 300n],
         [null, 100n],
       ])
       for (const line of [a, b, reserve]) {
-        await addVote(tx, first.id, line.id, voters[0].id, 'yes')
-        await addVote(tx, first.id, line.id, voters[1].id, 'yes_with_wish')
+        await addVote(tx, round.id, line.id, voters[0].id, 'yes')
+        await addVote(tx, round.id, line.id, voters[1].id, 'yes_with_wish')
       }
-      // «Контент»: objected, then withdrawn after a reply. «Платформа»: the reply is rejected.
-      const lifted = await addVote(tx, first.id, a.id, voters[2].id, 'objection')
-      const kept = await addVote(tx, first.id, b.id, voters[2].id, 'objection')
-      const replies = await tx
+      // «Контент»: objected, then lifted after a reply. «Платформа»: nobody replies.
+      const lifted = await addVote(tx, round.id, a.id, voters[2].id, 'objection')
+      await addVote(tx, round.id, b.id, voters[2].id, 'objection')
+      const [reply] = await tx
         .insert(financeBudgetReply)
-        .values(
-          [lifted, kept].map((vote) => ({
-            voteId: vote.id,
-            authorMemberId: author,
-            body: 'Ответ автора',
-            repliedAt: hoursAfter(DEADLINE, 1),
-          })),
-        )
+        .values({
+          voteId: lifted.id,
+          authorMemberId: author,
+          body: 'Ответ автора',
+          repliedAt: hoursAfter(TERM, 1),
+        })
         .returning()
       await tx.insert(financeBudgetReaction).values([
+        // Of the earlier rules: it decides nothing any more.
         {
           voteId: lifted.id,
-          replyId: replies[0].id,
-          kind: 'objection_withdrawn',
-          reactedAt: hoursAfter(DEADLINE, 2),
+          replyId: reply.id,
+          kind: 'reply_rejected',
+          reactedAt: hoursAfter(TERM, 2),
         },
         {
-          voteId: kept.id,
-          replyId: replies[1].id,
-          kind: 'reply_rejected',
-          reactedAt: hoursAfter(DEADLINE, 3),
+          voteId: lifted.id,
+          replyId: reply.id,
+          kind: 'objection_withdrawn',
+          reactedAt: hoursAfter(TERM, 3),
         },
       ])
-      const repeat = await addRound(tx, proposal.id, 2, project, {
-        openedAt: repeatOpened,
-        deadlineOn: '2027-03-20',
-      })
-      const [again] = await addLines(tx, proposal.id, repeat.id, [[platform, 200n]])
+      const [again] = await tx
+        .insert(financeBudgetLine)
+        .values({
+          proposalId: proposal.id,
+          roundId: round.id,
+          categoryId: platform,
+          articleName: 'Платформа',
+          amount: 200n,
+          versionNumber: 2,
+          putAt: changedAt,
+          termEndsOn: '2027-03-20',
+          changeReason: 'Дешевле',
+        })
+        .returning()
       for (const voter of voters) {
-        await addVote(tx, repeat.id, again.id, voter.id, 'yes', hoursAfter(repeatOpened, 1))
+        await addVote(tx, round.id, again.id, voter.id, 'yes', hoursAfter(changedAt, 1))
       }
     })
     const facts = await factsOf(budget)
 
-    const answering = evaluateBudget(facts, hoursAfter(DEADLINE, 71))
-    expect(answering.state).toBe('in_approval')
-    expect(answering.proposals[0].state).toBe('answering')
-    expect(answering.limit).toBeNull()
+    const atTerm = evaluateBudget(facts, TERM)
+    expect(atTerm).toMatchObject({ state: 'partly_approved', limit: 100n })
+    expect(atTerm.inForce).toEqual([{ key: RESERVE_LINE, amount: 100n }])
 
-    const afterFirst = evaluateBudget(facts, hoursAfter(DEADLINE, 72))
-    expect(afterFirst.state).toBe('partly_approved')
-    expect(afterFirst.inForce).toEqual([
-      { key: String(content), amount: 600n },
-      { key: RESERVE_LINE, amount: 100n },
-    ])
-    expect(afterFirst.limit).toBe(700n)
-    expect(afterFirst.money).toMatchObject({ notAgreed: 300n, undistributed: 0n })
+    const [before, passed] = [hoursAfter(TERM, 2), hoursAfter(TERM, 3)]
+    expect(evaluateBudget(facts, before).limit).toBe(100n)
+    const lifting = evaluateBudget(facts, passed)
+    expect(lifting.limit).toBe(700n)
+    expect(lifting.proposals[0].items[0]).toMatchObject({
+      closedAt: passed,
+      passedBy: { cause: 'act', act: 'lifting' },
+    })
+    expect(lifting.money).toMatchObject({ inVote: 300n, undistributed: 0n })
 
-    const afterRepeat = evaluateBudget(facts, hoursAfter(repeatOpened, 1))
-    expect(afterRepeat.state).toBe('approved')
-    expect(afterRepeat.limit).toBe(900n)
-    expect(afterRepeat.money).toMatchObject({ inForce: 900n, undistributed: 100n })
+    const changed = evaluateBudget(facts, changedAt)
+    expect(changed.money).toMatchObject({ inVote: 200n, undistributed: 100n })
+    expect(changed.proposals[0].items[1]).toMatchObject({ version: 2, silent: 3 })
+
+    const all = evaluateBudget(facts, hoursAfter(changedAt, 1))
+    expect(all).toMatchObject({ state: 'approved', limit: 900n })
+    expect(all.money).toMatchObject({ inForce: 900n, inVote: 0n, undistributed: 100n })
   })
 
-  it('EARS-1031: a change proposal is one item, and its own settings decide', async () => {
+  it('EARS-1048: a change proposal is one item, and its own settings decide', async () => {
     const members = await threeMembers()
     const project = (await createProject(ADMIN, { name: 'Курс' })).id
     const budget = await votedBudget(project)
@@ -576,23 +803,53 @@ describe('the stored facts give the result (spec 746 EARS-1031)', () => {
       const proposal = await openedProposal(tx, budget, {
         kind: 'change',
         totalAmount: null,
-        replyDays: 1,
+        reactionDays: 1,
       })
       const voters = await addVoters(tx, proposal.id, members)
-      const round = await addRound(tx, proposal.id, 1, project)
+      const round = await addRound(tx, proposal.id, project)
       await addVote(tx, round.id, null, voters[0].id, 'yes')
       await addVote(tx, round.id, null, voters[1].id, 'yes')
-      await addVote(tx, round.id, null, voters[2].id, 'objection')
+      const objection = await addVote(tx, round.id, null, voters[2].id, 'objection')
+      await tx.insert(financeBudgetReply).values({
+        voteId: objection.id,
+        authorMemberId: author,
+        body: 'Ответ автора',
+        repliedAt: TERM,
+      })
     })
     // The settings in force today are different and must not matter (EARS-1048).
-    await fixtureWrite((tx) => tx.update(financeApprovalSettings).set({ replyDays: 9 }))
+    await fixtureWrite((tx) =>
+      tx.update(financeApprovalSettings).set({ votingDays: 20, reactionDays: 9 }),
+    )
 
     const [proposal] = (await factsOf(budget)).proposals
-    expect(evaluateProposal(proposal, hoursAfter(DEADLINE, 23)).state).toBe('answering')
-    const over = evaluateProposal(proposal, hoursAfter(DEADLINE, 24))
-    expect(over).toMatchObject({ state: 'not_accepted', open: false })
-    expect(over.rounds[0].items).toHaveLength(1)
-    expect(over.rounds[0].items[0]).toMatchObject({ yes: 2, needed: 2, unanswered: 1 })
+    expect(evaluateProposal(proposal, hoursAfter(TERM, 23))).toMatchObject({
+      state: 'voting',
+      usualTermEndsAt: TERM,
+    })
+    const over = evaluateProposal(proposal, hoursAfter(TERM, 24))
+    expect(over).toMatchObject({ state: 'accepted', open: false, overAt: hoursAfter(TERM, 24) })
+    expect(over.items).toHaveLength(1)
+    expect(over.items[0]).toMatchObject({ yes: 2, needed: 2, objections: 1, unanswered: 0 })
+  })
+
+  it('EARS-1031: a line frozen without a version was put to the vote when it opened', async () => {
+    const project = (await createProject(ADMIN, { name: 'Курс' })).id
+    const budget = await votedBudget(project)
+    await fixtureWrite(async (tx) => {
+      const proposal = await openedProposal(tx, budget)
+      const round = await addRound(tx, proposal.id, project)
+      await tx.insert(financeBudgetLine).values({
+        proposalId: proposal.id,
+        roundId: round.id,
+        articleName: 'Резерв',
+        amount: 1000n,
+      })
+    })
+    const [{ round }] = (await factsOf(budget)).proposals
+    expect(round?.items[0].versions).toMatchObject([
+      { version: 1, putAt: OPENED, termEndsOn: '2027-03-08', amount: 1000n },
+    ])
   })
 
   it('EARS-1031: a corrected period does not reopen a proposal whose voted period is over', async () => {
@@ -602,8 +859,8 @@ describe('the stored facts give the result (spec 746 EARS-1031)', () => {
     await fixtureWrite(async (tx) => {
       const proposal = await openedProposal(tx, budget)
       await addVoters(tx, proposal.id, members)
-      const round = await addRound(tx, proposal.id, 1, project, { endsOn: '2027-03-31' })
-      await addLines(tx, proposal.id, round.id, [[null, 1000n]])
+      const round = await addRound(tx, proposal.id, project, { endsOn: '2027-03-31' })
+      await addLines(tx, proposal.id, round, [[null, 1000n]])
     })
     const [proposal] = (await factsOf(budget)).proposals
     expect(proposal.lastDay).toBe('2027-03-31')
@@ -618,14 +875,14 @@ describe('the stored facts give the result (spec 746 EARS-1031)', () => {
     expect(await loadBudgetFacts(999_999)).toBeNull()
 
     const proposalId = await fixtureWrite(async (tx) => {
-      const none = { votingDays: null, minVotingDays: null, replyDays: null, reactionDays: null }
+      const none = { votingDays: null, minVotingDays: null, reactionDays: null }
       const proposal = await openedProposal(tx, budget, { ...none, minVoters: null })
       await addLines(tx, proposal.id, null, [[null, 1000n]])
       return proposal.id
     })
-    expect((await factsOf(budget)).proposals[0].rounds).toEqual([])
+    expect((await factsOf(budget)).proposals[0].round).toBeNull()
 
-    await fixtureWrite((tx) => addRound(tx, proposalId, 1, project))
+    await fixtureWrite((tx) => addRound(tx, proposalId, project))
     await expect(loadBudgetFacts(budget)).rejects.toThrow('opened without its settings')
   })
 
@@ -660,8 +917,8 @@ describe('a reference named by a voted budget is not deleted (spec 338 EARS-308)
     const fund = await fundProjectId()
     await fixtureWrite(async (tx) => {
       const proposal = await openedProposal(tx, budget)
-      // Voted on one node, then withdrawn and moved to another (EARS-1004).
-      await addRound(tx, proposal.id, 1, formerProject)
+      // Voted on one node, then cancelled and moved to another (EARS-1004).
+      await addRound(tx, proposal.id, formerProject)
       await addLines(tx, proposal.id, null, [[articles[0], 1n]])
       const change = await openedProposal(tx, budget, { kind: 'change', totalAmount: null })
       await tx.insert(financeBudgetMove).values({

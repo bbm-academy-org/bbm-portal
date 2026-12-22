@@ -6,11 +6,10 @@ import type {
   VoteWire,
 } from '@/app/(platform)/p/(workspace)/finance/budgets/vote-view'
 
-/** The wire of one round for the unit specs of the vote (spec 746, #769): all of it invented. */
+/** The wire of one vote for the unit specs of the board (spec 746, #769 and #788): all of it invented. */
 export const SETTINGS = {
   votingDays: 7,
-  minVotingDays: 1,
-  replyDays: 3,
+  minVotingDays: 2,
   reactionDays: 2,
   minVoters: 2,
 }
@@ -39,21 +38,18 @@ export const voteOf = (
   current: true,
   objection: null,
   replies: [],
-  reactions: [],
+  lifting: null,
   ...rest,
 })
 
-/** An objection that waits for `awaits`; what the server says of that is `next`. */
+/** A standing objection; what the server says of it is `next`. */
 export const waiting = (
-  status: 'no_reply' | 'replied' | 'rejected',
-  awaits: 'author' | 'objector' | null = status === 'replied' ? 'objector' : 'author',
-  next: string | null = null,
+  status: NonNullable<VoteWire['objection']>['status'],
+  next = 'Ждёт ответа автора',
 ): NonNullable<VoteWire['objection']> => ({
   status,
-  awaits,
+  reconsiderUntil: status === 'no_reply' ? null : '2027-01-05T15:00:00.000Z',
   next,
-  replyUntil: status === 'replied' ? null : '2027-01-15T21:00:00.000Z',
-  rejectUntil: status === 'replied' ? '2027-01-05T15:00:00.000Z' : null,
 })
 
 export const itemOf = (
@@ -67,7 +63,13 @@ export const itemOf = (
   articleName,
   amount,
   note: null,
-  open: true,
+  version: 1,
+  putAt: '2027-01-01T09:00:00.000Z',
+  changeReason: null,
+  termEndsAt: '2027-01-12T21:00:00.000Z',
+  status: 'open',
+  closedAt: null,
+  passedBy: null,
   voters: 3,
   needed: 2,
   yes: 0,
@@ -76,25 +78,36 @@ export const itemOf = (
   abstentions: 0,
   silent: 3,
   state: 'no_majority',
-  accepted: null,
-  reasons: [],
   reason: 'Не хватает голосов: 2.',
   votes: [],
+  ...rest,
+})
+
+/** The same article after its own moment. */
+export const closed = (
+  item: ItemWire,
+  status: Exclude<ItemWire['status'], 'open'>,
+  rest: Partial<ItemWire> = {},
+): ItemWire => ({
+  ...item,
+  status,
+  state: null,
+  closedAt: '2027-01-04T09:00:00.000Z',
+  passedBy: status === 'accepted' ? { cause: 'time', ended: 'term' } : null,
   ...rest,
 })
 
 export const roundOf = (items: ItemWire[], rest: Partial<RoundWire> = {}): RoundWire => ({
   id: 21,
   budgetId: 7,
-  number: 1,
+  openedVersion: 1,
   version: 1,
-  stage: 'voting',
+  state: 'voting',
+  open: true,
   openedAt: '2027-01-01T09:00:00.000Z',
   deadlineOn: '2027-01-12',
-  deadlineMoves: [],
-  finishedAt: null,
-  finishedBy: null,
-  latestResultAt: null,
+  usualTermEndsAt: '2027-01-08T21:00:00.000Z',
+  overAt: null,
   withdrawnAt: null,
   withdrawnBy: null,
   project: { id: 3, name: 'Учебный проект', isFund: false },
@@ -117,8 +130,6 @@ export const NO_RIGHTS: BudgetBoardBody['rights'] = {
   noVote: null,
   reply: [],
   lift: [],
-  reject: [],
-  moveDeadline: null,
   withdraw: false,
   appointAuthor: false,
 }
@@ -126,23 +137,24 @@ export const NO_RIGHTS: BudgetBoardBody['rights'] = {
 const sum = (items: ItemWire[]) =>
   items.reduce((total, { amount }) => total + BigInt(amount), 0n).toString()
 
-/** The whole read of a budget whose latest round is `round`; the money follows from its articles. */
+/** The whole read of a budget whose latest vote is `round`; the money follows from its articles. */
 export const boardOfRound = (
   round: RoundWire,
   rights: Partial<BudgetBoardBody['rights']> = {},
   rest: Partial<BudgetBoardBody> = {},
 ): BudgetBoardBody => {
-  const { items, stage } = round
-  const running = stage === 'voting' || stage === 'answering'
-  const inForce = items.filter(({ accepted }) => accepted === true)
-  const refused = items.filter(({ accepted }) => accepted === false)
-  const state = running
-    ? 'in_approval'
-    : stage === 'withdrawn' || inForce.length === 0
-      ? 'not_approved'
-      : refused.length === 0
+  const { items } = round
+  const having = (status: ItemWire['status']) => items.filter((item) => item.status === status)
+  const inForce = having('accepted')
+  const inVote = having('open')
+  const state =
+    inForce.length > 0
+      ? inForce.length === items.length
         ? 'approved'
         : 'partly_approved'
+      : round.open
+        ? 'in_approval'
+        : 'draft'
   return {
     asOf: '2027-01-05T09:00:00.000Z',
     budget: {
@@ -160,9 +172,8 @@ export const boardOfRound = (
     money: {
       total: sum(items),
       inForce: sum(inForce),
-      inVote: running ? sum(items) : '0',
-      notAgreed: sum(refused),
-      undistributed: '0',
+      inVote: sum(inVote),
+      undistributed: sum(having('not_accepted')),
     },
     spending: {
       articles: [],

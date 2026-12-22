@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  awaitedBy,
+  daysAfter,
   evaluateBudget,
   evaluateProposal,
-  reactionWouldEnd,
-  daysAfter,
+  itemsPassingWith,
   moscowDayEnd,
   moscowDayOf,
   votesNeeded,
-  votesWouldEnd,
   WHOLE_PROPOSAL,
   type BudgetFacts,
+  type ItemFacts,
+  type LineVersionFacts,
   type ProposalFacts,
   type RoundFacts,
   type VoteFacts,
@@ -22,42 +22,32 @@ import { DEFAULT_APPROVAL_SETTINGS } from '@/lib/finance/approval/settings'
  * The function that computes a vote (spec 746 EARS-1031) on the worked examples of
  * the spec, with moments on both sides of every boundary. Invented figures.
  *
- * Clock used throughout: the round opens on 1 March 2027 and its deadline day is
- * 8 March, so it ends at 9 March 00:00 Moscow time, 8 March 21:00 UTC.
+ * Day 0 is 1 March 2027 and the vote opens at noon in Moscow. Day 7 is 8 March, so the
+ * term is over at 9 March 00:00 Moscow time, 8 March 21:00 UTC.
  */
 const OPENED = new Date('2027-03-01T09:00:00Z')
-const DEADLINE = new Date('2027-03-08T21:00:00Z')
+const TERM = new Date('2027-03-08T21:00:00Z')
 const MS = 1
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
+const LATER = new Date('2027-06-01T00:00:00Z')
 const at = (from: Date, offset: number): Date => new Date(from.getTime() + offset)
-const DURING = at(OPENED, DAY)
+/** A Moscow time on day `n` of the vote. */
+const day = (n: number, time = '12:00'): Date =>
+  new Date(`${daysAfter('2027-03-01', n)}T${time}:00+03:00`)
+/** The end of day `n`. */
+const endOf = (n: number): Date => moscowDayEnd(daysAfter('2027-03-01', n))
 
 let nextId = 1
 const id = (): number => nextId++
 
-type Reaction = VoteFacts['reactions'][number]
-type VoteOverrides = Partial<Pick<VoteFacts, 'votedAt' | 'item' | 'replies' | 'reactions'>>
+type VoteOverrides = Partial<Pick<VoteFacts, 'votedAt' | 'replies' | 'liftings'>>
 
 function vote(voterId: number, answer: VoteFacts['answer'], more: VoteOverrides = {}): VoteFacts {
-  return {
-    id: id(),
-    voterId,
-    answer,
-    item: 'content',
-    votedAt: DURING,
-    replies: [],
-    reactions: [],
-    ...more,
-  }
+  return { id: id(), voterId, answer, votedAt: day(1), replies: [], liftings: [], ...more }
 }
-const reply = (repliedAt: Date) => ({ id: id(), repliedAt })
-const rejected = (reactedAt: Date): Reaction => ({ id: id(), kind: 'reply_rejected', reactedAt })
-const withdrawn = (reactedAt: Date): Reaction => ({
-  id: id(),
-  kind: 'objection_withdrawn',
-  reactedAt,
-})
+const replied = (...moments: Date[]) => moments.map((repliedAt) => ({ id: id(), repliedAt }))
+const lifted = (liftedAt: Date) => [{ id: id(), liftedAt }]
 
 const people = (count: number): number[] => Array.from({ length: count }, (_, index) => index + 1)
 
@@ -66,32 +56,35 @@ function ballots(
   yes: number,
   objections: VoteOverrides[] = [],
   abstentions = 0,
-  item = 'content',
+  votedAt = day(1),
 ): VoteFacts[] {
   return [
-    ...people(yes).map((voter) => vote(voter, 'yes', { item })),
-    ...objections.map((more, index) => vote(yes + index + 1, 'objection', { item, ...more })),
-    ...people(abstentions).map((n) => vote(yes + objections.length + n, 'abstention', { item })),
+    ...people(yes).map((voter) => vote(voter, 'yes', { votedAt })),
+    ...objections.map((more, index) => vote(yes + index + 1, 'objection', { votedAt, ...more })),
+    ...people(abstentions).map((n) => vote(yes + objections.length + n, 'abstention', { votedAt })),
   ]
 }
 
-function round(more: Partial<RoundFacts> = {}): RoundFacts {
+function version(votes: VoteFacts[], more: Partial<LineVersionFacts> = {}): LineVersionFacts {
   return {
-    id: more.number ?? 1,
-    number: 1,
-    openedAt: OPENED,
-    deadlineOn: '2027-03-08',
-    withdrawnAt: null,
-    givenUpAt: null,
-    items: [{ key: 'content', amount: 100n }],
-    votes: [],
+    lineId: id(),
+    version: 1,
+    amount: 100n,
+    putAt: OPENED,
+    termEndsOn: '2027-03-08',
+    votes,
     ...more,
   }
+}
+const item = (key: string, ...versions: LineVersionFacts[]): ItemFacts => ({ key, versions })
+
+function round(items: ItemFacts[], more: Partial<RoundFacts> = {}): RoundFacts {
+  return { id: 1, openedAt: OPENED, withdrawnAt: null, items, ...more }
 }
 
 function proposal(
   voters: number,
-  votes: VoteFacts[],
+  items: ItemFacts[],
   more: Partial<ProposalFacts> = {},
 ): ProposalFacts {
   return {
@@ -100,1074 +93,700 @@ function proposal(
     lastDay: '2027-12-31',
     settings: DEFAULT_APPROVAL_SETTINGS,
     voterIds: people(voters),
-    rounds: [round({ votes })],
+    round: round(items),
     ...more,
   }
 }
+/** One article, voted on once. */
+const single = (voters: number, votes: VoteFacts[], more: Partial<ProposalFacts> = {}) =>
+  proposal(voters, [item('content', version(votes))], more)
 
-/** One round's one item at `now`. */
-function look(facts: ProposalFacts, now: Date, roundIndex = 0) {
-  const standing = evaluateProposal(facts, now)
-  const current = standing.rounds[roundIndex]
-  return { proposal: standing, round: current, item: current.items[0] }
+const look = (facts: ProposalFacts, now: Date) => evaluateProposal(facts, now).items[0]
+
+const BY_TERM = { cause: 'time', ended: 'term' }
+const BY_RECONSIDERING = { cause: 'time', ended: 'reconsideration' }
+const byAct = (act: 'vote' | 'reply' | 'lifting') => ({ cause: 'act', act })
+
+/** Open a moment before, passed at the moment itself, and the same when read much later. */
+function expectPasses(facts: ProposalFacts, moment: Date, by: object): void {
+  expect(look(facts, at(moment, -MS))).toMatchObject({ status: 'open', closedAt: null })
+  for (const now of [moment, LATER]) {
+    const result = look(facts, now)
+    expect(result).toMatchObject({ status: 'accepted', state: null, closedAt: moment })
+    expect(result.passedBy).toMatchObject(by)
+  }
+}
+function expectOpen(facts: ProposalFacts, state: string): void {
+  expect(look(facts, LATER)).toMatchObject({ status: 'open', state, closedAt: null })
+  expect(evaluateProposal(facts, LATER)).toMatchObject({ state: 'voting', open: true })
 }
 
-describe('the pass rule (spec 746 §C)', () => {
-  it('EARS-1025: more than half of all voters is ⌊N ÷ 2⌋ + 1', () => {
-    expect([2, 3, 4, 5, 6, 7, 20].map(votesNeeded)).toEqual([2, 2, 3, 3, 4, 4, 11])
-  })
+describe('the worked examples (spec 746 §C)', () => {
+  const answered = { replies: replied(day(2)) }
 
-  it('EARS-1025: example 1: 5 of 7 say yes, one abstains, one is silent: accepted at the deadline', () => {
-    const facts = proposal(7, ballots(5, [], 1))
-    const before = look(facts, at(DEADLINE, -MS))
-    expect(before.round).toMatchObject({ stage: 'voting', finishedAt: null })
-    expect(before.item).toMatchObject({ accepted: null, state: 'majority' })
-
-    const after = look(facts, DEADLINE)
-    expect(after.round).toMatchObject({
-      stage: 'finished',
-      finishedAt: DEADLINE,
-      finishedBy: { cause: 'time' },
-    })
-    expect(after.item).toMatchObject({
-      accepted: true,
-      reasons: [],
-      yes: 5,
-      needed: 4,
+  it('EARS-1025: example 1: one never answers: passes at the end of day 7', () => {
+    const facts = single(7, ballots(5, [], 1))
+    expectPasses(facts, endOf(7), BY_TERM)
+    expect(endOf(7)).toEqual(TERM)
+    expect(look(facts, TERM)).toMatchObject({
       voters: 7,
+      needed: 4,
+      yes: 5,
       objections: 0,
       abstentions: 1,
       silent: 1,
     })
+    expect(look(facts, at(TERM, -MS)).state).toBe('majority')
   })
 
-  it('EARS-1026: example 2: 3 yes and 4 abstentions of 7: nobody is against, but it is no majority', () => {
-    const { round: result, item } = look(proposal(7, ballots(3, [], 4)), at(DEADLINE, -MS))
-    // Everybody has answered and nobody objects: the result does not wait for the deadline.
-    expect(result.finishedAt).toEqual(DURING)
-    expect(item).toMatchObject({ accepted: false, reasons: ['no_majority'], silent: 0 })
+  it('EARS-1025: example 2: the last answer on day 3 passes it', () => {
+    const last = vote(7, 'abstention', { votedAt: day(3) })
+    const facts = single(7, [...ballots(5, [], 1), last])
+    expectPasses(facts, day(3), { ...byAct('vote'), id: last.id })
   })
 
-  it('EARS-1025: example 3: a tie of 3 and 3 fails even with every objection answered', () => {
-    const answered = { replies: [reply(at(DURING, HOUR))] }
-    const { round: result, item } = look(
-      proposal(6, ballots(3, [answered, answered, answered])),
-      DEADLINE,
-    )
-    expect(result.finishedAt).toEqual(DEADLINE)
-    expect(item).toMatchObject({
-      accepted: false,
-      reasons: ['no_majority'],
-      objections: 3,
-      unanswered: 0,
-      needed: 4,
-    })
+  it('EARS-1026: example 3: 3 yes and 4 abstentions of 7 stay open', () => {
+    const facts = single(7, ballots(3, [], 4))
+    expectOpen(facts, 'no_majority')
+    expect(look(facts, LATER)).toMatchObject({ yes: 3, abstentions: 4, silent: 0, unanswered: 0 })
   })
 
-  it('EARS-1028: example 4: no reply: the round waits exactly three days after the deadline, then fails', () => {
-    const facts = proposal(7, ballots(5, [{}]))
-    expect(look(facts, DEADLINE).round.stage).toBe('answering')
-    const waiting = look(facts, at(DEADLINE, 3 * DAY - MS))
-    expect(waiting.proposal.state).toBe('answering')
-    expect(waiting.item).toMatchObject({ accepted: null, state: 'objection' })
-
-    const over = look(facts, at(DEADLINE, 3 * DAY))
-    expect(over.round).toMatchObject({
-      stage: 'finished',
-      finishedAt: at(DEADLINE, 3 * DAY),
-      finishedBy: { cause: 'time' },
-    })
-    expect(over.item).toMatchObject({ accepted: false, reasons: ['objection_unanswered'] })
+  it('EARS-1017: example 4: an abstention that becomes a yes on day 12 passes it', () => {
+    const late = vote(4, 'yes', { votedAt: day(12) })
+    expectPasses(single(7, [...ballots(3, [], 4), late]), day(12), byAct('vote'))
   })
 
-  it('EARS-1027: example 5: a reply and exactly 48 hours of silence answer the objection', () => {
-    const repliedAt = at(DEADLINE, DAY)
-    const facts = proposal(7, ballots(5, [{ replies: [reply(repliedAt)] }]))
-    const waiting = look(facts, at(repliedAt, 48 * HOUR - MS))
-    expect(waiting.round.stage).toBe('answering')
-    expect(waiting.item.state).toBe('replied')
-
-    const over = look(facts, at(repliedAt, 48 * HOUR))
-    expect(over.round.finishedAt).toEqual(at(repliedAt, 48 * HOUR))
-    expect(over.round.finishedBy).toEqual({ cause: 'time' })
-    expect(over.item).toMatchObject({ accepted: true, objections: 1, unanswered: 0 })
+  it('EARS-1025: example 5: half is not a majority, with every objection answered', () => {
+    const facts = single(6, ballots(3, [answered, answered, answered]))
+    expectOpen(facts, 'no_majority')
+    expect(look(facts, LATER)).toMatchObject({ needed: 4, objections: 3, unanswered: 0 })
   })
 
-  it('EARS-1027: an early reply is settled by the deadline, never before it', () => {
-    const early = proposal(7, ballots(5, [{ replies: [reply(at(DEADLINE, -5 * DAY))] }]))
-    expect(look(early, at(DEADLINE, -MS)).item.state).toBe('replied')
-    expect(look(early, DEADLINE).item.accepted).toBe(true)
-
-    const exactly = proposal(7, ballots(5, [{ replies: [reply(at(DEADLINE, -2 * DAY))] }]))
-    expect(look(exactly, DEADLINE).round.finishedAt).toEqual(DEADLINE)
-
-    const late = proposal(7, ballots(5, [{ replies: [reply(at(DEADLINE, -2 * DAY + MS))] }]))
-    expect(look(late, DEADLINE).round.stage).toBe('answering')
-    expect(look(late, at(DEADLINE, MS)).round.finishedAt).toEqual(at(DEADLINE, MS))
+  it('EARS-1027: example 6: without a reply it waits for the author', () => {
+    const facts = single(7, ballots(5, [{}]))
+    expect(look(facts, day(20))).toMatchObject({ status: 'open', state: 'objection' })
+    expectOpen(facts, 'objection')
   })
 
-  it('EARS-1028: example 6: a rejected reply fails the item once the time to reply is over', () => {
-    const repliedAt = at(DEADLINE, HOUR)
-    const facts = proposal(
+  it('EARS-1025: example 7: replied on day 2, still against: the majority decides on day 7', () => {
+    const facts = single(7, ballots(5, [answered]))
+    expectPasses(facts, endOf(7), BY_TERM)
+    expect(look(facts, TERM)).toMatchObject({ objections: 1, unanswered: 0, silent: 1 })
+  })
+
+  it('EARS-1025: example 8: everybody has answered, but an objection stands: not before day 7', () => {
+    const facts = single(7, ballots(6, [answered]))
+    expect(look(facts, day(5))).toMatchObject({ state: 'majority', silent: 0 })
+    expectPasses(facts, endOf(7), BY_TERM)
+  })
+
+  it('EARS-1027: example 9: as 8, the lifting of day 5 passes it', () => {
+    const facts = single(7, ballots(6, [{ ...answered, liftings: lifted(day(5)) }]))
+    expectPasses(facts, day(5), byAct('lifting'))
+    expect(look(facts, day(5))).toMatchObject({ objections: 0, abstentions: 1 })
+  })
+
+  it('EARS-1027: example 10: first reply on day 9 at 10:00: passes on day 11 at 10:00', () => {
+    const facts = single(7, ballots(5, [{ replies: replied(day(9, '10:00')) }]))
+    expectPasses(facts, day(11, '10:00'), BY_RECONSIDERING)
+  })
+
+  it('EARS-1027: example 11: of two objectors the later time to reconsider counts', () => {
+    const facts = single(
       7,
-      ballots(5, [{ replies: [reply(repliedAt)], reactions: [rejected(at(repliedAt, HOUR))] }]),
+      ballots(4, [{ replies: replied(day(3)) }, { replies: replied(day(6, '12:00')) }], 1),
     )
-    expect(look(facts, at(DEADLINE, 3 * DAY - MS)).round.stage).toBe('answering')
-    const over = look(facts, at(DEADLINE, 3 * DAY))
-    expect(over.item).toMatchObject({ accepted: false, reasons: ['objection_unanswered'] })
-    expect(over.proposal).toMatchObject({ open: true, awaitsRepeatDecision: true })
+    expectPasses(facts, day(8, '12:00'), BY_RECONSIDERING)
   })
 
-  it('EARS-1027: a rejection counts until the last moment of the 48 hours and not after', () => {
-    const repliedAt = at(DEADLINE, 2 * DAY)
-    const facts = (offset: number) =>
-      proposal(
-        7,
-        ballots(5, [{ replies: [reply(repliedAt)], reactions: [rejected(at(repliedAt, offset))] }]),
-      )
-    const inTime = look(facts(48 * HOUR - MS), at(DEADLINE, 9 * DAY))
-    expect(inTime.item.accepted).toBe(false)
-    // The time to reply was over by then, so this act itself brings the result.
-    expect(inTime.round.finishedAt).toEqual(at(repliedAt, 48 * HOUR - MS))
-    expect(inTime.round.finishedBy).toMatchObject({ cause: 'act', act: 'reaction' })
-    expect(look(facts(48 * HOUR), at(DEADLINE, 9 * DAY)).item.accepted).toBe(true)
-  })
-
-  it('EARS-1027: a rejection after the 48 hours has no effect while another objection still waits', () => {
-    const late = {
-      replies: [reply(at(DEADLINE, HOUR))],
-      reactions: [rejected(at(DEADLINE, 60 * HOUR))],
-    }
-    const other = { replies: [reply(at(DEADLINE, 70 * HOUR))] }
-    const facts = proposal(7, ballots(5, [late, other]))
-    expect(look(facts, at(DEADLINE, 61 * HOUR)).item).toMatchObject({
-      objections: 2,
-      unanswered: 1,
-    })
-    const over = look(facts, at(DEADLINE, 9 * DAY))
-    expect(over.round.finishedAt).toEqual(at(DEADLINE, 118 * HOUR))
-    expect(over.item).toMatchObject({ accepted: true, unanswered: 0 })
-  })
-
-  it('EARS-1027: a second reply does not restart the 48 hours', () => {
-    const replies = [reply(at(DEADLINE, HOUR)), reply(at(DEADLINE, 40 * HOUR))]
-    const facts = proposal(7, ballots(5, [{ replies }]))
-    expect(look(facts, at(DEADLINE, 49 * HOUR - MS)).round.stage).toBe('answering')
-    const over = look(facts, at(DEADLINE, 49 * HOUR))
-    expect(over.round.finishedAt).toEqual(at(DEADLINE, 49 * HOUR))
-    expect(over.item.accepted).toBe(true)
-  })
-
-  it('EARS-1028: a vote after the deadline does not count, the yes of the objector included', () => {
-    const changedMind = vote(6, 'yes', { votedAt: at(DEADLINE, 5 * HOUR) })
-    const facts = proposal(7, [...ballots(5, [{}]), changedMind])
-    expect(look(facts, at(DEADLINE, 5 * HOUR)).round.stage).toBe('answering')
-    const over = look(facts, at(DEADLINE, 9 * DAY))
-    expect(over.round.finishedAt).toEqual(at(DEADLINE, 72 * HOUR))
-    expect(over.item).toMatchObject({ accepted: false, yes: 5, objections: 1 })
-  })
-
-  it('EARS-1028: a rejected reply shows «Есть возражение» while the round runs', () => {
-    const state = (from: Date) => {
-      const objection = {
-        replies: [reply(at(from, HOUR))],
-        reactions: [rejected(at(from, 2 * HOUR))],
-      }
-      const facts = proposal(7, ballots(5, [objection]))
-      const states = [at(from, 2 * HOUR - MS), at(from, 2 * HOUR)].map((now) => look(facts, now))
-      return states.map(({ round: { stage }, item }) => [stage, item.state])
-    }
-    expect(state(DURING)).toEqual([
-      ['voting', 'replied'],
-      ['voting', 'objection'],
+  /** Reply on day 6 at 10:00, reworded on day 7, second reply at `second`. */
+  const reworded = (second: Date) =>
+    single(7, [
+      ...ballots(5, [{ replies: replied(day(6, '10:00')) }]),
+      vote(6, 'objection', { votedAt: day(7), replies: replied(second) }),
     ])
-    expect(state(DEADLINE)).toEqual([
-      ['answering', 'replied'],
-      ['answering', 'objection'],
+
+  it('EARS-1027: example 12: reworded and replied within the time, which runs from the first reply', () => {
+    const facts = reworded(day(8, '09:00'))
+    expect(look(facts, day(7))).toMatchObject({ state: 'objection' })
+    expectPasses(facts, day(8, '10:00'), BY_RECONSIDERING)
+  })
+
+  it('EARS-1027: example 13: a second reply after that time passes it at once', () => {
+    expectPasses(reworded(day(10)), day(10), byAct('reply'))
+  })
+
+  it('EARS-1027: example 14: lifted and raised anew: no second time to reconsider', () => {
+    const facts = single(7, [
+      ...ballots(5, [{ ...answered, liftings: lifted(day(3)) }]),
+      vote(6, 'objection', { votedAt: day(6), replies: replied(day(9)) }),
     ])
+    expect(look(facts, day(8))).toMatchObject({ state: 'objection' })
+    expectPasses(facts, day(9), byAct('reply'))
   })
 
-  it('EARS-1028: a first reply counts until the last moment of the three days and not after', () => {
-    const facts = (offset: number) =>
-      proposal(7, ballots(5, [{ replies: [reply(at(DEADLINE, offset))] }]))
-    const later = at(DEADLINE, 9 * DAY)
-    expect(look(facts(3 * DAY - MS), later).item.accepted).toBe(true)
-    expect(look(facts(3 * DAY - MS), later).round.finishedAt).toEqual(at(DEADLINE, 5 * DAY - MS))
-    expect(look(facts(3 * DAY), later).item.accepted).toBe(false)
-  })
-
-  it('EARS-1027: a standing objection says where it is and until when its reply may be rejected', () => {
-    const early = at(DEADLINE, -4 * DAY)
-    const late = at(DEADLINE, HOUR)
-    const standing = (more: VoteOverrides, now: Date) =>
-      look(proposal(7, ballots(5, [more])), now).item.standing
-    expect(standing({}, DEADLINE)).toMatchObject([{ status: 'no_reply', rejectUntil: null }])
-    // The later of the two: the deadline, or 48 hours from the first reply.
-    expect(standing({ replies: [reply(early)] }, at(DEADLINE, -MS))).toMatchObject([
-      { status: 'replied', rejectUntil: DEADLINE },
+  it('EARS-1025: example 15: an answered objection does not add a fourth yes', () => {
+    const facts = single(7, [
+      ...ballots(4, [], 2),
+      vote(4, 'objection', { votedAt: day(7), replies: replied(day(7, '13:00')) }),
     ])
-    expect(standing({ replies: [reply(late)] }, late)).toMatchObject([
-      { status: 'replied', rejectUntil: at(late, 2 * DAY) },
-    ])
-    const refused = { replies: [reply(late)], reactions: [rejected(at(late, HOUR))] }
-    expect(standing(refused, at(late, HOUR))).toMatchObject([
-      { status: 'rejected', rejectUntil: null },
-    ])
-    expect(standing({ reactions: [withdrawn(at(early, HOUR))] }, at(early, DAY))).toEqual([])
+    expectOpen(facts, 'no_majority')
+    expect(look(facts, LATER)).toMatchObject({ yes: 3, objections: 1, abstentions: 2, silent: 1 })
   })
 
-  it('EARS-1028: after the deadline only an item with a majority and an open objection takes acts', () => {
-    const items = ['waits', 'lost', 'agreed', 'refused'].map((key) => ({ key, amount: 100n }))
-    const refusal = { replies: [reply(DURING)], reactions: [rejected(at(DURING, HOUR))] }
-    const votes = [
-      ...ballots(5, [{}], 0, 'waits'),
-      ...ballots(3, [{}], 0, 'lost'),
-      ...ballots(5, [], 0, 'agreed'),
-      ...ballots(5, [refusal], 0, 'refused'),
-    ]
-    const openAt = (now: Date, more: Partial<RoundFacts> = {}) =>
-      look(proposal(7, [], { rounds: [round({ items, votes, ...more })] }), now)
-        .round.items.filter((item) => item.open)
-        .map((item) => item.key)
-    expect(openAt(at(DEADLINE, -MS))).toEqual(['waits', 'lost', 'agreed', 'refused'])
-    expect(openAt(DEADLINE)).toEqual(['waits', 'refused'])
-    expect(openAt(at(DEADLINE, 3 * DAY))).toEqual([])
-    expect(openAt(DEADLINE, { withdrawnAt: DEADLINE })).toEqual([])
-  })
-
-  it('EARS-1027: examples 7 and 8: in the repeat round a reply is enough and cannot be rejected', () => {
-    const reopened = at(DEADLINE, 4 * DAY)
-    const voted = at(reopened, HOUR)
-    const deadline = moscowDayEnd('2027-03-20')
-    const first = round({ votes: ballots(5, [{}]) })
-    const repeat = (votes: VoteFacts[]) =>
-      proposal(7, [], {
-        rounds: [first, round({ number: 2, openedAt: reopened, deadlineOn: '2027-03-20', votes })],
-      })
-    const others = [...ballots(4), vote(7, 'abstention')].map((one) => ({ ...one, votedAt: voted }))
-    const objection = (voter: number, more: VoteOverrides = {}) =>
-      vote(voter, 'objection', { votedAt: voted, ...more })
-    const replies = [reply(at(voted, HOUR))]
-
-    const seven = look(
-      repeat([
-        ...others,
-        objection(5, { replies }),
-        objection(6, { replies, reactions: [rejected(at(voted, 2 * HOUR))] }),
-      ]),
-      at(deadline, -MS),
-      1,
-    )
-    // Everybody has answered and both objections have a reply: the last reply ends it.
-    expect(seven.round.finishedBy).toMatchObject({ cause: 'act', act: 'reply' })
-    expect(seven.item).toMatchObject({ accepted: true, yes: 4, objections: 2, abstentions: 1 })
-    expect(seven.proposal).toMatchObject({ state: 'accepted', open: false })
-
-    const eightFacts = repeat([...others, objection(5, { replies }), objection(6)])
-    expect(look(eightFacts, at(deadline, 3 * DAY - MS), 1).round.stage).toBe('answering')
-    const eight = look(eightFacts, at(deadline, 3 * DAY), 1)
-    expect(eight.item).toMatchObject({ accepted: false, reasons: ['objection_unanswered'] })
-    expect(eight.proposal).toMatchObject({
-      state: 'not_accepted',
-      open: false,
-      awaitsRepeatDecision: false,
-    })
-  })
-
-  it('EARS-1028: example 9: without a majority there is no answering stage', () => {
-    const { round: result, item } = look(
-      proposal(7, ballots(3, [{ replies: [reply(at(DEADLINE, -HOUR))] }], 2)),
-      DEADLINE,
-    )
-    expect(result.finishedAt).toEqual(DEADLINE)
-    expect(item).toMatchObject({
-      accepted: false,
-      yes: 3,
-      unanswered: 1,
-      silent: 1,
-      reasons: ['no_majority', 'objection_unanswered'],
-    })
-  })
-
-  it('EARS-1027: example 10: silence after a second reply does not answer a rejected objection', () => {
-    const first = at(DEADLINE, HOUR)
-    const facts = proposal(
-      7,
-      ballots(5, [
-        {
-          replies: [reply(first), reply(at(first, 2 * HOUR))],
-          reactions: [rejected(at(first, HOUR))],
-        },
-      ]),
-    )
-    expect(look(facts, at(DEADLINE, 9 * DAY)).item).toMatchObject({
-      accepted: false,
-      reasons: ['objection_unanswered'],
-    })
-  })
-
-  it('EARS-1028: example 11: an objection withdrawn after the second reply counts as an abstention', () => {
-    const first = at(DEADLINE, HOUR)
-    const facts = proposal(
-      7,
-      ballots(5, [
-        {
-          replies: [reply(first), reply(at(first, 2 * HOUR))],
-          reactions: [rejected(at(first, HOUR)), withdrawn(at(first, 3 * HOUR))],
-        },
-      ]),
-    )
-    const { round: result, item } = look(facts, at(first, 3 * HOUR))
-    expect(result.finishedBy).toMatchObject({ cause: 'act', act: 'reaction' })
-    expect(item).toMatchObject({ accepted: true, yes: 5, objections: 0, abstentions: 1 })
-  })
-
-  /** Reply 1 is rejected; `between` happens; the objection of +4 h gets its reply after the deadline. */
-  const objectsAgain = (
-    between: { votes?: VoteFacts[]; reactions?: Reaction[] },
-    reactions: Reaction[] = [],
-  ) =>
-    proposal(7, [
-      ...ballots(5),
-      vote(6, 'objection', {
-        replies: [reply(at(DURING, HOUR))],
-        reactions: [rejected(at(DURING, 2 * HOUR)), ...(between.reactions ?? [])],
-      }),
-      ...(between.votes ?? []),
-      vote(6, 'objection', {
-        votedAt: at(DURING, 4 * HOUR),
-        replies: [reply(at(DEADLINE, HOUR))],
-        reactions,
-      }),
-    ])
-  const answered = (answer: VoteFacts['answer']) => ({
-    votes: [vote(6, answer, { votedAt: at(DURING, 3 * HOUR) })],
-  })
-
-  it.each([
-    ['yes', answered('yes')],
-    ['a yes with a wish', answered('yes_with_wish')],
-    ['an abstention', answered('abstention')],
-    ['a withdrawal', { reactions: [withdrawn(at(DURING, 3 * HOUR))] }],
-  ])('EARS-1027: example 14: an objection raised after %s is a new one', (_, between) => {
-    // The first reply and its rejection are gone: the new objection waits for its own reply.
-    expect(look(objectsAgain(between), DEADLINE).item.state).toBe('objection')
-    const silent = objectsAgain(between)
-    expect(look(silent, at(DEADLINE, 49 * HOUR - MS)).item.state).toBe('replied')
-    const over = look(silent, at(DEADLINE, 49 * HOUR))
-    expect(over.round.finishedAt).toEqual(at(DEADLINE, 49 * HOUR))
-    expect(over.item).toMatchObject({ accepted: true, objections: 1, unanswered: 0 })
-
-    const again = objectsAgain(between, [rejected(at(DEADLINE, 2 * HOUR))])
-    expect(look(again, at(DEADLINE, 9 * DAY)).item.accepted).toBe(false)
-  })
-
-  it('EARS-1027: after the deadline an article nothing can change offers no rejection any more', () => {
-    const late = at(DEADLINE, -HOUR)
-    // Three yes votes of seven: no answering stage, though the reply is an hour old.
-    const alone = [...ballots(3, [{ replies: [reply(late)] }])]
-    expect(look(proposal(7, alone), at(DEADLINE, -MS)).item).toMatchObject({
-      open: true,
-      standing: [{ status: 'replied', rejectUntil: at(late, 2 * DAY) }],
-    })
-    // Another article keeps the round running, and this one is closed all the same.
-    const facts = proposal(7, [], {
-      rounds: [
-        round({
-          items: [
-            { key: 'content', amount: 60n },
-            { key: 'platform', amount: 40n },
-          ],
-          votes: [...alone, ...ballots(5, [{}], 0, 'platform')],
+  it('EARS-1025: example 16: a changed amount is voted on anew, to the end of day 12', () => {
+    const facts = proposal(7, [
+      item(
+        'content',
+        version(ballots(5)),
+        version(ballots(5, [], 0, day(6)), {
+          version: 2,
+          amount: 80n,
+          putAt: day(5),
+          termEndsOn: daysAfter('2027-03-01', 12),
         }),
-      ],
-    })
-    const after = look(facts, at(DEADLINE, HOUR))
-    expect(after.round.stage).toBe('answering')
-    expect(after.item).toMatchObject({
-      open: false,
-      standing: [{ status: 'replied', rejectUntil: null, replyUntil: null }],
-    })
-  })
-
-  it('EARS-1028: an objection says until when the author may still answer it', () => {
-    const until = (yes: number, more: VoteOverrides, now: Date) =>
-      look(proposal(7, ballots(yes, [more])), now).item.standing[0].replyUntil
-    // With a majority the author has three days more; without one the deadline ends it.
-    expect(until(5, {}, DURING)).toEqual(at(DEADLINE, 3 * DAY))
-    expect(until(3, {}, DURING)).toEqual(DEADLINE)
-    expect(until(5, {}, at(DEADLINE, HOUR))).toEqual(at(DEADLINE, 3 * DAY))
-    expect(until(5, {}, at(DEADLINE, 3 * DAY))).toBeNull()
-    // Replied: the objector's turn. Rejected: a further reply may still persuade.
-    const early = at(OPENED, 2 * DAY)
-    expect(until(5, { replies: [reply(early)] }, at(early, HOUR))).toBeNull()
-    const refused = { replies: [reply(early)], reactions: [rejected(at(early, MS))] }
-    expect(until(5, refused, at(early, HOUR))).toEqual(at(DEADLINE, 3 * DAY))
-  })
-
-  it('EARS-1020: an item names the answer of every voter that counts, a lifted objection as an abstention', () => {
-    const first = vote(1, 'yes')
-    const changed = vote(1, 'yes_with_wish', { votedAt: at(DURING, HOUR) })
-    const lifted = vote(2, 'objection', { reactions: [withdrawn(at(DURING, HOUR))] })
-    const { item } = look(proposal(7, [first, lifted, changed]), at(DURING, DAY))
-    expect(item.answers).toEqual([
-      { voterId: 1, voteId: changed.id, answer: 'yes_with_wish' },
-      { voterId: 2, voteId: lifted.id, answer: 'abstention' },
+      ),
     ])
+    expect(look(facts, day(5))).toMatchObject({ version: 2, amount: 80n, yes: 0, silent: 7 })
+    expectPasses(facts, endOf(12), BY_TERM)
+    expect(look(facts, LATER)).toMatchObject({ version: 2, amount: 80n, yes: 5, silent: 2 })
   })
 
-  it('EARS-1027: rewording a standing objection keeps the rejection, so silence does not answer it', () => {
-    const reworded = objectsAgain(answered('objection'))
-    expect(look(reworded, at(DEADLINE, 49 * HOUR)).item.state).toBe('objection')
-    expect(look(reworded, at(DEADLINE, 9 * DAY)).item).toMatchObject({
-      accepted: false,
-      reasons: ['objection_unanswered'],
-    })
+  it('EARS-1025: example 17: of two voters both have to say yes', () => {
+    expectOpen(single(2, ballots(1)), 'no_majority')
+    expectPasses(single(2, ballots(2)), day(1), byAct('vote'))
   })
 
-  it('EARS-1025: example 12: a change proposal has one result and no repeat round', () => {
-    const repliedAt = at(DEADLINE, HOUR)
-    const objection = { replies: [reply(repliedAt)], reactions: [rejected(at(repliedAt, HOUR))] }
-    const change = (votes: VoteFacts[]) =>
-      proposal(7, [], {
-        kind: 'change',
-        total: null,
-        rounds: [round({ items: [{ key: WHOLE_PROPOSAL, amount: null }], votes })],
-      })
-    const failed = change(ballots(5, [objection], 0, WHOLE_PROPOSAL))
-    expect(evaluateProposal(failed, at(DEADLINE, 3 * DAY))).toMatchObject({
-      state: 'not_accepted',
-      open: false,
-      awaitsRepeatDecision: false,
-      overAt: at(DEADLINE, 3 * DAY),
-    })
-    const passed = change(ballots(5, [], 0, WHOLE_PROPOSAL))
-    expect(evaluateProposal(passed, DEADLINE)).toMatchObject({ state: 'accepted', open: false })
-  })
-
-  it('EARS-1025: example 13: of two voters both have to say yes', () => {
-    expect(look(proposal(2, ballots(1)), DEADLINE).item).toMatchObject({
-      accepted: false,
-      needed: 2,
-      silent: 1,
-    })
-    expect(look(proposal(2, ballots(2)), DURING).item.accepted).toBe(true)
-  })
-
-  it('EARS-1025: a wish counts as a yes', () => {
-    const facts = proposal(2, [vote(1, 'yes'), vote(2, 'yes_with_wish')])
-    expect(look(facts, DURING).item).toMatchObject({ accepted: true, yes: 2 })
-  })
+  it.each(['change', 'limit'] as const)(
+    'EARS-1025: example 18: one person does not stop a %s proposal',
+    (kind) => {
+      const one = item(
+        WHOLE_PROPOSAL,
+        version(ballots(5, [answered]), { amount: null, lineId: null }),
+      )
+      const more = { kind, total: null, ...(kind === 'limit' ? { lastDay: null } : {}) }
+      const facts = proposal(7, [one], more)
+      expectPasses(facts, endOf(7), BY_TERM)
+      expect(evaluateProposal(facts, TERM)).toMatchObject({ state: 'accepted', overAt: TERM })
+    },
+  )
 })
 
-describe('when a round has its result (spec 746 EARS-1029)', () => {
-  it('EARS-1029: the last answer ends the round at once and names the act', () => {
-    const last = vote(3, 'yes', { votedAt: at(DURING, HOUR) })
-    const facts = proposal(3, [vote(1, 'yes'), vote(2, 'yes'), last])
-    expect(look(facts, at(DURING, HOUR - MS)).round.stage).toBe('voting')
-    expect(look(facts, at(DURING, HOUR)).round).toMatchObject({
-      stage: 'finished',
-      finishedAt: at(DURING, HOUR),
-      finishedBy: { cause: 'act', act: 'vote', id: last.id },
-    })
-  })
-
-  it('EARS-1029: an objection that only has a reply keeps the round open until the deadline', () => {
-    const facts = proposal(3, ballots(2, [{ replies: [reply(at(DURING, HOUR))] }]))
-    expect(look(facts, at(DEADLINE, -MS)).round.stage).toBe('voting')
-    expect(look(facts, DEADLINE).item.accepted).toBe(true)
-  })
-
-  it('EARS-1029: an objection withdrawn before the deadline can end the round early', () => {
-    const facts = proposal(3, ballots(2, [{ reactions: [withdrawn(at(DURING, HOUR))] }]))
-    const { round: result, item } = look(facts, at(DURING, HOUR))
-    expect(result.finishedAt).toEqual(at(DURING, HOUR))
-    expect(item).toMatchObject({ accepted: true, abstentions: 1 })
-  })
-
-  it('EARS-1029: answers of one moment are one act, so a half-applied one ends nothing', () => {
-    const later = at(DURING, HOUR)
-    const votes = [
-      vote(1, 'yes', { item: 'a' }),
-      vote(1, 'yes', { item: 'b' }),
-      vote(2, 'objection', { item: 'a' }),
-      vote(2, 'yes', { item: 'b' }),
-      vote(2, 'yes', { item: 'a', votedAt: later }),
-      vote(2, 'objection', { item: 'b', votedAt: later }),
-    ]
-    const items = [
-      { key: 'a', amount: 50n },
-      { key: 'b', amount: 50n },
-    ]
-    const facts = proposal(2, [], { rounds: [round({ items, votes })] })
-    expect(evaluateProposal(facts, later).rounds[0].stage).toBe('voting')
-  })
-
-  it('EARS-1029: all items get their result together, when the slowest has it', () => {
-    const items = [
-      { key: 'a', amount: 60n },
-      { key: 'b', amount: 40n },
-    ]
-    const votes = [...ballots(3, [], 0, 'a'), ...ballots(2, [{}], 0, 'b')]
-    const facts = proposal(3, [], { rounds: [round({ items, votes })] })
-    const waiting = evaluateProposal(facts, at(DEADLINE, DAY)).rounds[0]
-    expect(waiting.items.map((item) => item.accepted)).toEqual([null, null])
-    const over = evaluateProposal(facts, at(DEADLINE, 3 * DAY)).rounds[0]
-    expect(over.items.map((item) => item.accepted)).toEqual([true, false])
-    expect(over.finishedAt).toEqual(at(DEADLINE, 3 * DAY))
-  })
-
-  it('EARS-1029: a late reply to one objection does not keep open an item another one has failed', () => {
-    const facts = proposal(7, ballots(5, [{}, { replies: [reply(at(DEADLINE, 3 * DAY - HOUR))] }]))
-    expect(look(facts, at(DEADLINE, 3 * DAY)).round.finishedAt).toEqual(at(DEADLINE, 3 * DAY))
-  })
-})
-
-describe('the same facts give the same result (spec 746 EARS-1031)', () => {
-  it('EARS-1031: the deadline is the end of the Moscow day, whatever the zone of the server', () => {
-    expect(moscowDayEnd('2027-03-08')).toEqual(new Date('2027-03-08T21:00:00.000Z'))
-    expect(moscowDayEnd('2026-12-31')).toEqual(new Date('2026-12-31T21:00:00.000Z'))
-  })
-
-  it('EARS-1017: a moment belongs to its Moscow day, and days are counted over month ends', () => {
-    expect(moscowDayOf(at(moscowDayEnd('2027-03-08'), -MS))).toBe('2027-03-08')
-    expect(moscowDayOf(moscowDayEnd('2027-03-08'))).toBe('2027-03-09')
-    expect(daysAfter('2027-02-26', 7)).toBe('2027-03-05')
-    expect(daysAfter('2027-12-31', 1)).toBe('2028-01-01')
-  })
-
-  it('EARS-1031: a vote in the last moment counts, one at the deadline does not', () => {
-    const facts = (votedAt: Date) => proposal(3, [vote(1, 'yes'), vote(2, 'yes', { votedAt })])
-    expect(look(facts(at(DEADLINE, -MS)), DEADLINE).item.accepted).toBe(true)
-    expect(look(facts(DEADLINE), at(DEADLINE, DAY)).item).toMatchObject({ accepted: false, yes: 1 })
-  })
-
-  it('EARS-1031: the latest answer counts, in any order of the rows', () => {
-    const changed = [
-      vote(2, 'yes', { votedAt: at(DURING, HOUR) }),
-      vote(2, 'objection'),
-      vote(1, 'yes'),
-    ]
-    expect(look(proposal(2, changed), DEADLINE).item).toMatchObject({ yes: 2, objections: 0 })
-  })
-
-  it('EARS-1031: what comes after the result, or from outside the list, changes nothing', () => {
-    const base = [vote(1, 'yes'), vote(2, 'yes')]
-    const extra = [
-      vote(1, 'objection', { votedAt: at(DURING, HOUR) }),
-      vote(99, 'objection', { votedAt: at(DURING, -HOUR) }),
-    ]
-    const now = at(DEADLINE, 30 * DAY)
-    expect(evaluateProposal(proposal(2, [...base, ...extra]), now)).toEqual(
-      evaluateProposal(proposal(2, base), now),
-    )
-  })
-
-  it('EARS-1031: the result read years later is the one read at the deadline', () => {
-    const facts = proposal(7, ballots(5, [], 1))
-    expect(look(facts, at(DEADLINE, 900 * DAY)).round).toEqual(look(facts, DEADLINE).round)
-  })
-
-  it('EARS-1031: a reworded objection needs its own reply, and an earlier rejection stays', () => {
-    const reworded = (reactions: Reaction[], replies: VoteFacts['replies']) =>
-      proposal(3, [
-        vote(1, 'yes'),
-        vote(2, 'yes'),
-        vote(3, 'objection', { replies: [reply(at(DURING, HOUR))], reactions }),
-        vote(3, 'objection', { votedAt: at(DURING, 3 * HOUR), replies }),
-      ])
-    const late = at(DEADLINE, 9 * DAY)
-    const second = [reply(at(DURING, 4 * HOUR))]
-    expect(look(reworded([], []), late).item.accepted).toBe(false)
-    expect(look(reworded([], second), late).item.accepted).toBe(true)
-    expect(look(reworded([rejected(at(DURING, 2 * HOUR))], second), late).item.accepted).toBe(false)
-  })
-
-  it('EARS-1031: acts on a replaced objection do not touch the one that stands', () => {
-    const facts = (act: VoteOverrides) =>
-      proposal(7, [
-        ...ballots(5),
-        vote(6, 'objection', act),
-        vote(6, 'objection', { votedAt: at(DURING, HOUR) }),
-      ])
-    const late = at(DEADLINE, 9 * DAY)
-    const standing = { accepted: false, objections: 1, reasons: ['objection_unanswered'] }
-    const after = at(DURING, 2 * HOUR)
-    expect(look(facts({ replies: [reply(after)] }), late).item).toMatchObject(standing)
-    expect(look(facts({ reactions: [withdrawn(after)] }), late).item).toMatchObject(standing)
-  })
-
-  it('EARS-1031: of two answers of one moment the one recorded last counts, in any order of the rows', () => {
-    const yes = vote(2, 'yes')
-    const objection = vote(2, 'objection')
-    for (const votes of [
-      [yes, objection],
-      [objection, yes],
-    ]) {
-      expect(look(proposal(2, [vote(1, 'yes'), ...votes]), DEADLINE).item).toMatchObject({
-        yes: 1,
-        objections: 1,
-      })
-    }
-  })
-
-  it('EARS-1031: a vote, its reply and the rejection of one moment count in that order', () => {
-    // Each kind has ids of its own, so the ids say nothing about the order between kinds.
-    const objection: VoteFacts = {
-      ...vote(6, 'objection'),
-      id: 9003,
-      replies: [{ id: 9002, repliedAt: DURING }],
-      reactions: [{ id: 9001, kind: 'reply_rejected', reactedAt: DURING }],
-    }
-    const { item } = look(proposal(7, [...ballots(5), objection]), at(DEADLINE, 9 * DAY))
-    expect(item).toMatchObject({ accepted: false, objections: 1, unanswered: 1 })
-    const silent = proposal(7, [...ballots(5), { ...objection, reactions: [] }])
-    expect(look(silent, DEADLINE).item.accepted).toBe(true)
-  })
-
-  it('EARS-1031: the times come from the settings the proposal keeps', () => {
-    const settings = { ...DEFAULT_APPROVAL_SETTINGS, replyDays: 4, reactionDays: 1 }
-    const silent = proposal(7, ballots(5, [{}]), { settings })
-    expect(look(silent, at(DEADLINE, 4 * DAY - MS)).round.stage).toBe('answering')
-    expect(look(silent, at(DEADLINE, 4 * DAY)).round.stage).toBe('finished')
-
-    const repliedAt = at(DEADLINE, 3 * DAY + HOUR)
-    const replied = proposal(7, ballots(5, [{ replies: [reply(repliedAt)] }]), { settings })
-    expect(look(replied, at(repliedAt, DAY - MS)).round.stage).toBe('answering')
-    expect(look(replied, at(repliedAt, DAY)).item.accepted).toBe(true)
-  })
-
-  it('EARS-1031: a proposal that never opened a round is a draft', () => {
-    expect(evaluateProposal(proposal(0, [], { rounds: [] }), DURING)).toMatchObject({
-      state: 'draft',
-      open: false,
-      overAt: null,
-      rounds: [],
-    })
-  })
-})
-
-/** The whole-budget example: article, amount, yes votes, objections. */
-const LINES = [
-  ['content', 420_000n, 6, 0],
-  ['experts', 300_000n, 6, 0],
-  ['platform', 200_000n, 4, 1],
-  ['promotion', 120_000n, 5, 1],
-  ['editing', 60_000n, 6, 0],
-  ['support', 36_000n, 6, 0],
-  ['services', 24_000n, 6, 0],
-  ['reserve', 40_000n, 6, 0],
-] as const
-const FIRST_RESULT = at(DEADLINE, 3 * DAY)
-const REPEAT_OPENED = at(DEADLINE, 4 * DAY)
-const REPEAT_DEADLINE = moscowDayEnd('2027-03-22')
-
-/** «Platform»'s reply is rejected, «Promotion»'s is met with silence. */
-function wholeBudget(
-  more: { first?: Partial<RoundFacts>; repeat?: RoundFacts; lastDay?: string } = {},
-): BudgetFacts {
-  const repliedAt = at(DEADLINE, HOUR)
-  const votes = LINES.flatMap(([key, , yes, objections]) => {
-    const reactions = key === 'platform' ? [rejected(at(repliedAt, HOUR))] : []
-    const objection = { replies: [reply(repliedAt)], reactions }
-    return ballots(yes, objections === 0 ? [] : [objection], 0, key)
-  })
-  const items = LINES.map(([key, amount]) => ({ key, amount }))
+/** The whole-budget example: total 1,200,000, seven voters. */
+const PLATFORM_LOWERED = day(9)
+const PLATFORM_PASSES = endOf(16)
+const PROMOTION_PASSES = day(8, '12:00')
+function wholeBudget(more: { round?: Partial<RoundFacts>; lastDay?: string } = {}): BudgetFacts {
+  const six = (key: string, amount: bigint) => item(key, version(ballots(6), { amount }))
+  const items = [
+    six('content', 420_000n),
+    six('experts', 300_000n),
+    item(
+      'platform',
+      version(ballots(3, [{}, {}]), { amount: 200_000n }),
+      version(ballots(5, [], 0, day(10)), {
+        version: 2,
+        amount: 120_000n,
+        putAt: PLATFORM_LOWERED,
+        termEndsOn: daysAfter('2027-03-01', 16),
+      }),
+    ),
+    item(
+      'promotion',
+      version(ballots(5, [{ replies: replied(day(6, '12:00')) }]), { amount: 120_000n }),
+    ),
+    six('editing', 60_000n),
+    six('support', 36_000n),
+    item(
+      'services',
+      version([...ballots(6), vote(7, 'abstention', { votedAt: day(4) })], { amount: 24_000n }),
+    ),
+    six('reserve', 40_000n),
+  ]
   const lastDay = more.lastDay ?? '2027-12-31'
-  const rounds = [round({ items, votes, ...more.first })]
-  if (more.repeat !== undefined) rounds.push(more.repeat)
   return {
     lastDay,
     closedOn: null,
-    proposals: [proposal(7, [], { total: 1_200_000n, lastDay, rounds })],
+    proposals: [proposal(7, [], { total: 1_200_000n, lastDay, round: round(items, more.round) })],
   }
 }
-const repeatOfPlatform = (yes: number, more: Partial<RoundFacts> = {}): RoundFacts =>
-  round({
-    number: 2,
-    openedAt: REPEAT_OPENED,
-    deadlineOn: '2027-03-22',
-    items: [{ key: 'platform', amount: 120_000n }],
-    votes: ballots(yes, [], 0, 'platform').map((one) => ({
-      ...one,
-      votedAt: at(REPEAT_OPENED, HOUR),
-    })),
-    ...more,
-  })
 
 describe('what is in force (spec 746 EARS-1035)', () => {
-  it('EARS-1035: the whole-budget example: 1,000,000 after the first round, 1,120,000 after the repeat', () => {
-    const facts = wholeBudget({ repeat: repeatOfPlatform(5) })
+  it('EARS-1035: the whole-budget example: every line passes at its own moment', () => {
+    const [result] = evaluateBudget(wholeBudget(), LATER).proposals
+    expect(result.items.map(({ key, closedAt, amount }) => [key, closedAt, amount])).toEqual([
+      ['content', endOf(7), 420_000n],
+      ['experts', endOf(7), 300_000n],
+      ['platform', PLATFORM_PASSES, 120_000n],
+      ['promotion', PROMOTION_PASSES, 120_000n],
+      ['editing', endOf(7), 60_000n],
+      ['support', endOf(7), 36_000n],
+      ['services', day(4), 24_000n],
+      ['reserve', endOf(7), 40_000n],
+    ])
+    expect(result).toMatchObject({ state: 'accepted', open: false, overAt: PLATFORM_PASSES })
+  })
 
-    const voting = evaluateBudget(facts, at(DEADLINE, -MS))
-    expect(voting).toMatchObject({ state: 'in_approval', limit: null })
-    expect(voting.money).toEqual({
+  it.each([
+    [at(day(4), -MS), 'in_approval', null, 1_200_000n, 0n],
+    [day(4), 'partly_approved', 24_000n, 1_176_000n, 0n],
+    [at(endOf(7), -MS), 'partly_approved', 24_000n, 1_176_000n, 0n],
+    [endOf(7), 'partly_approved', 880_000n, 320_000n, 0n],
+    [at(PROMOTION_PASSES, -MS), 'partly_approved', 880_000n, 320_000n, 0n],
+    [PROMOTION_PASSES, 'partly_approved', 1_000_000n, 200_000n, 0n],
+    [PLATFORM_LOWERED, 'partly_approved', 1_000_000n, 120_000n, 80_000n],
+    [at(PLATFORM_PASSES, -MS), 'partly_approved', 1_000_000n, 120_000n, 80_000n],
+    [PLATFORM_PASSES, 'approved', 1_120_000n, 0n, 80_000n],
+  ])('EARS-1035: the whole-budget example at %s', (now, state, limit, inVote, undistributed) => {
+    const result = evaluateBudget(wholeBudget(), now)
+    expect(result).toMatchObject({ state, limit })
+    expect(result.money).toEqual({
       total: 1_200_000n,
-      inForce: 0n,
-      inVote: 1_200_000n,
-      notAgreed: 0n,
-      undistributed: 0n,
+      inForce: limit ?? 0n,
+      inVote,
+      undistributed,
     })
-    expect(evaluateBudget(facts, at(FIRST_RESULT, -MS)).limit).toBeNull()
-
-    const first = evaluateBudget(facts, FIRST_RESULT)
-    expect(first).toMatchObject({ state: 'partly_approved', limit: 1_000_000n })
-    expect(first.money).toMatchObject({ notAgreed: 200_000n, undistributed: 0n })
-    expect(first.inForce.map((line) => line.key)).not.toContain('platform')
-    expect(first.proposals[0]).toMatchObject({
-      state: 'partly_accepted',
-      awaitsRepeatDecision: true,
-      open: true,
-    })
-
-    const repeating = evaluateBudget(facts, at(REPEAT_OPENED, DAY))
-    expect(repeating).toMatchObject({ state: 'partly_approved', limit: 1_000_000n })
-    expect(repeating.money).toMatchObject({ notAgreed: 120_000n, undistributed: 80_000n })
-
-    const second = evaluateBudget(facts, REPEAT_DEADLINE)
-    expect(second).toMatchObject({ state: 'approved', limit: 1_120_000n })
-    expect(second.money).toEqual({
-      total: 1_200_000n,
-      inForce: 1_120_000n,
-      inVote: 0n,
-      notAgreed: 0n,
-      undistributed: 80_000n,
-    })
-    expect(second.inForce).toContainEqual({ key: 'platform', amount: 120_000n })
   })
 
-  it('EARS-1035: a line refused in the repeat round too becomes «Не распределено»', () => {
-    const after = evaluateBudget(wholeBudget({ repeat: repeatOfPlatform(3) }), REPEAT_DEADLINE)
+  it('EARS-1021: cancelling keeps what is in force and releases the rest', () => {
+    const withdrawnAt = day(10, '18:00')
+    const facts = wholeBudget({ round: { withdrawnAt } })
+    expect(evaluateBudget(facts, at(withdrawnAt, -MS)).proposals[0].open).toBe(true)
+    const after = evaluateBudget(facts, LATER)
     expect(after).toMatchObject({ state: 'partly_approved', limit: 1_000_000n })
-    expect(after.money).toMatchObject({ notAgreed: 0n, undistributed: 200_000n })
-    expect(after.proposals[0]).toMatchObject({ state: 'partly_accepted', open: false })
-  })
-
-  it('EARS-1035: giving the repeat round up releases the money at that moment', () => {
-    const givenUpAt = at(FIRST_RESULT, DAY)
-    const facts = wholeBudget({ first: { givenUpAt } })
-    expect(evaluateBudget(facts, at(givenUpAt, -MS)).money?.notAgreed).toBe(200_000n)
-    const after = evaluateBudget(facts, givenUpAt)
-    expect(after.money).toMatchObject({ notAgreed: 0n, undistributed: 200_000n })
-    expect(after.proposals[0]).toMatchObject({
-      open: false,
-      overAt: givenUpAt,
-      awaitsRepeatDecision: false,
+    expect(after.money).toMatchObject({ inVote: 0n, undistributed: 200_000n })
+    const [result] = after.proposals
+    expect(result).toMatchObject({ state: 'partly_accepted', open: false, overAt: withdrawnAt })
+    // The votes given until then stay readable, with the counts of that moment.
+    expect(result.items.find(({ key }) => key === 'platform')).toMatchObject({
+      status: 'not_accepted',
+      state: null,
+      yes: 5,
     })
   })
 
-  it('EARS-1035: a withdrawn repeat round leaves what the first round accepted', () => {
-    const withdrawnAt = at(REPEAT_OPENED, DAY)
-    const facts = wholeBudget({ repeat: repeatOfPlatform(5, { withdrawnAt }) })
-    const after = evaluateBudget(facts, at(REPEAT_DEADLINE, DAY))
-    expect(after).toMatchObject({ state: 'partly_approved', limit: 1_000_000n })
-    expect(after.money).toMatchObject({ notAgreed: 0n, undistributed: 200_000n })
-    expect(after.proposals[0]).toMatchObject({ state: 'partly_accepted', overAt: withdrawnAt })
-  })
-
-  it('EARS-1035: a line set to zero for the repeat leaves the proposal, so the rest is «Утверждён»', () => {
-    const items = [
-      { key: 'a', amount: 60n },
-      { key: 'b', amount: 30n },
-      { key: 'c', amount: 10n },
-    ]
-    const second = round({
-      number: 2,
-      openedAt: at(DEADLINE, HOUR),
-      deadlineOn: '2027-03-20',
-      items: [
-        { key: 'b', amount: 40n },
-        { key: 'c', amount: 0n },
-      ],
-      votes: ballots(3, [], 0, 'b').map((one) => ({ ...one, votedAt: at(DEADLINE, DAY) })),
-    })
-    const first = round({ items, votes: ballots(2, [], 0, 'a') })
-    const facts: BudgetFacts = {
-      lastDay: '2027-12-31',
-      closedOn: null,
-      proposals: [proposal(3, [], { rounds: [first, second] })],
-    }
-    // Nobody votes on the zero line, so three answers to the other one are all answers.
-    expect(evaluateBudget(facts, at(DEADLINE, DAY))).toMatchObject({
-      state: 'approved',
-      limit: 100n,
-    })
-  })
-
-  it('EARS-1035: a withdrawn first round brings nothing into force and the budget is a draft again', () => {
-    const withdrawnAt = at(DURING, DAY)
-    const after = evaluateBudget(wholeBudget({ first: { withdrawnAt } }), at(DEADLINE, 9 * DAY))
+  it('EARS-1021: a vote cancelled with nothing in force makes the budget a draft again', () => {
+    const withdrawnAt = day(2)
+    const after = evaluateBudget(wholeBudget({ round: { withdrawnAt } }), LATER)
     expect(after).toMatchObject({ state: 'draft', limit: null, inForce: [] })
+    expect(after.money).toMatchObject({ inVote: 0n, undistributed: 1_200_000n })
+    expect(after.proposals[0]).toMatchObject({ state: 'withdrawn', overAt: withdrawnAt })
+  })
+
+  it('EARS-1021: an item that passes at the moment of the cancelling counts', () => {
+    const after = evaluateBudget(wholeBudget({ round: { withdrawnAt: endOf(7) } }), LATER)
+    expect(after.limit).toBe(880_000n)
+  })
+
+  it.each(['change', 'limit'] as const)(
+    'EARS-1021: a cancelled %s proposal is «Отозвано»',
+    (kind) => {
+      const one = item(WHOLE_PROPOSAL, version(ballots(5), { amount: null, lineId: null }))
+      const facts = proposal(7, [], { kind, round: round([one], { withdrawnAt: day(3) }) })
+      expect(evaluateProposal(facts, LATER)).toMatchObject({ state: 'withdrawn', open: false })
+    },
+  )
+
+  it('EARS-1021: an administrator may cancel once the usual term has run since the opening', () => {
+    const settings = { ...DEFAULT_APPROVAL_SETTINGS, votingDays: 3 }
+    // Neither the longer term chosen nor a changed amount moves that day.
+    const changed = version([], { version: 2, putAt: day(2), termEndsOn: '2027-03-20' })
+    const facts = proposal(7, [item('content', version([]), changed)], { settings })
+    expect(evaluateProposal(facts, day(4)).usualTermEndsAt).toEqual(endOf(3))
+  })
+
+  it('EARS-1035: a new initial proposal after a cancelled one is the one that is read', () => {
+    const [cancelled] = wholeBudget({ round: { withdrawnAt: day(2) } }).proposals
+    const draft = proposal(0, [], { round: null })
+    const facts = { ...wholeBudget(), proposals: [cancelled, draft] }
+    expect(evaluateBudget(facts, LATER)).toMatchObject({ state: 'draft', money: null })
+    const again = { ...facts, proposals: [cancelled, ...wholeBudget().proposals] }
+    expect(evaluateBudget(again, LATER)).toMatchObject({ state: 'approved', limit: 1_120_000n })
+    expect(evaluateBudget({ ...facts, proposals: [] }, LATER).state).toBe('draft')
+  })
+
+  it('EARS-1035: the end of the period leaves the amounts in force and returns the rest to «Не распределено»', () => {
+    const lastDay = daysAfter('2027-03-01', 12)
+    const facts = wholeBudget({ lastDay })
+    expect(evaluateBudget(facts, at(endOf(12), -MS))).toMatchObject({ state: 'partly_approved' })
+    const after = evaluateBudget(facts, endOf(12))
+    expect(after).toMatchObject({ state: 'closed', limit: 1_000_000n })
+    expect(after.money).toMatchObject({ inVote: 0n, undistributed: 200_000n })
     expect(after.proposals[0]).toMatchObject({
-      state: 'withdrawn',
+      state: 'partly_accepted',
       open: false,
-      overAt: withdrawnAt,
-      awaitsRepeatDecision: false,
+      overAt: endOf(12),
     })
+    expect(evaluateBudget(facts, LATER)).toEqual(after)
   })
 
-  it('EARS-1035: a withdrawal at the moment of the result changes nothing', () => {
-    const facts = wholeBudget({ first: { withdrawnAt: FIRST_RESULT } })
-    expect(evaluateBudget(facts, FIRST_RESULT).limit).toBe(1_000_000n)
-  })
-
-  it('EARS-1035: nothing accepted is «Не утверждён», and a new draft makes it «Черновик»', () => {
-    const failed = proposal(7, ballots(2))
-    const facts: BudgetFacts = { lastDay: '2027-12-31', closedOn: null, proposals: [failed] }
-    expect(evaluateBudget(facts, DEADLINE)).toMatchObject({ state: 'not_approved', limit: null })
-    const again = { ...facts, proposals: [failed, proposal(0, [], { rounds: [] })] }
-    expect(evaluateBudget(again, DEADLINE)).toMatchObject({ state: 'draft', money: null })
-    expect(evaluateBudget({ ...facts, proposals: [] }, DEADLINE).state).toBe('draft')
-  })
-
-  it('EARS-1035: the period ends: the budget closes and an undecided repeat round is over', () => {
-    const facts = wholeBudget({ lastDay: '2027-03-25' })
-    const end = moscowDayEnd('2027-03-25')
-    expect(evaluateBudget(facts, at(end, -MS)).state).toBe('partly_approved')
-    const closed = evaluateBudget(facts, end)
-    expect(closed).toMatchObject({ state: 'closed', limit: 1_000_000n })
-    expect(closed.proposals[0]).toMatchObject({ open: false, overAt: end })
-    expect(closed.money).toMatchObject({ notAgreed: 0n, undistributed: 200_000n })
-  })
-
-  it('EARS-1035: the period ends during the answering stage: not closed until the result, which counts', () => {
-    const facts = wholeBudget({ lastDay: '2027-03-08' })
-    expect(evaluateBudget(facts, at(FIRST_RESULT, -MS)).state).toBe('in_approval')
-    expect(evaluateBudget(facts, FIRST_RESULT)).toMatchObject({
-      state: 'closed',
-      limit: 1_000_000n,
-    })
-  })
-
-  it('EARS-1035: a budget closed without a vote is closed from that Moscow day', () => {
+  it('a budget closed without a vote is closed from that Moscow day', () => {
     const facts: BudgetFacts = { lastDay: '2027-12-31', closedOn: '2027-03-05', proposals: [] }
     expect(evaluateBudget(facts, at(moscowDayEnd('2027-03-04'), -MS)).state).toBe('draft')
     expect(evaluateBudget(facts, moscowDayEnd('2027-03-04')).state).toBe('closed')
   })
 
   it('EARS-1031: a budget with an accepted change is refused, never read with the old amounts', () => {
+    const one = item(WHOLE_PROPOSAL, version(ballots(5), { amount: null, lineId: null }))
+    const change = proposal(7, [one], { kind: 'change', total: null })
     const facts = wholeBudget()
-    const change = proposal(2, [], {
-      kind: 'change',
-      total: null,
-      rounds: [
-        round({
-          items: [{ key: WHOLE_PROPOSAL, amount: null }],
-          votes: ballots(2, [], 0, WHOLE_PROPOSAL),
-        }),
-      ],
+    const both = { ...facts, proposals: [...facts.proposals, change] }
+    expect(evaluateBudget(both, at(endOf(7), -MS)).limit).toBe(24_000n)
+    expect(() => evaluateBudget(both, endOf(7))).toThrow('#772')
+  })
+})
+
+describe('the end of the period (spec 746 §B)', () => {
+  const lastDay = daysAfter('2027-03-01', 7)
+
+  it('EARS-1025: an item whose term ends with the period still passes', () => {
+    const facts = single(7, ballots(5), { lastDay })
+    expectPasses(facts, endOf(7), BY_TERM)
+    expect(evaluateProposal(facts, LATER)).toMatchObject({ state: 'accepted', overAt: endOf(7) })
+  })
+
+  it('EARS-1027: a time to reconsider that ends with the period counts, one that ends later does not', () => {
+    const answeredAt = (moment: Date) =>
+      single(7, ballots(5, [{ replies: replied(moment) }]), { lastDay })
+    expectPasses(answeredAt(at(endOf(7), -2 * DAY)), endOf(7), BY_TERM)
+    const late = evaluateProposal(answeredAt(at(endOf(7), -2 * DAY + MS)), LATER)
+    expect(late).toMatchObject({ state: 'not_accepted', open: false, overAt: endOf(7) })
+    expect(late.items[0]).toMatchObject({
+      status: 'not_accepted',
+      closedAt: endOf(7),
+      passedBy: null,
+      unanswered: 1,
     })
-    expect(() =>
-      evaluateBudget({ ...facts, proposals: [...facts.proposals, change] }, FIRST_RESULT),
-    ).toThrow(/#772/)
+  })
+
+  it('EARS-1025: an act at the end of the period or later is too late', () => {
+    const facts = (votedAt: Date) =>
+      single(7, [...ballots(3), vote(4, 'yes', { votedAt })], { lastDay })
+    expect(evaluateProposal(facts(at(endOf(7), -MS)), LATER).state).toBe('accepted')
+    expect(evaluateProposal(facts(endOf(7)), LATER).state).toBe('not_accepted')
+    expect(evaluateProposal(facts(day(9)), LATER).state).toBe('not_accepted')
+  })
+
+  it('EARS-1021: cancelling after the period changes nothing', () => {
+    const facts = single(7, ballots(3), { lastDay })
+    const cancelled = { ...facts, round: { ...facts.round!, withdrawnAt: day(9) } }
+    expect(evaluateProposal(cancelled, LATER)).toMatchObject({
+      state: 'not_accepted',
+      overAt: endOf(7),
+    })
+  })
+
+  it('EARS-1017: the term closes nothing, so a limit proposal, which has no period, stays open', () => {
+    const one = item(WHOLE_PROPOSAL, version(ballots(3), { amount: null, lineId: null }))
+    const facts = proposal(7, [one], { kind: 'limit', total: null, lastDay: null })
+    expect(evaluateProposal(facts, new Date('2035-01-01T00:00:00Z')).state).toBe('voting')
   })
 })
 
-describe('what a vote would do before it is given (spec 746 §C)', () => {
-  const facts: BudgetFacts = {
-    lastDay: '2027-12-31',
-    closedOn: null,
-    proposals: [proposal(3, [vote(1, 'yes'), vote(2, 'yes')])],
-  }
-  const now = at(DURING, HOUR)
-  const wouldEnd = (answer: VoteFacts['answer'], voterId = 3) =>
-    votesWouldEnd(facts, 1, [{ voterId, item: 'content', answer }], now)
-
-  it('EARS-1029: the last answer ends the round, an objection or a changed answer does not', () => {
-    expect(wouldEnd('yes')).toBe(true)
-    expect(wouldEnd('abstention')).toBe(true)
-    expect(wouldEnd('objection')).toBe(false)
-    expect(wouldEnd('abstention', 1)).toBe(false)
+describe('objections and replies (spec 746 EARS-1027)', () => {
+  it('EARS-1027: the time to reconsider is over after exactly 48 hours', () => {
+    const first = day(9, '10:00')
+    const facts = single(7, ballots(5, [{ replies: replied(first) }]))
+    expect(look(facts, at(first, 48 * HOUR - MS))).toMatchObject({
+      state: 'replied',
+      unanswered: 1,
+      standing: [{ voterId: 6, status: 'replied', reconsiderUntil: at(first, 48 * HOUR) }],
+    })
+    expectPasses(facts, at(first, 48 * HOUR), BY_RECONSIDERING)
+    expect(look(facts, LATER).standing).toMatchObject([{ status: 'answered' }])
   })
 
-  it('EARS-1029: a changed answer ends it where it was the only objection left', () => {
-    const objected: BudgetFacts = {
-      ...facts,
-      proposals: [proposal(2, [vote(1, 'yes'), vote(2, 'objection', { votedAt: now })])],
-    }
-    const change = { voterId: 2, item: 'content', answer: 'yes' as const }
-    // At the very moment of the answer it replaces, the later one still counts.
-    expect(votesWouldEnd(objected, 1, [change], now)).toBe(true)
+  it('EARS-1027: a further reply does not restart the time', () => {
+    const facts = single(7, ballots(5, [{ replies: replied(day(9), day(10, '23:00')) }]))
+    expectPasses(facts, day(11), BY_RECONSIDERING)
   })
 
-  it('EARS-1029: nothing given ends nothing', () => {
-    expect(votesWouldEnd(facts, 1, [], now)).toBe(false)
-  })
-})
-
-describe('a word on an objection that ends the round (spec 746 §C)', () => {
-  const now = at(DEADLINE, HOUR)
-  const wouldEnd = (
-    votes: VoteFacts[],
-    voteId: number,
-    moment = now,
-    kind: 'objection_withdrawn' | 'reply_rejected' = 'objection_withdrawn',
-  ) =>
-    reactionWouldEnd(
-      { lastDay: '2027-12-31', closedOn: null, proposals: [proposal(7, votes)] },
-      1,
-      { voteId, kind },
-      moment,
-    )
-
-  it('EARS-1029: the last objection the answering stage waits for ends it, one of two does not', () => {
-    const one = ballots(5, [{}])
-    expect(wouldEnd(one, one[5]!.id)).toBe(true)
-    const two = ballots(5, [{}, {}])
-    expect(wouldEnd(two, two[5]!.id)).toBe(false)
-  })
-
-  it('EARS-1029: before the deadline it ends only a round everybody has answered', () => {
-    const full = ballots(5, [{}], 1)
-    expect(wouldEnd(full, full[5]!.id, at(DURING, HOUR))).toBe(true)
-    const silent = ballots(5, [{}])
-    expect(wouldEnd(silent, silent[5]!.id, at(DURING, HOUR))).toBe(false)
-  })
-
-  it('EARS-1029: a rejected reply ends it only once the author has no time left to add to it', () => {
-    const replied = ballots(5, [{ replies: [reply(at(DEADLINE, 2 * DAY))] }])
-    const rejectedAt = (moment: Date) => wouldEnd(replied, replied[5]!.id, moment, 'reply_rejected')
-    expect(rejectedAt(at(DEADLINE, 3 * DAY - MS))).toBe(false)
-    expect(rejectedAt(at(DEADLINE, 3 * DAY))).toBe(true)
-  })
-})
-
-describe('when the answering stage has to be over (spec 746 §C)', () => {
-  const now = at(DEADLINE, HOUR)
-  const latest = (objections: VoteOverrides[], moment = now) =>
-    look(proposal(7, ballots(4, objections)), moment).round.latestResultAt
-  // The defaults: three days to reply, two days to react to it.
-  const REPLY_UNTIL = at(DEADLINE, 3 * DAY)
-
-  it('EARS-1028: a reply of the last minute still leaves the objector the time to react', () => {
-    expect(latest([{}])).toEqual(at(REPLY_UNTIL, 2 * DAY))
-  })
-
-  it('EARS-1028: after a reply it is the time to react, or to reply again if that is later', () => {
-    const early = { replies: [reply(at(DEADLINE, MS))] }
-    expect(latest([early])).toEqual(REPLY_UNTIL)
-    const late = { replies: [reply(at(DEADLINE, 2 * DAY))] }
-    expect(latest([late], at(DEADLINE, 2 * DAY + HOUR))).toEqual(at(DEADLINE, 4 * DAY))
-  })
-
-  it('EARS-1028: a rejected reply waits to the end of the time to reply', () => {
-    const refused = {
-      replies: [reply(at(DEADLINE, MS))],
-      reactions: [rejected(at(DEADLINE, 2 * MS))],
-    }
-    expect(latest([refused])).toEqual(REPLY_UNTIL)
-  })
-
-  it('EARS-1028: the latest of the articles counts, and outside that stage there is none', () => {
-    const facts = proposal(7, [
-      ...ballots(4, [{ replies: [reply(at(DEADLINE, MS))] }]),
-      ...ballots(4, [{}], 0, 'experts'),
+  it('EARS-1027: a reworded objection waits for its own reply but keeps the time that runs', () => {
+    const facts = single(7, [
+      ...ballots(5, [{ replies: replied(day(6)) }]),
+      vote(6, 'objection', { votedAt: day(7) }),
     ])
-    const both = {
-      ...facts,
-      rounds: [
-        {
-          ...facts.rounds[0]!,
-          items: [
-            { key: 'content', amount: 60n },
-            { key: 'experts', amount: 40n },
-          ],
-        },
-      ],
-    }
-    expect(look(both, now).round.latestResultAt).toEqual(at(REPLY_UNTIL, 2 * DAY))
-    expect(latest([{}], DURING)).toBeNull()
-    expect(latest([{}], at(DEADLINE, 9 * DAY))).toBeNull()
+    expect(look(facts, day(7)).standing).toMatchObject([
+      { status: 'no_reply', reconsiderUntil: day(8) },
+    ])
+    expectOpen(facts, 'objection')
   })
-})
 
-describe('whose word an objection waits for (spec 746 §C)', () => {
-  type Act = 'reply' | 'reject' | 'lift'
-  const REPLY_UNTIL = at(DEADLINE, 3 * DAY)
-
-  /** Five of seven said yes and one objects; the acts come an hour apart from `start` on. */
-  function played(acts: Act[], now: Date, start = DEADLINE) {
-    const replies: { id: number; repliedAt: Date }[] = []
-    const reactions: (Reaction & { replyId: number | null })[] = []
-    acts.forEach((act, index) => {
-      const moment = at(start, (index + 1) * HOUR)
-      if (act === 'reply') replies.push(reply(moment))
-      else if (act === 'lift') reactions.push({ ...withdrawn(moment), replyId: null })
-      else reactions.push({ ...rejected(moment), replyId: replies.at(-1)!.id })
-    })
-    const { round, item } = look(proposal(7, ballots(5, [{ replies, reactions }])), now)
-    const [standing] = item.standing
-    return {
-      stage: round.stage,
-      accepted: item.accepted,
-      awaits: standing === undefined ? null : awaitedBy(standing, { replies, reactions }),
-    }
-  }
-  const TWICE: Act[] = ['reply', 'reject', 'reply']
-  const REFUSED = { stage: 'finished', accepted: false, awaits: null }
-  const ACCEPTED = { stage: 'finished', accepted: true, awaits: null }
-
-  it.each<[Act[], 'author' | 'objector']>([
-    [[], 'author'],
-    [['reply'], 'objector'],
-    [['reply', 'reply'], 'objector'],
-    [['reply', 'reject'], 'author'],
-    // Example 10: the objection is still «rejected», and the word is the objector's.
-    [TWICE, 'objector'],
-    // The server refuses a second rejection (EARS-1027), so no round comes to these states:
-    // the rows, and those with one below, only complete the pure function.
-    [[...TWICE, 'reject'], 'author'],
-    [[...TWICE, 'reject', 'reply'], 'objector'],
-  ])(
-    'EARS-1027/1028: after %j it is the %s, while votes come in and after them',
-    (acts, awaits) => {
-      const running = { accepted: null, awaits }
-      expect(played(acts, at(DURING, 9 * HOUR), DURING)).toEqual({ ...running, stage: 'voting' })
-      expect(played(acts, at(DEADLINE, 9 * HOUR))).toEqual({ ...running, stage: 'answering' })
+  it.each(['yes', 'yes_with_wish', 'abstention'] as const)(
+    'EARS-1027: an objection raised again after %s gets no second time',
+    (answer) => {
+      const facts = single(7, [
+        ...ballots(5, [{ replies: replied(day(2)) }]),
+        vote(6, answer, { votedAt: day(3) }),
+        vote(6, 'objection', { votedAt: day(5), replies: replied(day(9)) }),
+      ])
+      expectPasses(facts, day(9), byAct('reply'))
     },
   )
 
-  it.each<[string, Act[], Date, object]>([
-    ['no reply', [], REPLY_UNTIL, REFUSED],
-    ['a reply met with silence', ['reply'], at(DEADLINE, HOUR + 2 * DAY), ACCEPTED],
-    ['a rejection and no further reply', ['reply', 'reject'], REPLY_UNTIL, REFUSED],
-    ['a further reply met with silence, example 10', TWICE, REPLY_UNTIL, REFUSED],
-    ['a second rejection', [...TWICE, 'reject'], REPLY_UNTIL, REFUSED],
-  ])('EARS-1028: time runs out after %s', (_, acts, end, result) => {
-    expect(played(acts, at(end, -MS)).stage).toBe('answering')
-    expect(played(acts, end)).toEqual(result)
+  it('EARS-1027: a reply to one objector does not start the time of another', () => {
+    const facts = single(
+      7,
+      ballots(5, [{ replies: replied(day(2)) }, { replies: replied(day(9)) }]),
+    )
+    expectPasses(facts, day(11), BY_RECONSIDERING)
   })
 
-  it('EARS-1027: an objection lifted after the further reply waits for nobody, example 11', () => {
-    expect(played([...TWICE, 'lift'], at(DEADLINE, 9 * HOUR))).toEqual(ACCEPTED)
-    expect(played([...TWICE, 'reject', 'lift'], at(DEADLINE, 9 * HOUR))).toEqual(ACCEPTED)
+  it('EARS-1027: acts on a replaced objection do not touch the one that stands', () => {
+    const facts = single(7, [
+      ...ballots(5, [{ replies: replied(day(2)), liftings: lifted(day(6)) }]),
+      vote(6, 'objection', { votedAt: day(5) }),
+    ])
+    expectOpen(facts, 'objection')
   })
 
-  it('EARS-1027: a rejection of the first reply that came after the second leaves the word to the objector', () => {
-    const standing = {
-      voteId: 1,
-      status: 'rejected' as const,
-      rejectUntil: null,
-      replyUntil: REPLY_UNTIL,
-    }
-    const replies = [{ id: 1 }, { id: 2 }]
-    const reactions = [{ kind: 'reply_rejected' as const, replyId: 1 }]
-    expect(awaitedBy(standing, { replies, reactions })).toBe('objector')
+  it('EARS-1025: during the time to reconsider those who said yes may change their answer', () => {
+    const facts = single(7, [
+      ...ballots(4, [{ replies: replied(day(9)) }]),
+      vote(4, 'abstention', { votedAt: day(10) }),
+    ])
+    expectOpen(facts, 'no_majority')
+  })
+
+  it('EARS-1027: a changed amount gives the objector a new time to reconsider', () => {
+    const second = version(
+      ballots(5, [{ votedAt: day(10), replies: replied(day(11)) }], 0, day(10)),
+      { version: 2, putAt: day(9), termEndsOn: daysAfter('2027-03-01', 12) },
+    )
+    const first = version(ballots(3, [{}, {}, { replies: replied(day(2)) }]))
+    expectPasses(proposal(7, [item('content', first, second)]), day(13), BY_RECONSIDERING)
   })
 })
 
-describe('the refused money of a proposal that is over (spec 746 §D)', () => {
-  it('EARS-1035: with the deadline on the last day it is undistributed at once', () => {
-    const facts = proposal(7, [...ballots(5), ...ballots(3, [], 0, 'experts')], {
-      total: 100n,
-      lastDay: '2027-03-08',
+describe('changed amounts (spec 746 §B)', () => {
+  const changed = (putAt: Date, amount = 80n, votes: VoteFacts[] = []) =>
+    version(votes, {
+      version: 2,
+      amount,
+      putAt,
+      termEndsOn: amount === 0n ? null : daysAfter('2027-03-01', 14),
     })
-    const items = [
-      { key: 'content', amount: 60n },
-      { key: 'experts', amount: 40n },
+
+  it('EARS-1029: a change recorded after the item has passed does not count', () => {
+    for (const putAt of [endOf(7), day(9)]) {
+      const facts = proposal(7, [item('content', version(ballots(5)), changed(putAt))])
+      expectPasses(facts, endOf(7), BY_TERM)
+      expect(look(facts, LATER)).toMatchObject({ version: 1, amount: 100n })
+    }
+  })
+
+  it('EARS-1025: a vote of the moment of the change counts first', () => {
+    const facts = proposal(2, [
+      item('content', version(ballots(2, [], 0, day(5))), changed(day(5))),
+    ])
+    expectPasses(facts, day(5), byAct('vote'))
+  })
+
+  it('EARS-1020: an answer to the earlier amount recorded later counts nowhere', () => {
+    const facts = proposal(2, [
+      item('content', version(ballots(2, [], 0, day(6))), changed(day(5))),
+    ])
+    expect(look(facts, LATER)).toMatchObject({ status: 'open', yes: 0, silent: 2 })
+  })
+
+  it('EARS-1031: before its moment the change is not there yet', () => {
+    const facts = proposal(7, [item('content', version(ballots(3)), changed(day(5)))])
+    expect(look(facts, at(day(5), -MS))).toMatchObject({ version: 1, amount: 100n, yes: 3 })
+    expect(look(facts, day(5))).toMatchObject({ version: 2, amount: 80n, termEndsAt: endOf(14) })
+  })
+
+  it('EARS-1035: an article set to zero is out at once, and the rest makes it «Утверждён»', () => {
+    const facts: BudgetFacts = {
+      lastDay: '2027-12-31',
+      closedOn: null,
+      proposals: [
+        proposal(3, [
+          item('a', version(ballots(3), { amount: 60n })),
+          item('b', version(ballots(1), { amount: 40n }), changed(day(9), 0n)),
+        ]),
+      ],
+    }
+    expect(evaluateBudget(facts, at(day(9), -MS))).toMatchObject({
+      state: 'partly_approved',
+      money: { inVote: 40n, undistributed: 0n },
+    })
+    const after = evaluateBudget(facts, day(9))
+    expect(after).toMatchObject({ state: 'approved', limit: 60n })
+    expect(after.money).toMatchObject({ inVote: 0n, undistributed: 40n })
+    expect(after.proposals[0]).toMatchObject({ state: 'accepted', open: false, overAt: day(9) })
+    expect(after.proposals[0].items[1]).toMatchObject({
+      status: 'removed',
+      state: null,
+      amount: 0n,
+      termEndsAt: null,
+      closedAt: day(9),
+      passedBy: null,
+    })
+  })
+
+  it('EARS-1021: an article set to zero before the cancelling stays «Снята с голосования»', () => {
+    const items = [item('a', version([])), item('b', version([]), changed(day(3), 0n))]
+    const facts = proposal(3, [], { round: round(items, { withdrawnAt: day(4) }) })
+    const result = evaluateProposal(facts, LATER)
+    expect(result.state).toBe('withdrawn')
+    expect(result.items.map(({ status }) => status)).toEqual(['not_accepted', 'removed'])
+  })
+
+  it('EARS-1015: a line opened with zero is no item', () => {
+    const facts = proposal(2, [
+      item('a', version(ballots(2))),
+      item('b', version([], { amount: 0n })),
+    ])
+    expect(evaluateProposal(facts, LATER).items.map(({ key }) => key)).toEqual(['a'])
+  })
+})
+
+describe('the same facts give the same result (spec 746 EARS-1031)', () => {
+  it('EARS-1025: more than half of all voters is ⌊N ÷ 2⌋ + 1', () => {
+    expect([2, 3, 4, 5, 6, 7, 20].map(votesNeeded)).toEqual([2, 2, 3, 3, 4, 4, 11])
+  })
+
+  it('EARS-1031: the term ends with the Moscow day, whatever the zone of the server', () => {
+    expect(moscowDayEnd('2027-03-08').toISOString()).toBe('2027-03-08T21:00:00.000Z')
+  })
+
+  it('EARS-1017: a moment belongs to its Moscow day, and days are counted over month ends', () => {
+    expect(moscowDayOf(new Date('2027-03-08T20:59:59Z'))).toBe('2027-03-08')
+    expect(moscowDayOf(new Date('2027-03-08T21:00:00Z'))).toBe('2027-03-09')
+    expect(daysAfter('2027-02-27', 3)).toBe('2027-03-02')
+  })
+
+  it('EARS-1031: at the very end of the term the item has passed before an act of that moment', () => {
+    const change = (votedAt: Date) => single(7, [...ballots(4), vote(4, 'objection', { votedAt })])
+    expect(look(change(at(TERM, -MS)), LATER)).toMatchObject({ status: 'open', yes: 3 })
+    expectPasses(change(TERM), TERM, BY_TERM)
+    expect(look(change(TERM), LATER)).toMatchObject({ yes: 4, objections: 0 })
+  })
+
+  it('EARS-1031: an objection at the very end of the time to reconsider is too late', () => {
+    const first = day(9)
+    const facts = single(7, [
+      ...ballots(5, [{ replies: replied(first) }]),
+      vote(6, 'objection', { votedAt: at(first, 2 * DAY) }),
+    ])
+    expectPasses(facts, at(first, 2 * DAY), BY_RECONSIDERING)
+  })
+
+  it('EARS-1029: nothing recorded after an item has passed changes it, the others go on', () => {
+    const late = [vote(1, 'objection', { votedAt: day(9) }), vote(7, 'yes', { votedAt: day(9) })]
+    const facts = proposal(7, [
+      item('a', version([...ballots(5), ...late])),
+      item('b', version([...ballots(3), vote(4, 'yes', { votedAt: day(9) })])),
+    ])
+    const [a, b] = evaluateProposal(facts, LATER).items
+    expect(a).toMatchObject({ closedAt: endOf(7), yes: 5, objections: 0, silent: 2 })
+    expect(b).toMatchObject({ closedAt: day(9), yes: 4 })
+  })
+
+  it('EARS-1020: the latest answer counts, in any order of the rows', () => {
+    const votes = [
+      ...ballots(3),
+      vote(4, 'yes', { votedAt: day(3) }),
+      vote(4, 'abstention', { votedAt: day(2) }),
     ]
-    const proposals = [{ ...facts, rounds: [{ ...facts.rounds[0]!, items }] }]
-    const { money } = evaluateBudget({ lastDay: '2027-03-08', closedOn: null, proposals }, DEADLINE)
-    expect(money).toMatchObject({ inForce: 60n, notAgreed: 0n, undistributed: 40n })
+    expect(look(single(7, votes), LATER).yes).toBe(4)
+    expect(look(single(7, [...votes].reverse()), LATER).yes).toBe(4)
+  })
+
+  it('EARS-1031: of two answers of one moment the one recorded last counts', () => {
+    const votes = [vote(1, 'objection'), vote(1, 'yes')]
+    expect(look(single(3, votes), LATER)).toMatchObject({ yes: 1, objections: 0 })
+    expect(look(single(3, [...votes].reverse()), LATER)).toMatchObject({ yes: 1, objections: 0 })
+  })
+
+  it('EARS-1031: a vote, its reply and its lifting of one moment count in that order', () => {
+    const moment = day(3)
+    const objection = { votedAt: moment, replies: replied(moment), liftings: lifted(moment) }
+    const facts = single(3, [...ballots(2), vote(3, 'objection', objection)])
+    expectPasses(facts, moment, byAct('lifting'))
+  })
+
+  it('EARS-1041: only the people on the list count', () => {
+    const facts = single(3, [...ballots(1), vote(8, 'yes'), vote(9, 'objection')])
+    expect(look(facts, LATER)).toMatchObject({ voters: 3, yes: 1, objections: 0, silent: 2 })
+  })
+
+  it('EARS-1026: an item names the answer that counts, a lifted objection as an abstention', () => {
+    const votes = [vote(1, 'yes_with_wish'), vote(2, 'objection', { liftings: lifted(day(2)) })]
+    expect(look(single(4, votes), day(3))).toMatchObject({
+      yes: 1,
+      answers: [
+        { voterId: 1, voteId: votes[0].id, answer: 'yes_with_wish' },
+        { voterId: 2, voteId: votes[1].id, answer: 'abstention' },
+      ],
+    })
+  })
+
+  it('EARS-1048: the time to reconsider comes from the settings the proposal keeps', () => {
+    const settings = { ...DEFAULT_APPROVAL_SETTINGS, reactionDays: 5 }
+    const votes = ballots(5, [{ replies: replied(day(6)) }])
+    expectPasses(single(7, votes, { settings }), day(11), BY_RECONSIDERING)
+    expectPasses(single(7, votes), day(8), BY_RECONSIDERING)
+  })
+
+  it('EARS-1031: a proposal whose vote has not opened yet is a draft', () => {
+    const draft = { state: 'draft', open: false, overAt: null, items: [], roundId: null }
+    expect(evaluateProposal(proposal(0, [], { round: null }), LATER)).toMatchObject(draft)
+    expect(evaluateProposal(single(7, []), at(OPENED, -MS))).toMatchObject(draft)
+  })
+})
+
+describe('what an act would do before it is recorded (spec 746 EARS-1029)', () => {
+  const now = day(3)
+
+  it('EARS-1029: a vote names the articles it would make pass, and only those', () => {
+    const a = version(ballots(6))
+    const b = version(ballots(2, [], 4))
+    const facts = proposal(7, [item('a', a), item('b', b)])
+    const give = (answer: VoteFacts['answer'], when = now) =>
+      itemsPassingWith(
+        facts,
+        [a, b].map(({ lineId }) => ({ act: 'vote', voterId: 7, lineId, answer })),
+        when,
+      )
+    expect(give('yes')).toEqual(['a'])
+    expect(give('abstention')).toEqual(['a'])
+    expect(give('objection')).toEqual([])
+    // «a» has passed by itself then: the act does nothing to it.
+    expect(give('yes', day(9))).toEqual([])
+    expect(itemsPassingWith(facts, [], now)).toEqual([])
+  })
+
+  it('EARS-1029: an answer to an earlier amount makes nothing pass', () => {
+    const first = version(ballots(1))
+    const second = version(ballots(1, [], 0, now), { version: 2, putAt: day(2) })
+    const facts = proposal(2, [item('a', first, second)])
+    const yesTo = ({ lineId }: LineVersionFacts) =>
+      itemsPassingWith(facts, [{ act: 'vote', voterId: 2, lineId, answer: 'yes' }], now)
+    expect(yesTo(first)).toEqual([])
+    expect(yesTo(second)).toEqual(['a'])
+  })
+
+  it('EARS-1029: a lifting passes an item where it was the last objection', () => {
+    const votes = ballots(5, [{}, {}])
+    const lift = (given: VoteFacts[], voteId: number) =>
+      itemsPassingWith(single(7, given), [{ act: 'lift', voteId }], now)
+    expect(lift(votes, votes[6].id)).toEqual([])
+    const one = ballots(6, [{}])
+    expect(lift(one, one[6].id)).toEqual(['content'])
+  })
+
+  it('EARS-1029: a reply passes an item only when the time to reconsider is already over', () => {
+    const first = ballots(5, [{}])
+    const reply = (votes: VoteFacts[], when: Date) =>
+      itemsPassingWith(single(7, votes), [{ act: 'reply', voteId: votes.at(-1)!.id }], when)
+    expect(reply(first, day(9))).toEqual([])
+    const reworded = [
+      ...ballots(5, [{ replies: replied(day(6)) }]),
+      vote(6, 'objection', { votedAt: day(7) }),
+    ]
+    expect(reply(reworded, at(day(8), -MS))).toEqual([])
+    expect(reply(reworded, endOf(7))).toEqual([])
+    expect(reply(reworded, day(9))).toEqual(['content'])
   })
 })

@@ -1,14 +1,14 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { boardOfRound, itemOf, roundOf, voteOf, waiting } from '../helpers/budget-round'
+import { boardOfRound, closed, itemOf, roundOf, voteOf, waiting } from '../helpers/budget-round'
 import { browserParts, GOES_ON, plain, serve, show } from '../helpers/budget-screen'
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }) }))
 
 /**
- * The table of a vote and of its result — spec 746 EARS-1012, 1014, 1018, 1020, 1025 (issue
- * #769). Every name and amount is invented.
+ * The table of a vote and of its result — spec 746 EARS-1012, 1014, 1018, 1020, 1025
+ * (issues #769 and #788). Every name and amount is invented.
  */
 const OBJECTION = voteOf(3, 13, 'objection', {
   comment: 'Уже оплачено',
@@ -107,16 +107,16 @@ describe('what the table says about an article', () => {
   it('a result tells the project amount, the amount in force, the reason and both totals', () => {
     const done = roundOf(
       [
-        { ...CONTENT, open: false, accepted: true, reason: '2 за из 3, возражений нет.' },
-        { ...PLATFORM, open: false, accepted: false, reason: 'Автор не ответил на возражение.' },
+        closed(CONTENT, 'accepted', { reason: '2 за из 3, возражений нет.' }),
+        closed(PLATFORM, 'not_accepted', { reason: 'Голосование отозвано раньше.' }),
       ],
-      { stage: 'finished' },
+      { state: 'partly_accepted', open: false },
     )
     show(boardOfRound(done, { memberId: 11 }))
     expect(plain(row('Контент').textContent)).toContain('Согласована2 за из 3, возражений нет.')
     const platform = plain(row('Платформа').textContent)
     expect(platform).toMatch(/200 000 ₽.*0 ₽/)
-    expect(platform).toContain('Не согласованаАвтор не ответил на возражение.')
+    expect(platform).toContain('Не согласованаГолосование отозвано раньше.')
     const total = screen.getAllByRole('row').at(-1)!
     expect(plain(total.textContent)).toMatch(/^Итого.*620 000 ₽.*420 000 ₽/)
     expect(screen.queryByRole('group', { name: /Ваш ответ/ })).toBeNull()
@@ -124,6 +124,22 @@ describe('what the table says about an article', () => {
 })
 
 describe('the own answer to an article (EARS-1018)', () => {
+  it('EARS-1029: an article in force shows the answer given to it and takes no other', () => {
+    show(boardOfRound(roundOf([closed(CONTENT, 'accepted'), PLATFORM]), VOTER))
+    expect(screen.queryByRole('group', { name: 'Ваш ответ: Контент' })).toBeNull()
+    expect(plain(row('Контент').textContent)).toMatch(/Согласен$/)
+    expect(within(own('Платформа')).getAllByRole('button')).toHaveLength(4)
+  })
+
+  it('EARS-1029: a one-click answer to an article that has just passed is refused in view', async () => {
+    const after = roundOf([CONTENT, closed(PLATFORM, 'accepted')])
+    serve(boardOfRound(after, VOTER), { status: 422, text: 'Статья «Платформа» уже прошла.' })
+    show(boardOfRound(VOTING, VOTER))
+    fireEvent.click(answer('Платформа', 'Согласен'))
+    expect(await screen.findByText('Статья «Платформа» уже прошла.')).toBeTruthy()
+    expect(plain(row('Платформа').textContent)).toMatch(/Вы не ответили$/)
+  })
+
   it('EARS-1018: shows the answer that counts, and there are four to choose from', () => {
     show(boardOfRound(VOTING, VOTER))
     expect(
@@ -154,18 +170,15 @@ describe('the own answer to an article (EARS-1018)', () => {
     await waitFor(() => expect(text()).toContain('Ответ записан: Платформа, воздерживаюсь'))
   })
 
-  it('EARS-1018: an objection asks for its reason, and the round may end under the refusal', async () => {
-    // Meanwhile the time ran out: the answer column stays while there is something typed in it.
-    const over = roundOf(
-      [
-        { ...CONTENT, open: false, accepted: true },
-        { ...PLATFORM, open: false, accepted: false },
-      ],
-      { stage: 'finished' },
-    )
+  it('EARS-1018: an objection asks for its reason, and the vote may end under the refusal', async () => {
+    // Meanwhile the vote was cancelled: the answer column stays while there is something typed in it.
+    const over = roundOf([closed(CONTENT, 'accepted'), closed(PLATFORM, 'not_accepted')], {
+      state: 'partly_accepted',
+      open: false,
+    })
     const sent = serve(boardOfRound(over, { memberId: 11 }), {
       status: 422,
-      text: 'Срок голосования прошёл.',
+      text: 'Голосование отозвано.',
     })
     show(boardOfRound(VOTING, VOTER))
     fireEvent.click(answer('Платформа', 'Возражаю'))
@@ -178,7 +191,7 @@ describe('the own answer to an article (EARS-1018)', () => {
     expect(sent).toEqual([])
     fireEvent.change(field, { target: { value: 'Нет расчёта' } })
     fireEvent.click(screen.getByRole('button', { name: 'Возразить' }))
-    await screen.findByText('Срок голосования прошёл.')
+    await screen.findByText('Голосование отозвано.')
     expect(text()).toContain('Вступило в силу')
     expect(field.isConnected).toBe(true)
     expect(field.value).toBe('Нет расчёта')
@@ -252,14 +265,12 @@ describe('the own answer to an article (EARS-1018)', () => {
     expect(plain(row('Контент').textContent)).not.toContain('Статья в архиве.')
   })
 
-  it('EARS-1018: a one-click answer refused because the round is over is told though its column is gone', async () => {
-    const over = roundOf(
-      [
-        { ...CONTENT, open: false },
-        { ...PLATFORM, open: false },
-      ],
-      { stage: 'withdrawn' },
-    )
+  it('EARS-1018: a one-click answer refused because the vote is over is told though its column is gone', async () => {
+    const over = roundOf([closed(CONTENT, 'not_accepted'), closed(PLATFORM, 'not_accepted')], {
+      state: 'withdrawn',
+      open: false,
+      withdrawnAt: '2027-01-04T09:00:00.000Z',
+    })
     serve(boardOfRound(over, { memberId: 11 }), { status: 422, text: 'Голосование уже отозвано.' })
     show(boardOfRound(VOTING, VOTER))
     fireEvent.click(answer('Платформа', 'Согласен'))
@@ -270,8 +281,8 @@ describe('the own answer to an article (EARS-1018)', () => {
   it('EARS-1027: a lifted objection is no pressed answer, and the row says what it counts as', () => {
     const lifted = voteOf(6, 11, 'objection', {
       comment: 'Дорого',
-      reactions: [{ id: 1, kind: 'objection_withdrawn', reactedAt: '2027-01-03T08:00:00.000Z' }],
-    } as never)
+      lifting: { id: 1, liftedAt: '2027-01-03T08:00:00.000Z' },
+    })
     show(boardOfRound(roundOf([{ ...PLATFORM, votes: [lifted] }]), VOTER))
     expect(pressed('Платформа')).toEqual([])
     expect(plain(own('Платформа').parentElement!.textContent)).toContain('Возражение снято')

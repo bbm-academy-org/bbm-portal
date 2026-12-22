@@ -159,6 +159,8 @@ describe('the finance module lives inside its boundary (EARS-323)', () => {
       '0023_finance_participation.sql',
       // Proposals, rounds, votes and the settings of the vote (spec 746, #765).
       '0024_finance_budget_approval.sql',
+      // One open vote instead of rounds (spec 746, #788): lines as versions with their own terms.
+      '0025_finance_budget_open_vote.sql',
     ])
 
     for (const file of walk(join(REPO_ROOT, 'src/lib/finance'))) {

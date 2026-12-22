@@ -39,6 +39,7 @@ const DRAFT = (
     needed: 2,
     settings: SETTINGS,
     deadline: { earliest: '2027-01-06', offered: '2027-01-12', latest: '2027-03-31' },
+    lateTerm: null,
     obstacles: [],
     ...rest,
   },
@@ -119,7 +120,7 @@ describe('opening the vote', () => {
   const open = async (day?: string) => {
     fireEvent.click(button('Открыть голосование'))
     const sheet = await screen.findByRole('dialog')
-    const field = within(sheet).getByLabelText<HTMLInputElement>('Последний день голосования')
+    const field = within(sheet).getByLabelText<HTMLInputElement>('Последний день срока')
     if (day !== undefined) fireEvent.change(field, { target: { value: day } })
     return {
       sheet,
@@ -137,8 +138,10 @@ describe('opening the vote', () => {
     expect(plain(sheet.textContent)).toContain('нужно 2 из 3')
     // EARS-1021: what can be undone is told with what cannot be done after it (until #770).
     expect(plain(sheet.textContent)).toContain(
-      'До итога голосование можно отозвать, но открыть по этому бюджету новое голосование после этого пока нельзя.',
+      'Пока голосование идёт, его можно отозвать, но открыть по этому бюджету новое голосование после этого пока нельзя.',
     )
+    // EARS-1017: the term closes nothing.
+    expect(plain(sheet.textContent)).toContain('голосование по ней продолжится')
     submit()
     await screen.findByText('Бюджет на согласовании')
     expect(sent).toEqual([

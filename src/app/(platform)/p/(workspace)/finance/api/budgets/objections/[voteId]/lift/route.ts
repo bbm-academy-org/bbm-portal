@@ -2,7 +2,7 @@ import { liftObjection } from '@/lib/finance'
 
 import { asRound, bodyOf, budgetCall, OBJECTION_MISSING } from '../../../budget-utils'
 
-/** `POST /p/finance/api/budgets/objections/<voteId>/lift` — `{ endingAccepted? }`: «Снимаю возражение», by the objector (EARS-1027). */
+/** `POST /p/finance/api/budgets/objections/<voteId>/lift` — `{ passAccepted? }`: «Снимаю возражение», by the objector (EARS-1027). */
 export async function POST(
   request: Request,
   { params }: { params: Promise<{ voteId: string }> },

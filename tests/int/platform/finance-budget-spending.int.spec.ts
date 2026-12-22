@@ -114,8 +114,7 @@ async function acceptWhole(budgetId: number, categoryId: number, amount: bigint)
       .set({
         totalAmount: amount,
         votingDays: 7,
-        minVotingDays: 1,
-        replyDays: 3,
+        minVotingDays: 2,
         reactionDays: 2,
         minVoters: 2,
       })
@@ -125,7 +124,6 @@ async function acceptWhole(budgetId: number, categoryId: number, amount: bigint)
       .insert(financeBudgetRound)
       .values({
         proposalId: proposal.id,
-        roundNumber: 1,
         versionNumber: 1,
         openedAt: at('2026-12-01'),
         deadlineOn: '2026-12-08',
@@ -142,6 +140,9 @@ async function acceptWhole(budgetId: number, categoryId: number, amount: bigint)
         categoryId,
         articleName: 'Реклама',
         amount,
+        versionNumber: round.versionNumber,
+        putAt: round.openedAt,
+        termEndsOn: round.deadlineOn,
       })
       .returning()
     const list = await tx

@@ -63,6 +63,8 @@ export const AUDIT_COLUMN_EXCLUSIONS = {
     'free text that may carry personal details — the journal says only that it changed (spec 746)',
   'finance_budget_line.note':
     'free text that may carry personal details — the journal says only that it changed (spec 746)',
+  'finance_budget_line.change_reason':
+    'free text that may carry personal details — the journal says only that it changed (spec 746)',
   'finance_budget_vote.comment':
     'free text that may carry personal details — the journal says only that it changed (spec 746)',
   'finance_budget_reply.body':
@@ -293,6 +295,10 @@ const DOMAIN_VALUE_WHITELIST = {
     'article_name',
     'amount',
     'amount_before',
+    // An amount changed inside the vote is a new row (migration `0025`).
+    'version_number',
+    'put_at',
+    'term_ends_on',
   ],
   finance_budget_move: [
     'id',

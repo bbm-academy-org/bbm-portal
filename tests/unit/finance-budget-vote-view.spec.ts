@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  awaitedOf,
   daysLeftText,
   initialsOf,
   momentText,
@@ -12,6 +13,8 @@ import {
   standingOf,
   sumsByStanding,
   threadsOf,
+  turnsOf,
+  unansweredBy,
   voterMarks,
   wishesOf,
 } from '@/app/(platform)/p/(workspace)/finance/budgets/vote-view'
@@ -26,25 +29,34 @@ import {
   waiting,
 } from '../helpers/budget-round'
 
-/** The words and colours of a vote — spec 746 §B, §C (issue #769). Invented names and amounts. */
+/** The words and colours of a vote — spec 746 §B, §C (issues #769 and #788). Invented names and amounts. */
 describe('the state of an article (EARS-1014, 1035)', () => {
   it.each([
     ['majority', 'Большинство есть', 'pos'],
     ['replied', 'Автор ответил', 'warn'],
     ['objection', 'Есть возражение', 'neg'],
     ['no_majority', 'Нет большинства', 'quiet'],
-  ] as const)('EARS-1014: while a round runs «%s» reads «%s»', (state, word, tone) => {
-    expect(standingOf(itemOf(1, 'Монтаж', '100', { state }), 'voting')).toMatchObject({
-      word,
-      tone,
-    })
+  ] as const)('EARS-1014: while an article is open «%s» reads «%s»', (state, word, tone) => {
+    expect(standingOf(itemOf(1, 'Монтаж', '100', { state }))).toMatchObject({ word, tone })
   })
 
-  it('EARS-1035: after the result only what the server accepted counts', () => {
-    const accepted = itemOf(1, 'Монтаж', '100', { state: 'objection', accepted: true })
-    expect(standingOf(accepted, 'finished').word).toBe('Согласована')
-    expect(standingOf({ ...accepted, accepted: false }, 'finished').word).toBe('Не согласована')
-    expect(standingOf({ ...accepted, accepted: null }, 'withdrawn').word).toBe('Без итога')
+  it.each([
+    ['accepted', 'Согласована', 'pos'],
+    ['not_accepted', 'Не согласована', 'neg'],
+    ['removed', 'Снята с голосования', 'quiet'],
+  ] as const)('EARS-1035: a closed article that is «%s» reads «%s»', (status, word, tone) => {
+    expect(standingOf({ status, state: null })).toMatchObject({ word, tone })
+  })
+
+  it('EARS-1014: what is in force is told beside what is still open', () => {
+    const round = roundOf([
+      itemOf(1, 'Монтаж', '100', { status: 'accepted', state: null }),
+      itemOf(2, 'Эксперты', '250', { state: 'majority' }),
+    ])
+    expect(sumsByStanding(round).map(({ legend, amount }) => [legend, amount])).toEqual([
+      ['Согласовано, в силе', 100n],
+      ['Большинство есть', 250n],
+    ])
   })
 
   it('EARS-1014: the sums are told per state, and an empty state is left out', () => {
@@ -81,14 +93,7 @@ describe('named answers (EARS-1020)', () => {
         voteOf(2, 11, 'yes'),
         voteOf(3, 12, 'objection', {
           comment: 'Рано',
-          reactions: [
-            {
-              id: 1,
-              kind: 'objection_withdrawn',
-              replyId: null,
-              reactedAt: '2027-01-02T09:00:00Z',
-            },
-          ],
+          lifting: { id: 1, liftedAt: '2027-01-02T09:00:00Z' },
         }),
       ],
     })
@@ -107,7 +112,7 @@ describe('named answers (EARS-1020)', () => {
 describe('what was said (EARS-1020, 1027)', () => {
   const objection = voteOf(4, 11, 'objection', {
     comment: 'Дорого',
-    objection: waiting('rejected', 'objector'),
+    objection: waiting('replied', 'Вы можете подумать над ответом'),
     replies: [
       {
         id: 1,
@@ -122,11 +127,16 @@ describe('what was said (EARS-1020, 1027)', () => {
         repliedAt: '2027-01-04T09:00:00Z',
       },
     ],
-    reactions: [{ id: 7, kind: 'reply_rejected', replyId: 1, reactedAt: '2027-01-03T09:00:00Z' }],
   })
 
-  it('EARS-1027: replies and reactions stand in the order they were made', () => {
-    expect(saidAfter(objection).map(({ kind }) => kind)).toEqual(['reply', 'reject', 'reply'])
+  it('EARS-1027: the replies and the lifting stand in the order they were made', () => {
+    const lifting = { id: 7, liftedAt: '2027-01-03T09:00:00Z' }
+    expect(saidAfter(objection).map(({ kind }) => kind)).toEqual(['reply', 'reply'])
+    expect(saidAfter({ ...objection, lifting }).map(({ kind }) => kind)).toEqual([
+      'reply',
+      'lift',
+      'reply',
+    ])
   })
 
   it('EARS-1020: objections, wishes and replaced answers are told apart', () => {
@@ -151,13 +161,54 @@ describe('what was said (EARS-1020, 1027)', () => {
   })
 })
 
+describe('whose word it is (EARS-1027, 1029)', () => {
+  const later = { ...waiting('replied'), reconsiderUntil: '2027-01-07T15:00:00.000Z' }
+  const round = roundOf([
+    itemOf(1, 'Монтаж', '100', { votes: [voteOf(1, 11, 'objection', { objection: later })] }),
+    itemOf(2, 'Эксперты', '100', {
+      votes: [
+        voteOf(2, 11, 'objection', { objection: waiting('replied') }),
+        voteOf(3, 12, 'objection', { objection: waiting('no_reply') }),
+      ],
+    }),
+    itemOf(3, 'Свет', '100', {
+      votes: [voteOf(4, 11, 'objection', { objection: waiting('answered') })],
+    }),
+    itemOf(4, 'Звук', '100', {
+      status: 'not_accepted',
+      state: null,
+      votes: [voteOf(5, 12, 'objection', { objection: waiting('no_reply') })],
+    }),
+  ])
+  const ids = (threads: { vote: { id: number } }[]) => threads.map(({ vote }) => vote.id)
+
+  it('EARS-1027: an answered objection and a closed article wait for nobody', () => {
+    const names = (items: { articleName: string }[]) => items.map(({ articleName }) => articleName)
+    const { author, objector } = awaitedOf(round)
+    expect(names(author)).toEqual(['Эксперты'])
+    expect(names(objector)).toEqual(['Монтаж', 'Эксперты'])
+  })
+
+  it('EARS-1027: the objector reads first the reply whose time runs out first', () => {
+    const { reply, read } = turnsOf(round, { ...NO_RIGHTS, lift: [1, 2, 4] })
+    expect(ids(reply)).toEqual([])
+    expect(ids(read)).toEqual([2, 1])
+    expect(ids(turnsOf(round, { ...NO_RIGHTS, reply: [1, 2, 3, 4] }).reply)).toEqual([3])
+  })
+
+  it('EARS-1019: only the open articles count as not answered', () => {
+    expect(unansweredBy(round, 11)).toBe(0)
+    expect(unansweredBy(round, 12)).toBe(2)
+  })
+})
+
 describe('days, roles and settings (EARS-1017, 1041, 1048)', () => {
   it.each([
     ['2027-01-10T20:59:00Z', 'Осталось 2 дня'],
     ['2027-01-10T21:00:00Z', 'Остался 1 день'],
     ['2027-01-12T10:00:00Z', 'Сегодня последний день'],
-    ['2027-01-12T21:00:00Z', 'Срок прошёл'],
-  ])('EARS-1017: at %s a vote to the end of 12 January says «%s»', (asOf, text) => {
+    ['2027-01-12T21:00:00Z', null],
+  ])('EARS-1017: at %s a term to the end of 12 January says «%s»', (asOf, text) => {
     expect(daysLeftText(asOf, '2027-01-12')).toBe(text)
   })
 
@@ -175,9 +226,9 @@ describe('days, roles and settings (EARS-1017, 1041, 1048)', () => {
   })
 
   it('EARS-1048: a time the proposal keeps is marked where the settings differ today', () => {
-    const lines = settingLines(SETTINGS, { ...SETTINGS, replyDays: 4 }, ['replyDays'])
-    expect(lines.find(({ name }) => name === 'replyDays')).toMatchObject({
-      value: '3 дня',
+    const lines = settingLines(SETTINGS, { ...SETTINGS, reactionDays: 4 }, ['reactionDays'])
+    expect(lines.find(({ name }) => name === 'reactionDays')).toMatchObject({
+      value: '2 дня',
       today: '4 дня',
     })
     expect(lines.filter(({ today }) => today !== null)).toHaveLength(1)

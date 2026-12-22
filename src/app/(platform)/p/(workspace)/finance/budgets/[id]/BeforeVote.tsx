@@ -49,7 +49,7 @@ export function BeforeVote({
           )}
           {deadline !== null && (
             <Step done>
-              Голосование до {dayText(deadline.offered)}. День можно изменить при открытии.
+              Срок голосования до {dayText(deadline.offered)}. День можно изменить при открытии.
             </Step>
           )}
         </ul>

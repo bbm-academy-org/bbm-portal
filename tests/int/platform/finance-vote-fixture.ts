@@ -24,14 +24,14 @@ import { financeApprovalSettings } from '@/lib/platform/db/schema/finance/financ
 import { ADMIN, APPROVER, fixtureWrite, seedMember, truncateFinanceTables } from './finance-helpers'
 
 /**
- * A vote to play through — spec 746 (issues #768 and #769). Invented people, articles
+ * A vote to play through — spec 746 (issues #768, #769 and #788). Invented people, articles
  * and figures.
  *
- * Only `Date` is replaced, so the clock stands where a test puts it: the round opens
+ * Only `Date` is replaced, so the clock stands where a test puts it: the vote opens
  * on 1 March 2027 at noon in Moscow. A vote and a reply move it a minute on first.
  */
 export const OPENED = new Date('2027-03-01T09:00:00Z')
-/** The end of 8 March in Moscow: seven days ahead of the opening. */
+/** The end of the term, 8 March in Moscow: seven days ahead of the opening. */
 export const DEADLINE = new Date('2027-03-08T21:00:00Z')
 export const MINUTE = 60_000
 export const HOUR = 60 * MINUTE
@@ -154,12 +154,15 @@ export type Given = {
 export const YES: Given = { answer: 'yes' }
 export const objection = (comment: string): Given => ({ answer: 'objection', comment })
 
+/** The articles whoever acts has been told about and agrees to: here all of them (EARS-1029). */
+export const everyLine = (round: BudgetRoundView) => round.items.map(({ lineId }) => lineId)
+
 /** The answers of one person to the items, in the order of the items. */
 export function vote(actor: FinanceActor, round: BudgetRoundView, ...given: Given[]) {
   tick()
   return castBudgetVotes(actor, round.id, {
     answers: given.map((one, index) => ({ lineId: round.items[index].lineId, ...one })),
-    endingAccepted: true,
+    passAccepted: everyLine(round),
   })
 }
 
@@ -178,7 +181,10 @@ export async function objected() {
 /** A written reply to Anna's objection. */
 export function reply(round: BudgetRoundView, body = 'обоснование', actor = AUTHOR) {
   tick()
-  return replyToObjection(actor, answerOf(round, 'anna').id, body)
+  return replyToObjection(actor, answerOf(round, 'anna').id, {
+    body,
+    passAccepted: everyLine(round),
+  })
 }
 
 export async function refusalOf(promise: Promise<unknown>): Promise<Error> {

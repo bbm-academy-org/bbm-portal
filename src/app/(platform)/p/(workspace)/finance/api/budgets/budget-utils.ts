@@ -22,10 +22,10 @@ export const budgetNotFound = () => textResponse(404, BUDGET_MISSING)
 /**
  * The refusals of the module in its own words. A 409 is one the person can settle on the
  * spot, and no address has two of them: on a draft it is a newer version, so what was typed
- * is kept and a reload offered (spec 746 EARS-1011); on votes it is an answer, or a word
- * on an objection, that would end the round, so it is sent again once confirmed (EARS-1029).
+ * is kept and a reload offered (spec 746 EARS-1011); on votes it is an answer, a reply
+ * or a lifted objection that would make an article pass, so it is sent again once confirmed (EARS-1029).
  */
-const CONFLICTS = ['FinanceStaleDraftRefusal', 'FinanceRoundEndingRefusal']
+const CONFLICTS = ['FinanceStaleDraftRefusal', 'FinancePassRefusal']
 
 export function budgetApiError(cause: unknown): Response {
   if (cause instanceof Error && CONFLICTS.includes(cause.name)) {
@@ -52,7 +52,7 @@ export async function budgetCall<T>(
   }
 }
 
-/** The answer of every act on a round. */
+/** The answer of every act on a vote. */
 export const asRound = async (round: Promise<BudgetRoundView>) => ({ round: await round })
 
 /** The body as sent; the module refuses in words whatever is not in it. */
@@ -63,4 +63,3 @@ export async function bodyOf(request: Request): Promise<Record<string, unknown>>
 
 export const ROUND_MISSING = 'Голосование не найдено.'
 export const OBJECTION_MISSING = 'Возражение не найдено.'
-export const REPLY_MISSING = 'Ответ автора не найден.'

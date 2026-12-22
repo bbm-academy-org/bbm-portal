@@ -82,7 +82,6 @@ export const STATE_WORDS: Record<BudgetRow['state'], string> = {
   in_approval: 'На согласовании',
   approved: 'Утверждён',
   partly_approved: 'Утверждён частично',
-  not_approved: 'Не утверждён',
   closed: 'Закрыт',
 }
 

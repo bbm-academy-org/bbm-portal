@@ -638,7 +638,7 @@ describe('what the vote asks (spec 748 §E)', () => {
     expect(voters[3].roles.map((role) => role.projectName)).toEqual(['Проект X'])
   })
 
-  // The half an open vote owns — the stored list, also in a repeat round — is #747's.
+  // The half an open vote owns — the stored list, which no later change of a role alters — is #747's.
   it('EARS-1134: the question runs inside the transaction that opens the vote', async () => {
     await change([add('anna', 'author', '2027-01-01')])
     const seen = await platformTransaction(FIXTURE_AUDIT_CTX, async (tx) => {

@@ -4,14 +4,20 @@
  *
  * `finance_budget_proposal` is a proposal: an `initial` one sets a whole voted
  * budget, a `change` alters one in force, a `limit` sets the overall limit and so
- * sits on the root project instead of a budget. It has rounds
- * (`finance_budget_round`), and each round votes on its own frozen version.
+ * sits on the root project instead of a budget. It has one vote
+ * (`finance_budget_round`), open until everything in it is decided or it is
+ * cancelled. An amount changed inside the vote is a new row of
+ * `finance_budget_line` with its own version, moment and term (EARS-1022); an
+ * answer points to the row it was given to, so it never counts for a later amount.
+ *
+ * `reply_days`, `round_number`, `given_up_at` and the reaction `reply_rejected`
+ * belong to the earlier rules: neither read nor written, dropped by #791.
  *
  * NO RESULT IS STORED in any of these tables: it is computed from them by
  * `src/lib/finance/approval` (EARS-1031). For the same reason every moment the
- * rules read (`opened_at`, `voted_at`, `replied_at`, `reacted_at`,
- * `withdrawn_at`, `given_up_at`) has a column of its own without a default: the
- * writer takes it after its lock. `created_at` is the start of the transaction,
+ * rules read (`opened_at`, `put_at`, `voted_at`, `replied_at`, `reacted_at`,
+ * `withdrawn_at`) has a column of its own without a default: the writer takes it
+ * after its lock. `created_at` is the start of the transaction,
  * which can be earlier.
  *
  * Votes, replies and reactions are only ever added. The last vote counts
@@ -33,6 +39,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
 } from 'drizzle-orm/pg-core'
 
 import { core } from '../core'
@@ -50,7 +57,7 @@ export type FinanceProposalKind = (typeof FINANCE_PROPOSAL_KINDS)[number]
 export const FINANCE_VOTE_ANSWERS = ['yes', 'yes_with_wish', 'objection', 'abstention'] as const
 export type FinanceVoteAnswer = (typeof FINANCE_VOTE_ANSWERS)[number]
 
-/** «Ответ не снимает возражение», «Снимаю возражение» (EARS-1027, 1028). */
+/** «Снимаю возражение» (EARS-1027); `reply_rejected` is of the earlier rules (#791). */
 export const FINANCE_REACTION_KINDS = ['reply_rejected', 'objection_withdrawn'] as const
 export type FinanceReactionKind = (typeof FINANCE_REACTION_KINDS)[number]
 
@@ -87,9 +94,10 @@ export const financeBudgetProposal = core.table(
     /** Limit, only where none is in force: the currency and the first day (EARS-1054). */
     currency: text('currency').references(() => financeCurrency.code),
     startsOn: date('starts_on', { mode: 'string' }),
-    /** The five settings, copied when the first round opens (EARS-1048). */
+    /** The four settings, copied when the vote opens (EARS-1048). */
     votingDays: integer('voting_days'),
     minVotingDays: integer('min_voting_days'),
+    /** Of the earlier rules: neither read nor written (#791). */
     replyDays: integer('reply_days'),
     reactionDays: integer('reaction_days'),
     minVoters: integer('min_voters'),
@@ -122,12 +130,12 @@ export const financeBudgetProposal = core.table(
     ),
     check(
       'finance_budget_proposal_settings_whole',
-      sql`num_nonnulls(${table.votingDays}, ${table.minVotingDays}, ${table.replyDays}, ${table.reactionDays}, ${table.minVoters}) in (0, 5)`,
+      sql`num_nonnulls(${table.votingDays}, ${table.minVotingDays}, ${table.reactionDays}, ${table.minVoters}) in (0, 4)`,
     ),
   ],
 )
 
-/** One vote on one frozen version (EARS-1016). */
+/** The vote of a proposal, one for each, opened on a frozen version (EARS-1016). */
 export const financeBudgetRound = core.table(
   'finance_budget_round',
   {
@@ -135,24 +143,29 @@ export const financeBudgetRound = core.table(
     proposalId: integer('proposal_id')
       .notNull()
       .references(() => financeBudgetProposal.id, { onDelete: 'restrict' }),
-    /** 1, or 2 for the repeat round. */
-    roundNumber: integer('round_number').notNull(),
-    /** The budget's, or the overall limit's, next version. */
+    /** Of the earlier rules: neither read nor written (#791). */
+    roundNumber: integer('round_number'),
+    /** The version it opened with: the budget's, or the overall limit's, next one. */
     versionNumber: integer('version_number').notNull(),
     openedAt: timestamp('opened_at', { withTimezone: true }).notNull(),
-    /** The round runs to the END of this Moscow calendar day (EARS-1017). */
+    /** The term chosen on opening runs to the END of this Moscow calendar day (EARS-1017). */
     deadlineOn: date('deadline_on', { mode: 'string' }).notNull(),
     /** The node and the period as voted; null for a limit proposal. */
     projectId: integer('project_id').references(() => financeProject.id, { onDelete: 'restrict' }),
     startsOn: date('starts_on', { mode: 'string' }),
     endsOn: date('ends_on', { mode: 'string' }),
+    /** The moment the vote was cancelled (EARS-1021). */
     withdrawnAt: timestamp('withdrawn_at', { withTimezone: true }),
-    /** «Повторного раунда не будет», on the first round (EARS-1030). */
+    /** Of the earlier rules: neither read nor written (#791). */
     givenUpAt: timestamp('given_up_at', { withTimezone: true }),
     ...auditColumns(),
   },
   (table) => [
     unique('finance_budget_round_one_per_number').on(table.proposalId, table.roundNumber),
+    // Without a number the key above holds nothing, and a proposal has one vote.
+    uniqueIndex('finance_budget_round_one_per_proposal')
+      .on(table.proposalId)
+      .where(sql`${table.roundNumber} is null`),
     unique('finance_budget_round_id_proposal').on(table.id, table.proposalId),
     check('finance_budget_round_number_allowed', sql`${table.roundNumber} in (1, 2)`),
     check('finance_budget_round_version_positive', sql`${table.versionNumber} > 0`),
@@ -168,7 +181,10 @@ export const financeBudgetRound = core.table(
   ],
 )
 
-/** An article, or «Резерв», and its amount: in a draft, or frozen in a round's version. */
+/**
+ * An article, or «Резерв», and its amount: in a draft, or frozen in a version. The latest
+ * version of an article is the one voted on (EARS-1022).
+ */
 export const financeBudgetLine = core.table(
   'finance_budget_line',
   {
@@ -182,7 +198,15 @@ export const financeBudgetLine = core.table(
     categoryId: integer('category_id').references(() => financeCategory.id, {
       onDelete: 'restrict',
     }),
-    /** The name as it read when the round opened (EARS-1016). */
+    /** The budget's version that put this amount to the vote; null in a draft. */
+    versionNumber: integer('version_number'),
+    /** The moment this amount was put to the vote; null in a draft. */
+    putAt: timestamp('put_at', { withTimezone: true }),
+    /** Its own term, to the END of this Moscow day; null in a draft and for zero (EARS-1022). */
+    termEndsOn: date('term_ends_on', { mode: 'string' }),
+    /** Why the author changed the amount inside the vote. */
+    changeReason: text('change_reason'),
+    /** The name as it read when the vote opened (EARS-1016). */
     articleName: text('article_name'),
     amount: bigint('amount', { mode: 'bigint' }).notNull(),
     /** What it was before this version, where there was something. */
@@ -198,11 +222,22 @@ export const financeBudgetLine = core.table(
       foreignColumns: [financeBudgetRound.id, financeBudgetRound.proposalId],
     }).onDelete('restrict'),
     unique('finance_budget_line_one_per_article')
-      .on(table.proposalId, table.roundId, table.categoryId)
+      .on(table.proposalId, table.roundId, table.categoryId, table.versionNumber)
       .nullsNotDistinct(),
     unique('finance_budget_line_id_round').on(table.id, table.roundId),
     check('finance_budget_line_amount_not_negative', sql`${table.amount} >= 0`),
     check('finance_budget_line_before_not_negative', sql`${table.amountBefore} >= 0`),
+    check('finance_budget_line_version_positive', sql`${table.versionNumber} > 0`),
+    // A frozen line without a version is allowed for one release only: the code before
+    // migration 0025 writes such lines, and a rollback may bring it back (#791).
+    check(
+      'finance_budget_line_version_whole',
+      sql`num_nonnulls(${table.versionNumber}, ${table.putAt}) in (0, 2) and (${table.versionNumber} is null or ${table.roundId} is not null) and (${table.termEndsOn} is not null) = (${table.versionNumber} is not null and ${table.amount} > 0)`,
+    ),
+    check(
+      'finance_budget_line_change_reason_present',
+      sql`${table.changeReason} is null or (${table.versionNumber} is not null and length(btrim(${table.changeReason})) > 0)`,
+    ),
     check(
       'finance_budget_line_frozen_name',
       sql`${table.roundId} is null or (${table.articleName} is not null and length(btrim(${table.articleName})) > 0)`,
@@ -246,7 +281,7 @@ export const financeBudgetMove = core.table(
   ],
 )
 
-/** The voter list, taken when the first round opens and never changed (EARS-1041). */
+/** The voter list, taken when the vote opens and never changed (EARS-1041). */
 export const financeBudgetVoter = core.table(
   'finance_budget_voter',
   {
@@ -321,7 +356,7 @@ export const financeBudgetReply = core.table(
   ],
 )
 
-/** The objector's own act on their objection (EARS-1027, 1028). */
+/** The objector's own act on their objection (EARS-1027). */
 export const financeBudgetReaction = core.table(
   'finance_budget_reaction',
   {
@@ -354,3 +389,4 @@ export const financeBudgetReaction = core.table(
 
 export type FinanceBudgetProposalRow = typeof financeBudgetProposal.$inferSelect
 export type FinanceBudgetRoundRow = typeof financeBudgetRound.$inferSelect
+export type FinanceBudgetLineRow = typeof financeBudgetLine.$inferSelect

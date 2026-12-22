@@ -24,10 +24,12 @@ updated: 2026-12-22
   epic #115.
 
 - **Owner's go: given, Anton, 2026-12-22**, in chat, on the rules as they stand here, with a
-  shortest term of two days; recorded on PR #787. Only the longest term of 60 days
-  (EARS-1017) was added after it. The first go, of 2026-12-15, was on an earlier
-  version of this spec and on spec 748 together, with one added requirement, that the numbers
-  are settings (EARS-1047, 1048), recorded on #746. On 2026-12-21 he replaced the repeat round
+  shortest term of two days; recorded on PR #787. Three things
+  were added after it, all `agent-proposed`: the longest term of 60 days (EARS-1017), an article
+  set to zero being free for a change proposal (EARS-1022 item 5, 1037), and the warning about
+  the end of the period also on a changed amount (EARS-1023 item 3). The first go, of
+  2026-12-15, was on an earlier version of this spec and on spec 748 together, with one added
+  requirement, that the numbers are settings (EARS-1047, 1048), recorded on #746. On 2026-12-21 he replaced the repeat round
   by one open vote (recorded on #770). His words and what he was shown: «One open vote»,
   «The go on the open vote» and «The go» below.
 - **Product source:** `docs/product/finance/746-product.md` US-1…US-17.
@@ -452,7 +454,9 @@ unnecessary. Not taken: share-weighted votes, tolerance thresholds, silence as c
   settings (EARS-1047). The 60 days are a fixed number, equal to the top of the range of the
   default term, and hold for every kind of proposal, so also for a limit proposal, which has no
   period: a silent voter can hold back an item with a majority until the term is over, and no
-  longer (`agent-proposed`). WHERE the
+  longer. The owner asked on 2026-12-15 for the numbers to be configurable; this one is not,
+  because like the ranges of EARS-1047 it bounds what may be chosen and is no value of the vote
+  (`agent-proposed`). WHERE the
   voting term would end after the period's last day, that day is offered instead. The author
   chooses the term on opening. It is not moved afterwards: nobody loses a vote when it is
   over, so there is nothing to prolong (`agent-proposed`).
@@ -582,8 +586,7 @@ unnecessary. Not taken: share-weighted votes, tolerance thresholds, silence as c
   by an answer, the objector by «Снимаю возражение», the author by a reply. The check is made
   again when the act is recorded (`agent-proposed`).
 
-  EARS-1028, the separate stage for replies, is retired (2026-12-21) and requires nothing. The
-  number is named here only while tests of the code before this revision carry it.
+  The number 1028, a separate stage for replies until 2026-12-21, is retired and not used again.
 
 - **EARS-1031.** What has passed shall depend only on the voter list, the recorded votes,
   replies, amounts and times, the settings the proposal keeps (EARS-1048) and the Moscow clock:
@@ -990,7 +993,7 @@ EARS-1031 and the board. The rest of these clauses comes with other issues:
 | 1001, the budget of a part of a project          | #706     | #766 and #705 (the parts); until then a budget is for a project or for BBM as a whole      |
 | 1008, refusing a group of articles               | #738     | the groups of articles: until then the directory holds none, so there is nothing to refuse |
 | 1014, groups and their sums                      | #738     | the groups of articles; until then colours by article and no group sums                    |
-| 1050, the plan on the plan-against-actual screen | #740     | #768                                                                                       |
+| 1050, the plan on the plan-against-actual screen | #740     | #788                                                                                       |
 | 1051, the project's limit on the dashboard       | #706     | #772 (the voted budgets) and #705 (the tree its selector lists)                            |
 | 1052, the carving                                | #706     | #772 and #705                                                                              |
 | 1012, the warning about the uncarved rest        | #767     | nothing; until #706 the rest is the overall limit less the voted limits                    |
@@ -1434,8 +1437,9 @@ They are the agents', and he may change any of them. The most important come fir
    this one person could block articles, money or the overall limit by a hopeless proposal
    (EARS-1021).
 8. The term is chosen when the vote opens and is not moved. It is at most 60 days, a fixed
-   number and not a setting. The maximum was added after his go, so he has not seen it
-   (EARS-1017).
+   number and not a setting, although on 2026-12-15 he asked for configurable numbers: like the
+   ranges of the settings it bounds what may be chosen and is no value of the vote. The maximum
+   was added after his go, so he has not approved it (EARS-1017).
 9. The voter list is taken when the vote opens and then fixed, however long the vote lasts: a
    later change of roles does not alter it, and nobody, an administrator included, adds or
    removes a voter (EARS-1041). Shown on 2026-12-22: a voter who left stays on the list until the

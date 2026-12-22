@@ -176,6 +176,13 @@
       "when": 1797350076423,
       "tag": "0024_finance_budget_approval",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797909316965,
+      "tag": "0025_finance_budget_open_vote",
+      "breakpoints": true
     }
   ]
 }

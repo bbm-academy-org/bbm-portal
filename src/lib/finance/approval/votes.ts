@@ -1,16 +1,16 @@
 /**
- * Answering the items of a round, replying to an objection, lifting one and rejecting
- * a reply — spec 746 EARS-1018, 1019, 1020, 1027, 1028, 1043 (issues #768 and #769).
+ * Answering the articles of a vote, replying to an objection and lifting one — spec 746
+ * EARS-1018, 1019, 1020, 1027, 1029, 1043 (issues #768, #769 and #788).
  *
- * Votes, replies and reactions are only ever added. Every act locks the budget, takes
- * the moment, asks `./result` whether it still counts, and is written with that very
- * moment, so an act that waited past the result is refused.
+ * Votes, replies and liftings are only ever added. Every act locks the budget, takes the
+ * moment, asks `./result` whether it still counts, and is written with that very moment, so
+ * an act that waited until its article passed is refused.
  *
- * An answer, a lifted objection or a rejected reply that would end the round is written only
- * once whoever gives it has confirmed that (EARS-1029). The question before it writes nothing;
- * the act asks again under its lock.
+ * An act that would make an article pass at once is written only when whoever makes it has
+ * confirmed that very article (EARS-1029). The question before it writes nothing; the act
+ * asks again under its lock.
  */
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, asc, eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
 
 import {
@@ -20,6 +20,7 @@ import {
   financeBudgetReply,
   financeBudgetVote,
   financeBudgetVoter,
+  type FinanceBudgetLineRow,
   type FinanceVoteAnswer,
 } from '@/lib/platform/db/schema/finance/finance-budget-proposal'
 import {
@@ -30,19 +31,20 @@ import {
 
 import { assertVotedBudgetReadAccess, financeAuditContext, type FinanceActor } from '../core/actor'
 import { FinanceAccessRefusal, FinanceRefusal } from '../core/errors'
+import { formatMinorUnits } from '../intake/account-placement'
 import { lineKey, loadBudgetFacts } from './facts'
 import { id, parseOrRefuse } from './input'
 import { requireBudgetAuthor, requireMember } from './locks'
-import { reactionWouldEnd, votesWouldEnd, type StandingObjection } from './result'
+import { itemsPassingWith, type GivenAct, type ItemResult } from './result'
 import {
-  assertRunning,
+  assertOpen,
   lockRound,
   readRound,
   viewOfRound,
   type BudgetRoundView,
   type RoundAtMoment,
 } from './round-view'
-import { ENDS_ROUND, LIFT_ENDS_ROUND, NOT_ON_THE_LIST, REJECT_ENDS_ROUND } from './words'
+import { NOT_ON_THE_LIST, passWarning, type ActToConfirm } from './words'
 
 const comment = z
   .string({ error: 'Пожелание или причина — текст (EARS-1018).' })
@@ -71,6 +73,7 @@ function checkComment(
 
 const answerSchema = z
   .strictObject({
+    /** The line row, which is one version of an article: its amount is what is answered. */
     lineId: id('Укажите строку бюджета, на которую отвечаете (EARS-1018).'),
     answer: z.enum(FINANCE_VOTE_ANSWERS, {
       error:
@@ -87,13 +90,22 @@ const wholeSchema = z
         'На весь бюджет сразу отвечают «Согласен со всем бюджетом» или «Возражаю против бюджета ' +
         'целиком» (EARS-1019).',
     }),
+    /** The version of the vote as the voter read it: no amount changed since is answered. */
+    version: id('Укажите версию бюджета, на которую отвечаете (EARS-1020).'),
     comment,
   })
   .superRefine(checkComment)
 
+/** The articles whoever acts has been told would pass at once, and agrees to (EARS-1029). */
+const passAccepted = z
+  .array(id('Подтвердите статьи их номерами строк (EARS-1029).'), {
+    error: 'Подтверждённые статьи передайте списком (EARS-1029).',
+  })
+  .default([])
+
 const ballotSchema = z
   .strictObject({
-    /** The answer to every item that `answers` does not name (EARS-1019). */
+    /** The answer to every open item that `answers` does not name (EARS-1019). */
     whole: wholeSchema.optional(),
     answers: z
       .array(answerSchema, { error: 'Передайте ответы списком (EARS-1018).' })
@@ -102,55 +114,81 @@ const ballotSchema = z
         'На одну строку ответили дважды (EARS-1018).',
       )
       .default([]),
-    /** The voter has read that this ends the round and agrees (EARS-1029). */
-    endingAccepted: z
-      .boolean({ error: 'Подтверждение конца голосования — да или нет (EARS-1029).' })
-      .default(false),
+    passAccepted,
   })
   .superRefine(({ whole, answers }, context) => {
     const refuse = (message: string) => context.addIssue({ code: 'custom', message })
     if (whole === undefined && answers.length === 0) refuse('Нет ни одного ответа (EARS-1018).')
     if (whole?.answer === 'objection' && answers.length > 0) {
       refuse(
-        'Возражение против бюджета целиком относится к каждой строке: чтобы ответить на часть ' +
-          'строк иначе, ответьте на каждую отдельно (EARS-1019).',
+        'Возражение против бюджета целиком относится к каждой открытой строке: чтобы ответить ' +
+          'на часть строк иначе, ответьте на каждую отдельно (EARS-1019).',
       )
     }
   })
 
-const replySchema = z
-  .string({ error: 'Ответ на возражение — текст (EARS-1027).' })
-  .trim()
-  .min(1, 'Напишите ответ на возражение (EARS-1027).')
+const replySchema = z.strictObject({
+  body: z
+    .string({ error: 'Ответ на возражение — текст (EARS-1027).' })
+    .trim()
+    .min(1, 'Напишите ответ на возражение (EARS-1027).'),
+  passAccepted,
+})
+export type BudgetReplyInput = z.input<typeof replySchema>
+
+const liftSchema = z.strictObject({ passAccepted })
+export type BudgetLiftInput = z.input<typeof liftSchema>
 
 export type BudgetBallotInput = z.input<typeof ballotSchema>
 type Ballot = z.output<typeof ballotSchema>
 
-/** What an answer would do, told before it is given. */
-export type BudgetVotesCheck = {
-  /** The result would arrive with it (EARS-1029). */
-  endsRound: boolean
-  /** The same in words; null when the round would go on. */
+/** What an act would do at once, told before it is made (EARS-1029). */
+export type BudgetPassCheck = {
+  /** The articles that would pass with it; `lineId` is what the act then confirms. */
+  passes: { lineId: number; articleName: string }[]
+  /** The same in words; null when nothing would pass. */
   message: string | null
+}
+
+/** What an answer would do, told before it is given. */
+export type BudgetVotesCheck = BudgetPassCheck & {
   /** The voter's own earlier answers that the one to the whole budget would replace. */
   replaces: { lineId: number; articleName: string; answer: FinanceVoteAnswer }[]
 }
 
-/** What lifting an objection or rejecting a reply would do, told before it is recorded. */
-export type BudgetReactionCheck = Pick<BudgetVotesCheck, 'endsRound' | 'message'>
-
-const ENDING = {
-  vote: `Голос ещё не записан. ${ENDS_ROUND} Подтвердите ответ, если согласны.`,
-  lift: `Возражение ещё не снято. ${LIFT_ENDS_ROUND} Подтвердите, если согласны.`,
-  reject: `Отметка ещё не записана. ${REJECT_ENDS_ROUND} Подтвердите, если согласны.`,
+const NOT_DONE: Record<ActToConfirm, string> = {
+  vote: 'Голос ещё не записан.',
+  lift: 'Возражение ещё не снято.',
+  reply: 'Ответ ещё не записан.',
 }
 
-/** The act would end the round and whoever makes it has not confirmed that (EARS-1029). */
-export class FinanceRoundEndingRefusal extends FinanceRefusal {
-  constructor(act: keyof typeof ENDING) {
-    super(ENDING[act])
-    this.name = 'FinanceRoundEndingRefusal'
+/** The act would make an article pass that whoever makes it has not confirmed (EARS-1029). */
+export class FinancePassRefusal extends FinanceRefusal {
+  constructor(act: ActToConfirm, articles: readonly string[]) {
+    super(`${NOT_DONE[act]} ${passWarning(act, articles)} Подтвердите, если согласны.`)
+    this.name = 'FinancePassRefusal'
   }
+}
+
+type Passing = BudgetPassCheck['passes']
+
+const checkOf = (act: ActToConfirm, passes: Passing): BudgetPassCheck => ({
+  passes,
+  message:
+    passes.length === 0
+      ? null
+      : passWarning(
+          act,
+          passes.map(({ articleName }) => articleName),
+        ),
+})
+
+function assertConfirmed(act: ActToConfirm, passes: Passing, confirmed: readonly number[]): void {
+  if (passes.every(({ lineId }) => confirmed.includes(lineId))) return
+  throw new FinancePassRefusal(
+    act,
+    passes.map(({ articleName }) => articleName),
+  )
 }
 
 const VOTE_REFUSED = 'Голос не записан'
@@ -164,15 +202,9 @@ export async function checkBudgetVotes(
   assertVotedBudgetReadAccess(actor)
   const ballot = parseOrRefuse(ballotSchema, input, VOTE_REFUSED)
   return platformReadTransaction(async (tx) => {
-    const { endsRound, changed } = await countBallot(
-      tx,
-      actor,
-      await readRound(tx, roundId),
-      ballot,
-    )
+    const { passes, changed } = await countBallot(tx, actor, await readRound(tx, roundId), ballot)
     return {
-      endsRound,
-      message: endsRound ? ENDS_ROUND : null,
+      ...checkOf('vote', passes),
       replaces: changed.flatMap(({ lineId, articleName, byWhole, before }) =>
         byWhole && before !== null ? [{ lineId, articleName, answer: before }] : [],
       ),
@@ -182,7 +214,7 @@ export async function checkBudgetVotes(
 
 /**
  * Give or change the answers of whoever is signed in, to the whole budget or to some of
- * its items, all in one act. An answer already given in the same words is left as it is,
+ * its open items, all in one act. An answer already given in the same words is left as it is,
  * so the reply to it stands (EARS-1020).
  */
 export async function castBudgetVotes(
@@ -195,8 +227,8 @@ export async function castBudgetVotes(
   return platformTransaction(financeAuditContext(actor), async (tx) => {
     const locked = await lockRound(tx, roundId)
     const { round, now } = locked
-    const { voterId, changed, endsRound } = await countBallot(tx, actor, locked, ballot)
-    if (endsRound && !ballot.endingAccepted) throw new FinanceRoundEndingRefusal('vote')
+    const { voterId, changed, passes } = await countBallot(tx, actor, locked, ballot)
+    assertConfirmed('vote', passes, ballot.passAccepted)
     if (changed.length > 0) {
       await tx.insert(financeBudgetVote).values(
         changed.map(({ lineId, answer, comment }) => ({
@@ -224,33 +256,26 @@ type ChangedAnswer = {
   before: FinanceVoteAnswer | null
 }
 
-/** The answers of a ballot that are new, and whether the round ends with them. */
+/** The answers of a ballot that are new, and the articles that pass with them. */
 async function countBallot(
   tx: PlatformTx,
   actor: FinanceActor,
   held: RoundAtMoment,
   { whole, answers }: Ballot,
-): Promise<{ voterId: number; changed: ChangedAnswer[]; endsRound: boolean }> {
-  const { budget, round, now, result } = held
+): Promise<{ voterId: number; changed: ChangedAnswer[]; passes: Passing }> {
+  const { result } = held
   const voterId = await requireVoter(tx, actor, held)
-  assertRunning(result, VOTE_REFUSED)
-  if (result.stage !== 'voting') {
-    throw new FinanceRefusal(
-      `${VOTE_REFUSED}: срок голосования ${round.deadlineOn} прошёл, голоса больше не ` +
-        'принимаются (EARS-1020, EARS-1028).',
-    )
-  }
-
-  const lines = await tx
-    .select()
-    .from(financeBudgetLine)
-    .where(eq(financeBudgetLine.roundId, round.id))
-  const stranger = answers.find(({ lineId }) => !lines.some((line) => line.id === lineId))
-  if (stranger !== undefined) {
-    throw new FinanceRefusal(
-      `${VOTE_REFUSED}: строки #${stranger.lineId} в этом голосовании нет (EARS-1018).`,
-    )
-  }
+  assertOpen(result, VOTE_REFUSED)
+  const lines = await linesOf(tx, held)
+  for (const { lineId } of answers) requireOpenLine(held, lines, lineId, VOTE_REFUSED)
+  const open = lines.filter(({ id }) =>
+    result.items.some((item) => item.status === 'open' && item.lineId === id),
+  )
+  const isNamed = (line: FinanceBudgetLineRow) => answers.some(({ lineId }) => lineId === line.id)
+  const changedSince = open.find(
+    (line) => whole !== undefined && !isNamed(line) && itemOf(held, line)!.version > whole.version,
+  )
+  if (changedSince !== undefined) throw changedAmount(held, changedSince, VOTE_REFUSED)
 
   const standing = new Map(
     result.items.flatMap((item) =>
@@ -266,7 +291,7 @@ async function countBallot(
         [...standing.values()].map(({ voteId }) => voteId),
       ),
     )
-  const changed = lines.flatMap((line): ChangedAnswer[] => {
+  const changed = open.flatMap((line): ChangedAnswer[] => {
     const named = answers.find(({ lineId }) => lineId === line.id)
     const given = named ?? whole
     if (given === undefined) return []
@@ -291,152 +316,121 @@ async function countBallot(
     ]
   })
 
+  const given = changed.map(({ lineId, answer }) => ({
+    act: 'vote' as const,
+    voterId,
+    lineId,
+    answer,
+  }))
+  return { voterId, changed, passes: await passingWith(tx, held, lines, given) }
+}
+
+/** The articles these acts would make pass at the moment they are asked about. */
+async function passingWith(
+  tx: PlatformTx,
+  { budget, round, now, result }: RoundAtMoment,
+  lines: readonly FinanceBudgetLineRow[],
+  acts: readonly GivenAct[],
+): Promise<Passing> {
   const facts = (await loadBudgetFacts(budget.id, { db: tx }))!
-  const keyOf = new Map(lines.map((line) => [line.id, lineKey(line.categoryId)]))
-  const votes = changed.map(({ lineId, answer }) => ({ voterId, item: keyOf.get(lineId)!, answer }))
-  return { voterId, changed, endsRound: votesWouldEnd(facts, round.id, votes, now) }
+  const proposal = facts.proposals.find((one) => one.round?.id === round.id)!
+  const keys = itemsPassingWith(proposal, acts, now)
+  return result.items
+    .filter(({ key }) => keys.includes(key))
+    .map(({ lineId }) => ({
+      lineId: lineId!,
+      articleName: lines.find(({ id }) => id === lineId)!.articleName!,
+    }))
+}
+
+const REPLY_REFUSED = 'Ответ не записан'
+
+/** What `replyToObjection` would do now, refusals included. Writes nothing. */
+export async function checkObjectionReply(
+  actor: FinanceActor,
+  voteId: number,
+): Promise<BudgetPassCheck> {
+  assertVotedBudgetReadAccess(actor)
+  return platformReadTransaction(async (tx) => {
+    const held = await readRound(tx, await roundOfVote(tx, voteId))
+    return checkOf('reply', (await countReply(tx, actor, held, voteId)).passes)
+  })
+}
+
+/** Who replies, once it is known that they may, and the articles that pass with it. */
+async function countReply(
+  tx: PlatformTx,
+  actor: FinanceActor,
+  held: RoundAtMoment,
+  voteId: number,
+): Promise<{ authorId: number; passes: Passing }> {
+  const author = await requireBudgetAuthor(tx, actor, held.budget, 'на возражения отвечает')
+  const lines = await requireOpenObjection(tx, held, voteId, REPLY_REFUSED)
+  return {
+    authorId: author.id,
+    passes: await passingWith(tx, held, lines, [{ act: 'reply', voteId }]),
+  }
 }
 
 /** Reply in writing to a standing objection; a further reply may follow (EARS-1027). */
 export async function replyToObjection(
   actor: FinanceActor,
   voteId: number,
-  body: string,
+  input: BudgetReplyInput,
 ): Promise<BudgetRoundView> {
   assertVotedBudgetReadAccess(actor)
-  const refused = 'Ответ не записан'
-  const text = parseOrRefuse(replySchema, body, refused)
+  const reply = parseOrRefuse(replySchema, input, REPLY_REFUSED)
   return platformTransaction(financeAuditContext(actor), async (tx) => {
     const locked = await lockRound(tx, await roundOfVote(tx, voteId))
-    const author = await requireBudgetAuthor(tx, actor, locked.budget, 'на возражения отвечает')
-    await requireOpenObjection(tx, locked, voteId, refused)
+    const { authorId, passes } = await countReply(tx, actor, locked, voteId)
+    assertConfirmed('reply', passes, reply.passAccepted)
     await tx
       .insert(financeBudgetReply)
-      .values({ voteId, authorMemberId: author.id, body: text, repliedAt: locked.now })
+      .values({ voteId, authorMemberId: authorId, body: reply.body, repliedAt: locked.now })
     return viewOfRound(tx, locked.round.id, locked.now)
   })
 }
 
-const reactionSchema = z.strictObject({
-  /** The objector has read that this ends the round and agrees (EARS-1029). */
-  endingAccepted: z
-    .boolean({ error: 'Подтверждение конца голосования — да или нет (EARS-1029).' })
-    .default(false),
-})
-export type BudgetReactionInput = z.input<typeof reactionSchema>
-
 const LIFT_REFUSED = 'Возражение не снято'
-const REJECT_REFUSED = 'Отметка не записана'
 
 /** What `liftObjection` would do now, refusals included. Writes nothing. */
 export async function checkObjectionLift(
   actor: FinanceActor,
   voteId: number,
-): Promise<BudgetReactionCheck> {
+): Promise<BudgetPassCheck> {
   assertVotedBudgetReadAccess(actor)
   return platformReadTransaction(async (tx) => {
     const held = await readRound(tx, await roundOfVote(tx, voteId))
-    const endsRound = await liftEndsRound(tx, actor, held, voteId)
-    return { endsRound, message: endsRound ? LIFT_ENDS_ROUND : null }
+    return checkOf('lift', await countLift(tx, actor, held, voteId))
   })
 }
 
-/** Whether the round ends with it, once it is known that this person may lift it. */
-async function liftEndsRound(
+/** The articles that pass with it, once it is known that this person may lift it. */
+async function countLift(
   tx: PlatformTx,
   actor: FinanceActor,
   held: RoundAtMoment,
   voteId: number,
-): Promise<boolean> {
+): Promise<Passing> {
   await requireObjector(tx, actor, held, voteId)
-  await requireOpenObjection(tx, held, voteId, LIFT_REFUSED)
-  return reactionEndsRound(tx, held, { voteId, kind: 'objection_withdrawn' })
+  const lines = await requireOpenObjection(tx, held, voteId, LIFT_REFUSED)
+  return passingWith(tx, held, lines, [{ act: 'lift', voteId }])
 }
 
-async function reactionEndsRound(
-  tx: PlatformTx,
-  { budget, round, now }: RoundAtMoment,
-  said: Parameters<typeof reactionWouldEnd>[2],
-): Promise<boolean> {
-  const facts = (await loadBudgetFacts(budget.id, { db: tx }))!
-  return reactionWouldEnd(facts, round.id, said, now)
-}
-
-/** «Снимаю возражение»: from then on it counts as an abstention (EARS-1027, 1028). */
+/** «Снимаю возражение»: from then on it counts as an abstention (EARS-1027). */
 export async function liftObjection(
   actor: FinanceActor,
   voteId: number,
-  input: BudgetReactionInput = {},
+  input: BudgetLiftInput = {},
 ): Promise<BudgetRoundView> {
   assertVotedBudgetReadAccess(actor)
-  const { endingAccepted } = parseOrRefuse(reactionSchema, input, LIFT_REFUSED)
+  const { passAccepted } = parseOrRefuse(liftSchema, input, LIFT_REFUSED)
   return platformTransaction(financeAuditContext(actor), async (tx) => {
     const locked = await lockRound(tx, await roundOfVote(tx, voteId))
-    const endsRound = await liftEndsRound(tx, actor, locked, voteId)
-    if (endsRound && !endingAccepted) throw new FinanceRoundEndingRefusal('lift')
+    assertConfirmed('lift', await countLift(tx, actor, locked, voteId), passAccepted)
     await tx
       .insert(financeBudgetReaction)
       .values({ voteId, kind: 'objection_withdrawn', reactedAt: locked.now })
-    return viewOfRound(tx, locked.round.id, locked.now)
-  })
-}
-
-/** What `rejectReply` would do now, refusals included. Writes nothing. */
-export async function checkReplyRejection(
-  actor: FinanceActor,
-  replyId: number,
-): Promise<BudgetReactionCheck> {
-  assertVotedBudgetReadAccess(actor)
-  return platformReadTransaction(async (tx) => {
-    const voteId = await voteOfReply(tx, replyId)
-    const held = await readRound(tx, await roundOfVote(tx, voteId))
-    const endsRound = await rejectionEndsRound(tx, actor, held, voteId)
-    return { endsRound, message: endsRound ? REJECT_ENDS_ROUND : null }
-  })
-}
-
-/** Whether the round ends with it, once it is known that this person may reject the reply. */
-async function rejectionEndsRound(
-  tx: PlatformTx,
-  actor: FinanceActor,
-  held: RoundAtMoment,
-  voteId: number,
-): Promise<boolean> {
-  await requireObjector(tx, actor, held, voteId)
-  if (held.result.number === 2) {
-    throw new FinanceRefusal(
-      `${REJECT_REFUSED}: в повторном раунде письменного ответа автора достаточно, решают голоса ` +
-        '(EARS-1027).',
-    )
-  }
-  const { status } = await requireOpenObjection(tx, held, voteId, REJECT_REFUSED)
-  if (status === 'rejected') {
-    throw new FinanceRefusal(
-      `${REJECT_REFUSED}: вы уже сказали, что ответ не снимает возражение (EARS-1027).`,
-    )
-  }
-  if (status !== 'replied') {
-    throw new FinanceRefusal(`${REJECT_REFUSED}: время на реакцию прошло (EARS-1027).`)
-  }
-  return reactionEndsRound(tx, held, { voteId, kind: 'reply_rejected' })
-}
-
-/** «Ответ не снимает возражение»: from then on only the objector can lift it (EARS-1027). */
-export async function rejectReply(
-  actor: FinanceActor,
-  replyId: number,
-  input: BudgetReactionInput = {},
-): Promise<BudgetRoundView> {
-  assertVotedBudgetReadAccess(actor)
-  const { endingAccepted } = parseOrRefuse(reactionSchema, input, REJECT_REFUSED)
-  return platformTransaction(financeAuditContext(actor), async (tx) => {
-    const voteId = await voteOfReply(tx, replyId)
-    const locked = await lockRound(tx, await roundOfVote(tx, voteId))
-    const endsRound = await rejectionEndsRound(tx, actor, locked, voteId)
-    if (endsRound && !endingAccepted) throw new FinanceRoundEndingRefusal('reject')
-    await tx
-      .insert(financeBudgetReaction)
-      .values({ voteId, replyId, kind: 'reply_rejected', reactedAt: locked.now })
     return viewOfRound(tx, locked.round.id, locked.now)
   })
 }
@@ -474,7 +468,7 @@ async function requireObjector(
   { budget }: RoundAtMoment,
   voteId: number,
 ): Promise<void> {
-  const member = await requireMember(tx, actor, 'о возражении говорит тот, кто его высказал')
+  const member = await requireMember(tx, actor, 'возражение снимает тот, кто его высказал')
   const [vote] = await tx
     .select({ memberId: financeBudgetVoter.memberId })
     .from(financeBudgetVote)
@@ -482,51 +476,78 @@ async function requireObjector(
     .where(eq(financeBudgetVote.id, voteId))
   if (vote.memberId !== member.id) {
     throw new FinanceAccessRefusal(
-      `Бюджет «${budget.name}»: снять возражение или не принять ответ на него может только ` +
-        'тот, кто его высказал (EARS-1027).',
+      `Бюджет «${budget.name}»: снять возражение может только тот, кто его высказал (EARS-1027).`,
     )
   }
 }
 
-/** The objection, if it still stands and an act on its item still counts. */
+/** Refuse an act on what is no standing objection to an open amount; the lines of the vote. */
 async function requireOpenObjection(
   tx: PlatformTx,
-  { result }: RoundAtMoment,
+  held: RoundAtMoment,
   voteId: number,
   refused: string,
-): Promise<StandingObjection> {
-  assertRunning(result, refused)
-  const item = result.items.find(({ standing }) => standing.some((one) => one.voteId === voteId))
-  if (item === undefined) {
+): Promise<FinanceBudgetLineRow[]> {
+  assertOpen(held.result, refused)
+  const lines = await linesOf(tx, held)
+  const [vote] = await tx.select().from(financeBudgetVote).where(eq(financeBudgetVote.id, voteId))
+  const { standing } = requireOpenLine(held, lines, vote.lineId!, refused)
+  if (!standing.some((one) => one.voteId === voteId)) {
     throw new FinanceRefusal(
       `${refused}: это не возражение, или его уже изменили либо сняли (EARS-1027).`,
     )
   }
-  if (!item.open) {
+  return lines
+}
+
+/** Every version of every article of the vote. */
+const linesOf = (tx: PlatformTx, { round }: RoundAtMoment) =>
+  tx
+    .select()
+    .from(financeBudgetLine)
+    .where(eq(financeBudgetLine.roundId, round.id))
+    .orderBy(asc(financeBudgetLine.id))
+
+const itemOf = ({ result }: RoundAtMoment, { categoryId }: FinanceBudgetLineRow) =>
+  result.items.find(({ key }) => key === lineKey(categoryId))
+
+/** The article of a line, if it is open and the line is the amount voted on (EARS-1020, 1029). */
+function requireOpenLine(
+  held: RoundAtMoment,
+  lines: readonly FinanceBudgetLineRow[],
+  lineId: number,
+  refused: string,
+): ItemResult {
+  const line = lines.find(({ id }) => id === lineId)
+  const item = line && itemOf(held, line)
+  if (line === undefined || item === undefined) {
+    throw new FinanceRefusal(`${refused}: строки #${lineId} в этом голосовании нет (EARS-1018).`)
+  }
+  if (item.status === 'removed') {
     throw new FinanceRefusal(
-      `${refused}: срок голосования прошёл, и по строке «${await articleOf(tx, voteId)}» ничего ` +
-        'уже не изменится (EARS-1028).',
+      `${refused}: статью «${line.articleName}» автор снял с голосования (EARS-1022).`,
     )
   }
-  return item.standing.find((one) => one.voteId === voteId)!
+  if (item.status !== 'open') {
+    throw new FinanceRefusal(
+      `${refused}: статья «${line.articleName}» уже согласована, и по ней ничего не изменится ` +
+        '(EARS-1020, EARS-1029).',
+    )
+  }
+  if (item.lineId !== line.id) throw changedAmount(held, line, refused)
+  return item
 }
 
-async function articleOf(tx: PlatformTx, voteId: number): Promise<string | null> {
-  const [line] = await tx
-    .select({ name: financeBudgetLine.articleName })
-    .from(financeBudgetVote)
-    .innerJoin(financeBudgetLine, eq(financeBudgetLine.id, financeBudgetVote.lineId))
-    .where(eq(financeBudgetVote.id, voteId))
-  return line.name
-}
-
-async function voteOfReply(tx: PlatformTx, replyId: number): Promise<number> {
-  const [reply] = await tx
-    .select({ voteId: financeBudgetReply.voteId })
-    .from(financeBudgetReply)
-    .where(eq(financeBudgetReply.id, replyId))
-  if (reply === undefined) throw new FinanceRefusal(`Ответа автора #${replyId} нет.`)
-  return reply.voteId
+function changedAmount(
+  held: RoundAtMoment,
+  line: FinanceBudgetLineRow,
+  refused: string,
+): FinanceRefusal {
+  const amount = formatMinorUnits(itemOf(held, line)!.amount!, held.budget.currency)
+  return new FinanceRefusal(
+    `${refused}: сумму статьи «${line.articleName}» изменили после того, как вы открыли ` +
+      `страницу. Теперь это ${amount}: посмотрите её и ответьте заново (EARS-1020).`,
+  )
 }
 
 async function roundOfVote(tx: PlatformTx, voteId: number): Promise<number> {

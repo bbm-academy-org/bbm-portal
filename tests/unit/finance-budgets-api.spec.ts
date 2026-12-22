@@ -4,12 +4,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   FinanceAccessRefusal,
   FinanceRefusal,
-  FinanceRoundEndingRefusal,
+  FinancePassRefusal,
   FinanceStaleDraftRefusal,
   type VotedBudgetView,
 } from '@/lib/finance'
 
-/** The addresses of the board, its draft and its vote (spec 746, issues #767 and #769). */
+/** The addresses of the board, its draft and its vote (spec 746, issues #767, #769 and #788). */
 const state = vi.hoisted(() => ({ session: null as unknown }))
 const lib = vi.hoisted(() => ({
   listVotedBudgets: vi.fn(),
@@ -19,15 +19,13 @@ const lib = vi.hoisted(() => ({
   deleteBudgetDraft: vi.fn(),
   appointBudgetAuthor: vi.fn(),
   openBudgetRound: vi.fn(),
-  moveRoundDeadline: vi.fn(),
   withdrawBudgetRound: vi.fn(),
   castBudgetVotes: vi.fn(),
   checkBudgetVotes: vi.fn(),
   replyToObjection: vi.fn(),
   liftObjection: vi.fn(),
   checkObjectionLift: vi.fn(),
-  rejectReply: vi.fn(),
-  checkReplyRejection: vi.fn(),
+  checkObjectionReply: vi.fn(),
 }))
 vi.mock('@/auth', () => ({ auth: async () => state.session }))
 vi.mock('@/lib/finance', async (original) => ({
@@ -40,11 +38,9 @@ import * as opening from '@/app/(platform)/p/(workspace)/finance/api/budgets/[id
 import * as one from '@/app/(platform)/p/(workspace)/finance/api/budgets/[id]/route'
 import * as lifting from '@/app/(platform)/p/(workspace)/finance/api/budgets/objections/[voteId]/lift/route'
 import * as liftCheck from '@/app/(platform)/p/(workspace)/finance/api/budgets/objections/[voteId]/lift/check/route'
+import * as replyCheck from '@/app/(platform)/p/(workspace)/finance/api/budgets/objections/[voteId]/replies/check/route'
 import * as replies from '@/app/(platform)/p/(workspace)/finance/api/budgets/objections/[voteId]/replies/route'
-import * as rejectionCheck from '@/app/(platform)/p/(workspace)/finance/api/budgets/replies/[replyId]/reject/check/route'
-import * as rejection from '@/app/(platform)/p/(workspace)/finance/api/budgets/replies/[replyId]/reject/route'
 import * as many from '@/app/(platform)/p/(workspace)/finance/api/budgets/route'
-import * as deadline from '@/app/(platform)/p/(workspace)/finance/api/budgets/rounds/[roundId]/deadline/route'
 import * as check from '@/app/(platform)/p/(workspace)/finance/api/budgets/rounds/[roundId]/votes/check/route'
 import * as votes from '@/app/(platform)/p/(workspace)/finance/api/budgets/rounds/[roundId]/votes/route'
 import * as withdrawal from '@/app/(platform)/p/(workspace)/finance/api/budgets/rounds/[roundId]/withdraw/route'
@@ -54,7 +50,6 @@ const actor = { email: 'member@example.test', roles: ['platform-user'] }
 const at = (id: string) => ({ params: Promise.resolve({ id }) })
 const round = (roundId: string) => ({ params: Promise.resolve({ roundId }) })
 const objection = (voteId: string) => ({ params: Promise.resolve({ voteId }) })
-const reply = (replyId: string) => ({ params: Promise.resolve({ replyId }) })
 const send = (method: string, body?: unknown) =>
   new Request(BASE, { method, body: body === undefined ? undefined : JSON.stringify(body) })
 
@@ -95,15 +90,13 @@ const ADDRESSES: [string, () => Promise<Response>, ReturnType<typeof vi.fn>][] =
   ['delete', () => one.DELETE(send('DELETE'), at('7')), lib.deleteBudgetDraft],
   ['author', () => author.PUT(send('PUT', { memberId: 4 }), at('7')), lib.appointBudgetAuthor],
   ['open', () => opening.POST(send('POST', {}), at('7')), lib.openBudgetRound],
-  ['deadline', () => deadline.PUT(send('PUT', {}), round('5')), lib.moveRoundDeadline],
   ['withdraw', () => withdrawal.POST(send('POST'), round('5')), lib.withdrawBudgetRound],
   ['vote', () => votes.POST(send('POST', {}), round('5')), lib.castBudgetVotes],
   ['check', () => check.POST(send('POST', {}), round('5')), lib.checkBudgetVotes],
   ['reply', () => replies.POST(send('POST', {}), objection('9')), lib.replyToObjection],
   ['lift', () => lifting.POST(send('POST'), objection('9')), lib.liftObjection],
   ['lift check', () => liftCheck.POST(send('POST'), objection('9')), lib.checkObjectionLift],
-  ['reject', () => rejection.POST(send('POST'), reply('4')), lib.rejectReply],
-  ['reject check', () => rejectionCheck.POST(send('POST'), reply('4')), lib.checkReplyRejection],
+  ['reply check', () => replyCheck.POST(send('POST'), objection('9')), lib.checkObjectionReply],
 ]
 
 beforeEach(() => {
@@ -220,13 +213,6 @@ describe('a vote over the wire (spec 746 §B, #769)', () => {
       201,
     ],
     [
-      'EARS-1017',
-      lib.moveRoundDeadline,
-      () => deadline.PUT(send('PUT', { deadlineOn: '2027-03-10' }), round('5')),
-      [5, '2027-03-10'],
-      200,
-    ],
-    [
       'EARS-1021',
       lib.withdrawBudgetRound,
       () => withdrawal.POST(send('POST'), round('5')),
@@ -237,29 +223,25 @@ describe('a vote over the wire (spec 746 §B, #769)', () => {
       'EARS-1019',
       lib.castBudgetVotes,
       () =>
-        votes.POST(send('POST', { whole: { answer: 'yes' }, endingAccepted: true }), round('5')),
-      [5, { whole: { answer: 'yes' }, endingAccepted: true }],
+        votes.POST(
+          send('POST', { whole: { answer: 'yes', version: 1 }, passAccepted: [1] }),
+          round('5'),
+        ),
+      [5, { whole: { answer: 'yes', version: 1 }, passAccepted: [1] }],
       200,
     ],
     [
       'EARS-1027',
       lib.replyToObjection,
-      () => replies.POST(send('POST', { body: 'обоснование' }), objection('9')),
-      [9, 'обоснование'],
+      () => replies.POST(send('POST', { body: 'обоснование', passAccepted: [1] }), objection('9')),
+      [9, { body: 'обоснование', passAccepted: [1] }],
       201,
     ],
     [
       'EARS-1027',
       lib.liftObjection,
-      () => lifting.POST(send('POST', { endingAccepted: true }), objection('9')),
-      [9, { endingAccepted: true }],
-      200,
-    ],
-    [
-      'EARS-1027',
-      lib.rejectReply,
-      () => rejection.POST(send('POST', { endingAccepted: true }), reply('4')),
-      [4, { endingAccepted: true }],
+      () => lifting.POST(send('POST', { passAccepted: [1] }), objection('9')),
+      [9, { passAccepted: [1] }],
       200,
     ],
   ])('%s: an act answers with the round as it stands after it', async (_id, fn, call, args, ok) => {
@@ -269,44 +251,44 @@ describe('a vote over the wire (spec 746 §B, #769)', () => {
     expect([response.status, await response.json()]).toEqual([ok, answered])
   })
 
-  it('EARS-1029: the question answers what the vote would do; the vote unconfirmed is a 409', async () => {
-    const told = { endsRound: true, message: 'Голосование закончится.', replaces: [] }
-    lib.checkBudgetVotes.mockResolvedValue(told)
-    const ballot = { whole: { answer: 'yes' } }
-    const asked = await check.POST(send('POST', ballot), round('5'))
-    expect(lib.checkBudgetVotes).toHaveBeenCalledWith(actor, 5, ballot)
-    expect([asked.status, await asked.json()]).toEqual([200, told])
+  const told = { passes: [{ lineId: 1, articleName: 'Серверы' }], message: 'Пройдёт статья.' }
 
-    lib.castBudgetVotes.mockRejectedValue(new FinanceRoundEndingRefusal('vote'))
+  it('EARS-1029: the question answers what the vote would do; the vote unconfirmed is a 409', async () => {
+    const asked = { ...told, replaces: [] }
+    lib.checkBudgetVotes.mockResolvedValue(asked)
+    const ballot = { whole: { answer: 'yes', version: 1 } }
+    const answer = await check.POST(send('POST', ballot), round('5'))
+    expect(lib.checkBudgetVotes).toHaveBeenCalledWith(actor, 5, ballot)
+    expect([answer.status, await answer.json()]).toEqual([200, asked])
+
+    lib.castBudgetVotes.mockRejectedValue(new FinancePassRefusal('vote', ['Серверы']))
     const refused = await votes.POST(send('POST', ballot), round('5'))
     expect(refused.status).toBe(409)
-    expect(await refused.text()).toMatch(/голосование закончится.*EARS-1029/)
+    expect(await refused.text()).toMatch(/^Голос ещё не записан.*«Серверы».*EARS-1029/)
   })
 
   it('EARS-1029: a lifted objection is asked about and refused unconfirmed the same way', async () => {
-    const told = { endsRound: true, message: 'Голосование закончится.' }
     lib.checkObjectionLift.mockResolvedValue(told)
     const asked = await liftCheck.POST(send('POST'), objection('9'))
     expect(lib.checkObjectionLift).toHaveBeenCalledWith(actor, 9)
     expect([asked.status, await asked.json()]).toEqual([200, told])
 
-    lib.liftObjection.mockRejectedValue(new FinanceRoundEndingRefusal('lift'))
+    lib.liftObjection.mockRejectedValue(new FinancePassRefusal('lift', ['Серверы']))
     const refused = await lifting.POST(send('POST'), objection('9'))
     expect(refused.status).toBe(409)
     expect(await refused.text()).toMatch(/^Возражение ещё не снято/)
   })
 
-  it('EARS-1029: so is a rejected reply', async () => {
-    const told = { endsRound: true, message: 'Голосование закончится.' }
-    lib.checkReplyRejection.mockResolvedValue(told)
-    const asked = await rejectionCheck.POST(send('POST'), reply('4'))
-    expect(lib.checkReplyRejection).toHaveBeenCalledWith(actor, 4)
+  it('EARS-1029: so is a reply', async () => {
+    lib.checkObjectionReply.mockResolvedValue(told)
+    const asked = await replyCheck.POST(send('POST'), objection('9'))
+    expect(lib.checkObjectionReply).toHaveBeenCalledWith(actor, 9)
     expect([asked.status, await asked.json()]).toEqual([200, told])
 
-    lib.rejectReply.mockRejectedValue(new FinanceRoundEndingRefusal('reject'))
-    const refused = await rejection.POST(send('POST'), reply('4'))
+    lib.replyToObjection.mockRejectedValue(new FinancePassRefusal('reply', ['Серверы']))
+    const refused = await replies.POST(send('POST', { body: 'ответ' }), objection('9'))
     expect(refused.status).toBe(409)
-    expect(await refused.text()).toMatch(/^Отметка ещё не записана.*голосование закончится/)
+    expect(await refused.text()).toMatch(/^Ответ ещё не записан/)
   })
 
   it('EARS-1018: a number that cannot be one is 404, and no body at all is judged by the module', async () => {
@@ -315,7 +297,7 @@ describe('a vote over the wire (spec 746 §B, #769)', () => {
         opening.POST(send('POST', {}), at(id)),
         votes.POST(send('POST', {}), round(id)),
         lifting.POST(send('POST'), objection(id)),
-        rejection.POST(send('POST'), reply(id)),
+        replyCheck.POST(send('POST'), objection(id)),
       ]
       for (const call of calls) expect((await call).status, id).toBe(404)
     }

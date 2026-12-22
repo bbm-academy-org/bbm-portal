@@ -1,12 +1,13 @@
 /**
- * Opening the first round of a budget, moving its deadline later and withdrawing it —
- * spec 746 §B, EARS-1041, 1043, 1048 (issue #768).
+ * Opening the vote of a budget and cancelling it — spec 746 §B, EARS-1041, 1043, 1048
+ * (issues #768 and #788).
  *
  * An opening freezes the draft as the budget's next version, takes the voter list and
  * copies the settings, all in one transaction. The board reads the same obstacles
  * beforehand (`getRoundPreview`), so it never offers what the opening would refuse.
  *
- * Not here: the repeat round (#770), a change proposal (#772), a limit proposal (#774).
+ * Not here: a new amount inside the vote and starting over (#770), a change proposal (#772),
+ * a limit proposal (#774).
  */
 import { and, asc, eq, isNull, max } from 'drizzle-orm'
 import { z } from 'zod'
@@ -23,6 +24,7 @@ import {
   financeBudgetVoter,
 } from '@/lib/platform/db/schema/finance/finance-budget-proposal'
 import { financeCategory } from '@/lib/platform/db/schema/finance/finance-category'
+import { PLATFORM_ADMIN_ROLE } from '@/lib/platform/authGate'
 import {
   platformReadTransaction,
   platformTransaction,
@@ -30,24 +32,29 @@ import {
 } from '@/lib/platform/db/transaction'
 
 import { assertVotedBudgetReadAccess, financeAuditContext, type FinanceActor } from '../core/actor'
-import { FinanceRefusal } from '../core/errors'
+import { FinanceAccessRefusal, FinanceRefusal } from '../core/errors'
 import { formatMinorUnits } from '../intake/account-placement'
 import { eligibleVoters, type EligibleVoter } from '../participation/voters'
 import { FinanceStaleDraftRefusal } from './drafts'
 import { day, draftVersion, parseOrRefuse } from './input'
-import { lockArticles, lockBudget, momentOf, requireBudgetAuthor } from './locks'
-import { daysAfter, moscowDayOf, votesNeeded } from './result'
-import { assertRunning, lockRound, viewOfRound, type BudgetRoundView } from './round-view'
+import { lockArticles, lockBudget, momentOf, requireBudgetAuthor, requireMember } from './locks'
+import { moscowDayOf, votesNeeded } from './result'
+import {
+  assertOpen,
+  lockRound,
+  viewOfRound,
+  type BudgetRoundView,
+  type RoundAtMoment,
+} from './round-view'
 import type { ApprovalSettings } from './settings'
+import { lateTermWarning, termBounds, type LateTermWarning, type TermBounds } from './term'
 import { findDraftProposal, type DraftProposal } from './views'
+import { untilWords } from './words'
 
-/** The days a deadline may be set to, and the one offered (EARS-1017). */
-export type DeadlineTerms = { earliest: string; offered: string; latest: string }
-
-/** Why a round would not open: the reason by itself, and the same with what to do about it. */
+/** Why a vote would not open: the reason by itself, and the same with what to do about it. */
 export type RoundObstacle = { short: string; text: string }
 
-/** What opening the first round today would mean. */
+/** What opening the vote today would mean. */
 export type RoundPreview = {
   /** Who would vote today, with their roles (EARS-1043). */
   voters: EligibleVoter[]
@@ -56,8 +63,10 @@ export type RoundPreview = {
   /** The settings in force, which the proposal would take (EARS-1048). */
   settings: ApprovalSettings
   /** Null when fewer days are left in the period than the shortest term. */
-  deadline: DeadlineTerms | null
-  /** Why the round would not open now, in words; empty when it would. */
+  deadline: TermBounds | null
+  /** For a term too near the end of the period (EARS-1023); null when none offered is. */
+  lateTerm: LateTermWarning | null
+  /** Why the vote would not open now, in words; empty when it would. */
   obstacles: RoundObstacle[]
 }
 
@@ -68,7 +77,7 @@ const openSchema = z.strictObject({
 })
 export type OpenBudgetRoundInput = z.input<typeof openSchema>
 
-const ROUND_DUTY = 'голосование открывает, продлевает и отзывает'
+const ROUND_DUTY = 'голосование открывает'
 
 /** What the author would open today; null when there is no such budget or it has no draft. */
 export async function getRoundPreview(
@@ -101,7 +110,7 @@ export async function readSettings(tx: PlatformTx): Promise<ApprovalSettings> {
   return settingsOf(row)
 }
 
-/** Open the first round of the draft the author was looking at (EARS-1015). */
+/** Open the vote on the draft the author was looking at (EARS-1015). */
 export async function openBudgetRound(
   actor: FinanceActor,
   budgetId: number,
@@ -152,12 +161,12 @@ export async function openBudgetRound(
       .update(financeBudgetProposal)
       .set(settings)
       .where(eq(financeBudgetProposal.id, draft.id))
+    const versionNumber = await nextVersion(tx, budget.id)
     const [round] = await tx
       .insert(financeBudgetRound)
       .values({
         proposalId: draft.id,
-        roundNumber: 1,
-        versionNumber: await nextVersion(tx, budget.id),
+        versionNumber,
         openedAt: now,
         deadlineOn,
         projectId: budget.projectId,
@@ -165,7 +174,12 @@ export async function openBudgetRound(
         endsOn: budget.endsOn,
       })
       .returning({ id: financeBudgetRound.id })
-    await freezeLines(tx, round.id, lines)
+    await freezeLines(tx, lines, {
+      roundId: round.id,
+      versionNumber,
+      putAt: now,
+      termEndsOn: deadlineOn,
+    })
     await tx
       .insert(financeBudgetVoter)
       .values(voters.map(({ memberId, roles }) => ({ proposalId: draft.id, memberId, roles })))
@@ -173,60 +187,51 @@ export async function openBudgetRound(
   })
 }
 
-/** Move the deadline of a running round later (EARS-1017). */
-export async function moveRoundDeadline(
-  actor: FinanceActor,
-  roundId: number,
-  deadlineOn: string,
-): Promise<BudgetRoundView> {
-  assertVotedBudgetReadAccess(actor)
-  const to = parseOrRefuse(day('Срок голосования'), deadlineOn, 'Срок не перенесён')
-  return platformTransaction(financeAuditContext(actor), async (tx) => {
-    const { budget, round, result, now } = await lockRound(tx, roundId)
-    await requireBudgetAuthor(tx, actor, budget, ROUND_DUTY)
-    assertRunning(result, 'Срок не перенесён')
-    if (result.stage !== 'voting') {
-      throw new FinanceRefusal(
-        `Срок голосования ${round.deadlineOn} уже прошёл, и перенести его нельзя (EARS-1017).`,
-      )
-    }
-    const { earliest, latest } = laterDays(round.deadlineOn, round.endsOn!)
-    if (to < earliest || to > latest) {
-      throw new FinanceRefusal(
-        `Срок переносится только на более поздний день: после ${round.deadlineOn} и не позже ` +
-          `последнего дня бюджета, ${round.endsOn} (EARS-1017).`,
-      )
-    }
-    await tx
-      .update(financeBudgetRound)
-      .set({ deadlineOn: to })
-      .where(eq(financeBudgetRound.id, round.id))
-    return viewOfRound(tx, round.id, now)
-  })
-}
-
-/** The days a running round may be moved to; none when the first is after the last. */
-export const laterDays = (deadlineOn: string, lastDay: string) => ({
-  earliest: daysAfter(deadlineOn, 1),
-  latest: lastDay,
-})
-
-/** Withdraw a round that has no result yet; its votes are kept (EARS-1021). */
+/**
+ * Cancel a vote while something in it is open; what has passed stays in force and the answers
+ * are kept (EARS-1021). By its author at any time, and by an administrator once the usual term
+ * of the proposal's own settings has run.
+ */
 export async function withdrawBudgetRound(
   actor: FinanceActor,
   roundId: number,
 ): Promise<BudgetRoundView> {
   assertVotedBudgetReadAccess(actor)
   return platformTransaction(financeAuditContext(actor), async (tx) => {
-    const { budget, round, result, now } = await lockRound(tx, roundId)
-    await requireBudgetAuthor(tx, actor, budget, ROUND_DUTY)
-    assertRunning(result, 'Голосование не отозвано')
+    const locked = await lockRound(tx, roundId)
+    await requireCanceller(tx, actor, locked)
+    assertOpen(locked.result, CANCEL_REFUSED)
     await tx
       .update(financeBudgetRound)
-      .set({ withdrawnAt: now })
-      .where(eq(financeBudgetRound.id, round.id))
-    return viewOfRound(tx, round.id, now)
+      .set({ withdrawnAt: locked.now })
+      .where(eq(financeBudgetRound.id, locked.round.id))
+    return viewOfRound(tx, locked.round.id, locked.now)
   })
+}
+
+const CANCEL_REFUSED = 'Голосование не отозвано'
+
+/** Whoever cancels is in the registry: the history names them. */
+async function requireCanceller(
+  tx: PlatformTx,
+  actor: FinanceActor,
+  { budget, result, now }: RoundAtMoment,
+): Promise<void> {
+  const member = await requireMember(tx, actor, 'голосование отзывает участник')
+  if (member.id === budget.authorMemberId) return
+  if (!actor.roles.includes(PLATFORM_ADMIN_ROLE)) {
+    throw new FinanceAccessRefusal(
+      `Бюджет «${budget.name}»: голосование отзывает его автор, а после обычного срока ещё и ` +
+        'администратор платформы (EARS-1021).',
+    )
+  }
+  if (now < result.usualTermEndsAt!) {
+    throw new FinanceRefusal(
+      `${CANCEL_REFUSED}: администратор может сделать это, когда пройдёт обычный срок ` +
+        `голосования, ${untilWords(result.usualTermEndsAt!)}. Раньше отозвать его может ` +
+        'только автор бюджета (EARS-1021).',
+    )
+  }
 }
 
 // ── what an opening looks at ─────────────────────────────────────────────────
@@ -254,7 +259,7 @@ async function readOpening(
   }))
   const today = moscowDayOf(now)
   const voters = await eligibleVoters({ projectId: budget.projectId, day: today }, { db: tx })
-  const deadline = deadlineTerms(today, budget.endsOn!, settings)
+  const deadline = termBounds(today, budget.endsOn, settings)
 
   const obstacles: RoundObstacle[] = []
   const refuse = (short: string, more: string) => obstacles.push({ short, text: `${short}${more}` })
@@ -289,25 +294,16 @@ async function readOpening(
     )
   }
   const needed = votesNeeded(voters.length)
-  return { opening: { voters, needed, settings, deadline, obstacles }, lines }
+  const lateTerm =
+    deadline === null ? null : lateTermWarning(deadline, budget.endsOn, settings.reactionDays)
+  return { opening: { voters, needed, settings, deadline, lateTerm, obstacles }, lines }
 }
 
-function deadlineTerms(
-  today: string,
-  lastDay: string,
-  { votingDays, minVotingDays }: ApprovalSettings,
-): DeadlineTerms | null {
-  const earliest = daysAfter(today, minVotingDays)
-  if (earliest > lastDay) return null
-  const byDefault = daysAfter(today, votingDays)
-  return { earliest, offered: byDefault < lastDay ? byDefault : lastDay, latest: lastDay }
-}
-
-/** The five values and nothing else of the row. */
+/** The four values and nothing else of the row. */
 function settingsOf(row: ApprovalSettings | undefined): ApprovalSettings {
   if (row === undefined) throw new Error('core.finance_approval_settings has lost its row.')
-  const { votingDays, minVotingDays, replyDays, reactionDays, minVoters } = row
-  return { votingDays, minVotingDays, replyDays, reactionDays, minVoters }
+  const { votingDays, minVotingDays, reactionDays, minVoters } = row
+  return { votingDays, minVotingDays, reactionDays, minVoters }
 }
 
 // ── what it writes ───────────────────────────────────────────────────────────
@@ -326,24 +322,34 @@ async function articlesOf(tx: PlatformTx, proposalId: number): Promise<number[]>
 /** The draft lines become the lines of the version; one of zero leaves the proposal. */
 async function freezeLines(
   tx: PlatformTx,
-  roundId: number,
   lines: readonly OpeningLine[],
+  version: { roundId: number; versionNumber: number; putAt: Date; termEndsOn: string },
 ): Promise<void> {
   for (const line of lines) {
     const own = eq(financeBudgetLine.id, line.id)
     if (line.amount === 0n) {
       await tx.delete(financeBudgetLine).where(own)
     } else {
-      await tx.update(financeBudgetLine).set({ roundId, articleName: line.articleName }).where(own)
+      await tx
+        .update(financeBudgetLine)
+        .set({ ...version, articleName: line.articleName })
+        .where(own)
     }
   }
 }
 
+/** An amount changed inside a vote takes a number too, and has a line of its own (EARS-1016). */
 async function nextVersion(tx: PlatformTx, budgetId: number): Promise<number> {
-  const [{ last }] = await tx
+  const ofBudget = eq(financeBudgetProposal.budgetId, budgetId)
+  const [opened] = await tx
     .select({ last: max(financeBudgetRound.versionNumber) })
     .from(financeBudgetRound)
     .innerJoin(financeBudgetProposal, eq(financeBudgetProposal.id, financeBudgetRound.proposalId))
-    .where(eq(financeBudgetProposal.budgetId, budgetId))
-  return (last ?? 0) + 1
+    .where(ofBudget)
+  const [changed] = await tx
+    .select({ last: max(financeBudgetLine.versionNumber) })
+    .from(financeBudgetLine)
+    .innerJoin(financeBudgetProposal, eq(financeBudgetProposal.id, financeBudgetLine.proposalId))
+    .where(ofBudget)
+  return Math.max(opened.last ?? 0, changed.last ?? 0) + 1
 }

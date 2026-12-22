@@ -1,6 +1,6 @@
 /**
  * The stored rows of a voted budget as the facts `./result` computes from —
- * spec 746 EARS-1031 (issue #765).
+ * spec 746 EARS-1031 (issues #765, #788).
  *
  * It only reads and renames: no rule of the vote is applied here. Pass the
  * caller's transaction in `db`, so a writer asks about the rows it holds locked;
@@ -19,7 +19,9 @@ import {
   financeBudgetRound,
   financeBudgetVote,
   financeBudgetVoter,
+  type FinanceBudgetLineRow,
   type FinanceBudgetProposalRow,
+  type FinanceBudgetRoundRow,
 } from '@/lib/platform/db/schema/finance/finance-budget-proposal'
 import { platformReadTransaction, type PlatformTx } from '@/lib/platform/db/transaction'
 
@@ -29,12 +31,12 @@ import {
   type BudgetFacts,
   type ItemFacts,
   type ProposalFacts,
-  type RoundFacts,
+  type LineVersionFacts,
   type VoteFacts,
 } from './result'
 import { DEFAULT_APPROVAL_SETTINGS } from './settings'
 
-/** The key of a line among the items of its round. */
+/** The key of a line among the items of its vote. */
 export function lineKey(categoryId: number | null): string {
   return categoryId === null ? RESERVE_LINE : String(categoryId)
 }
@@ -81,9 +83,9 @@ async function readProposals(
     .select()
     .from(financeBudgetRound)
     .where(inArray(financeBudgetRound.proposalId, proposalIds))
-    .orderBy(asc(financeBudgetRound.roundNumber))
+    .orderBy(asc(financeBudgetRound.id))
   const roundIds = rounds.map(({ id }) => id)
-  // A line without a round is still a draft, and nobody votes on it.
+  // A line without a round is still a draft, and nobody votes on it. Versions in their order.
   const lines = await db
     .select()
     .from(financeBudgetLine)
@@ -106,55 +108,94 @@ async function readProposals(
     .where(inArray(financeBudgetReaction.voteId, voteIds))
     .orderBy(asc(financeBudgetReaction.id))
 
-  const lineKeys = new Map(lines.map((line) => [line.id, lineKey(line.categoryId)]))
-  const voteFacts = (vote: (typeof votes)[number]): VoteFacts => ({
-    id: vote.id,
-    voterId: vote.voterId,
-    item: vote.lineId === null ? WHOLE_PROPOSAL : lineKeys.get(vote.lineId)!,
-    answer: vote.answer,
-    votedAt: vote.votedAt,
-    replies: replies
-      .filter((reply) => reply.voteId === vote.id)
-      .map(({ id, repliedAt }) => ({ id, repliedAt })),
-    reactions: reactions
-      .filter((reaction) => reaction.voteId === vote.id)
-      .map(({ id, kind, reactedAt }) => ({ id, kind, reactedAt })),
+  const votesOf = (roundId: number, lineId: number | null): VoteFacts[] =>
+    votes
+      .filter((vote) => vote.roundId === roundId && vote.lineId === lineId)
+      .map(({ id, voterId, answer, votedAt }) => ({
+        id,
+        voterId,
+        answer,
+        votedAt,
+        replies: replies
+          .filter((reply) => reply.voteId === id)
+          .map((reply) => ({ id: reply.id, repliedAt: reply.repliedAt })),
+        // `reply_rejected` is of the earlier rules and decides nothing any more.
+        liftings: reactions
+          .filter((reaction) => reaction.voteId === id && reaction.kind === 'objection_withdrawn')
+          .map((reaction) => ({ id: reaction.id, liftedAt: reaction.reactedAt })),
+      }))
+
+  const itemsOf = (round: FinanceBudgetRoundRow): ItemFacts[] => {
+    const versions = new Map<string, LineVersionFacts[]>()
+    for (const line of lines.filter(({ roundId }) => roundId === round.id)) {
+      const key = lineKey(line.categoryId)
+      versions.set(key, [
+        ...(versions.get(key) ?? []),
+        {
+          ...termsOf(line, round),
+          lineId: line.id,
+          amount: line.amount,
+          votes: votesOf(round.id, line.id),
+        },
+      ])
+    }
+    return [...versions].map(([key, ofKey]) => ({ key, versions: ofKey }))
+  }
+  const wholeOf = (round: FinanceBudgetRoundRow): ItemFacts => ({
+    key: WHOLE_PROPOSAL,
+    versions: [
+      {
+        lineId: null,
+        version: round.versionNumber,
+        amount: null,
+        putAt: round.openedAt,
+        termEndsOn: round.deadlineOn,
+        votes: votesOf(round.id, null),
+      },
+    ],
   })
 
   return proposals.map((proposal) => {
-    const own = rounds.filter((round) => round.proposalId === proposal.id)
-    const itemsOf = (roundId: number): ItemFacts[] =>
-      proposal.kind === 'initial'
-        ? lines
-            .filter((line) => line.roundId === roundId)
-            .map((line) => ({ key: lineKey(line.categoryId), amount: line.amount }))
-        : [{ key: WHOLE_PROPOSAL, amount: null }]
+    const [round, second] = rounds.filter(({ proposalId }) => proposalId === proposal.id)
+    if (second !== undefined) throw new Error(`Proposal #${proposal.id} has more than one vote.`)
     return {
       kind: proposal.kind,
       total: proposal.totalAmount,
       // The period as it was voted: a later correction of the budget's own period
       // must not reopen a proposal that is over (EARS-1016).
-      lastDay: own[0]?.endsOn ?? budgetLastDay,
-      settings: settingsOf(proposal, own.length > 0),
+      lastDay: round?.endsOn ?? budgetLastDay,
+      settings: settingsOf(proposal, round !== undefined),
       voterIds: voters.filter((voter) => voter.proposalId === proposal.id).map(({ id }) => id),
-      rounds: own.map((round): RoundFacts => ({
-        id: round.id,
-        number: round.roundNumber === 1 ? 1 : 2,
-        openedAt: round.openedAt,
-        deadlineOn: round.deadlineOn,
-        withdrawnAt: round.withdrawnAt,
-        givenUpAt: round.givenUpAt,
-        items: itemsOf(round.id),
-        votes: votes.filter((vote) => vote.roundId === round.id).map(voteFacts),
-      })),
+      round:
+        round === undefined
+          ? null
+          : {
+              id: round.id,
+              openedAt: round.openedAt,
+              withdrawnAt: round.withdrawnAt,
+              items: proposal.kind === 'initial' ? itemsOf(round) : [wholeOf(round)],
+            },
     }
   })
 }
 
+/**
+ * The version, the moment and the term of a line. One frozen by the code before migration
+ * `0025` has none of its own and was put to the vote when the vote opened (#791).
+ */
+function termsOf(
+  line: FinanceBudgetLineRow,
+  round: FinanceBudgetRoundRow,
+): Pick<LineVersionFacts, 'version' | 'putAt' | 'termEndsOn'> {
+  return line.versionNumber === null || line.putAt === null
+    ? { version: round.versionNumber, putAt: round.openedAt, termEndsOn: round.deadlineOn }
+    : { version: line.versionNumber, putAt: line.putAt, termEndsOn: line.termEndsOn }
+}
+
 /** The proposal's own copy (EARS-1048). A draft has none yet, and no rule reads it there. */
 function settingsOf(proposal: FinanceBudgetProposalRow, opened: boolean) {
-  const { replyDays, reactionDays } = proposal
-  if (replyDays !== null && reactionDays !== null) return { replyDays, reactionDays }
+  const { votingDays, reactionDays } = proposal
+  if (votingDays !== null && reactionDays !== null) return { votingDays, reactionDays }
   if (opened) throw new Error(`Proposal #${proposal.id} was opened without its settings.`)
   return DEFAULT_APPROVAL_SETTINGS
 }

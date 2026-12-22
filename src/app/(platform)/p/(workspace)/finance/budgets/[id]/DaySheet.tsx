@@ -40,7 +40,7 @@ type DayFormProps = {
   onSubmit: (day: string) => Promise<string | null>
 }
 
-/** The last day of a vote: for opening it, with what opening means, and for moving it later. */
+/** The term of a vote, chosen on opening it, with what opening means (EARS-1017). */
 export function DaySheet({
   open,
   onOpenChange,
@@ -104,12 +104,13 @@ function DayForm({
             name="day"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Последний день голосования</FormLabel>
+                <FormLabel>Последний день срока</FormLabel>
                 <FormControl>
                   <Input {...field} type="date" min={earliest} max={latest} />
                 </FormControl>
                 <FormDescription className="text-12">
-                  {range} Голосовать можно до конца этого дня по московскому времени.
+                  {range} Срок закончится с концом этого дня по московскому времени. Если решения по
+                  статье ещё не будет, голосование по ней продолжится.
                 </FormDescription>
                 <FormMessage />
               </FormItem>

@@ -37,7 +37,7 @@ export function Objections() {
   const threads = threadsOf(round)
   const wishes = wishesOf(round)
   const replaced = replacedOf(round)
-  const over = round.stage === 'finished' || round.stage === 'withdrawn'
+  const over = !round.open
   return (
     <Panel
       title={
@@ -134,16 +134,14 @@ function earlierReply({ item, vote }: Thread): VoteWire['replies'][number] | und
 function missingWord(thread: Thread, { memberId, isAuthor }: Reader): string | null {
   const { item, vote } = thread
   if (vote.replies.length > 0 || vote.objection === null) return null
+  const open = item.status === 'open'
   const earlier = earlierReply(thread)
   const answered =
     earlier !== undefined && earlier.author.id === memberId ? 'Вы отвечали' : 'Автор отвечал'
-  if (vote.objection.status === 'rejected') {
-    return `${answered} на прежние слова этого возражения, и ответ его не снял. Он ниже, в «Прежних ответах».`
-  }
   if (earlier !== undefined) {
-    return `${answered} на прежние слова этого возражения. Ответ ниже, в «Прежних ответах», а на новые слова ответа ${item.open ? 'ещё нет' : 'не было'}.`
+    return `${answered} на прежние слова этого возражения. Ответ ниже, в «Прежних ответах», а на новые слова ответа ${open ? 'ещё нет' : 'не было'}.`
   }
-  if (item.open) return null
+  if (open) return null
   return isAuthor ? 'Вы на это возражение не ответили.' : 'Автор на это возражение не ответил.'
 }
 
@@ -151,27 +149,17 @@ type Reader = { memberId: number | null; isAuthor: boolean }
 
 function ObjectionThread(thread: Thread) {
   const { item, vote } = thread
-  const {
-    board,
-    round,
-    busy,
-    act,
-    lift: liftIt,
-    reject: rejectIt,
-    typed,
-    keepTyped,
-    ...forms
-  } = useRound()
+  const { board, busy, reply: replyTo, lift: liftIt, typed, keepTyped, ...forms } = useRound()
   // The words of the table, so that one article does not read as two.
-  const { word, tone } = standingOf(item, round.stage)
-  const { reply, lift, reject } = board.rights
+  const { word, tone } = standingOf(item)
+  const { reply, lift } = board.rights
   const replying = forms.replying.includes(vote.id)
   const setReplying = (open: boolean) => forms.setReplying(vote.id, open)
   const [refusal, setRefusal] = React.useState<string | null>(null)
   const ref = React.useRef<HTMLLIElement>(null)
-  const rejectable = vote.replies.filter(({ id }) => reject.includes(id)).at(-1)
   const field = `reply-${vote.id}`
-  const next = vote.objection?.next ?? null
+  // An article that is closed waits for nobody any more.
+  const next = item.status === 'open' ? (vote.objection?.next ?? null) : null
   const { memberId } = board.rights
   const missing = missingWord(thread, {
     memberId,
@@ -232,25 +220,13 @@ function ObjectionThread(thread: Thread) {
       <SaidAfter vote={vote} />
       {missing !== null && <p className="text-12 text-ink-2">{missing}</p>}
       {next !== null && <p className="text-12 text-ink-2">{next}</p>}
-      {(canReply || canLift || rejectable !== undefined) && (
+      {(canReply || canLift) && (
         <div className="flex flex-wrap gap-2">
           {canReply &&
             button('reply', vote.replies.length === 0 ? 'Ответить' : 'Дополнить ответ', () => {
               setRefusal(null)
               setReplying(true)
             })}
-          {rejectable !== undefined &&
-            button(
-              'reject',
-              'Ответ не снимает возражение',
-              () =>
-                void run('reject', () =>
-                  rejectIt(
-                    rejectable.id,
-                    `Записано: ответ по статье «${item.articleName}» не снимает возражение`,
-                  ),
-                ),
-            )}
           {canLift &&
             button(
               'lift',
@@ -279,12 +255,7 @@ function ObjectionThread(thread: Thread) {
             if (text === null) closeForm()
           }}
           onSubmit={(body) =>
-            act(
-              'POST',
-              `objections/${vote.id}/replies`,
-              { body },
-              `Ответ на возражение по статье «${item.articleName}» отправлен`,
-            )
+            replyTo(vote.id, body, `Ответ на возражение по статье «${item.articleName}» отправлен`)
           }
           onCancel={closeForm}
         />
@@ -293,7 +264,7 @@ function ObjectionThread(thread: Thread) {
   )
 }
 
-/** The replies to an objection and what the objector said to them, in their order. */
+/** The replies to an objection and its lifting, in their order. */
 function SaidAfter({ vote }: Pick<Thread, 'vote'>) {
   const said = saidAfter(vote)
   if (said.length === 0) return null
@@ -327,7 +298,7 @@ function SaidLine(one: Said) {
             ? own
               ? 'Ваш ответ'
               : `${one.name}, ответ автора`
-            : `${own ? 'Вы' : one.name}: ${one.kind === 'reject' ? 'ответ не снимает возражение' : 'возражение снято'}`
+            : `${own ? 'Вы' : one.name}: возражение снято`
         }
         at={one.at}
       />

@@ -32,17 +32,32 @@ export const lineOf = ({ categoryId }: Pick<ItemWire, 'categoryId'>): LineId =>
 
 /** A colour that goes with a word, never without one. */
 export type Tone = 'pos' | 'warn' | 'neg' | 'quiet'
-export type Standing = { word: string; tone: Tone; legend: string }
+export type Standing = {
+  word: string
+  tone: Tone
+  legend: string
+  /** Money in force is painted deeper than an open article with a majority: both are green. */
+  inForce?: true
+}
 
-const RUNNING: Record<ItemWire['state'], Standing> = {
+const RUNNING: Record<NonNullable<ItemWire['state']>, Standing> = {
   majority: { word: 'Большинство есть', tone: 'pos', legend: 'Большинство есть' },
   replied: { word: 'Автор ответил', tone: 'warn', legend: 'Автор ответил на возражение' },
   objection: { word: 'Есть возражение', tone: 'neg', legend: 'Есть возражение' },
   no_majority: { word: 'Нет большинства', tone: 'quiet', legend: 'Не хватает голосов' },
 }
-const ACCEPTED: Standing = { word: 'Согласована', tone: 'pos', legend: 'Согласовано, в силе' }
+const ACCEPTED: Standing = {
+  word: 'Согласована',
+  tone: 'pos',
+  legend: 'Согласовано, в силе',
+  inForce: true,
+}
 export const REFUSED: Standing = { word: 'Не согласована', tone: 'neg', legend: 'Не согласовано' }
-const NO_RESULT: Standing = { word: 'Без итога', tone: 'quiet', legend: 'Без итога' }
+const REMOVED: Standing = {
+  word: 'Снята с голосования',
+  tone: 'quiet',
+  legend: 'Снято с голосования',
+}
 /** The order of the sums under the ribbon. */
 const STANDINGS = [
   ACCEPTED,
@@ -51,21 +66,32 @@ const STANDINGS = [
   RUNNING.replied,
   RUNNING.objection,
   RUNNING.no_majority,
-  NO_RESULT,
 ]
 
-export function standingOf(item: ItemWire, stage: RoundWire['stage']): Standing {
-  if (stage === 'withdrawn') return NO_RESULT
-  if (item.accepted !== null) return item.accepted ? ACCEPTED : REFUSED
-  return RUNNING[item.state]
+/** Every article is at its own point: one is in force while the next still takes answers. */
+export function standingOf({ status, state }: Pick<ItemWire, 'status' | 'state'>): Standing {
+  switch (status) {
+    case 'open':
+      return RUNNING[state!]
+    case 'accepted':
+      return ACCEPTED
+    case 'not_accepted':
+      return REFUSED
+    case 'removed':
+      return REMOVED
+  }
 }
 
+/** The articles that still take answers: every act of the vote is about these alone. */
+export const openItems = ({ items }: Pick<RoundWire, 'items'>): ItemWire[] =>
+  items.filter(({ status }) => status === 'open')
+
 /** How much money is in each state (EARS-1014); a state nobody is in is left out. */
-export function sumsByStanding({ items, stage }: RoundWire): (Standing & { amount: bigint })[] {
+export function sumsByStanding({ items }: RoundWire): (Standing & { amount: bigint })[] {
   return STANDINGS.map((standing) => ({
     ...standing,
     amount: items
-      .filter((item) => standingOf(item, stage) === standing)
+      .filter((item) => standingOf(item) === standing)
       .reduce((sum, { amount }) => sum + BigInt(amount), 0n),
   })).filter(({ amount }) => amount > 0n)
 }
@@ -75,7 +101,7 @@ export function sumsByStanding({ items, stage }: RoundWire): (Standing & { amoun
  * is the article this reader has something to do about, else the first one in trouble.
  */
 export function openRound(round: RoundWire, rights: RightsWire): BoardState {
-  const { items, stage } = round
+  const { items } = round
   const total = items.reduce((sum, { amount }) => sum + BigInt(amount), 0n)
   const board = openBoard({
     state: 'draft',
@@ -90,9 +116,9 @@ export function openRound(round: RoundWire, rights: RightsWire): BoardState {
       archived: false,
     })),
   })
-  const { reply, judge, lift } = turnsOf(round, rights)
-  const [turn] = [...reply, ...judge, ...lift]
-  const shown = turn?.item ?? items.find((item) => standingOf(item, stage).tone === 'neg')
+  const { reply, read } = turnsOf(round, rights)
+  const [turn] = [...reply, ...read]
+  const shown = turn?.item ?? items.find((item) => standingOf(item).tone === 'neg')
   return shown === undefined ? board : { ...board, selected: lineOf(shown) }
 }
 
@@ -110,8 +136,7 @@ export const ANSWER_WORDS: Record<Answer, string> = {
 export const needsWords = (answer: Answer): answer is 'yes_with_wish' | 'objection' =>
   answer === 'yes_with_wish' || answer === 'objection'
 
-export const isLifted = ({ reactions }: VoteWire): boolean =>
-  reactions.some(({ kind }) => kind === 'objection_withdrawn')
+export const isLifted = ({ lifting }: VoteWire): boolean => lifting !== null
 
 export const currentVote = (item: ItemWire, memberId: number | null): VoteWire | null =>
   item.votes.find((vote) => vote.current && vote.memberId === memberId) ?? null
@@ -145,10 +170,10 @@ export function voterMarks(item: ItemWire, voters: readonly VoterWire[]): VoterM
 // ── objections, replies and wishes ───────────────────────────────────────────
 
 export type Thread = { item: ItemWire; vote: VoteWire }
-/** One thing said after an objection; `reject` is «Ответ не снимает возражение». */
+/** One thing said after an objection: a reply to it, or «Снимаю возражение». */
 export type Said =
   | { kind: 'reply'; id: number; at: string; memberId: number; name: string; body: string }
-  | { kind: 'reject' | 'lift'; id: number; at: string; memberId: number; name: string }
+  | { kind: 'lift'; id: number; at: string; memberId: number; name: string }
 
 const withWords = (item: ItemWire, votes: VoteWire[]): Thread[] =>
   votes.map((vote) => ({ item, vote }))
@@ -164,37 +189,36 @@ export function threadsOf({ items }: RoundWire): Thread[] {
 }
 
 /**
- * The articles the answering stage waits for, by whose word it is now (EARS-1028). One with
- * several objections may wait for both.
+ * The open articles an objection holds, by whose word it is now (EARS-1027). One with several
+ * objections may wait for both.
  */
-export function awaitedOf({ items }: RoundWire): { author: ItemWire[]; objector: ItemWire[] } {
-  const waitingFor = (side: 'author' | 'objector') =>
-    items.filter(({ votes }) => votes.some(({ objection }) => objection?.awaits === side))
-  return { author: waitingFor('author'), objector: waitingFor('objector') }
+export function awaitedOf(round: RoundWire): { author: ItemWire[]; objector: ItemWire[] } {
+  const heldBy = (status: 'no_reply' | 'replied') =>
+    openItems(round).filter(({ votes }) =>
+      votes.some(({ objection }) => objection?.status === status),
+    )
+  return { author: heldBy('no_reply'), objector: heldBy('replied') }
 }
 
-export type Turns = Record<'reply' | 'judge' | 'lift', Thread[]>
+/** How many of the articles that still take answers this reader has not answered. */
+export const unansweredBy = (round: RoundWire, memberId: number | null): number =>
+  openItems(round).filter((item) => currentVote(item, memberId) === null).length
+
+export type Turns = Record<'reply' | 'read', Thread[]>
 
 /**
- * What the round waits for from this very reader, the first to run out first: a reply, a word
- * about one, or, after a rejection and a further reply, the objection lifted (EARS-1027).
+ * What the vote waits for from this very reader (EARS-1027): a reply, which has no deadline, or
+ * a second look at their own objection, the first to run out first.
  */
 export function turnsOf(round: RoundWire, rights: RightsWire): Turns {
-  const waiting = (
-    side: 'author' | 'objector',
-    allowed: readonly number[],
-    until: 'replyUntil' | 'rejectUntil',
-  ) =>
-    threadsOf(round)
-      .filter(({ vote: { id, objection } }) => objection?.awaits === side && allowed.includes(id))
-      .sort((a, b) =>
-        (a.vote.objection![until] ?? '').localeCompare(b.vote.objection![until] ?? ''),
-      )
-  const rejected = ({ vote }: Thread) => vote.objection!.status === 'rejected'
+  const waiting = (status: 'no_reply' | 'replied', allowed: readonly number[]) =>
+    threadsOf(round).filter(
+      ({ vote: { id, objection } }) => objection?.status === status && allowed.includes(id),
+    )
+  const until = ({ vote }: Thread) => vote.objection!.reconsiderUntil!
   return {
-    reply: waiting('author', rights.reply, 'replyUntil'),
-    judge: waiting('objector', rights.lift, 'rejectUntil').filter((own) => !rejected(own)),
-    lift: waiting('objector', rights.lift, 'replyUntil').filter(rejected),
+    reply: waiting('no_reply', rights.reply),
+    read: waiting('replied', rights.lift).sort((a, b) => until(a).localeCompare(until(b))),
   }
 }
 
@@ -215,7 +239,7 @@ export const replacedOf = ({ items }: RoundWire) =>
     ),
   )
 
-export function saidAfter({ memberId, name, replies, reactions }: VoteWire): Said[] {
+export function saidAfter({ memberId, name, replies, lifting }: VoteWire): Said[] {
   return [
     ...replies.map(({ id, author, body, repliedAt }) => ({
       kind: 'reply' as const,
@@ -225,13 +249,9 @@ export function saidAfter({ memberId, name, replies, reactions }: VoteWire): Sai
       name: author.name,
       body,
     })),
-    ...reactions.map(({ id, kind, reactedAt }) => ({
-      kind: kind === 'reply_rejected' ? ('reject' as const) : ('lift' as const),
-      id,
-      at: reactedAt,
-      memberId,
-      name,
-    })),
+    ...(lifting === null
+      ? []
+      : [{ kind: 'lift' as const, id: lifting.id, at: lifting.liftedAt, memberId, name }]),
   ].sort((a, b) => a.at.localeCompare(b.at))
 }
 
@@ -245,27 +265,18 @@ const moscow = (moment: string) => new Date(new Date(moment).getTime() + MOSCOW_
 
 /** «21 декабря» */
 export const dayText = (day: string): string => longDate(day).slice(0, -5)
-/** The Moscow day a moment closes or falls on, and its time; null at the end of that day. */
-export function dayAndTime(moment: string): { day: string; time: string | null } {
-  const ends = moscow(moment).slice(11, 19) === '00:00:00'
-  const day = ends ? new Date(new Date(moment).getTime() - 1).toISOString() : moment
-  return {
-    day: dayText(moscow(day).slice(0, 10)),
-    time: ends ? null : moscow(moment).slice(11, 16),
-  }
-}
 
 export const momentText = (moment: string): string =>
   `${longDate(moscow(moment).slice(0, 10))}, ${moscow(moment).slice(11, 16)}`
 
 export const daysText = (days: number): string => `${days} ${plural(days, 'день', 'дня', 'дней')}`
 
-/** How long the vote still runs, in Moscow days: the last one is a whole day. */
-export function daysLeftText(asOf: string, deadlineOn: string): string {
+/** How long the term still runs, in Moscow days: the last one is a whole day. Null once over. */
+export function daysLeftText(asOf: string, deadlineOn: string): string | null {
   const days = Math.round(
     (Date.parse(deadlineOn) - Date.parse(moscow(asOf).slice(0, 10))) / 86_400_000,
   )
-  if (days < 0) return 'Срок прошёл'
+  if (days < 0) return null
   return days === 0
     ? 'Сегодня последний день'
     : `${plural(days, 'Остался', 'Осталось', 'Осталось')} ${daysText(days)}`
@@ -284,9 +295,8 @@ export function rolesText(roles: VoterWire['roles'], ofOneProject: boolean): str
 
 const SETTINGS: Record<SettingName, { label: string; text: (value: number) => string }> = {
   votingDays: { label: 'Срок, который предлагается при открытии', text: daysText },
-  minVotingDays: { label: 'Голосование не короче', text: daysText },
-  replyDays: { label: 'Автору бюджета на ответ', text: daysText },
-  reactionDays: { label: 'Возражавшему на реакцию', text: daysText },
+  minVotingDays: { label: 'Самый короткий срок голосования', text: daysText },
+  reactionDays: { label: 'Время подумать над ответом', text: daysText },
   minVoters: {
     label: 'Голосующих не меньше',
     text: (value) => `${value} ${plural(value, 'человек', 'человека', 'человек')}`,
@@ -295,16 +305,11 @@ const SETTINGS: Record<SettingName, { label: string; text: (value: number) => st
 
 export type SettingLine = { name: SettingName; label: string; value: string; today: string | null }
 
-/** The first and the last day of this very vote: they come before the settings it keeps. */
-export function ownDays({ openedAt, deadlineOn, deadlineMoves }: RoundWire) {
-  const from = deadlineMoves[0]?.from
+/** The first day of this very vote and its term: they come before the settings it keeps. */
+export function ownDays({ openedAt, deadlineOn }: RoundWire) {
   return [
-    { label: 'Первый день голосования', value: dayText(moscow(openedAt).slice(0, 10)), note: null },
-    {
-      label: 'Последний день голосования',
-      value: dayText(deadlineOn),
-      note: from === undefined ? null : `был ${dayText(from)}, срок перенесли`,
-    },
+    { label: 'Первый день голосования', value: dayText(moscow(openedAt).slice(0, 10)) },
+    { label: 'Срок голосования до', value: dayText(deadlineOn) },
   ]
 }
 

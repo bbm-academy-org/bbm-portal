@@ -5,11 +5,11 @@ import type React from 'react'
 import { plural } from '../../operations/operations-view'
 import {
   awaitedOf,
-  currentVote,
-  dayAndTime,
   dayText,
   daysLeftText,
+  openItems,
   turnsOf,
+  unansweredBy,
   type ItemWire,
 } from '../vote-view'
 
@@ -19,16 +19,10 @@ import { useRound } from './round-context'
 
 /** The figures above the ribbon: what is asked while it runs, what came of it afterwards. */
 export function RoundFigures() {
-  const { stage } = useRound().round
+  const { open, state } = useRound().round
   return (
     <div className={FIGURES}>
-      {stage === 'finished' ? (
-        <ResultFigures />
-      ) : stage === 'withdrawn' ? (
-        <WithdrawnFigures />
-      ) : (
-        <RunningFigures />
-      )}
+      {open ? <RunningFigures /> : state === 'withdrawn' ? <WithdrawnFigures /> : <ResultFigures />}
     </div>
   )
 }
@@ -37,15 +31,12 @@ function ResultFigures(): React.ReactNode {
   const { money } = useBoard()
   const { board, round } = useRound()
   const inForce = BigInt(board.money?.inForce ?? '0')
-  // The sum of the articles, as under the ribbon: once the proposal is over the server counts
-  // the same money as undistributed, and there it is told again under that name (EARS-1035).
-  const refused = round.items
-    .filter((item) => item.accepted === false)
-    .reduce((sum, { amount }) => sum + BigInt(amount), 0n)
-  const waits = BigInt(board.money?.notAgreed ?? '0') > 0n
+  // The sum of the articles, as under the ribbon: the server counts the same money as
+  // undistributed, and there it is told again under that name (EARS-1035).
+  const left = round.items.filter(({ status }) => status === 'not_accepted')
+  const refused = left.reduce((sum, { amount }) => sum + BigInt(amount), 0n)
   const undistributed = BigInt(board.money?.undistributed ?? '0')
-  const count = round.items.length
-  const accepted = round.items.filter((item) => item.accepted).length
+  const accepted = round.items.filter(({ status }) => status === 'accepted').length
   return (
     <>
       <Figure
@@ -59,13 +50,7 @@ function ResultFigures(): React.ReactNode {
         label="Не согласовано"
         text={money.text(refused)}
         tone={refused === 0n ? undefined : 'neg'}
-        note={
-          refused === 0n
-            ? 'Решать больше нечего'
-            : waits
-              ? 'Вне бюджета, ждут решения о повторном раунде'
-              : 'Вне бюджета, согласование закончено'
-        }
+        note={refused === 0n ? 'Решать больше нечего' : 'Вне бюджета, голосование закончено'}
       />
       {undistributed > 0n && (
         <Figure
@@ -79,8 +64,8 @@ function ResultFigures(): React.ReactNode {
       <Figure
         words
         label="Статей согласовано"
-        text={`${accepted} из ${count}`}
-        note={accepted === count ? 'Прошли все' : `Не прошли: ${count - accepted}`}
+        text={`${accepted} из ${accepted + left.length}`}
+        note={left.length === 0 ? 'Прошли все' : `Не прошли: ${left.length}`}
       />
     </>
   )
@@ -104,36 +89,40 @@ function WithdrawnFigures(): React.ReactNode {
 function RunningFigures(): React.ReactNode {
   const { money, total } = useBoard()
   const { board, round } = useRound()
-  const { items, stage, deadlineOn, deadlineMoves } = round
-  const voting = stage === 'voting'
-  const answered = items.filter((item) => currentVote(item, board.rights.memberId) !== null).length
+  const count = openItems(round).length
+  const answered = count - unansweredBy(round, board.rights.memberId)
+  const inForce = BigInt(board.money?.inForce ?? '0')
+  const daysLeft = daysLeftText(board.asOf, round.deadlineOn)
   return (
     <>
+      {inForce > 0n && (
+        <Figure
+          big
+          label="Уже в силе"
+          text={money.text(inForce)}
+          tone="pos"
+          note="Это лимит бюджета сейчас"
+        />
+      )}
       <Figure
-        big
-        label="Бюджет на согласовании"
-        text={money.text(total)}
-        note={`Статей: ${items.length}`}
+        big={inForce === 0n}
+        label={inForce === 0n ? 'Бюджет на согласовании' : 'На голосовании'}
+        text={money.text(inForce === 0n ? total : BigInt(board.money?.inVote ?? '0'))}
+        note={`Статей: ${count}`}
       />
       <Figure
         words
-        label={voting ? 'Голосование до' : 'Голосование было до'}
-        text={dayText(deadlineOn)}
-        note={
-          voting
-            ? `${daysLeftText(board.asOf, deadlineOn)}${deadlineMoves.length > 0 ? ', срок переносили' : ''}`
-            : 'Ответы больше не меняются'
-        }
+        label={daysLeft === null ? 'Срок был до' : 'Срок до'}
+        text={dayText(round.deadlineOn)}
+        note={daysLeft ?? 'Голосование идёт дальше'}
       />
-      {!voting && <AnsweringFigures />}
+      <AwaitedFigures />
       {board.rights.vote && (
         <Figure
           words
           label="Вы ответили"
-          text={`${answered} из ${items.length}`}
-          note={
-            answered === items.length ? 'Ответ можно изменить' : 'Без ответа голос не засчитается'
-          }
+          text={`${answered} из ${count}`}
+          note={answered === count ? 'Ответ можно изменить' : 'Без ответа голос не засчитается'}
         />
       )}
       <Figure
@@ -150,12 +139,11 @@ const names = (items: ItemWire[]) => items.map(({ articleName }) => articleName)
 const articles = ({ length }: ItemWire[]) =>
   `${length} ${plural(length, 'статья', 'статьи', 'статей')}`
 
-/** Whose word the result waits for, and the moment it comes even if nobody says any. */
-function AnsweringFigures(): React.ReactNode {
+/** Whose word the articles with an objection wait for. */
+function AwaitedFigures(): React.ReactNode {
   const { board, round } = useRound()
   const owed = turnsOf(round, board.rights).reply.length > 0
   const { author, objector } = awaitedOf(round)
-  const latest = round.latestResultAt === null ? null : dayAndTime(round.latestResultAt)
   return (
     <>
       {author.length > 0 && (
@@ -167,14 +155,11 @@ function AnsweringFigures(): React.ReactNode {
         />
       )}
       {objector.length > 0 && (
-        <Figure words label="Ждём возразивших" text={articles(objector)} note={names(objector)} />
-      )}
-      {latest !== null && (
         <Figure
           words
-          label="Итог не позже"
-          text={latest.day}
-          note={`${latest.time === null ? 'К концу дня' : `К ${latest.time}`} или раньше`}
+          label="Возразившие думают над ответом"
+          text={articles(objector)}
+          note={names(objector)}
         />
       )}
     </>

@@ -5,17 +5,15 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import {
   appointBudgetAuthor,
   castBudgetVotes,
+  checkObjectionReply,
   createProject,
   DEFAULT_APPROVAL_SETTINGS,
   deleteBudgetDraft,
-  FinanceRefusal,
   FinanceStaleDraftRefusal,
   getBudgetRound,
   getVotedBudget,
   getRoundPreview,
   liftObjection,
-  moveRoundDeadline,
-  rejectReply,
   replyToObjection,
   retireReferenceRow,
   saveBudgetDraft,
@@ -30,7 +28,6 @@ import { financeBudget } from '@/lib/platform/db/schema/finance/finance-budget'
 import {
   financeBudgetLine,
   financeBudgetProposal,
-  financeBudgetReaction,
   financeBudgetReply,
   financeBudgetRound,
   financeBudgetVote,
@@ -47,7 +44,6 @@ import {
   DINA,
   GLEB,
   HOUR,
-  MINUTE,
   OPENED,
   PEOPLE,
   type Person,
@@ -60,6 +56,7 @@ import {
   clockAt,
   design,
   drafted,
+  everyLine,
   expectAccessRefusal,
   expectRefusal,
   ids,
@@ -80,7 +77,7 @@ import {
 } from './finance-vote-fixture'
 
 /**
- * The acts of a vote — spec 746 §B, §C, §E (issue #768), against the really migrated
+ * The acts of a vote — spec 746 §B, §C, §E (issues #768 and #788), against the really migrated
  * database. Invented people, articles and figures.
  */
 const db = getPlatformDb()
@@ -126,19 +123,48 @@ async function whileLocked<T>(
   return (await waiting!)[0]
 }
 
-const refusedWith = (word: RegExp) => ({
+const refusedWith = (word: RegExp, name = 'FinanceRefusal') => ({
   status: 'rejected',
-  reason: { name: 'FinanceRefusal', message: expect.stringMatching(word) },
+  reason: { name, message: expect.stringMatching(word) },
 })
 
-describe('opening the first round (spec 746 §B)', () => {
+/** A new amount of an article of the vote. The act itself is #770, so it is put in by hand. */
+async function changeAmount(tx: PlatformTx, round: BudgetRoundView, amount: bigint) {
+  const [item] = round.items
+  const [stored] = await tx
+    .select()
+    .from(financeBudgetRound)
+    .where(eq(financeBudgetRound.id, round.id))
+  await tx.insert(financeBudgetLine).values({
+    proposalId: stored.proposalId,
+    roundId: round.id,
+    categoryId: item.categoryId,
+    articleName: item.articleName,
+    amountBefore: item.amount,
+    amount,
+    versionNumber: round.version + 1,
+    putAt: new Date(),
+    termEndsOn: '2027-03-20',
+    changeReason: 'нашли дешевле',
+  })
+}
+const latest = async (round: BudgetRoundView) => (await getBudgetRound(DINA, round.budgetId))!
+
+describe('opening the vote (spec 746 §B)', () => {
   it('EARS-1015: the author opens it, and the budget is in approval', async () => {
     const budget = await drafted([{ categoryId: servers, amount: 100n }])
     for (const actor of [ADMIN, APPROVER, ANNA]) {
       await expectAccessRefusal(open(budget, undefined, actor), /Автор Бюджета/, /EARS-1042/)
     }
     const round = await open(budget)
-    expect(round).toMatchObject({ number: 1, version: 1, stage: 'voting', openedAt: OPENED })
+    expect(round).toMatchObject({
+      openedVersion: 1,
+      version: 1,
+      state: 'voting',
+      open: true,
+      openedAt: OPENED,
+      overAt: null,
+    })
     expect(await getVotedBudget(DINA, budget.id)).toMatchObject({
       state: 'in_approval',
       draft: null,
@@ -240,6 +266,8 @@ describe('opening the first round (spec 746 §B)', () => {
   it('EARS-1016: the next proposal of the budget is its next version', async () => {
     const budget = await drafted([{ categoryId: servers, amount: 100n }])
     const first = await open(budget)
+    // An amount changed inside the vote has taken a number of its own.
+    await fixtureWrite((tx) => changeAmount(tx, first, 90n))
     await withdrawBudgetRound(AUTHOR, first.id)
     // Drawing up the next initial proposal is #770, so this one is put in by hand.
     await fixtureWrite(async (tx) => {
@@ -256,18 +284,25 @@ describe('opening the first round (spec 746 §B)', () => {
     })
     tick()
     const again = (await getVotedBudget(AUTHOR, budget.id))!
-    expect(await open(again)).toMatchObject({ number: 1, version: 2, stage: 'voting' })
+    expect(await open(again)).toMatchObject({ openedVersion: 3, version: 3, state: 'voting' })
   })
 })
 
-describe('the deadline (spec 746 §B)', () => {
-  it('EARS-1017: by default it is seven days ahead, and the round runs to the end of that Moscow day', async () => {
+describe('the term (spec 746 §B)', () => {
+  it('EARS-1017: it is seven days by default, and answers are taken after it as before', async () => {
     const round = await openedOne()
-    expect(round.deadlineOn).toBe('2027-03-08')
-    clockAt(after(DEADLINE, -MINUTE - 1))
-    expect((await vote(ANNA, round, YES)).stage).toBe('voting')
-    clockAt(after(DEADLINE, -MINUTE))
-    await expectRefusal(vote(BORIS, round, YES), /EARS-1020/)
+    expect(round).toMatchObject({ deadlineOn: '2027-03-08', items: [{ termEndsAt: DEADLINE }] })
+    clockAt(after(DEADLINE, 24 * HOUR))
+    const voted = await vote(ANNA, round, objection('дорого'))
+    expect(voted).toMatchObject({ open: true, items: [{ status: 'open', objections: 1 }] })
+    expect((await vote(ANNA, round, YES)).items[0]).toMatchObject({ yes: 1, status: 'open' })
+    // The term is over, so the answer that makes the majority passes the article.
+    const passed = await vote(BORIS, round, YES)
+    expect(passed).toMatchObject({
+      open: false,
+      state: 'accepted',
+      items: [{ closedAt: new Date(), passedBy: { cause: 'act', act: 'vote' }, silent: 1 }],
+    })
   })
 
   it('EARS-1017: the day is the Moscow one, also while UTC still has the day before', async () => {
@@ -276,68 +311,48 @@ describe('the deadline (spec 746 §B)', () => {
     expect((await open(budget)).deadlineOn).toBe('2027-03-09')
   })
 
-  it('EARS-1017: it is at least one full day ahead and not after the last day of the period', async () => {
-    const budget = await drafted([{ categoryId: servers, amount: 100n }], { endsOn: '2027-03-20' })
-    await expectRefusal(open(budget, '2027-03-01'), /2027-03-02/, /EARS-1017/)
-    await expectRefusal(open(budget, '2027-03-21'), /2027-03-20/, /EARS-1017/)
-    await expectRefusal(open(budget, 'завтра'), /ГГГГ-ММ-ДД/)
-    expect((await open(budget, '2027-03-02')).deadlineOn).toBe('2027-03-02')
+  it('EARS-1017: a term of one day and one of 61 days are refused, two and 60 are not', async () => {
+    const short = await drafted([{ categoryId: servers, amount: 100n }])
+    for (const day of ['2027-03-01', '2027-03-02', '2027-05-01']) {
+      await expectRefusal(open(short, day), /2027-03-03/, /2027-04-30/, /EARS-1017/)
+    }
+    await expectRefusal(open(short, 'завтра'), /ГГГГ-ММ-ДД/)
+    expect(await db.$count(financeBudgetRound)).toBe(0)
+    expect((await open(short, '2027-03-03')).deadlineOn).toBe('2027-03-03')
+    const long = await drafted([{ categoryId: servers, amount: 100n }], {
+      projectId: await fundProjectId(),
+    })
+    expect((await open(long, '2027-04-30')).deadlineOn).toBe('2027-04-30')
   })
 
-  it('EARS-1017: where seven days would end after the period, its last day is offered instead', async () => {
+  it('EARS-1017: it does not end after the last day of the period, which is offered instead', async () => {
     const budget = await drafted([{ categoryId: servers, amount: 100n }], { endsOn: '2027-03-04' })
     expect((await getRoundPreview(AUTHOR, budget.id))?.deadline).toEqual({
-      earliest: '2027-03-02',
+      earliest: '2027-03-03',
       offered: '2027-03-04',
       latest: '2027-03-04',
     })
+    await expectRefusal(open(budget, '2027-03-05'), /2027-03-04/, /EARS-1017/)
     expect((await open(budget)).deadlineOn).toBe('2027-03-04')
   })
 
-  it('EARS-1017: with fewer days left than the shortest term the round does not open', async () => {
-    const budget = await drafted([{ categoryId: servers, amount: 100n }], { endsOn: '2027-03-01' })
+  it('EARS-1017: with fewer days left than the shortest term the vote does not open', async () => {
+    const budget = await drafted([{ categoryId: servers, amount: 100n }], { endsOn: '2027-03-02' })
     expect(await getRoundPreview(AUTHOR, budget.id)).toMatchObject({
       deadline: null,
+      lateTerm: null,
       obstacles: [{ text: expect.stringMatching(/EARS-1017/) }],
     })
-    await expectRefusal(open(budget), /2027-03-01/, /EARS-1017/)
+    await expectRefusal(open(budget), /2027-03-02/, /EARS-1017/)
   })
 
-  it('EARS-1017: the author moves it later, and the round shows each move', async () => {
-    const round = await openedOne()
-    expect(round.deadlineMoves).toEqual([])
-    await expectAccessRefusal(moveRoundDeadline(ANNA, round.id, '2027-03-10'), /EARS-1042/)
-    for (const day of ['2027-03-07', '2027-03-08']) {
-      await expectRefusal(moveRoundDeadline(AUTHOR, round.id, day), /2027-03-08/, /EARS-1017/)
-    }
-    await expectRefusal(moveRoundDeadline(AUTHOR, round.id, '2028-01-01'), /2027-12-31/)
-
-    await moveRoundDeadline(AUTHOR, round.id, '2027-03-10')
-    const moved = await moveRoundDeadline(AUTHOR, round.id, '2027-12-31')
-    expect(moved.deadlineOn).toBe('2027-12-31')
-    expect(moved.deadlineMoves).toMatchObject([
-      { from: '2027-03-08', to: '2027-03-10', by: 'Автор Бюджета' },
-      { from: '2027-03-10', to: '2027-12-31', by: 'Автор Бюджета' },
-    ])
-    clockAt(after(DEADLINE, HOUR))
-    expect((await vote(ANNA, round, YES)).stage).toBe('voting')
-  })
-
-  it('EARS-1017: a deadline that passed while the act waited for the lock is not moved', async () => {
-    const round = await objected()
-    const waited = await whileLocked(
-      round.budgetId,
-      () => moveRoundDeadline(AUTHOR, round.id, '2027-03-20'),
-      () => clockAt(DEADLINE),
-    )
-    expect(waited).toMatchObject(refusedWith(/EARS-1017/))
-    expect((await getBudgetRound(ANNA, round.budgetId))?.deadlineOn).toBe('2027-03-08')
-  })
-
-  it('EARS-1017: nor is that of a round that already has its result', async () => {
-    const round = await openedOne()
-    for (const actor of [ANNA, BORIS, VERA]) await vote(actor, round, YES)
-    await expectRefusal(moveRoundDeadline(AUTHOR, round.id, '2027-03-20'), /итог/)
+  it('EARS-1017: the term may end with the last day of the period; that it is late is warned about, not refused', async () => {
+    const budget = await drafted([{ categoryId: servers, amount: 100n }], { endsOn: '2027-03-10' })
+    expect(await getRoundPreview(AUTHOR, budget.id)).toMatchObject({
+      lateTerm: { after: '2027-03-08', text: expect.stringMatching(/2027-03-10.*EARS-1023/) },
+      obstacles: [],
+    })
+    expect((await open(budget, '2027-03-10')).open).toBe(true)
   })
 })
 
@@ -355,7 +370,7 @@ describe('the answers (spec 746 §B)', () => {
       answer: 'objection',
       comment: 'зачем',
       name: 'Анна',
-      objection: { status: 'no_reply', rejectUntil: null },
+      objection: { status: 'no_reply', reconsiderUntil: null, next: 'Ждёт ответа автора' },
     })
   })
 
@@ -420,20 +435,23 @@ describe('the answers (spec 746 §B)', () => {
     expect(read.items.map((item) => item.votes.length)).toEqual([1, 2])
   })
 
-  it('EARS-1020: a changed text of a standing objection needs a new reply, and the 48 hours start again', async () => {
+  it('EARS-1020/1027: a reworded objection needs a new reply and gives no new time to reconsider', async () => {
     const replied = await reply(await objected())
-    clockAt(after(DEADLINE, -2 * HOUR))
+    const reconsiderUntil = after(new Date(), 48 * HOUR)
+    clockAt(after(OPENED, 72 * HOUR))
     const reworded = await vote(ANNA, replied, objection('дорого и долго'))
-    expect(answerOf(reworded, 'anna').objection?.status).toBe('no_reply')
-    clockAt(after(DEADLINE, -HOUR - MINUTE))
+    expect(answerOf(reworded, 'anna').objection).toMatchObject({
+      status: 'no_reply',
+      reconsiderUntil,
+    })
+    // That time is over already, so the reply answers it at once.
     const again = await reply(reworded, 'новый ответ')
     expect(answerOf(again, 'anna').objection).toEqual({
-      status: 'replied',
-      rejectUntil: after(DEADLINE, 47 * HOUR),
-      replyUntil: null,
-      awaits: 'objector',
-      next: 'Анна может сказать, что ответ не снимает возражение, до 23:00 10 марта',
+      status: 'answered',
+      reconsiderUntil,
+      next: 'Время подумать над ответом закончилось, решает большинство',
     })
+    expect(again.items[0]).toMatchObject({ status: 'open', state: 'majority', unanswered: 0 })
   })
 
   it('EARS-1020: the same words after the objection was lifted are a new objection', async () => {
@@ -447,12 +465,16 @@ describe('the answers (spec 746 §B)', () => {
     expect(answerOf(again, 'anna').objection?.status).toBe('no_reply')
   })
 
-  it('EARS-1020: a vote after the result is refused, though the deadline is days away', async () => {
+  it('EARS-1020: an answer after the article has passed is refused, though its term runs on', async () => {
     const round = await openedOne()
     for (const actor of [ANNA, BORIS]) await vote(actor, round, YES)
     const over = await vote(VERA, round, YES)
-    expect(over).toMatchObject({ stage: 'finished', finishedBy: { cause: 'act', act: 'vote' } })
-    expect(over.items[0].accepted).toBe(true)
+    expect(over).toMatchObject({
+      open: false,
+      state: 'accepted',
+      overAt: new Date(),
+      items: [{ status: 'accepted', passedBy: { cause: 'act', act: 'vote' } }],
+    })
     await expectRefusal(vote(ANNA, round, objection('поздно')), /итог/, /EARS-1020/)
     expect(await db.$count(financeBudgetVote)).toBe(3)
     expect(await getVotedBudget(DINA, round.budgetId)).toMatchObject({
@@ -461,18 +483,52 @@ describe('the answers (spec 746 §B)', () => {
     })
   })
 
-  it('EARS-1020: a vote that waited for the lock past the deadline is refused', async () => {
-    const round = await openedOne()
-    const waited = await whileLocked(
-      round.budgetId,
-      () => vote(ANNA, round, YES),
-      () => clockAt(DEADLINE),
+  it('EARS-1019/1029: an act on the whole budget leaves the article that has passed as it is', async () => {
+    const round = await openedTwo()
+    const [first, second] = round.items
+    for (const actor of [ANNA, BORIS]) await vote(actor, round, YES)
+    const passed = await vote(VERA, round, YES)
+    expect(passed.items.map(({ status }) => status)).toEqual(['accepted', 'open'])
+    expect(await getVotedBudget(DINA, round.budgetId)).toMatchObject({
+      state: 'partly_approved',
+      limit: 600n,
+    })
+
+    tick()
+    const against = { answer: 'objection' as const, comment: 'не тот период', version: 1 }
+    const said = await castBudgetVotes(ANNA, round.id, { whole: against })
+    expect(said.items[0]).toEqual(passed.items[0])
+    expect(answerOf(said, 'anna', 1)).toMatchObject({ comment: 'не тот период' })
+
+    // Named, it is refused, and so is the rest of that ballot.
+    const late = { lineId: first.lineId, answer: 'abstention' as const }
+    const other = { lineId: second.lineId, answer: 'yes' as const }
+    await expectRefusal(
+      castBudgetVotes(BORIS, round.id, { answers: [other, late] }),
+      /«Серверы» уже согласована/,
+      /EARS-1029/,
     )
-    expect(waited).toMatchObject(refusedWith(/EARS-1020/))
-    expect(await db.$count(financeBudgetVote)).toBe(0)
+    expect(await db.$count(financeBudgetVote)).toBe(4)
   })
 
-  it('EARS-1020: so is one that waited while another vote gave the round its result', async () => {
+  it('EARS-1020: an answer that waited for the lock until the term passed the article is refused', async () => {
+    const round = await openedTwo()
+    await vote(ANNA, round, YES)
+    await vote(BORIS, round, YES)
+    const waited = await whileLocked(
+      round.budgetId,
+      () => vote(VERA, round, objection('дорого')),
+      () => clockAt(DEADLINE),
+    )
+    expect(waited).toMatchObject(refusedWith(/«Серверы» уже согласована/))
+    expect(await db.$count(financeBudgetVote)).toBe(2)
+    expect((await latest(round)).items).toMatchObject([
+      { status: 'accepted', closedAt: DEADLINE, passedBy: { cause: 'time', ended: 'term' } },
+      { status: 'open' },
+    ])
+  })
+
+  it('EARS-1020: so is one that waited while another vote passed the article', async () => {
     const round = await openedOne()
     for (const actor of [ANNA, BORIS]) await vote(actor, round, YES)
     const waited = await whileLocked(
@@ -494,6 +550,59 @@ describe('the answers (spec 746 §B)', () => {
     expect(await db.$count(financeBudgetVote)).toBe(3)
   })
 
+  it('EARS-1020: an answer to an amount changed since is refused with the new one', async () => {
+    const round = await openedTwo()
+    await vote(ANNA, round, YES, YES)
+    tick()
+    await fixtureWrite((tx) => changeAmount(tx, round, 550n))
+    const [first, second] = round.items
+    const named = { answers: [{ lineId: first.lineId, answer: 'yes' as const }] }
+    const agree = (version: number) => ({ whole: { answer: 'yes' as const, version } })
+    for (const ballot of [named, agree(1)]) {
+      await expectRefusal(
+        castBudgetVotes(BORIS, round.id, ballot),
+        /«Серверы» изменили/,
+        /5,50/,
+        /EARS-1020/,
+      )
+    }
+    // An article whose amount is the same is answered, whatever has changed beside it.
+    const other = { answers: [{ lineId: second.lineId, answer: 'yes' as const }] }
+    await castBudgetVotes(BORIS, round.id, other)
+
+    const read = await latest(round)
+    expect(read).toMatchObject({ openedVersion: 1, version: 2, voters: round.voters })
+    expect(read.items).toMatchObject([
+      {
+        articleName: 'Серверы',
+        version: 2,
+        amount: 550n,
+        putAt: new Date(),
+        changeReason: 'нашли дешевле',
+        termEndsAt: new Date('2027-03-20T21:00:00Z'),
+        yes: 0,
+        silent: 3,
+      },
+      { articleName: 'Дизайн', version: 1, changeReason: null, termEndsAt: DEADLINE, yes: 2 },
+    ])
+    const agreed = await castBudgetVotes(BORIS, round.id, agree(2))
+    expect(agreed.items.map(({ yes }) => yes)).toEqual([1, 2])
+  })
+
+  it('EARS-1020: so is one that waited for the lock while the amount was changed', async () => {
+    const round = await openedOne()
+    const waited = await whileLocked(
+      round.budgetId,
+      () => castBudgetVotes(ANNA, round.id, { whole: { answer: 'yes', version: 1 } }),
+      (tx) => {
+        tick()
+        return changeAmount(tx, round, 90n)
+      },
+    )
+    expect(waited).toMatchObject(refusedWith(/0,90/))
+    expect(await db.$count(financeBudgetVote)).toBe(0)
+  })
+
   it('EARS-1020: a vote that waited in time carries the moment it got the lock', async () => {
     const round = await openedOne()
     const later = after(OPENED, 5 * HOUR)
@@ -507,40 +616,82 @@ describe('the answers (spec 746 §B)', () => {
   })
 })
 
-describe('withdrawing a round (spec 746 §B)', () => {
-  it('EARS-1021: the author withdraws it; its votes are kept and nothing comes into force', async () => {
+describe('cancelling a vote (spec 746 §B)', () => {
+  it('EARS-1021: the author cancels it; its answers are kept and nothing comes into force', async () => {
     const round = await openedOne()
     await vote(ANNA, round, YES)
-    await expectAccessRefusal(withdrawBudgetRound(BORIS, round.id), /EARS-1042/)
+    await expectAccessRefusal(withdrawBudgetRound(BORIS, round.id), /EARS-1021/)
     tick()
     const withdrawn = await withdrawBudgetRound(AUTHOR, round.id)
-    expect(withdrawn).toMatchObject({ stage: 'withdrawn', withdrawnAt: new Date() })
+    expect(withdrawn).toMatchObject({
+      state: 'withdrawn',
+      open: false,
+      withdrawnAt: new Date(),
+      withdrawnBy: 'Автор Бюджета',
+      items: [{ status: 'not_accepted', closedAt: new Date() }],
+    })
     expect(withdrawn.items[0].votes).toHaveLength(1)
     expect(await getVotedBudget(DINA, round.budgetId)).toMatchObject({
       state: 'draft',
       limit: null,
     })
-    await expectRefusal(vote(BORIS, round, YES), /отозвал автор/)
-    await expectRefusal(withdrawBudgetRound(AUTHOR, round.id), /отозвал автор/)
+    await expectRefusal(vote(BORIS, round, YES), /отозвано/, /EARS-1021/)
+    await expectRefusal(withdrawBudgetRound(AUTHOR, round.id), /отозвано/)
     await expectRefusal(deleteBudgetDraft(AUTHOR, round.budgetId), /голосован/)
   })
 
-  it('EARS-1021: it may be withdrawn while an objection still waits for its answer', async () => {
-    const round = await objected()
-    clockAt(after(DEADLINE, HOUR))
-    expect((await getBudgetRound(ANNA, round.budgetId))?.stage).toBe('answering')
-    expect((await withdrawBudgetRound(AUTHOR, round.id)).stage).toBe('withdrawn')
+  it('EARS-1021: what has passed stays in force, also when an objection waits long after the term', async () => {
+    const round = await openedTwo()
+    await vote(BORIS, round, YES, YES)
+    await vote(VERA, round, YES, YES)
+    await vote(ANNA, round, YES, objection('дорого'))
+    clockAt(after(DEADLINE, 1000 * HOUR))
+    const cancelled = await withdrawBudgetRound(AUTHOR, round.id)
+    expect(cancelled).toMatchObject({
+      state: 'partly_accepted',
+      open: false,
+      items: [{ status: 'accepted' }, { status: 'not_accepted' }],
+    })
+    expect(await getVotedBudget(DINA, round.budgetId)).toMatchObject({
+      state: 'partly_approved',
+      limit: 600n,
+    })
+    await expectRefusal(withdrawBudgetRound(AUTHOR, round.id), /отозвано/)
   })
 
-  it('EARS-1021: a round that got its result while the act waited for the lock is not withdrawn', async () => {
+  it('EARS-1021: a vote whose last article passed while the act waited for the lock is not cancelled', async () => {
     const round = await openedOne()
+    for (const actor of [ANNA, BORIS]) await vote(actor, round, YES)
     const waited = await whileLocked(
       round.budgetId,
       () => withdrawBudgetRound(AUTHOR, round.id),
       () => clockAt(DEADLINE),
     )
     expect(waited).toMatchObject(refusedWith(/итог/))
-    expect((await getBudgetRound(ANNA, round.budgetId))?.stage).toBe('finished')
+    expect((await latest(round)).state).toBe('accepted')
+  })
+
+  it('EARS-1021: an administrator cancels it only once the usual term has run, whatever term was chosen', async () => {
+    const round = await open(await drafted([{ categoryId: servers, amount: 100n }]), '2027-04-30')
+    expect(round.usualTermEndsAt).toEqual(DEADLINE)
+    // Neither the settings of today nor a changed amount moves that day.
+    await saveSettings({ votingDays: 30 })
+    tick()
+    await fixtureWrite((tx) => changeAmount(tx, round, 90n))
+    clockAt(after(DEADLINE, -1))
+    await expectRefusal(withdrawBudgetRound(ADMIN, round.id), /до конца 8 марта/, /EARS-1021/)
+    expect((await latest(round)).open).toBe(true)
+
+    clockAt(DEADLINE)
+    for (const actor of [ANNA, APPROVER]) {
+      await expectAccessRefusal(withdrawBudgetRound(actor, round.id), /EARS-1021/)
+    }
+    const nobody = { ...ADMIN, email: 'nobody@example.test' }
+    await expectAccessRefusal(withdrawBudgetRound(nobody, round.id), /реестре участников/)
+    expect(await withdrawBudgetRound(ADMIN, round.id)).toMatchObject({
+      state: 'withdrawn',
+      withdrawnBy: 'Администратор',
+    })
   })
 })
 
@@ -552,57 +703,95 @@ describe('objections and replies (spec 746 §C)', () => {
     }
     await expectRefusal(reply(round, '  '), /EARS-1027/)
     const replied = await reply(round)
+    const reconsiderUntil = after(new Date(), 48 * HOUR)
     expect(answerOf(replied, 'anna')).toMatchObject({
-      objection: { status: 'replied', rejectUntil: DEADLINE },
+      objection: { status: 'replied', reconsiderUntil },
       replies: [{ body: 'обоснование', author: { name: 'Автор Бюджета' }, repliedAt: new Date() }],
     })
-    // A further one is added beside it, and the time to react is still that of the first.
-    clockAt(after(DEADLINE, -HOUR))
+    // A further one is added beside it, and the time to reconsider is still that of the first.
+    tick(24 * HOUR)
     const further = answerOf(await reply(round, 'ещё довод'), 'anna')
     expect(further.replies).toHaveLength(2)
-    expect(further.objection?.rejectUntil).toEqual(DEADLINE)
+    expect(further.objection?.reconsiderUntil).toEqual(reconsiderUntil)
   })
 
   it('EARS-1027: a reply goes to an objection that stands and to no other answer', async () => {
     const round = await objected()
-    await expectRefusal(replyToObjection(AUTHOR, answerOf(round, 'boris').id, 'ответ'), /возражени/)
+    await expectRefusal(
+      replyToObjection(AUTHOR, answerOf(round, 'boris').id, { body: 'ответ' }),
+      /возражени/,
+    )
     const old = answerOf(round, 'anna').id
     await vote(ANNA, round, objection('дорого и долго'))
-    await expectRefusal(replyToObjection(AUTHOR, old, 'ответ'), /возражени/)
-    await expectRefusal(replyToObjection(AUTHOR, 9999, 'ответ'), /9999/)
+    await expectRefusal(replyToObjection(AUTHOR, old, { body: 'ответ' }), /возражени/)
+    await expectRefusal(replyToObjection(AUTHOR, 9999, { body: 'ответ' }), /9999/)
     expect(await db.$count(financeBudgetReply)).toBe(0)
   })
 
-  it('EARS-1027: the objector alone rejects a reply, once, and the rejection survives a rewording', async () => {
-    const replied = await reply(await objected())
-    const replyId = answerOf(replied, 'anna').replies[0].id
-    tick()
-    for (const actor of [BORIS, AUTHOR, APPROVER]) {
-      await expectAccessRefusal(rejectReply(actor, replyId), /EARS-1027/)
-    }
-    const rejected = await rejectReply(ANNA, replyId)
-    expect(answerOf(rejected, 'anna').objection?.status).toBe('rejected')
-    await expectRefusal(rejectReply(ANNA, replyId), /уже/)
-    const reworded = await vote(ANNA, replied, objection('всё ещё дорого'))
-    const again = await reply(reworded, 'ещё довод')
-    expect(answerOf(again, 'anna').objection?.status).toBe('rejected')
-    expect(await db.$count(financeBudgetReaction)).toBe(1)
+  it('EARS-1025/1027: after a reply and the time to reconsider the majority decides', async () => {
+    const round = await objected()
+    await reply(round)
+    clockAt(after(DEADLINE, -1))
+    expect((await latest(round)).items[0]).toMatchObject({ status: 'open', state: 'majority' })
+    clockAt(DEADLINE)
+    expect((await latest(round)).items[0]).toMatchObject({
+      status: 'accepted',
+      objections: 1,
+      unanswered: 0,
+      closedAt: DEADLINE,
+      passedBy: { cause: 'time', ended: 'term' },
+    })
   })
 
-  it('EARS-1027: a reply is rejected within 48 hours of the first reply and not after', async () => {
+  it('EARS-1027: without a reply the article never passes, and a first one after the term still counts', async () => {
     const round = await objected()
-    clockAt(after(DEADLINE, HOUR - MINUTE))
-    const replyId = answerOf(await reply(round), 'anna').replies[0].id
-    const over = after(DEADLINE, 49 * HOUR)
+    clockAt(after(DEADLINE, 1000 * HOUR))
+    expect((await latest(round)).items[0]).toMatchObject({ status: 'open', state: 'objection' })
+    const replied = await reply(round)
+    const over = after(new Date(), 48 * HOUR)
+    expect(replied.items[0]).toMatchObject({ status: 'open', state: 'replied' })
+    clockAt(after(over, -1))
+    expect((await latest(round)).open).toBe(true)
+    clockAt(over)
+    expect((await latest(round)).items[0]).toMatchObject({
+      status: 'accepted',
+      closedAt: over,
+      passedBy: { cause: 'time', ended: 'reconsideration' },
+    })
+  })
+
+  it('EARS-1029: a reply that would pass the article is asked about, and again under the lock', async () => {
+    const round = await objected()
+    await reply(round)
+    clockAt(after(OPENED, 72 * HOUR))
+    const reworded = await vote(ANNA, round, objection('всё ещё дорого'))
+    const voteId = answerOf(reworded, 'anna').id
+    await expectAccessRefusal(checkObjectionReply(ANNA, voteId), /EARS-1042/)
+    // Her time to reconsider is over, but the term still runs.
+    clockAt(after(DEADLINE, -1))
+    expect(await checkObjectionReply(AUTHOR, voteId)).toEqual({ passes: [], message: null })
+
     const waited = await whileLocked(
       round.budgetId,
-      () => rejectReply(ANNA, replyId),
-      () => clockAt(over),
+      () => replyToObjection(AUTHOR, voteId, { body: 'смета' }),
+      () => clockAt(DEADLINE),
     )
-    expect(waited).toMatchObject(refusedWith(/итог/))
-    clockAt(after(over, -1))
-    const rejected = await rejectReply(ANNA, replyId, { endingAccepted: true })
-    expect(answerOf(rejected, 'anna').objection?.status).toBe('rejected')
+    expect(waited).toMatchObject(
+      refusedWith(/^Ответ ещё не записан.*«Серверы».*EARS-1029/, 'FinancePassRefusal'),
+    )
+    expect(await db.$count(financeBudgetReply)).toBe(1)
+
+    const { passes, message } = await checkObjectionReply(AUTHOR, voteId)
+    expect(passes).toEqual([{ lineId: round.items[0].lineId, articleName: 'Серверы' }])
+    expect(message).toMatch(/«Серверы».*EARS-1029/)
+    const passAccepted = passes.map(({ lineId }) => lineId)
+    const passed = await replyToObjection(AUTHOR, voteId, { body: 'смета', passAccepted })
+    expect(passed.items[0]).toMatchObject({
+      status: 'accepted',
+      closedAt: DEADLINE,
+      passedBy: { cause: 'act', act: 'reply' },
+    })
+    await expectRefusal(reply(round), /итог/, /EARS-1029/)
   })
 
   it('EARS-1027: only the objector lifts the objection, and then counts as an abstention', async () => {
@@ -612,87 +801,19 @@ describe('objections and replies (spec 746 §C)', () => {
       await expectAccessRefusal(liftObjection(actor, voteId), /EARS-1027/)
     }
     tick()
-    const lifted = await liftObjection(ANNA, voteId, { endingAccepted: true })
-    // Everybody has answered and nothing is left unanswered, so this act ends the round.
-    expect(lifted).toMatchObject({ stage: 'finished', finishedBy: { act: 'reaction' } })
-    expect(lifted.items[0]).toMatchObject({ accepted: true, yes: 2, abstentions: 1 })
+    const lifted = await liftObjection(ANNA, voteId, { passAccepted: everyLine(round) })
+    // Everybody has answered and no objection is left, so the article passes with this act.
+    expect(lifted.items[0]).toMatchObject({
+      status: 'accepted',
+      passedBy: { cause: 'act', act: 'lifting' },
+      yes: 2,
+      abstentions: 1,
+    })
     expect(answerOf(lifted, 'anna')).toMatchObject({
       objection: null,
-      reactions: [{ kind: 'objection_withdrawn', reactedAt: new Date() }],
+      lifting: { liftedAt: new Date() },
     })
     await expectRefusal(liftObjection(ANNA, voteId), /итог/)
-  })
-
-  it('EARS-1028: after the deadline votes are closed, and a reply and a lifting still count', async () => {
-    const round = await objected()
-    clockAt(after(DEADLINE, HOUR))
-    await expectRefusal(vote(ANNA, round, YES), /EARS-1020/)
-    expect((await reply(round)).stage).toBe('answering')
-    const lifted = await liftObjection(ANNA, answerOf(round, 'anna').id, { endingAccepted: true })
-    expect(lifted).toMatchObject({ stage: 'finished', items: [{ accepted: true }] })
-  })
-
-  it('EARS-1028: a first reply three days after the deadline is too late', async () => {
-    const round = await objected()
-    clockAt(after(DEADLINE, 72 * HOUR - MINUTE))
-    await expectRefusal(reply(round), /итог/)
-    clockAt(after(DEADLINE, 72 * HOUR - MINUTE - 1))
-    expect((await reply(round)).stage).toBe('answering')
-  })
-
-  it('EARS-1028: an article without a majority has no answering stage', async () => {
-    const round = await openedTwo()
-    await vote(BORIS, round, YES, YES)
-    await vote(VERA, round, YES)
-    const read = await vote(ANNA, round, objection('дорого'), objection('зачем'))
-    clockAt(after(DEADLINE, HOUR))
-    const [waits, lost] = [0, 1].map((item) => answerOf(read, 'anna', item).id)
-    await expectRefusal(replyToObjection(AUTHOR, lost, 'ответ'), /«Дизайн»/, /EARS-1028/)
-    await expectRefusal(liftObjection(ANNA, lost), /«Дизайн»/, /EARS-1028/)
-    const replied = await replyToObjection(AUTHOR, waits, 'ответ')
-    expect(replied.items.map((item) => item.open)).toEqual([true, false])
-  })
-
-  it('EARS-1027/1134: the repeat round keeps the first list, and a reply there is enough and not rejected', async () => {
-    const first = await objected()
-    clockAt(after(DEADLINE, 73 * HOUR))
-    // Opening it is #770, so this one is put in by hand.
-    await fixtureWrite(async (tx) => {
-      const [stored] = await tx.select().from(financeBudgetRound)
-      const [repeat] = await tx
-        .insert(financeBudgetRound)
-        .values({
-          proposalId: stored.proposalId,
-          roundNumber: 2,
-          versionNumber: 2,
-          openedAt: new Date(),
-          deadlineOn: '2027-03-20',
-          projectId: stored.projectId,
-          startsOn: stored.startsOn,
-          endsOn: stored.endsOn,
-        })
-        .returning()
-      await tx.insert(financeBudgetLine).values({
-        proposalId: stored.proposalId,
-        roundId: repeat.id,
-        categoryId: servers,
-        articleName: 'Серверы',
-        amount: 90n,
-      })
-    })
-    await assign(['dina', 'investor'])
-    const round = (await getBudgetRound(ANNA, first.budgetId))!
-    expect(round).toMatchObject({ number: 2, version: 2, needed: 2, voters: first.voters })
-    await expectAccessRefusal(vote(DINA, round, YES), /EARS-1043/)
-    const answer = answerOf(await reply(await vote(ANNA, round, objection('дорого'))), 'anna')
-    expect(answer.objection).toEqual({
-      status: 'answered',
-      rejectUntil: null,
-      replyUntil: null,
-      awaits: null,
-      next: null,
-    })
-    await expectRefusal(rejectReply(ANNA, answer.replies[0].id), /повторн/, /EARS-1027/)
   })
 })
 
@@ -716,7 +837,7 @@ describe('who votes (spec 746 §E)', () => {
     expect((await vote(AUTHOR, round, YES)).items[0].yes).toBe(1)
   })
 
-  it('EARS-1043: before a round opens it is known who would vote today and how many yes votes it takes', async () => {
+  it('EARS-1043: before a vote opens it is known who would vote today and how many yes votes it takes', async () => {
     const budget = await drafted([{ categoryId: servers, amount: 100n }])
     const voter = (who: Person, kind: string) => ({
       memberId: ids[who],
@@ -727,7 +848,8 @@ describe('who votes (spec 746 §E)', () => {
       voters: [voter('anna', 'investor'), voter('boris', 'author'), voter('vera', 'co_author')],
       needed: 2,
       settings: DEFAULT_APPROVAL_SETTINGS,
-      deadline: { earliest: '2027-03-02', offered: '2027-03-08', latest: '2027-12-31' },
+      deadline: { earliest: '2027-03-03', offered: '2027-03-08', latest: '2027-04-30' },
+      lateTerm: null,
       obstacles: [],
     })
     expect(await getBudgetRound(DINA, budget.id)).toBeNull()
@@ -738,7 +860,7 @@ describe('who votes (spec 746 §E)', () => {
     await expectAccessRefusal(getBudgetRound({ ...DINA, roles: [] }, budget.id), /EARS-1044/)
   })
 
-  it('EARS-1043: with fewer voters than the setting the round does not open, and says who assigns roles', async () => {
+  it('EARS-1043: with fewer voters than the setting the vote does not open, and says who assigns roles', async () => {
     const lonely = (await createProject(ADMIN, { name: 'Проект Y' })).id
     await assign(['anna', 'investor', 'Проект Y'], ['gleb', 'contractor', 'Проект Y'])
     const budget = await drafted([{ categoryId: servers, amount: 100n }], { projectId: lonely })
@@ -785,19 +907,18 @@ describe('who votes (spec 746 §E)', () => {
     expect(round.needed).toBe(3)
   })
 
-  it('EARS-1043: with another author appointed during the round the rights pass, and the proposal keeps the old name', async () => {
+  it('EARS-1043: with another author appointed during the vote the rights pass, and the proposal keeps the old name', async () => {
     const round = await objected()
     await appointBudgetAuthor(ADMIN, round.budgetId, ids.dina)
     await expectAccessRefusal(reply(round), /Дина/)
-    await expectAccessRefusal(moveRoundDeadline(AUTHOR, round.id, '2027-03-10'), /Дина/)
-    await expectAccessRefusal(withdrawBudgetRound(AUTHOR, round.id), /Дина/)
+    await expectAccessRefusal(withdrawBudgetRound(AUTHOR, round.id), /EARS-1021/)
 
     const replied = await reply(round, 'обоснование', DINA)
     expect(answerOf(replied, 'anna').replies).toMatchObject([{ author: { name: 'Дина' } }])
     expect(replied.author).toEqual({ id: ids.author, name: 'Автор Бюджета' })
-    await moveRoundDeadline(DINA, round.id, '2027-03-10')
     expect(await withdrawBudgetRound(DINA, round.id)).toMatchObject({
-      stage: 'withdrawn',
+      state: 'withdrawn',
+      withdrawnBy: 'Дина',
       author: { id: ids.author },
     })
   })
@@ -807,7 +928,6 @@ describe('the settings a proposal keeps (spec 746 §E)', () => {
   const OTHER: ApprovalSettings = {
     votingDays: 5,
     minVotingDays: 2,
-    replyDays: 1,
     reactionDays: 1,
     minVoters: 3,
   }
@@ -820,14 +940,15 @@ describe('the settings a proposal keeps (spec 746 §E)', () => {
       settings: DEFAULT_APPROVAL_SETTINGS,
     })
 
-    // One day to reply under the new settings, three under its own; then one day to
-    // react, or two.
+    // One day to reconsider under the new settings, two under its own.
     clockAt(after(DEADLINE, 71 * HOUR))
     const replied = await reply(round)
-    expect(answerOf(replied, 'anna').objection?.rejectUntil).toEqual(after(new Date(), 48 * HOUR))
+    expect(answerOf(replied, 'anna').objection?.reconsiderUntil).toEqual(
+      after(new Date(), 48 * HOUR),
+    )
 
     clockAt(after(DEADLINE, 130 * HOUR))
-    expect((await getBudgetRound(ANNA, round.budgetId))?.items[0].accepted).toBe(true)
+    expect((await getBudgetRound(ANNA, round.budgetId))?.state).toBe('accepted')
     const next = await drafted([{ categoryId: servers, amount: 1n }], {
       startsOn: '2028-01-01',
       endsOn: '2028-12-31',

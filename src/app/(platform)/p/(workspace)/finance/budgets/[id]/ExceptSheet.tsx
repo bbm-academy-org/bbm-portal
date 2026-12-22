@@ -24,6 +24,7 @@ import {
   currentVote,
   isLifted,
   needsWords,
+  openItems,
   type Answer,
   type ItemWire,
 } from '../vote-view'
@@ -47,6 +48,7 @@ const schema = z.object({
   answers: z.array(
     z
       .object({
+        lineId: z.number(),
         answer: z.enum(['yes', 'yes_with_wish', 'objection', 'abstention']),
         comment: z.string().trim(),
       })
@@ -68,34 +70,62 @@ export function ExceptSheet({
 }) {
   // What was chosen and typed waits here while the sheet is closed.
   const [kept, setKept] = React.useState<Values | null>(null)
+  const [refusal, setRefusal] = React.useState<string | null>(null)
+  const items = openItems(useRound().round)
   return (
-    <FinanceSheet open={open} onOpenChange={onOpenChange} width="form">
-      {open && <ExceptForm kept={kept} onKeep={setKept} onDone={() => onOpenChange(false)} />}
+    <FinanceSheet
+      open={open}
+      onOpenChange={(next) => {
+        setRefusal(null)
+        onOpenChange(next)
+      }}
+      width="form"
+    >
+      {open && (
+        // An article that passes meanwhile leaves the form; the rest of it stays as it was.
+        <ExceptForm
+          key={items.map(({ lineId }) => lineId).join()}
+          items={items}
+          kept={kept}
+          onKeep={setKept}
+          refusal={refusal}
+          onRefusal={setRefusal}
+          onDone={() => onOpenChange(false)}
+        />
+      )}
     </FinanceSheet>
   )
 }
 
 function ExceptForm({
+  items,
   kept,
   onKeep,
+  refusal,
+  onRefusal: setRefusal,
   onDone,
 }: {
+  items: readonly ItemWire[]
   kept: Values | null
   onKeep: (values: Values | null) => void
+  refusal: string | null
+  onRefusal: (refusal: string | null) => void
   onDone: () => void
 }) {
-  const { board, round, vote } = useRound()
-  const [refusal, setRefusal] = React.useState<string | null>(null)
+  const { board, vote } = useRound()
   const form = useForm<Values>({
     resolver: zodResolver(schema),
     // It begins with the answers given so far: a yes in their place would go unseen.
-    defaultValues: kept ?? {
-      answers: round.items.map((item) => {
+    defaultValues: {
+      answers: items.map((item) => {
+        const { lineId } = item
+        const chosen = kept?.answers.find((one) => one.lineId === lineId)
+        if (chosen !== undefined) return chosen
         const mine = currentVote(item, board.rights.memberId)
-        if (mine === null) return { answer: 'yes', comment: '' }
+        if (mine === null) return { lineId, answer: 'yes', comment: '' }
         return isLifted(mine)
-          ? { answer: 'abstention', comment: '' }
-          : { answer: mine.answer, comment: mine.comment ?? '' }
+          ? { lineId, answer: 'abstention', comment: '' }
+          : { lineId, answer: mine.answer, comment: mine.comment ?? '' }
       }),
     },
   })
@@ -104,10 +134,8 @@ function ExceptForm({
 
   async function send({ answers }: Values) {
     setRefusal(null)
-    const exceptions = answers.flatMap(({ answer, comment }, index) =>
-      answer === 'yes'
-        ? []
-        : { lineId: round.items[index]!.lineId, answer, ...(needsWords(answer) && { comment }) },
+    const exceptions = answers.flatMap(({ lineId, answer, comment }) =>
+      answer === 'yes' ? [] : { lineId, answer, ...(needsWords(answer) && { comment }) },
     )
     if (exceptions.length === 0) {
       setRefusal(
@@ -137,7 +165,7 @@ function ExceptForm({
           description="Выберите статьи, по которым ответ другой. Со всеми остальными вы согласитесь."
         />
         <FinanceSheetBody className="flex flex-col divide-y divide-line py-1">
-          {round.items.map((item, index) => (
+          {items.map((item, index) => (
             <ExceptRow
               key={item.lineId}
               item={item}
