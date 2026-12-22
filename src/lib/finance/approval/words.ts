@@ -45,8 +45,6 @@ type Objection = Pick<StandingObjection, 'status' | 'reconsiderUntil'> & {
   objector: string
   /** It is the reader's own. */
   byReader: boolean
-  /** The last reply to it is: the budget may have another author by now. */
-  repliedByReader: boolean
 }
 type Item = Pick<
   ItemResult,
@@ -59,7 +57,10 @@ type Item = Pick<
   withdrawn: boolean
 }
 
-/** Why an article was accepted or left out or, while it is open, what it waits for. */
+/**
+ * Why an article was accepted or left out or, while it is open, what it waits for. It stands under
+ * the word of the state, so it never repeats it.
+ */
 export function itemReason(item: Item): string {
   switch (item.status) {
     case 'open':
@@ -67,7 +68,7 @@ export function itemReason(item: Item): string {
     case 'accepted':
       return `${passTitle(item.passedBy!)}: ${item.yes} за из ${item.voters}, ${objectionWords(item)}.`
     case 'not_accepted': {
-      const what = item.withdrawn ? 'Голосование отозвано' : 'Период бюджета закончился'
+      const what = item.withdrawn ? 'Голосование отменено' : 'Период бюджета закончился'
       return `${what} раньше, чем статья прошла: ${missingWords(item)}.`
     }
     case 'removed':
@@ -110,17 +111,17 @@ function waitingReason(item: Item): string {
     const until = untilWords(new Date(last))
     told.push(
       onlyReaders(replied)
-        ? `${replyWords(replied)}. Вы можете подумать над ответом ${until}.`
-        : `${replyWords(replied)}. Время подумать над ответом — ${until}: ${namesOf(replied)}.`,
+        ? `Вы можете подумать над ответом ${until}.`
+        : `Время подумать над ответом — ${until}: ${namesOf(replied)}.`,
     )
   }
   if (yes < needed) {
     told.push(`Не хватает голосов: ${needed - yes}.`)
     if (yes * 2 === voters) told.push('Ровно половина — не большинство.')
   } else if (state === 'majority' && termEndsAt !== null) {
-    const against = standing.length === 0 ? '' : `, ${answeredWords(standing)}`
     const sooner = standing.length === 0 ? ', или раньше, если ответят все' : ''
-    told.push(`Большинство есть${against}.`)
+    if (standing.length === 1) told.push('На возражение автор ответил.')
+    if (standing.length > 1) told.push('На возражения автор ответил.')
     told.push(`Статья пройдёт в конце срока, ${untilWords(termEndsAt)}${sooner}.`)
   }
   return told.join(' ')
@@ -133,16 +134,13 @@ const onlyReaders = (objections: readonly Objection[]) =>
 const namesOf = (objections: readonly Objection[]) =>
   objections.map(({ objector, byReader }) => (byReader ? 'вы' : objector)).join(', ')
 
-const replyWords = (replied: readonly Objection[]) =>
-  replied.every(({ repliedByReader }) => repliedByReader) ? 'Вы ответили' : 'Автор ответил'
-
 const answeredWords = ({ length }: readonly Objection[]) =>
   `на ${length === 1 ? 'возражение' : 'возражения'} автор ответил`
 
 const objectionWords = ({ standing }: Item) =>
   standing.length === 0 ? 'возражений нет' : `${answeredWords(standing)}, решило большинство`
 
-/** What one standing objection waits for, without the full stop (EARS-1027). */
+/** What one standing objection waits for, without the full stop (EARS-1027); its state is beside it. */
 export function objectionStep(objection: Objection, authorReads: boolean): string {
   const { status, reconsiderUntil, byReader, objector } = objection
   switch (status) {
@@ -151,7 +149,7 @@ export function objectionStep(objection: Objection, authorReads: boolean): strin
     case 'replied':
       return `${byReader ? 'Вы можете' : `${objector} может`} подумать над ответом ${untilWords(reconsiderUntil!)}`
     case 'answered':
-      return 'Время подумать над ответом закончилось, решает большинство'
+      return 'Время подумать над ответом закончилось'
   }
 }
 
@@ -191,7 +189,7 @@ export const openedWords = (deadlineOn: string): Told => ({
 
 /** `left`: the articles the vote ended without; `inForce`: something had passed by then. */
 export const cancelledWords = (left: readonly string[], inForce: boolean): Told => ({
-  title: 'Голосование отозвано',
+  title: 'Голосование отменено',
   detail: leftWords(left, inForce),
 })
 

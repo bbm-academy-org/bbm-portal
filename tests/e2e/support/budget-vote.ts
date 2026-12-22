@@ -231,6 +231,8 @@ type Plan = {
   lines?: Lines
   /** The sum of the lines unless said otherwise. */
   total?: number
+  /** The first and the last day; a whole year nobody plans unless said otherwise. */
+  days?: [startsOn: string, endsOn: string]
 }
 
 export async function drafted({
@@ -238,13 +240,15 @@ export async function drafted({
   author = 'igor',
   lines = EXAMPLE,
   total = Object.values(lines).reduce((sum, amount) => sum + amount, 0),
+  days,
 }: Plan = {}) {
   year += 1
+  const [startsOn, endsOn] = days ?? [`${year}-01-01`, `${year}-12-31`]
   const budget = await createVotedBudget(OFFICE, {
     name: `Пример ${run}`,
     projectId: projectIds.get(project)!,
-    startsOn: `${year}-01-01`,
-    endsOn: `${year}-12-31`,
+    startsOn,
+    endsOn,
     currency: 'RUB',
     authorMemberId: memberIds.get(author)!,
   })

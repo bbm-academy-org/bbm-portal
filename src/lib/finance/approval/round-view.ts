@@ -187,7 +187,7 @@ async function requireRound(tx: PlatformTx, roundId: number) {
 export function assertOpen({ open, state }: ProposalResult, refused: string): void {
   if (open) return
   if (state === 'withdrawn' || state === 'partly_accepted') {
-    throw new FinanceRefusal(`${refused}: голосование отозвано (EARS-1021).`)
+    throw new FinanceRefusal(`${refused}: голосование отменено (EARS-1021).`)
   }
   throw new FinanceRefusal(
     `${refused}: у голосования уже есть итог по каждой статье (EARS-1020, EARS-1029).`,
@@ -250,15 +250,13 @@ export async function viewOfRound(
   const memberOf = new Map(voters.map((voter) => [voter.id, voter.memberId]))
 
   const authorReads = readerId !== null && budget.authorMemberId === readerId
-  const objectionOf = ({ status, reconsiderUntil, voterId, voteId }: StandingObjection) => {
+  const objectionOf = ({ status, reconsiderUntil, voterId }: StandingObjection) => {
     const memberId = memberOf.get(voterId)!
-    const lastReply = votes.find(({ vote }) => vote.id === voteId)!.replies.at(-1)
     return {
       status,
       reconsiderUntil,
       objector: name(memberId),
       byReader: memberId === readerId,
-      repliedByReader: lastReply !== undefined && lastReply.authorMemberId === readerId,
     }
   }
 

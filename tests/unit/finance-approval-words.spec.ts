@@ -33,7 +33,6 @@ const standing = (more: Partial<Item['standing'][number]> = {}): Item['standing'
   reconsiderUntil: null,
   objector: 'Дина',
   byReader: false,
-  repliedByReader: false,
   ...more,
 })
 const answered = standing({ status: 'answered', reconsiderUntil: RECONSIDER })
@@ -42,13 +41,13 @@ const replied = standing({ status: 'replied', reconsiderUntil: RECONSIDER })
 describe('what an open article waits for (spec 746 §C, «States»)', () => {
   it('EARS-1031: with a majority and nobody against it waits for the term or the other answers', () => {
     expect(itemReason(item())).toBe(
-      'Большинство есть. Статья пройдёт в конце срока, до конца 8 марта, или раньше, если ответят все.',
+      'Статья пройдёт в конце срока, до конца 8 марта, или раньше, если ответят все.',
     )
   })
 
   it('EARS-1025/1031: an answered objection leaves only the term to wait for', () => {
     expect(itemReason(item({ standing: [answered] }))).toBe(
-      'Большинство есть, на возражение автор ответил. Статья пройдёт в конце срока, до конца 8 марта.',
+      'На возражение автор ответил. Статья пройдёт в конце срока, до конца 8 марта.',
     )
   })
 
@@ -73,21 +72,15 @@ describe('what an open article waits for (spec 746 §C, «States»)', () => {
 
   it('EARS-1027/1031: row 12: after a reply the objector has until a moment to reconsider', () => {
     const waits = item({ state: 'replied', standing: [replied] })
-    expect(itemReason(waits)).toBe(
-      'Автор ответил. Время подумать над ответом — до 15:40 10 марта: Дина.',
-    )
+    expect(itemReason(waits)).toBe('Время подумать над ответом — до 15:40 10 марта: Дина.')
     const later = standing({
       status: 'replied',
       reconsiderUntil: new Date('2027-03-11T09:00:00Z'),
       byReader: true,
     })
     expect(itemReason({ ...waits, standing: [replied, later] })).toBe(
-      'Автор ответил. Время подумать над ответом — до 12:00 11 марта: Дина, вы.',
+      'Время подумать над ответом — до 12:00 11 марта: Дина, вы.',
     )
-    // Told by who wrote the reply: another author may have been appointed since.
-    const own = [standing({ ...replied, repliedByReader: true })]
-    expect(itemReason({ ...waits, standing: own })).toMatch(/^Вы ответили\. /)
-    expect(itemReason({ ...waits, authorReads: true })).toMatch(/^Автор ответил\. /)
   })
 
   it('EARS-1027/1031: the objector is spoken to, not listed as a name', () => {
@@ -98,7 +91,7 @@ describe('what an open article waits for (spec 746 §C, «States»)', () => {
       'Ждёт ответа автора на ваше возражение.',
     )
     expect(itemReason(item({ state: 'replied', standing: mine(replied) }))).toBe(
-      'Автор ответил. Вы можете подумать над ответом до 15:40 10 марта.',
+      'Вы можете подумать над ответом до 15:40 10 марта.',
     )
   })
 
@@ -140,7 +133,7 @@ describe('why a closed article ended as it did (spec 746 §C)', () => {
   it('EARS-1021/1031: left out by a cancelled vote or by the end of the period', () => {
     const out = item({ status: 'not_accepted', state: null, yes: 3 })
     expect(itemReason({ ...out, withdrawn: true })).toBe(
-      'Голосование отозвано раньше, чем статья прошла: 3 за из 7, нужно 4.',
+      'Голосование отменено раньше, чем статья прошла: 3 за из 7, нужно 4.',
     )
     expect(itemReason(out)).toBe(
       'Период бюджета закончился раньше, чем статья прошла: 3 за из 7, нужно 4.',
@@ -150,7 +143,7 @@ describe('why a closed article ended as it did (spec 746 §C)', () => {
   it('EARS-1025/1031: left out with a majority it names what else was missing, not the votes', () => {
     const out = (more: Partial<Item>) =>
       itemReason(item({ status: 'not_accepted', state: null, yes: 6, withdrawn: true, ...more }))
-    const before = 'Голосование отозвано раньше, чем статья прошла: 6 за из 7,'
+    const before = 'Голосование отменено раньше, чем статья прошла: 6 за из 7,'
     expect(out({ standing: [standing()] })).toBe(`${before} возражение осталось без ответа автора.`)
     expect(out({ standing: [standing(), standing(), replied] })).toBe(
       `${before} возражения остались без ответа автора.`,
@@ -162,7 +155,7 @@ describe('why a closed article ended as it did (spec 746 §C)', () => {
       expect(out({ standing: over })).toBe(`${before} срок голосования ещё не закончился.`)
     }
     expect(out({ yes: 1, standing: [standing()] })).toBe(
-      'Голосование отозвано раньше, чем статья прошла: 1 за из 7, нужно 4, ' +
+      'Голосование отменено раньше, чем статья прошла: 1 за из 7, нужно 4, ' +
         'возражение осталось без ответа автора.',
     )
   })
@@ -217,7 +210,7 @@ describe('the history (spec 746 §C)', () => {
       detail: 'Срок — до конца 8 марта.',
     })
     expect(cancelledWords(['Дизайн'], false)).toEqual({
-      title: 'Голосование отозвано',
+      title: 'Голосование отменено',
       detail: 'Не согласованы: «Дизайн». Ни одна статья не вступила в силу.',
     })
     expect(cancelledWords(['Дизайн'], true).detail).toBe(

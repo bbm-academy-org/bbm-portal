@@ -104,6 +104,30 @@ describe('the money of a vote', () => {
     expect(text()).toContain('Ответ на весь бюджет относится к статьям, голосование по которым')
   })
 
+  it('EARS-1035: in force and on the vote are told apart under the ribbon and in the table', () => {
+    show(boardOfRound(roundOf([closed(CONTENT, 'accepted'), PLATFORM, RESERVE]), VOTER))
+    const sums = plain(screen.getByRole('list', { name: 'Суммы по состояниям' }).textContent)
+    expect(sums).toMatch(/^В силе 420 000 ?₽На голосовании:/)
+    const table = screen.getByRole('table')
+    expect(plain(table.querySelector('tfoot')?.textContent)).toMatch(
+      /В силеНа голосовании420 000 ?₽240 000 ?₽/,
+    )
+    expect(within(table).getAllByText('в силе')).toHaveLength(1)
+    cleanup()
+    // Nothing is in force yet, so there is nothing to tell apart.
+    show(boardOfRound(VOTING, VOTER))
+    expect(text()).not.toContain('На голосовании:')
+    expect(screen.getByRole('table').querySelector('tfoot')).toBeNull()
+  })
+
+  it('EARS-1035: money an open vote left without an article has its place', () => {
+    const board = boardOfRound(roundOf([closed(CONTENT, 'accepted'), PLATFORM]))
+    show({ ...board, money: { ...board.money!, undistributed: '8000000' } })
+    expect(text()).toMatch(/Не распределено80 000 ?₽/)
+    // In the ribbon and in the treemap.
+    expect(screen.getAllByRole('button', { name: /^Не распределено: 80\s000/ })).toHaveLength(2)
+  })
+
   it('EARS-1027: whose word the articles wait for is told while the vote runs', () => {
     const waits = (id: number, status: 'no_reply' | 'replied') => [
       voteOf(id, 12, 'objection', { objection: waiting(status) }),
@@ -114,7 +138,7 @@ describe('the money of a vote', () => {
     ]
     show(boardOfRound(roundOf(items)))
     expect(text()).toContain('Ждём ответа автора1 статьяПлатформа')
-    expect(text()).toContain('Возразившие думают над ответом1 статьяКонтент')
+    expect(text()).toContain('Возразившие думают1 статьяКонтент')
   })
 
   it('EARS-1035: a vote that is over shows what is in force and what is not', () => {
@@ -143,10 +167,21 @@ describe('the money of a vote', () => {
   it('EARS-1021: a cancelled vote with nothing in force keeps its answers and says what cannot be done yet', () => {
     const left = closed(CONTENT, 'not_accepted', { votes: [voteOf(1, 12, 'yes')] })
     show(boardOfRound(roundOf([left], CANCELLED), { memberId: 11 }))
-    expect(text()).toContain('Голосование отозвано')
+    expect(text()).toContain('Голосование отменено')
     expect(text()).toContain('Ни одна статья не вступила в силу')
     expect(text()).toContain('Открыть по этому бюджету новое голосование пока нельзя')
     expect(text()).toContain('Борис Образцов: согласен')
+  })
+
+  it('EARS-1023: a vote ended by the end of the period says so', () => {
+    const over = { open: false, state: 'not_accepted' } as const
+    show(boardOfRound(roundOf([closed(CONTENT, 'not_accepted')], over)))
+    expect(text()).toContain('Период бюджета закончился, и голосование вместе с ним.')
+    expect(text()).toContain('Ни одна статья не вступила в силу')
+    cleanup()
+    const items = [closed(CONTENT, 'accepted'), closed(PLATFORM, 'not_accepted')]
+    show(boardOfRound(roundOf(items, { ...over, state: 'partly_accepted' })))
+    expect(text()).toContain('Статьи, которые прошли раньше, остаются в силе.')
   })
 
   it('EARS-1021: what passed before the cancelling stays in force', () => {
@@ -304,7 +339,7 @@ describe('one answer to the whole budget (EARS-1019)', () => {
     expect(text()).toContain('Вас нет в списке голосующих.')
     expect(text()).not.toContain('EARS')
     noButton('Согласен со всем бюджетом')
-    noButton('Отозвать')
+    noButton('Отменить голосование')
   })
 })
 
@@ -312,20 +347,29 @@ describe('the acts of the author', () => {
   it('EARS-1021: withdrawing asks first and says what becomes of the answers', async () => {
     const left = ITEMS.map((item) => closed(item, 'not_accepted'))
     const sent = serve(boardOfRound(roundOf(left, CANCELLED)))
-    show(boardOfRound(VOTING, { withdraw: true }))
-    fireEvent.click(button('Отозвать'))
+    show(boardOfRound(VOTING, { withdraw: true, memberId: 5 }))
+    fireEvent.click(button('Отменить голосование'))
     const dialog = await screen.findByRole('alertdialog')
     expect(plain(dialog.textContent)).toContain('суммы и ответы сохранятся')
+    expect(plain(dialog.textContent)).not.toContain('как администратор')
     expect(sent).toEqual([])
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Отозвать' }))
-    await toastSays('Голосование отозвано')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Отменить голосование' }))
+    await toastSays('Голосование отменено')
     expect(sent).toEqual([{ method: 'POST', path: '/rounds/21/withdraw', body: undefined }])
-    await waitFor(() => expect(toastWith('Голосование отозвано')).toBe('Голосование отозвано'))
+    await waitFor(() => expect(toastWith('Голосование отменено')).toBe('Голосование отменено'))
+  })
+
+  it('EARS-1021: an administrator is told in what capacity they cancel', async () => {
+    show(boardOfRound(VOTING, { withdraw: true, memberId: 40 }))
+    fireEvent.click(button('Отменить голосование'))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(plain(dialog.textContent)).toContain('Вы отменяете его как администратор')
+    expect(plain(dialog.textContent)).toContain('В истории останется ваше имя.')
   })
 
   it('EARS-1021: with an article in force the question says that it stays', async () => {
     show(boardOfRound(roundOf([closed(CONTENT, 'accepted'), PLATFORM]), { withdraw: true }))
-    fireEvent.click(button('Отозвать'))
+    fireEvent.click(button('Отменить голосование'))
     const dialog = await screen.findByRole('alertdialog')
     expect(plain(dialog.textContent)).toContain('Статьи, которые уже прошли, останутся в силе')
   })

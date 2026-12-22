@@ -49,7 +49,7 @@ const RUNNING: Record<NonNullable<ItemWire['state']>, Standing> = {
 const ACCEPTED: Standing = {
   word: 'Согласована',
   tone: 'pos',
-  legend: 'Согласовано, в силе',
+  legend: 'В силе',
   inForce: true,
 }
 export const REFUSED: Standing = { word: 'Не согласована', tone: 'neg', legend: 'Не согласовано' }
@@ -100,14 +100,20 @@ export function sumsByStanding({ items }: RoundWire): (Standing & { amount: bigi
  * The frozen version as the ribbon and the treemap read it: fixed amounts, one selection. It
  * is the article this reader has something to do about, else the first one in trouble.
  */
-export function openRound(round: RoundWire, rights: RightsWire): BoardState {
+export function openRound(
+  round: RoundWire,
+  rights: RightsWire,
+  money: BudgetBoardBody['money'] = null,
+): BoardState {
   const { items } = round
-  const total = items.reduce((sum, { amount }) => sum + BigInt(amount), 0n)
+  // Once the vote is over this is the money of the articles left out, which have their own place.
+  const free = round.open ? BigInt(money?.undistributed ?? '0') : 0n
+  const total = items.reduce((sum, { amount }) => sum + BigInt(amount), free)
   const board = openBoard({
     state: 'draft',
     version: '',
     total: total.toString(),
-    undistributed: '0',
+    undistributed: free.toString(),
     lines: items.map(({ categoryId, articleName, amount, note }) => ({
       categoryId,
       articleName,
@@ -222,6 +228,34 @@ export function turnsOf(round: RoundWire, rights: RightsWire): Turns {
   }
 }
 
+/**
+ * The state of one objection, never of its article: another one may hold the article while this
+ * one has been answered (EARS-1027). `line` is what the word does not say.
+ */
+export function objectionState(
+  { item, vote }: Thread,
+  reader: number | null,
+): { word: string; tone: Tone; line: string | null } {
+  const { objection, replies } = vote
+  if (isLifted(vote)) return { word: 'Снято', tone: 'quiet', line: null }
+  const open = item.status === 'open'
+  if (objection === null) return { word: 'Не учитывается', tone: 'quiet', line: null }
+  if (objection.status === 'no_reply') {
+    return { word: open ? objection.next : 'Осталось без ответа', tone: 'neg', line: null }
+  }
+  if (objection.status === 'replied' || item.status === 'not_accepted') {
+    const own = replies.at(-1)?.author.id === reader
+    return {
+      word: own ? 'Вы ответили' : 'Автор ответил',
+      tone: open ? 'warn' : 'quiet',
+      line: open ? objection.next : null,
+    }
+  }
+  return open
+    ? { word: 'Решает большинство', tone: 'quiet', line: objection.next }
+    : { word: 'Решило большинство', tone: 'quiet', line: null }
+}
+
 export const wishesOf = ({ items }: RoundWire) =>
   items.flatMap((item) =>
     withWords(
@@ -262,6 +296,25 @@ export const untilText = (moment: string): string => untilWords(new Date(moment)
 
 const MOSCOW_MS = 3 * 60 * 60 * 1000
 const moscow = (moment: string) => new Date(new Date(moment).getTime() + MOSCOW_MS).toISOString()
+
+/** The last day of the term of one article, null where it is that of the vote (EARS-1022). */
+export function ownTerm(
+  { status, termEndsAt }: Pick<ItemWire, 'status' | 'termEndsAt'>,
+  { deadlineOn }: Pick<RoundWire, 'deadlineOn'>,
+): string | null {
+  if (status !== 'open' || termEndsAt === null) return null
+  const day = moscow(new Date(Date.parse(termEndsAt) - 1).toISOString()).slice(0, 10)
+  return day === deadlineOn ? null : day
+}
+
+/** «Новая сумма с 24 декабря: …», where the author changed it inside the vote (EARS-1022). */
+export const changeText = ({
+  putAt,
+  changeReason,
+}: Pick<ItemWire, 'putAt' | 'changeReason'>): string | null =>
+  changeReason === null
+    ? null
+    : `Новая сумма с ${dayText(moscow(putAt).slice(0, 10))}: ${changeReason}`
 
 /** «21 декабря» */
 export const dayText = (day: string): string => longDate(day).slice(0, -5)
@@ -305,11 +358,19 @@ const SETTINGS: Record<SettingName, { label: string; text: (value: number) => st
 
 export type SettingLine = { name: SettingName; label: string; value: string; today: string | null }
 
-/** The first day of this very vote and its term: they come before the settings it keeps. */
-export function ownDays({ openedAt, deadlineOn }: RoundWire) {
+/** The days of this very vote: they come before the settings it keeps. */
+export function ownDays({ openedAt, deadlineOn, usualTermEndsAt, open }: RoundWire) {
   return [
     { label: 'Первый день голосования', value: dayText(moscow(openedAt).slice(0, 10)) },
     { label: 'Срок голосования до', value: dayText(deadlineOn) },
+    ...(open
+      ? [
+          {
+            label: 'Администратор может отменить с',
+            value: dayText(moscow(usualTermEndsAt).slice(0, 10)),
+          },
+        ]
+      : []),
   ]
 }
 

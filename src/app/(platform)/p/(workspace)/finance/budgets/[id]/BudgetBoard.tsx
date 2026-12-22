@@ -454,6 +454,7 @@ function DraftBoardScreen({
             busyText="Открываем…"
             bounds={preview.deadline}
             first={preview.deadline.offered}
+            late={preview.lateTerm}
             onSubmit={openVote}
           >
             <ul className="flex list-disc flex-col gap-1.5 pl-4 text-13 text-ink-2 marker:text-ink-3">
@@ -466,7 +467,7 @@ function DraftBoardScreen({
                 каждое возражение.
               </li>
               <li>
-                Суммы больше нельзя будет менять. Пока голосование идёт, его можно отозвать, но
+                Суммы больше нельзя будет менять. Пока голосование идёт, его можно отменить, но
                 открыть по этому бюджету новое голосование после этого пока нельзя.
               </li>
               <li>Статьи без суммы на голосование не выносятся.</li>

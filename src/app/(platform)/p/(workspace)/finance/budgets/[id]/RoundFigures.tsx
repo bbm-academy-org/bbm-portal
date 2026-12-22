@@ -14,8 +14,12 @@ import {
 } from '../vote-view'
 
 import { useBoard } from './board-context'
-import { Figure, FIGURES } from './KeyFigures'
+import { Figure } from './KeyFigures'
 import { useRound } from './round-context'
+
+/** One line where all of them fit in it, else a grid of even columns. */
+const FIGURES =
+  'grid grid-cols-2 items-start gap-3 md:grid-cols-4 md:gap-x-6 min-[90rem]:flex min-[90rem]:flex-wrap min-[90rem]:items-end min-[90rem]:gap-x-7 min-[106.25rem]:gap-x-12 md:[&>*:first-child]:col-span-2'
 
 /** The figures above the ribbon: what is asked while it runs, what came of it afterwards. */
 export function RoundFigures() {
@@ -81,7 +85,7 @@ function WithdrawnFigures(): React.ReactNode {
         text={money.text(total)}
         note="Ничего не вступило в силу"
       />
-      <Figure words label="Итог" text="Голосование отозвано" note="Ответы сохранены" />
+      <Figure words label="Итог" text="Голосование отменено" note="Ответы сохранены" />
     </>
   )
 }
@@ -92,6 +96,7 @@ function RunningFigures(): React.ReactNode {
   const count = openItems(round).length
   const answered = count - unansweredBy(round, board.rights.memberId)
   const inForce = BigInt(board.money?.inForce ?? '0')
+  const undistributed = BigInt(board.money?.undistributed ?? '0')
   const daysLeft = daysLeftText(board.asOf, round.deadlineOn)
   return (
     <>
@@ -110,6 +115,13 @@ function RunningFigures(): React.ReactNode {
         text={money.text(inForce === 0n ? total : BigInt(board.money?.inVote ?? '0'))}
         note={`Статей: ${count}`}
       />
+      {undistributed > 0n && (
+        <Figure
+          label="Не распределено"
+          text={money.text(undistributed)}
+          note="Не относится ни к одной статье"
+        />
+      )}
       <Figure
         words
         label={daysLeft === null ? 'Срок был до' : 'Срок до'}
@@ -122,20 +134,26 @@ function RunningFigures(): React.ReactNode {
           words
           label="Вы ответили"
           text={`${answered} из ${count}`}
-          note={answered === count ? 'Ответ можно изменить' : 'Без ответа голос не засчитается'}
+          note={answered === count ? 'Ответ можно изменить' : `Без ответа: ${count - answered}`}
         />
       )}
       <Figure
         words
         label="Чтобы статья прошла"
         text={`${round.needed} из ${round.voters.length}`}
-        note="и ответ на каждое возражение"
+        note="и ответы на возражения"
       />
     </>
   )
 }
 
-const names = (items: ItemWire[]) => items.map(({ articleName }) => articleName).join(', ')
+/** The first by name: the table says the state of every one. */
+const names = ([first, ...others]: ItemWire[]) => (
+  <span className="flex max-w-40 gap-1">
+    <span className="truncate">{first!.articleName}</span>
+    {others.length > 0 && <span className="flex-none"> и ещё {others.length}</span>}
+  </span>
+)
 const articles = ({ length }: ItemWire[]) =>
   `${length} ${plural(length, 'статья', 'статьи', 'статей')}`
 
@@ -155,12 +173,7 @@ function AwaitedFigures(): React.ReactNode {
         />
       )}
       {objector.length > 0 && (
-        <Figure
-          words
-          label="Возразившие думают над ответом"
-          text={articles(objector)}
-          note={names(objector)}
-        />
+        <Figure words label="Возразившие думают" text={articles(objector)} note={names(objector)} />
       )}
     </>
   )

@@ -13,11 +13,14 @@ import { refusalText } from '../board-view'
 import {
   ANSWER_WORDS,
   ANSWERS,
+  changeText,
   currentVote,
+  dayText,
   isLifted,
   lineOf,
   MARKS,
   needsWords,
+  ownTerm,
   standingOf,
   voterMarks,
   type Answer,
@@ -59,9 +62,11 @@ function CardLabel({ children }: { children: string }) {
 export function VoteArticleCell({ item }: Cell) {
   const { spendingOf } = useBoard()
   const line = lineOf(item)
+  const change = changeText(item)
   return (
     <>
       <ArticleCell line={line} />
+      {change !== null && <p className="pl-7 text-12 break-words text-ink-2">{change}</p>}
       {!isUnspent(spendingOf(line)) && (
         <div className="pl-7">
           <SpendingCell line={line} />
@@ -73,6 +78,7 @@ export function VoteArticleCell({ item }: Cell) {
 
 export function AmountCell({ item, project = false }: Cell & { project?: boolean }) {
   const { money, total } = useBoard()
+  const { open } = useRound().round
   const amount = BigInt(item.amount)
   if (project) {
     return (
@@ -86,6 +92,10 @@ export function AmountCell({ item, project = false }: Cell & { project?: boolean
     <div className="py-1.5 leading-5 tabular-nums">
       <span className="font-semibold whitespace-nowrap text-ink-1">{money.text(amount)}</span>{' '}
       <span className="block text-12 text-ink-3">{shareText(amount, total)} %</span>
+      {/* Once the vote is over it has a column of its own. */}
+      {open && item.status === 'accepted' && (
+        <span className="block text-12 font-medium text-pos">в силе</span>
+      )}
     </div>
   )
 }
@@ -107,6 +117,28 @@ export function TotalCell({ of }: { of: 'total' | 'inForce' }) {
     <span className="font-semibold text-ink-1 tabular-nums">
       {of === 'inForce' && <CardLabel>В силе</CardLabel>}
       {money.text(BigInt(board.money?.[of] ?? '0'))}
+    </span>
+  )
+}
+
+/** While the vote runs: the money that is in force and the money still voted on (EARS-1035). */
+export function RunningTotals({ of }: { of: 'names' | 'sums' }) {
+  const { money } = useBoard()
+  const { board } = useRound()
+  const line = 'block leading-5'
+  return of === 'names' ? (
+    <>
+      <span className={line}>В силе</span>
+      <span className={line}>На голосовании</span>
+    </>
+  ) : (
+    <span className="font-semibold whitespace-nowrap tabular-nums">
+      <span className={cn(line, 'text-pos')}>
+        {money.text(BigInt(board.money?.inForce ?? '0'))}
+      </span>
+      <span className={cn(line, 'text-ink-1')}>
+        {money.text(BigInt(board.money?.inVote ?? '0'))}
+      </span>
     </span>
   )
 }
@@ -180,10 +212,15 @@ export function CountCell({ item: { yes, voters, needed, status } }: Cell) {
 
 export function StateCell({ item }: Cell) {
   const { word, tone } = standingOf(item)
+  const term = ownTerm(item, useRound().round)
   return (
     <div className="pt-1.5 pb-1">
       <KpiChip tone={TONE_CHIP[tone]}>{word}</KpiChip>
       <p className="mt-1 text-12 break-words text-ink-2">{refusalText(item.reason)}</p>
+      {/* The reason of a majority names the end of the term itself. */}
+      {term !== null && item.state !== 'majority' && (
+        <p className="mt-1 text-12 text-ink-2">Срок этой статьи — {dayText(term)}.</p>
+      )}
     </div>
   )
 }

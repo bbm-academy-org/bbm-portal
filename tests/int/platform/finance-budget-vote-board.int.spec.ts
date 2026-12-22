@@ -558,7 +558,7 @@ describe('what has passed and the history (spec 746 §C, §D)', () => {
         at: after(DEADLINE, HOUR),
         person: 'Администратор',
         articles: ['Дизайн'],
-        title: 'Голосование отозвано',
+        title: 'Голосование отменено',
         detail: 'Не согласованы: «Дизайн». Принятое остаётся в силе.',
       },
     ])

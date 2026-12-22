@@ -56,7 +56,9 @@ export function RoundScreen({
   onFresh: (board: BudgetBoardBody) => void
 }) {
   // The amounts are frozen, so the store holds the selection alone and outlives every new read.
-  const [store] = React.useState(() => createBoardStore(openRound(round, board.rights)))
+  const [store] = React.useState(() =>
+    createBoardStore(openRound(round, board.rights, board.money)),
+  )
   const { budget, spending } = board
   const votesFirst = board.rights.vote && unansweredBy(round, board.rights.memberId) > 0
   const shared = React.useMemo<Board>(() => {
@@ -82,7 +84,7 @@ export function RoundScreen({
           <BudgetHead
             budget={budget}
             version={round.version}
-            vote={round.withdrawnAt !== null ? 'Голосование отозвано' : undefined}
+            vote={round.withdrawnAt !== null ? 'Голосование отменено' : undefined}
             actions={
               <>
                 {appointees !== null && <AppointAuthor budget={budget} members={appointees} />}
@@ -137,14 +139,22 @@ function lineInstead({ budget, rights, round }: BudgetBoardBody): string | null 
   if (round?.state === 'withdrawn') {
     const state = budget.state === 'draft' ? ', и бюджет снова черновик' : ''
     return (
-      `Голосование отозвано${state}. Ни одна статья не вступила в силу, суммы и ответы ` +
+      `Голосование отменено${state}. Ни одна статья не вступила в силу, суммы и ответы ` +
       'сохранены для чтения. Открыть по этому бюджету новое голосование пока нельзя.'
     )
   }
   if (round != null && round.withdrawnAt !== null) {
     return (
-      'Голосование отозвано. Статьи, которые прошли раньше, остаются в силе. Вынести остальные ' +
+      'Голосование отменено. Статьи, которые прошли раньше, остаются в силе. Вынести остальные ' +
       'на голосование снова пока нельзя.'
+    )
+  }
+  if (round != null && round.items.some(({ status }) => status === 'not_accepted')) {
+    return (
+      'Период бюджета закончился, и голосование вместе с ним. ' +
+      (round.state === 'not_accepted'
+        ? 'Ни одна статья не вступила в силу.'
+        : 'Статьи, которые прошли раньше, остаются в силе.')
     )
   }
   return rights.noVote === null ? null : refusalText(rights.noVote)
@@ -154,10 +164,15 @@ function lineInstead({ budget, rights, round }: BudgetBoardBody): string | null 
 function StandingSums() {
   const { money } = useBoard()
   const { round } = useRound()
+  const sums = sumsByStanding(round)
+  // Beside money in force the rest is told apart as money still on the vote (EARS-1035).
+  const firstOnVote =
+    round.open && sums[0]?.inForce ? sums.find(({ inForce }) => !inForce)?.legend : undefined
   return (
     <ul aria-label="Суммы по состояниям" className="mt-1 flex flex-wrap gap-x-6 gap-y-1.5 text-13">
-      {sumsByStanding(round).map(({ legend, amount, ...standing }) => (
+      {sums.map(({ legend, amount, ...standing }) => (
         <li key={legend} style={stateFill(standing)} className="flex items-center gap-2">
+          {legend === firstOnVote && <span className="text-ink-2">На голосовании:</span>}
           <span
             aria-hidden
             className={cn(FILL, 'size-3.5 rounded-sm shadow-[inset_0_0_0_1px_var(--article-mark)]')}

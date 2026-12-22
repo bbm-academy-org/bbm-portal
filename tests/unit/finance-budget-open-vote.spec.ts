@@ -138,7 +138,7 @@ describe('opening the vote', () => {
     expect(plain(sheet.textContent)).toContain('нужно 2 из 3')
     // EARS-1021: what can be undone is told with what cannot be done after it (until #770).
     expect(plain(sheet.textContent)).toContain(
-      'Пока голосование идёт, его можно отозвать, но открыть по этому бюджету новое голосование после этого пока нельзя.',
+      'Пока голосование идёт, его можно отменить, но открыть по этому бюджету новое голосование после этого пока нельзя.',
     )
     // EARS-1017: the term closes nothing.
     expect(plain(sheet.textContent)).toContain('голосование по ней продолжится')
@@ -148,6 +148,25 @@ describe('opening the vote', () => {
       { method: 'POST', path: '/7/round', body: { version: 'v1', deadlineOn: '2027-01-12' } },
     ])
     await waitFor(() => expect(document.activeElement?.textContent).toBe('Зимний цикл'))
+  })
+
+  it('EARS-1023: a term too near the end of the period is warned about and still opens the vote', async () => {
+    const sent = serve(VOTING)
+    const draft = DRAFT()
+    const late = {
+      after: '2027-01-12',
+      text: 'Срок заканчивается слишком близко к последнему дню бюджета, 2027-01-22 (EARS-1023).',
+    }
+    show({ ...draft, preview: { ...draft.preview!, lateTerm: late } })
+    const { sheet, field, submit } = await open()
+    expect(within(sheet).queryByRole('alert')).toBeNull()
+    fireEvent.change(field, { target: { value: '2027-01-13' } })
+    const warning = await within(sheet).findByRole('alert')
+    expect(plain(warning.textContent)).toContain('последнему дню бюджета, 22 января 2027')
+    expect(plain(warning.textContent)).not.toContain('EARS')
+    submit()
+    await screen.findByText('Бюджет на согласовании')
+    expect(sent).toHaveLength(1)
   })
 
   it('EARS-1017: a day outside the bounds is not sent', async () => {
