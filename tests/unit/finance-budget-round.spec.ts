@@ -69,6 +69,17 @@ describe('the money of a vote', () => {
     )
   })
 
+  it('EARS-1014/1035: money in force has a colour of its own, not that of a majority still open', () => {
+    const inForce = closed(itemOf(3, 'Монтаж', '6000000'), 'accepted')
+    const items = [CONTENT, PLATFORM, itemOf(4, 'Серверы', '100', { state: 'replied' }), RESERVE]
+    const { container } = show(boardOfRound(roundOf([inForce, ...items]), VOTER))
+    const painted = (one: Element) => (one as HTMLElement).style.getPropertyValue('--article')
+    const segments = [...container.querySelectorAll('[data-segment]')].slice(0, -1).map(painted)
+    expect(new Set(segments).size).toBe(5)
+    const legend = screen.getByRole('list', { name: 'Суммы по состояниям' })
+    expect(new Set(within(legend).getAllByRole('listitem').map(painted))).toEqual(new Set(segments))
+  })
+
   it('says until when, how much is answered and how many votes an article needs', () => {
     const answered = { ...CONTENT, votes: [voteOf(1, 11, 'yes')] }
     show(boardOfRound(roundOf([answered, PLATFORM, RESERVE]), VOTER))

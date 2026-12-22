@@ -90,6 +90,18 @@ describe('what an open article waits for (spec 746 §C, «States»)', () => {
     expect(itemReason({ ...waits, authorReads: true })).toMatch(/^Автор ответил\. /)
   })
 
+  it('EARS-1027/1031: the objector is spoken to, not listed as a name', () => {
+    const mine = (more: Partial<Item['standing'][number]>) => [
+      standing({ ...more, byReader: true }),
+    ]
+    expect(itemReason(item({ state: 'objection', standing: mine({}) }))).toBe(
+      'Ждёт ответа автора на ваше возражение.',
+    )
+    expect(itemReason(item({ state: 'replied', standing: mine(replied) }))).toBe(
+      'Автор ответил. Вы можете подумать над ответом до 15:40 10 марта.',
+    )
+  })
+
   it('EARS-1031: a missing reply and missing votes are both named', () => {
     const both = item({ state: 'objection', yes: 2, standing: [standing(), replied] })
     expect(itemReason(both)).toBe('Ждёт ответа автора на возражение: Дина. Не хватает голосов: 2.')
@@ -132,6 +144,26 @@ describe('why a closed article ended as it did (spec 746 §C)', () => {
     )
     expect(itemReason(out)).toBe(
       'Период бюджета закончился раньше, чем статья прошла: 3 за из 7, нужно 4.',
+    )
+  })
+
+  it('EARS-1025/1031: left out with a majority it names what else was missing, not the votes', () => {
+    const out = (more: Partial<Item>) =>
+      itemReason(item({ status: 'not_accepted', state: null, yes: 6, withdrawn: true, ...more }))
+    const before = 'Голосование отозвано раньше, чем статья прошла: 6 за из 7,'
+    expect(out({ standing: [standing()] })).toBe(`${before} возражение осталось без ответа автора.`)
+    expect(out({ standing: [standing(), standing(), replied] })).toBe(
+      `${before} возражения остались без ответа автора.`,
+    )
+    expect(out({ standing: [replied] })).toBe(
+      `${before} время подумать над ответом ещё не закончилось.`,
+    )
+    for (const over of [[], [answered]]) {
+      expect(out({ standing: over })).toBe(`${before} срок голосования ещё не закончился.`)
+    }
+    expect(out({ yes: 1, standing: [standing()] })).toBe(
+      'Голосование отозвано раньше, чем статья прошла: 1 за из 7, нужно 4, ' +
+        'возражение осталось без ответа автора.',
     )
   })
 

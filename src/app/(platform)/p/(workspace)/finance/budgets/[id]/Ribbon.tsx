@@ -160,7 +160,12 @@ const Segment = React.memo(function Segment({ place }: { place: Place }) {
     >
       <span className={SEGMENT_TEXT}>
         {!free && (
-          <span className="hidden text-12 text-ink-2 @min-[11px]:block [button:hover_&]:text-ink-1">
+          <span
+            className={cn(
+              'hidden text-12 @min-[11px]:block',
+              state === undefined ? 'text-ink-2 [button:hover_&]:text-ink-1' : 'text-ink-1',
+            )}
+          >
             {numberOf(place)}
           </span>
         )}

@@ -156,8 +156,8 @@ function StandingSums() {
   const { round } = useRound()
   return (
     <ul aria-label="Суммы по состояниям" className="mt-1 flex flex-wrap gap-x-6 gap-y-1.5 text-13">
-      {sumsByStanding(round).map(({ legend, tone, amount }) => (
-        <li key={legend} style={stateFill(tone)} className="flex items-center gap-2">
+      {sumsByStanding(round).map(({ legend, amount, ...standing }) => (
+        <li key={legend} style={stateFill(standing)} className="flex items-center gap-2">
           <span
             aria-hidden
             className={cn(FILL, 'size-3.5 rounded-sm shadow-[inset_0_0_0_1px_var(--article-mark)]')}

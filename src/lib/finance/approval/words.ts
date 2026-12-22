@@ -68,11 +68,28 @@ export function itemReason(item: Item): string {
       return `${passTitle(item.passedBy!)}: ${item.yes} за из ${item.voters}, ${objectionWords(item)}.`
     case 'not_accepted': {
       const what = item.withdrawn ? 'Голосование отозвано' : 'Период бюджета закончился'
-      return `${what} раньше, чем статья прошла: ${item.yes} за из ${item.voters}, нужно ${item.needed}.`
+      return `${what} раньше, чем статья прошла: ${missingWords(item)}.`
     }
     case 'removed':
       return 'Автор снял статью с голосования.'
   }
+}
+
+/** The votes, and what an article that was left out had still been waiting for (EARS-1025). */
+function missingWords({ yes, voters, needed, standing }: Item): string {
+  const told = [`${yes} за из ${voters}`]
+  if (yes < needed) told.push(`нужно ${needed}`)
+  const unanswered = standing.filter(({ status }) => status === 'no_reply').length
+  if (unanswered > 0) {
+    told.push(
+      `${unanswered === 1 ? 'возражение осталось' : 'возражения остались'} без ответа автора`,
+    )
+  } else if (standing.some(({ status }) => status === 'replied')) {
+    told.push('время подумать над ответом ещё не закончилось')
+  } else if (yes >= needed) {
+    told.push('срок голосования ещё не закончился')
+  }
+  return told.join(', ')
 }
 
 function waitingReason(item: Item): string {
@@ -83,10 +100,19 @@ function waitingReason(item: Item): string {
   if (unanswered.length > 0) {
     const whose = authorReads ? 'вашего ответа' : 'ответа автора'
     const what = unanswered.length === 1 ? 'возражение' : 'возражения'
-    told.push(`Ждёт ${whose} на ${what}: ${namesOf(unanswered)}.`)
+    told.push(
+      onlyReaders(unanswered)
+        ? `Ждёт ${whose} на ваше возражение.`
+        : `Ждёт ${whose} на ${what}: ${namesOf(unanswered)}.`,
+    )
   } else if (replied.length > 0) {
     const last = Math.max(...replied.map(({ reconsiderUntil }) => reconsiderUntil!.getTime()))
-    told.push(`${replyWords(replied)} ${untilWords(new Date(last))}: ${namesOf(replied)}.`)
+    const until = untilWords(new Date(last))
+    told.push(
+      onlyReaders(replied)
+        ? `${replyWords(replied)}. Вы можете подумать над ответом ${until}.`
+        : `${replyWords(replied)}. Время подумать над ответом — ${until}: ${namesOf(replied)}.`,
+    )
   }
   if (yes < needed) {
     told.push(`Не хватает голосов: ${needed - yes}.`)
@@ -100,11 +126,15 @@ function waitingReason(item: Item): string {
   return told.join(' ')
 }
 
+/** Then the reader is spoken to: a list of names with «вы» alone in it reads as a mistake. */
+const onlyReaders = (objections: readonly Objection[]) =>
+  objections.every(({ byReader }) => byReader)
+
 const namesOf = (objections: readonly Objection[]) =>
   objections.map(({ objector, byReader }) => (byReader ? 'вы' : objector)).join(', ')
 
 const replyWords = (replied: readonly Objection[]) =>
-  `${replied.every(({ repliedByReader }) => repliedByReader) ? 'Вы ответили' : 'Автор ответил'}. Время подумать над ответом —`
+  replied.every(({ repliedByReader }) => repliedByReader) ? 'Вы ответили' : 'Автор ответил'
 
 const answeredWords = ({ length }: readonly Objection[]) =>
   `на ${length === 1 ? 'возражение' : 'возражения'} автор ответил`

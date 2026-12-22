@@ -32,7 +32,13 @@ export const lineOf = ({ categoryId }: Pick<ItemWire, 'categoryId'>): LineId =>
 
 /** A colour that goes with a word, never without one. */
 export type Tone = 'pos' | 'warn' | 'neg' | 'quiet'
-export type Standing = { word: string; tone: Tone; legend: string }
+export type Standing = {
+  word: string
+  tone: Tone
+  legend: string
+  /** Money in force is painted deeper than an open article with a majority: both are green. */
+  inForce?: true
+}
 
 const RUNNING: Record<NonNullable<ItemWire['state']>, Standing> = {
   majority: { word: 'Большинство есть', tone: 'pos', legend: 'Большинство есть' },
@@ -40,7 +46,12 @@ const RUNNING: Record<NonNullable<ItemWire['state']>, Standing> = {
   objection: { word: 'Есть возражение', tone: 'neg', legend: 'Есть возражение' },
   no_majority: { word: 'Нет большинства', tone: 'quiet', legend: 'Не хватает голосов' },
 }
-const ACCEPTED: Standing = { word: 'Согласована', tone: 'pos', legend: 'Согласовано, в силе' }
+const ACCEPTED: Standing = {
+  word: 'Согласована',
+  tone: 'pos',
+  legend: 'Согласовано, в силе',
+  inForce: true,
+}
 export const REFUSED: Standing = { word: 'Не согласована', tone: 'neg', legend: 'Не согласовано' }
 const REMOVED: Standing = {
   word: 'Снята с голосования',
