@@ -95,7 +95,7 @@ export function InForceCell({ item }: Cell) {
   return (
     <div className="font-semibold text-ink-1 leading-8 tabular-nums @max-[71.875rem]/votes:flex @max-[71.875rem]/votes:items-center @max-[71.875rem]/votes:gap-2">
       <CardLabel>В силе</CardLabel>
-      {money.text(item.accepted ? BigInt(item.amount) : 0n)}
+      {money.text(item.status === 'accepted' ? BigInt(item.amount) : 0n)}
     </div>
   )
 }
@@ -152,9 +152,7 @@ export function WhoCell({ item }: Cell) {
 }
 
 /** The votes for, on a bar with the mark of how many are needed (EARS-1025). */
-export function CountCell({ item: { yes, voters, needed } }: Cell) {
-  // Without a result the bar is no success, as its article in the ribbon is none.
-  const { stage } = useRound().round
+export function CountCell({ item: { yes, voters, needed, status } }: Cell) {
   const share = (votes: number) => `${voters === 0 ? 0 : (100 * votes) / voters}%`
   return (
     <div className="max-w-40 pt-1.5 pb-1 tabular-nums">
@@ -167,7 +165,8 @@ export function CountCell({ item: { yes, voters, needed } }: Cell) {
           style={{ width: share(yes) }}
           className={cn(
             'h-full rounded-full transition-[width] duration-200 motion-reduce:transition-none',
-            yes >= needed && stage !== 'withdrawn' ? 'bg-pos' : 'bg-ink-3',
+            // An article left out is no success, however many were for it.
+            yes >= needed && status !== 'not_accepted' ? 'bg-pos' : 'bg-ink-3',
           )}
         />
         <div
@@ -180,8 +179,7 @@ export function CountCell({ item: { yes, voters, needed } }: Cell) {
 }
 
 export function StateCell({ item }: Cell) {
-  const { round } = useRound()
-  const { word, tone } = standingOf(item, round.stage)
+  const { word, tone } = standingOf(item)
   return (
     <div className="pt-1.5 pb-1">
       <KpiChip tone={TONE_CHIP[tone]}>{word}</KpiChip>
@@ -216,8 +214,15 @@ export function OwnAnswerCell({ item }: Cell) {
     setWriting(lineId, null)
     if (mine?.answer !== answer) setRefusal((await send(answer)) ?? null)
   }
-  // The right went while a text was being typed: its form stays, the choice does not.
-  if (!board.rights.vote && form === null) return null
+  const mayAnswer = board.rights.vote && item.status === 'open'
+  // It passed while a text was being typed: the form stays, the choice does not.
+  if (!mayAnswer && form === null) {
+    return (
+      <p className="py-1.5 text-13 text-ink-2">
+        {mine === null ? 'Вы не ответили' : lifted ? 'Возражение снято' : ANSWER_WORDS[mine.answer]}
+      </p>
+    )
+  }
   const close = (answer: Answer) => {
     setWriting(lineId, null)
     // Without the vote there is no such button any more: the name of the article is next to it.
@@ -234,7 +239,7 @@ export function OwnAnswerCell({ item }: Cell) {
         aria-label={`Ваш ответ: ${articleName}`}
         className="grid grid-cols-2 gap-1 @min-[25rem]/own:grid-cols-[repeat(4,auto)] @min-[25rem]/own:justify-start"
       >
-        {board.rights.vote &&
+        {mayAnswer &&
           ANSWERS.map((answer) => {
             const on = mine?.answer === answer && !lifted
             // Its form is open and nothing is recorded: marked, and not as an answer is.

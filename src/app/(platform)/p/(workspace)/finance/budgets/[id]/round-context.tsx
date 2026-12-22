@@ -5,11 +5,11 @@ import { toast } from 'sonner'
 
 import type {
   BudgetBoardBody,
-  BudgetReactionCheckBody,
+  BudgetPassCheckBody,
   BudgetVotesCheckBody,
 } from '../../api/budgets/budget-contract'
 import { refusalText } from '../board-view'
-import { ANSWER_WORDS, type Answer, type RoundWire } from '../vote-view'
+import { ANSWER_WORDS, lineOf, openItems, type Answer, type RoundWire } from '../vote-view'
 
 import { ConfirmDialog } from './ConfirmDialog'
 import { ask, BUDGETS_API, readBoard } from './requests'
@@ -28,13 +28,13 @@ type RoundActs = {
   /** An act is on its way: another one waits for it. */
   busy: boolean
   /** One act at an address of the budgets; `said` is what the screen announces after it. */
-  act: (method: 'POST' | 'PUT', path: string, body: unknown, said: string) => Promise<Outcome>
-  /** An answer: checked first, confirmed when it replaces others or ends the round. */
+  act: (path: string, said: string) => Promise<Outcome>
+  /** An answer: checked first, confirmed when it replaces others or makes an article pass. */
   vote: (ballot: Ballot, said: string) => Promise<Outcome>
   /** «Снимаю возражение», checked and confirmed the same way. */
   lift: (voteId: number, said: string) => Promise<Outcome>
-  /** «Ответ не снимает возражение», the same. */
-  reject: (replyId: number, said: string) => Promise<Outcome>
+  /** A reply to an objection, the same. */
+  reply: (voteId: number, body: string, said: string) => Promise<Outcome>
   /** The objections with an open form of a reply. */
   replying: readonly number[]
   setReplying: (voteId: number, open: boolean) => void
@@ -57,14 +57,32 @@ export function useRound(): RoundActs {
 }
 
 type Question = {
-  act: 'vote' | 'lift' | 'reject'
+  act: 'vote' | 'lift' | 'reply'
   replaces: BudgetVotesCheckBody['replaces']
-  /** What the server says about an answer that ends the round; null when it goes on. */
-  ending: string | null
+  /** What the act makes pass at once, and what the server says about it (EARS-1029). */
+  passes: BudgetPassCheckBody['passes']
+  message: string
   answer: (agreed: boolean) => void
 }
 
 export const threadId = (voteId: number) => `objection-${voteId}`
+
+/** What went into force with an act or beside it, and whether that was the last of it. */
+function cameOf(before: RoundWire, after: RoundWire | null): string {
+  if (after === null) return ''
+  const waited = new Set(openItems(before).map(lineOf))
+  const passed = after.items.filter(
+    (item) => item.status === 'accepted' && waited.has(lineOf(item)),
+  )
+  const inForce =
+    passed.length === 0
+      ? ''
+      : passed.length === 1
+        ? `. Вступила в силу статья «${passed[0]!.articleName}»`
+        : `. Вступило в силу статей: ${passed.length}`
+  const over = before.open && !after.open && after.withdrawnAt === null
+  return `${inForce}${over ? '. Голосование закончилось' : ''}`
+}
 
 const WAIT = 'Предыдущее действие ещё отправляется. Подождите и повторите.'
 
@@ -97,7 +115,7 @@ export function RoundActsProvider({
   async function run(
     said: string,
     send: () => Promise<Outcome>,
-    oneClick = false,
+    oneClick: number | null = null,
   ): Promise<Outcome> {
     if (running.current) return WAIT
     running.current = true
@@ -105,12 +123,14 @@ export function RoundActsProvider({
     const outcome = await send()
     const fresh = await readBoard(board.budget.id)
     if (outcome === null) {
-      const ended = fresh.ok && fresh.body.round?.stage === 'finished'
-      toast.success(ended ? `${said}. Голосование закончилось, итог подведён` : said)
+      toast.success(`${said}${fresh.ok ? cameOf(round, fresh.body.round) : ''}`)
       if (!fresh.ok) toast.error('Записано, но экран не обновился. Обновите страницу.')
-    } else if (outcome !== undefined && oneClick && fresh.ok && !fresh.body.rights.vote) {
-      // The answers leave the table with the vote, and the place of this refusal with them.
-      toast.error(outcome, { duration: 10_000 })
+    } else if (outcome !== undefined && oneClick !== null && fresh.ok) {
+      // The buttons leave an article that has passed, and the place of this refusal with them.
+      const open = fresh.body.round === null ? [] : openItems(fresh.body.round)
+      if (!open.some(({ lineId }) => lineId === oneClick)) {
+        toast.error(outcome, { duration: 10_000 })
+      }
     }
     if (fresh.ok) onFresh(fresh.body)
     running.current = false
@@ -118,9 +138,9 @@ export function RoundActsProvider({
     return outcome
   }
 
-  const act: RoundActs['act'] = (method, path, body, said) =>
+  const act: RoundActs['act'] = (path, said) =>
     run(said, async () => {
-      const answer = await ask(`${BUDGETS_API}/${path}`, method, body)
+      const answer = await ask(`${BUDGETS_API}/${path}`, 'POST')
       return answer.ok ? null : answer.message
     })
 
@@ -131,36 +151,61 @@ export function RoundActsProvider({
     body: object | undefined,
   ): Promise<Outcome> {
     const address = `${BUDGETS_API}/${path}`
-    const check = await ask<BudgetReactionCheckBody & Partial<BudgetVotesCheckBody>>(
-      `${address}/check`,
-      'POST',
-      body,
-    )
-    if (!check.ok) return check.message
-    const { replaces = [], endsRound, message } = check.body
-    if (endsRound || replaces.length > 0) {
-      const ending = endsRound ? (message ?? '') : null
-      if (!(await confirm({ act: about, replaces, ending }))) return undefined
+    // What a reply says changes nothing about what it makes pass, so its check takes no words.
+    const check = () =>
+      ask<BudgetPassCheckBody & Partial<BudgetVotesCheckBody>>(
+        `${address}/check`,
+        'POST',
+        about === 'reply' ? undefined : body,
+      )
+    const send = (passes: Question['passes']) =>
+      ask(
+        address,
+        'POST',
+        passes.length === 0 ? body : { ...body, passAccepted: passes.map(({ lineId }) => lineId) },
+      )
+
+    const first = await check()
+    if (!first.ok) return first.message
+    const { passes, message, replaces = [] } = first.body
+    if (passes.length > 0 || replaces.length > 0) {
+      const agreed = await confirm({ act: about, replaces, passes, message: message ?? '' })
+      if (!agreed) return undefined
     }
-    const send = (endingAccepted: boolean) =>
-      ask(address, 'POST', endingAccepted ? { ...body, endingAccepted } : body)
-    let answer = await send(endsRound)
-    if (!answer.ok && answer.status === 409 && !endsRound) {
-      // Another act came in between, and now this one would end the round.
-      if (!(await confirm({ act: about, replaces: [], ending: answer.message }))) return undefined
-      answer = await send(true)
-    }
-    return answer.ok ? null : answer.message
+    const answer = await send(passes)
+    if (answer.ok) return null
+    if (answer.status !== 409) return answer.message
+
+    // Another act came in between, and now this one makes something else pass.
+    const again = await check()
+    if (!again.ok) return again.message
+    const known = new Set(passes.map(({ lineId }) => lineId))
+    if (again.body.passes.every(({ lineId }) => known.has(lineId))) return answer.message
+    const agreed = await confirm({
+      act: about,
+      replaces: [],
+      passes: again.body.passes,
+      message: again.body.message ?? answer.message,
+    })
+    if (!agreed) return undefined
+    const second = await send(again.body.passes)
+    return second.ok ? null : second.message
   }
 
   const lift: RoundActs['lift'] = (voteId, said) =>
     run(said, () => confirmed('lift', `objections/${voteId}/lift`, undefined))
-  const reject: RoundActs['reject'] = (replyId, said) =>
-    run(said, () => confirmed('reject', `replies/${replyId}/reject`, undefined))
+  const reply: RoundActs['reply'] = (voteId, body, said) =>
+    run(said, () => confirmed('reply', `objections/${voteId}/replies`, { body }))
 
-  const vote: RoundActs['vote'] = (ballot, said) => {
+  const vote: RoundActs['vote'] = ({ whole, answers }, said) => {
+    const [only] = answers ?? []
     const oneClick =
-      ballot.whole === undefined && !ballot.answers?.some(({ comment }) => comment !== undefined)
+      whole === undefined && only?.comment === undefined ? (only?.lineId ?? null) : null
+    // An answer to the whole budget names the version it was read at (EARS-1020).
+    const ballot = {
+      ...(whole !== undefined && { whole: { ...whole, version: round.version } }),
+      ...(answers !== undefined && { answers }),
+    }
     return run(said, () => confirmed('vote', `rounds/${round.id}/votes`, ballot), oneClick)
   }
 
@@ -193,7 +238,7 @@ export function RoundActsProvider({
         act,
         vote,
         lift,
-        reject,
+        reply,
         replying,
         setReplying,
         goTo,
@@ -220,14 +265,14 @@ export function RoundActsProvider({
 }
 
 /** What the dialog asks about each act, and its button. */
-const ENDING_WORDS: Record<Question['act'], [title: string, confirm: string]> = {
-  vote: ['Закончить голосование этим ответом?', 'Ответить и закончить'],
-  lift: ['Снять возражение и закончить голосование?', 'Снять и закончить'],
-  reject: ['Оставить возражение и закончить голосование?', 'Оставить и закончить'],
+const PASSING_WORDS: Record<Question['act'], [title: string, confirm: string]> = {
+  vote: ['Ответить и закончить голосование', 'Ответить'],
+  lift: ['Снять возражение и закончить голосование', 'Снять возражение'],
+  reply: ['Отправить ответ и закончить голосование', 'Отправить ответ'],
 }
 
 function BallotQuestion({
-  question: { act, replaces, ending, answer },
+  question: { act, replaces, passes, message, answer },
   open,
   onOpenChange,
 }: {
@@ -235,17 +280,17 @@ function BallotQuestion({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
-  const [title, confirm] =
-    ending === null ? ['Заменить ваши ответы?', 'Заменить'] : ENDING_WORDS[act]
+  const passing = passes.length > 0
+  const [title, confirm] = passing ? PASSING_WORDS[act] : ['Заменить ваши ответы?', 'Заменить']
   return (
     <ConfirmDialog
       open={open}
       onOpenChange={onOpenChange}
-      title={title}
+      title={passing ? `${title} по ${passes.length === 1 ? 'статье' : 'статьям'}?` : title}
       description={
-        ending === null
-          ? 'По этим статьям вы уже ответили иначе. Ответ на весь бюджет заменит ваши ответы.'
-          : refusalText(ending)
+        passing
+          ? refusalText(message)
+          : 'По этим статьям вы уже ответили иначе. Ответ на весь бюджет заменит ваши ответы.'
       }
       confirm={confirm}
       busyText="Отправляем…"
@@ -257,7 +302,7 @@ function BallotQuestion({
     >
       {replaces.length > 0 && (
         <div className="mt-2 text-13 text-ink-1">
-          {ending !== null && <p className="mb-1">Он заменит и ваши прежние ответы:</p>}
+          {passing && <p className="mb-1">Он заменит и ваши прежние ответы:</p>}
           <ul className="flex max-h-60 list-disc flex-col gap-1 overflow-y-auto pl-4 marker:text-ink-3">
             {replaces.map((one) => (
               <li key={one.lineId} className="break-words">

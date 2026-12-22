@@ -15,7 +15,7 @@ import {
   settingLines,
   standingOf,
   sumsByStanding,
-  turnsOf,
+  unansweredBy,
   type RoundWire,
 } from '../vote-view'
 
@@ -33,7 +33,7 @@ import { BudgetHead } from './BudgetHead'
 import { Objections } from './Objections'
 import { Ribbon } from './Ribbon'
 import { RoundActsProvider, useRound } from './round-context'
-import { MoveDeadline, Withdraw } from './RoundActs'
+import { Withdraw } from './RoundActs'
 import { RoundFigures } from './RoundFigures'
 import { HistoryPanel, TimesPanel, VotersPanel } from './RoundPanels'
 import { Treemap } from './Treemap'
@@ -58,10 +58,9 @@ export function RoundScreen({
   // The amounts are frozen, so the store holds the selection alone and outlives every new read.
   const [store] = React.useState(() => createBoardStore(openRound(round, board.rights)))
   const { budget, spending } = board
+  const votesFirst = board.rights.vote && unansweredBy(round, board.rights.memberId) > 0
   const shared = React.useMemo<Board>(() => {
-    const standings = new Map(
-      round.items.map((item) => [lineOf(item), standingOf(item, round.stage)]),
-    )
+    const standings = new Map(round.items.map((item) => [lineOf(item), standingOf(item)]))
     return boardOf({
       store,
       lines: round.items.map(lineOf),
@@ -83,12 +82,11 @@ export function RoundScreen({
           <BudgetHead
             budget={budget}
             version={round.version}
-            vote={round.stage === 'withdrawn' ? 'Голосование отозвано' : undefined}
+            vote={round.withdrawnAt !== null ? 'Голосование отозвано' : undefined}
             actions={
               <>
                 {appointees !== null && <AppointAuthor budget={budget} members={appointees} />}
                 <Withdraw />
-                <MoveDeadline />
               </>
             }
           />
@@ -100,7 +98,7 @@ export function RoundScreen({
               <RoundFigures />
               <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
                 <h2 id="budget-ribbon" className="text-14 font-semibold text-ink-1">
-                  {RIBBON_TITLE[round.stage]}
+                  {ribbonTitle(round)}
                 </h2>
                 <span className="text-13 text-ink-2">
                   Ширина показывает сумму, цвет показывает состояние
@@ -110,9 +108,9 @@ export function RoundScreen({
                 <Ribbon />
                 <StandingSums />
               </div>
-              {round.stage !== 'voting' && <YourTurn />}
+              {!votesFirst && <YourTurn />}
               <WholeVote line={lineInstead(board)} />
-              {round.stage === 'voting' && <YourTurn />}
+              {votesFirst && <YourTurn />}
             </section>
             <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-3 min-[106.25rem]:grid-cols-[minmax(0,1fr)_560px] min-[106.25rem]:grid-rows-[auto_1fr]">
               <VoteTable />
@@ -129,26 +127,25 @@ export function RoundScreen({
   )
 }
 
-const RIBBON_TITLE: Record<RoundWire['stage'], string> = {
-  voting: 'Что согласовано сейчас',
-  answering: 'Что согласовано сейчас',
-  finished: 'Что согласовано',
-  withdrawn: 'Что было на голосовании',
+function ribbonTitle({ open, state }: RoundWire): string {
+  if (open) return 'Что согласовано сейчас'
+  return state === 'withdrawn' ? 'Что было на голосовании' : 'Что согласовано'
 }
 
 /** Stands where the voter's word would, for whoever cannot give one. */
 function lineInstead({ budget, rights, round }: BudgetBoardBody): string | null {
-  if (round?.stage === 'withdrawn') {
+  if (round?.state === 'withdrawn') {
     const state = budget.state === 'draft' ? ', и бюджет снова черновик' : ''
     return (
       `Голосование отозвано${state}. Ни одна статья не вступила в силу, суммы и ответы ` +
       'сохранены для чтения. Открыть по этому бюджету новое голосование пока нельзя.'
     )
   }
-  // Whoever has something to do now reads that instead, in the same place.
-  if (round?.stage === 'answering') {
-    const { reply, judge, lift } = turnsOf(round, rights)
-    if (reply.length + judge.length + lift.length > 0) return null
+  if (round != null && round.withdrawnAt !== null) {
+    return (
+      'Голосование отозвано. Статьи, которые прошли раньше, остаются в силе. Вынести остальные ' +
+      'на голосование снова пока нельзя.'
+    )
   }
   return rights.noVote === null ? null : refusalText(rights.noVote)
 }
@@ -176,7 +173,7 @@ function StandingSums() {
 function RoundInfo() {
   const { board, round } = useRound()
   const { settings, earlierSettings, history } = board
-  const over = round.stage === 'finished' || round.stage === 'withdrawn'
+  const over = !round.open
   const answered = round.voters
     .map(({ memberId }) => memberId)
     .filter((id) => round.items.some((item) => currentVote(item, id) !== null))
@@ -186,7 +183,7 @@ function RoundInfo() {
         voters={round.voters}
         ofOneProject={!round.project.isFund}
         sub="список закреплён при открытии"
-        answered={round.stage === 'voting' ? null : new Set(answered)}
+        answered={over ? new Set(answered) : null}
       >
         <p>
           Чтобы статья прошла, нужно {over && 'было '}

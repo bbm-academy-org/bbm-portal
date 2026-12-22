@@ -6,7 +6,7 @@ import React from 'react'
 import { DataTable } from '@/ui/refine-ui/data-table/data-table'
 import { cn } from '@/ui/utils'
 
-import { isLifted, lineOf, MARKS, type ItemWire, type MarkKind } from '../vote-view'
+import { isLifted, lineOf, MARKS, type ItemWire, type MarkKind, type RoundWire } from '../vote-view'
 
 import { ROW } from './ArticleTable'
 import { useBoard } from './board-context'
@@ -124,17 +124,20 @@ const CARD_ROW = cn(
   '@max-[71.875rem]/votes:has-[button[data-article][aria-pressed=true]]:shadow-[inset_3px_0_0_var(--brand)] @max-[71.875rem]/votes:has-[button[data-article][aria-pressed=true]]:[&>td]:first:shadow-none',
 )
 
+/** Over with something decided; a vote cancelled before that reads as it stood. */
+const hasResult = ({ open, state }: RoundWire) => !open && state !== 'withdrawn'
+
 /** Every article with the named answers, the count, the state and its reason (EARS-1020, 1025). */
 export function VoteTable() {
   const { send, colourOf } = useBoard()
   const { board, round, writing } = useRound()
   const own = board.rights.vote || writing.length > 0
-  const finished = round.stage === 'finished'
+  const over = hasResult(round)
   const rows = round.items
   // eslint-disable-next-line react-hooks/incompatible-library -- TanStack's table is not memoizable, as in every register here
   const reactTable = useReactTable({
     data: rows,
-    columns: TABLES[`${finished ? 'result' : 'running'}${own ? 'Own' : ''}`],
+    columns: TABLES[`${over ? 'result' : 'running'}${own ? 'Own' : ''}`],
     getCoreRowModel: getCoreRowModel(),
     getRowId: ({ lineId }) => String(lineId),
   })
@@ -192,7 +195,7 @@ function Legend() {
           {MARKS[kind].word}
         </span>
       ))}
-      {round.stage !== 'finished' && (
+      {!hasResult(round) && (
         <span>
           Метка на полоске: нужно {round.needed} из {round.voters.length}
         </span>

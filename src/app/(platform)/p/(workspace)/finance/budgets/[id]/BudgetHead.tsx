@@ -19,7 +19,6 @@ const TONE: Record<BudgetWire['state'], React.ComponentProps<typeof KpiChip>['to
   in_approval: 'warn',
   approved: 'good',
   partly_approved: 'warn',
-  not_approved: 'bad',
   closed: 'neutral',
 }
 

@@ -87,18 +87,13 @@ export function TimesPanel({
       {own.length > 0 && (
         <>
           <dl className="text-13">
-            {own.map(({ label, value, note }) => (
+            {own.map(({ label, value }) => (
               <div
                 key={label}
                 className="flex flex-wrap items-baseline justify-between gap-x-4 border-t border-line py-1.5 first:border-t-0 first:pt-0"
               >
                 <dt className="text-ink-2">{label}</dt>
-                <dd className="text-right font-medium text-ink-1 tabular-nums">
-                  {value}
-                  {note !== null && (
-                    <span className="block text-12 font-normal text-ink-2">{note}</span>
-                  )}
-                </dd>
+                <dd className="text-right font-medium text-ink-1 tabular-nums">{value}</dd>
               </div>
             ))}
           </dl>
@@ -133,15 +128,15 @@ export function TimesPanel({
   )
 }
 
-/** What happened to the rounds, the latest first; a result by time names nobody (EARS-1031). */
+/** What happened to the votes, the latest first; what passed by time names nobody (EARS-1031). */
 export function HistoryPanel({ history }: { history: BudgetBoardBody['history'] }) {
   if (history.length === 0) return null
   return (
     <Panel title="История" titleId="budget-history">
       <ol className="text-13">
-        {[...history].reverse().map(({ kind, at, version, person, title, detail }) => (
+        {[...history].reverse().map(({ kind, at, version, person, articles, title, detail }) => (
           <li
-            key={`${version}-${kind}-${at}`}
+            key={`${version}-${kind}-${at}-${articles.join()}`}
             className="border-t border-line py-2 first:border-t-0 first:pt-0 last:pb-0"
           >
             <div className="flex flex-wrap items-baseline justify-between gap-x-4">
@@ -152,7 +147,8 @@ export function HistoryPanel({ history }: { history: BudgetBoardBody['history'] 
             </div>
             <p className="text-12 text-ink-2">
               {detail}
-              {person !== null && kind !== 'result' && ` ${person}.`}
+              {/* The words about a passed article name whose act it was themselves. */}
+              {person !== null && kind !== 'passed' && ` ${person}.`}
             </p>
           </li>
         ))}
