@@ -409,10 +409,13 @@ export type {
   ItemResult,
   ProposalFacts,
   ProposalResult,
-  RoundResult,
   StandingObjection,
 } from './approval/result'
-export { APPROVAL_SETTINGS, DEFAULT_APPROVAL_SETTINGS } from './approval/settings'
+export {
+  APPROVAL_SETTINGS,
+  DEFAULT_APPROVAL_SETTINGS,
+  LONGEST_TERM_DAYS,
+} from './approval/settings'
 export type { ApprovalSettingName, ApprovalSettings } from './approval/settings'
 export {
   appointBudgetAuthor,

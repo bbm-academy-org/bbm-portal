@@ -1,15 +1,21 @@
 /**
- * What a vote has decided — spec 746 EARS-1025…1031, 1035 (issue #765).
+ * What a vote has decided — spec 746 EARS-1025…1031, 1035 (issues #765, #788).
  *
  * PURE: recorded facts and a moment go in, results come out. Nothing here reads a
  * clock, a database or the settings row, and nothing returned is stored, so a
  * result that arrives by time needs no scheduler and two readers never disagree.
  * The facts come from `./facts`.
  *
+ * Every item passes at its own moment. The acts and the clock are played forward
+ * for each version of a line, up to the first moment EARS-1025 holds; whatever is
+ * recorded later does not count for it.
+ *
  * Every boundary is half-open: at the very moment a period ends it is already
- * over. A vote at the deadline is too late, and 48 hours after the first reply
- * the objection is answered. Facts recorded after `now` do not exist yet, so the
- * same facts can be asked about any past moment.
+ * over. So an item whose term ends has passed before an act of that moment, and 48
+ * hours after the first reply the time to reconsider is over. One exception: an item
+ * that passes when the budget's last day ends still counts (EARS-1023). Facts
+ * recorded after `now` do not exist yet, so the same facts can be asked about any
+ * past moment.
  *
  * Here are items, amounts in force and states of an INITIAL proposal and the
  * single result of any other. Applying an accepted change is #772, the overall
@@ -17,7 +23,6 @@
  */
 import type {
   FinanceProposalKind,
-  FinanceReactionKind,
   FinanceVoteAnswer,
 } from '@/lib/platform/db/schema/finance/finance-budget-proposal'
 
@@ -36,30 +41,41 @@ export const RESERVE_LINE = 'reserve'
 export type VoteFacts = {
   id: number
   voterId: number
-  /** The key of the item it answers. */
-  item: string
   answer: FinanceVoteAnswer
   votedAt: Date
+  /** The author's replies, where the answer is an objection. */
   replies: readonly { id: number; repliedAt: Date }[]
-  reactions: readonly { id: number; kind: FinanceReactionKind; reactedAt: Date }[]
+  /** «Снимаю возражение». */
+  liftings: readonly { id: number; liftedAt: Date }[]
+}
+
+/** What an item votes on: an amount, from the moment it was put to the vote (EARS-1016, 1022). */
+export type LineVersionFacts = {
+  /** The line row an answer points to; null for the one item of a change or limit proposal. */
+  lineId: number | null
+  version: number
+  /** Zero takes the article out of the vote; null for a change or limit proposal. */
+  amount: bigint | null
+  putAt: Date
+  /** The Moscow calendar day whose end is the end of the term; null for an amount of zero. */
+  termEndsOn: string | null
+  /** The answers given to THIS version. */
+  votes: readonly VoteFacts[]
 }
 
 export type ItemFacts = {
   key: string
-  /** Null for the one item of a change or limit proposal. */
-  amount: bigint | null
+  /** Oldest first, never empty; the last one put is the one voted on. */
+  versions: readonly LineVersionFacts[]
 }
 
+/** The one vote of a proposal. */
 export type RoundFacts = {
   id: number
-  number: 1 | 2
   openedAt: Date
-  /** The Moscow calendar day at whose end the voting stops. */
-  deadlineOn: string
+  /** The moment it was cancelled (EARS-1021). */
   withdrawnAt: Date | null
-  givenUpAt: Date | null
   items: readonly ItemFacts[]
-  votes: readonly VoteFacts[]
 }
 
 export type ProposalFacts = {
@@ -68,12 +84,12 @@ export type ProposalFacts = {
   total: bigint | null
   /** The last day of the budget's period; null for a limit proposal. */
   lastDay: string | null
-  /** The proposal's OWN settings, copied when its first round opened (EARS-1048). */
-  settings: Pick<ApprovalSettings, 'replyDays' | 'reactionDays'>
-  /** The voter list of every round (EARS-1041). */
+  /** The proposal's OWN settings, copied when its vote opened (EARS-1048). */
+  settings: Pick<ApprovalSettings, 'votingDays' | 'reactionDays'>
+  /** The voter list (EARS-1041). */
   voterIds: readonly number[]
-  /** In order; empty for a draft. */
-  rounds: readonly RoundFacts[]
+  /** Null for a draft. */
+  round: RoundFacts | null
 }
 
 export type BudgetFacts = {
@@ -86,45 +102,26 @@ export type BudgetFacts = {
 
 // ── results ──────────────────────────────────────────────────────────────────
 
-/** What a result is owed to: an act somebody made, or the clock («Итог по сроку»). */
+/** What passed an item: the act that did it, or the clock («Принято по сроку») and what ended. */
 export type ResultCause =
-  { cause: 'time' } | { cause: 'act'; act: 'vote' | 'reply' | 'reaction'; id: number }
-
-type ObjectionStatus = 'answered' | 'replied' | 'rejected' | 'no_reply'
+  | { cause: 'time'; ended: 'term' | 'reconsideration' }
+  | { cause: 'act'; act: 'vote' | 'reply' | 'lifting'; id: number }
 
 /** An objection its voter has neither changed nor lifted (EARS-1027). */
 export type StandingObjection = {
+  voterId: number
   voteId: number
-  status: ObjectionStatus
-  /** Until when «Ответ не снимает возражение» is accepted; null when it is not offered. */
-  rejectUntil: Date | null
   /**
-   * Until when a reply still counts, as the votes stand (EARS-1028). A rejected objection
-   * can be lifted for the same time: `awaitedBy` says whose word it is. Null when it waits
-   * for nobody or for the word of `rejectUntil`.
+   * `no_reply`: waits for the author, as it is now worded. `replied`: the time to reconsider
+   * runs. `answered`: it stands and is counted, and no longer holds the item.
    */
-  replyUntil: Date | null
-}
-
-/**
- * Whose word decides about an objection now; null when nobody's does (EARS-1027, 1028). A
- * rejection holds for the objection, so a further reply after it leaves one act that
- * answers the objection: the objector lifting it.
- */
-export function awaitedBy(
-  { status, rejectUntil, replyUntil }: StandingObjection,
-  said: {
-    replies: readonly { id: number }[]
-    reactions: readonly { kind: string; replyId: number | null }[]
-  },
-): 'author' | 'objector' | null {
-  if (rejectUntil === null && replyUntil === null) return null
-  if (status !== 'rejected') return status === 'replied' ? 'objector' : 'author'
-  const last = said.replies.at(-1)
-  const refused = said.reactions.some(
-    ({ kind, replyId }) => kind === 'reply_rejected' && replyId === last?.id,
-  )
-  return last === undefined || refused ? 'author' : 'objector'
+  status: 'no_reply' | 'replied' | 'answered'
+  /**
+   * The end of the time to reconsider, over or not; null until the author's first reply to
+   * this voter at this amount. Set beside `no_reply` where the objection was reworded or
+   * raised anew: it gets no new time.
+   */
+  reconsiderUntil: Date | null
 }
 
 /** The answer of a voter that counts (EARS-1020); a lifted objection is an abstention. */
@@ -132,77 +129,61 @@ export type StandingAnswer = { voterId: number; voteId: number; answer: FinanceV
 
 export type ItemResult = {
   key: string
+  /** The version voted on or, once the item is closed, the one it closed with. */
+  lineId: number | null
+  version: number
   amount: bigint | null
   /**
-   * Whether an act on this item still counts: on every item until the deadline, then
-   * only on one whose answering stage is running (EARS-1028).
+   * `accepted`: passed and in force. `not_accepted`: left out by a cancelled vote or by the end
+   * of the period. `removed`: set to zero inside the vote. Only an open item takes acts.
    */
-  open: boolean
+  status: 'open' | 'accepted' | 'not_accepted' | 'removed'
+  /** What an open item is at (spec 746 «States»); null once it is closed. */
+  state: 'objection' | 'replied' | 'no_majority' | 'majority' | null
+  /** The end of the term of this version; null for an amount of zero. */
+  termEndsAt: Date | null
+  /** The moment it was accepted, left out or removed; null while it is open. */
+  closedAt: Date | null
+  /** Null unless it is accepted. */
+  passedBy: ResultCause | null
   voters: number
   needed: number
   yes: number
   /** Standing objections, the answered ones too. */
   objections: number
   standing: StandingObjection[]
-  /** The objections among them that nothing has answered. */
+  /** The objections among them that still hold the item. */
   unanswered: number
   abstentions: number
   silent: number
   /** One per voter who has answered: what the counts above are counted from. */
   answers: StandingAnswer[]
-  /** The state of an article while a round runs (spec 746 «States»). */
-  state: 'objection' | 'replied' | 'no_majority' | 'majority'
-  /** Null until the round has its result. */
-  accepted: boolean | null
-  /** Why it was not accepted; empty otherwise. */
-  reasons: ('no_majority' | 'objection_unanswered')[]
-}
-
-export type RoundResult = {
-  id: number
-  number: 1 | 2
-  stage: 'voting' | 'answering' | 'finished' | 'withdrawn'
-  deadline: Date
-  finishedAt: Date | null
-  finishedBy: ResultCause | null
-  /** In the answering stage: the moment its result comes at the latest, whoever still acts. */
-  latestResultAt: Date | null
-  items: ItemResult[]
-}
-
-export type ProposalLine = {
-  key: string
-  amount: bigint
-  status: 'in_vote' | 'accepted' | 'not_accepted'
 }
 
 export type ProposalResult = {
   kind: FinanceProposalKind
-  state:
-    'draft' | 'voting' | 'answering' | 'accepted' | 'partly_accepted' | 'not_accepted' | 'withdrawn'
-  /** From the opening of the first round until the proposal is over. */
+  /** Null for a draft. */
+  roundId: number | null
+  state: 'draft' | 'voting' | 'accepted' | 'partly_accepted' | 'not_accepted' | 'withdrawn'
+  /** From the opening of the vote until the proposal is over. */
   open: boolean
   overAt: Date | null
-  /** «Ждёт решения о повторном раунде». */
-  awaitsRepeatDecision: boolean
-  rounds: RoundResult[]
-  /** The lines still in an initial proposal, with their latest amounts. */
-  lines: ProposalLine[]
+  /** From when an administrator may cancel the vote too (EARS-1021); null for a draft. */
+  usualTermEndsAt: Date | null
+  items: ItemResult[]
 }
 
 export type BudgetMoney = {
   total: bigint
   inForce: bigint
-  /** In the first round, so nothing is decided about it yet. */
+  /** «На голосовании»: the latest amounts of the open lines. */
   inVote: bigint
-  /** «Не согласовано»: refused by the first round while the proposal is open. */
-  notAgreed: bigint
   /** «Не распределено». */
   undistributed: bigint
 }
 
 export type BudgetResult = {
-  state: 'draft' | 'in_approval' | 'approved' | 'partly_approved' | 'not_approved' | 'closed'
+  state: 'draft' | 'in_approval' | 'partly_approved' | 'approved' | 'closed'
   /** The sum of the amounts in force; null until something is. */
   limit: bigint | null
   inForce: { key: string; amount: bigint }[]
@@ -237,432 +218,331 @@ function moscowDayStart(day: string): number {
   return new Date(`${day}T00:00:00+03:00`).getTime()
 }
 
-/** The standing answer of one voter to one item. */
-type Answer = {
-  voteId: number
-  answer: FinanceVoteAnswer
-  firstReplyAt: number | null
-  /** «Ответ не снимает возражение» was said to THIS objection, whatever its wording (EARS-1027). */
-  rejected: boolean
+type Answer = { voteId: number; answer: FinanceVoteAnswer; replied: boolean }
+
+/** How one version stands: the answers that count and the times to reconsider that have begun. */
+type Ballots = {
+  answers: Map<number, Answer>
+  /** By voter: the first reply to ANY objection of theirs to this version (EARS-1027). */
+  firstReplies: Map<number, number>
 }
-type Ballots = Map<number, Answer>
 
 type Act = {
   at: number
-  order: number
+  kind: 'vote' | 'reply' | 'lifting'
   id: number
-  kind: 'vote' | 'reply' | FinanceReactionKind
   vote: VoteFacts
 }
 
-type Clock = {
-  repeat: boolean
-  deadline: number
-  /** A first reply is accepted before this moment (EARS-1028). */
-  replyUntil: number
-  reactionMs: number
+type Rules = { voters: ReadonlySet<number>; needed: number; reactionMs: number }
+
+/** Acts of one moment count in this order (spec 746 «Data model»). */
+const ACT_ORDER = { vote: 0, reply: 1, lifting: 2 } as const
+
+/** The acts of the voter list, in the order they happened. */
+function actsOf(votes: readonly VoteFacts[], voters: ReadonlySet<number>): Act[] {
+  return votes
+    .filter((vote) => voters.has(vote.voterId))
+    .flatMap((vote): Act[] => [
+      { kind: 'vote', id: vote.id, at: vote.votedAt.getTime(), vote },
+      ...vote.replies.map(({ id, repliedAt }): Act => ({
+        kind: 'reply',
+        id,
+        at: repliedAt.getTime(),
+        vote,
+      })),
+      ...vote.liftings.map(({ id, liftedAt }): Act => ({
+        kind: 'lifting',
+        id,
+        at: liftedAt.getTime(),
+        vote,
+      })),
+    ])
+    .sort((a, b) => a.at - b.at || ACT_ORDER[a.kind] - ACT_ORDER[b.kind] || a.id - b.id)
 }
 
-/** Until when the objector may reject a reply: from the FIRST reply, or the deadline if later. */
-function rejectUntil(firstReplyAt: number, clock: Clock): number {
-  return Math.max(firstReplyAt + clock.reactionMs, clock.deadline)
+function apply({ answers, firstReplies }: Ballots, { kind, at, vote }: Act): void {
+  if (kind === 'vote') {
+    // A reworded objection, or one raised anew, needs a reply of its own.
+    answers.set(vote.voterId, { voteId: vote.id, answer: vote.answer, replied: false })
+    return
+  }
+  if (vote.answer !== 'objection') return
+  if (kind === 'reply' && !firstReplies.has(vote.voterId)) firstReplies.set(vote.voterId, at)
+  const standing = answers.get(vote.voterId)
+  // Said to an objection that has been replaced or lifted since: it answers nothing.
+  if (standing?.voteId !== vote.id || standing.answer !== 'objection') return
+  if (kind === 'reply') standing.replied = true
+  else standing.answer = 'abstention'
 }
 
-/** EARS-1027. A changed or withdrawn objection is no longer one and never gets here. */
-function objectionStatus(answer: Answer, at: number, clock: Clock): ObjectionStatus {
-  if (clock.repeat) return answer.firstReplyAt === null ? 'no_reply' : 'answered'
-  if (answer.rejected) return 'rejected'
-  if (answer.firstReplyAt === null) return 'no_reply'
-  return at >= rejectUntil(answer.firstReplyAt, clock) ? 'answered' : 'replied'
+function standingObjections(
+  { answers, firstReplies }: Ballots,
+  at: number,
+  { reactionMs }: Rules,
+): StandingObjection[] {
+  return [...answers].flatMap(([voterId, { voteId, answer, replied }]) => {
+    if (answer !== 'objection') return []
+    const firstReply = firstReplies.get(voterId)
+    const until = firstReply === undefined ? null : firstReply + reactionMs
+    const status = !replied || until === null ? 'no_reply' : at >= until ? 'answered' : 'replied'
+    return [{ voterId, voteId, status, reconsiderUntil: until === null ? null : new Date(until) }]
+  })
 }
 
-function openObjections(ballots: Ballots, at: number, clock: Clock): Answer[] {
-  return [...ballots.values()].filter(
-    (answer) => answer.answer === 'objection' && objectionStatus(answer, at, clock) !== 'answered',
-  )
-}
-
-function yesVotes(ballots: Ballots): number {
-  return [...ballots.values()].filter(
+function yesVotes({ answers }: Ballots): number {
+  return [...answers.values()].filter(
     ({ answer }) => answer === 'yes' || answer === 'yes_with_wish',
   ).length
 }
 
-function apply(ballots: Ballots, act: Act, clock: Clock): void {
-  const { vote } = act
-  const standing = ballots.get(vote.voterId)
-  if (act.kind === 'vote') {
-    ballots.set(vote.voterId, {
-      voteId: vote.id,
-      answer: vote.answer,
-      // A reworded objection needs a reply of its own; a rejection said before it stays.
-      // One raised after any other answer, or after a withdrawal, is a new objection.
-      firstReplyAt: null,
-      rejected:
-        vote.answer === 'objection' && standing?.answer === 'objection' && standing.rejected,
-    })
-    return
-  }
-  // A reply or a reaction to an answer that has been replaced or withdrawn since.
-  if (standing?.voteId !== vote.id || standing.answer !== 'objection') return
-  if (act.kind === 'reply') standing.firstReplyAt ??= act.at
-  if (act.kind === 'objection_withdrawn') standing.answer = 'abstention'
-  if (
-    act.kind === 'reply_rejected' &&
-    !clock.repeat &&
-    standing.firstReplyAt !== null &&
-    act.at < rejectUntil(standing.firstReplyAt, clock)
-  ) {
-    standing.rejected = true
-  }
-}
-
-function causeOf(act: Act): ResultCause {
-  const kind = act.kind === 'vote' || act.kind === 'reply' ? act.kind : 'reaction'
-  return { cause: 'act', act: kind, id: act.id }
-}
-
-/** The acts of one moment together: one act may answer several items (EARS-1019). */
-function byMoment(acts: readonly Act[]): Act[][] {
-  const moments: Act[][] = []
-  for (const act of acts) {
-    const last = moments.at(-1)
-    if (last !== undefined && last[0].at === act.at) last.push(act)
-    else moments.push([act])
-  }
-  return moments
-}
-
-type Settled = { at: number; by: ResultCause }
-
 /**
- * The answering stage of one item that has its majority (EARS-1028): plays the
- * acts and the clock forward from the deadline until every objection is answered
- * or one of them no longer can be. Null: still running at `now`.
+ * When a version passes if nobody does anything more after `from` (EARS-1025): never, at once,
+ * or when the last of the term and the times to reconsider is over.
  */
-function settle(ballots: Ballots, acts: readonly Act[], clock: Clock, now: number): Settled | null {
-  const moments = byMoment(acts)
-  let current: Settled = { at: clock.deadline, by: { cause: 'time' } }
-  for (;;) {
-    const open = openObjections(ballots, current.at, clock)
-    if (open.length === 0) return current
-    const waits = open.map((answer) =>
-      answer.firstReplyAt !== null && !answer.rejected
-        ? { until: rejectUntil(answer.firstReplyAt, clock), fails: false }
-        : { until: clock.replyUntil, fails: true },
-    )
-    if (waits.some((wait) => wait.fails && wait.until <= current.at)) return current
+function passesAt(
+  ballots: Ballots,
+  from: number,
+  termEnd: number,
+  rules: Rules,
+): { at: number; ended: 'term' | 'reconsideration' } | null {
+  if (yesVotes(ballots) < rules.needed) return null
+  const standing = standingObjections(ballots, from, rules)
+  if (standing.some(({ status }) => status === 'no_reply')) return null
+  if (standing.length === 0 && ballots.answers.size === rules.voters.size) {
+    return { at: from, ended: 'term' }
+  }
+  const reconsidered = Math.max(
+    -Infinity,
+    ...standing.map(({ reconsiderUntil }) => reconsiderUntil!.getTime()),
+  )
+  return {
+    at: Math.max(from, termEnd, reconsidered),
+    ended: reconsidered > termEnd ? 'reconsideration' : 'term',
+  }
+}
 
-    const nextTime = Math.min(...waits.map((wait) => wait.until))
-    const next = moments[0]
-    if (next !== undefined && next[0].at < nextTime) {
-      moments.shift()
-      for (const act of next) apply(ballots, act, clock)
-      current = { at: next[0].at, by: causeOf(next[next.length - 1]) }
-    } else if (nextTime <= now) {
-      current = { at: nextTime, by: { cause: 'time' } }
-    } else {
-      return null
+type Limits = {
+  /** The last moment a pass counts. */
+  passBy: number
+  /** Whether an act of this moment still counts. */
+  acts: (at: number) => boolean
+}
+
+type Played = { ballots: Ballots; passed: { at: number; by: ResultCause } | null }
+
+/** An amount of zero is not voted on. */
+const NOTHING_SAID: Played = {
+  ballots: { answers: new Map(), firstReplies: new Map() },
+  passed: null,
+}
+
+/** Plays one version forward to the moment it passes or to the end of its limits. */
+function play(version: LineVersionFacts, rules: Rules, limits: Limits): Played {
+  const ballots: Ballots = { answers: new Map(), firstReplies: new Map() }
+  const termEnd =
+    version.termEndsOn === null ? Infinity : moscowDayEnd(version.termEndsOn).getTime()
+  const acts = actsOf(version.votes, rules.voters).filter(({ at }) => limits.acts(at))
+  let last: Act | null = null
+  for (const next of [...acts, null]) {
+    const from: number = last?.at ?? version.putAt.getTime()
+    const passes = passesAt(ballots, from, termEnd, rules)
+    // At the moment a period ends it is already over, so the clock comes before an act.
+    if (passes !== null && passes.at <= Math.min(next?.at ?? Infinity, limits.passBy)) {
+      const by: ResultCause =
+        last !== null && passes.at === last.at
+          ? { cause: 'act', act: last.kind, id: last.id }
+          : { cause: 'time', ended: passes.ended }
+      return { ballots, passed: { at: passes.at, by } }
+    }
+    if (next !== null) apply(ballots, next)
+    last = next
+  }
+  return { ballots, passed: null }
+}
+
+/** The moments that end a proposal's vote, seen at `now`. */
+type Horizon = { now: number; withdrawnAt: number; periodEnd: number }
+
+function evaluateItem(facts: ItemFacts, rules: Rules, horizon: Horizon): ItemResult {
+  const { now, withdrawnAt, periodEnd } = horizon
+  const ended = Math.min(withdrawnAt, periodEnd)
+  const counts = (at: number) => at <= now && at <= withdrawnAt && at < periodEnd
+  const versions = facts.versions.filter(
+    ({ putAt }, index) => index === 0 || counts(putAt.getTime()),
+  )
+  for (const [index, version] of versions.entries()) {
+    if (version.amount === 0n) {
+      return itemResult(facts.key, version, NOTHING_SAID, 'removed', version.putAt.getTime(), rules)
+    }
+    // An act of the moment of a changed amount counts before it.
+    const next = versions[index + 1]?.putAt.getTime() ?? Infinity
+    const played = play(version, rules, {
+      passBy: Math.min(now, ended, next),
+      acts: (at) => counts(at) && at <= next,
+    })
+    if (played.passed !== null) {
+      return itemResult(facts.key, version, played, 'accepted', played.passed.at, rules)
+    }
+    if (next === Infinity) {
+      const status = ended <= now ? 'not_accepted' : 'open'
+      return itemResult(facts.key, version, played, status, Math.min(now, ended), rules)
     }
   }
-}
-
-const ACT_ORDER = { vote: 0, reply: 1, reply_rejected: 2, objection_withdrawn: 2 } as const
-
-/** The recorded acts that count, in the order they happened. */
-function actsOf(round: RoundFacts, voters: ReadonlySet<number>, until: number): Act[] {
-  const keys = new Set(round.items.map((item) => item.key))
-  const acts: Act[] = []
-  const add = (kind: Act['kind'], id: number, at: Date, vote: VoteFacts) =>
-    acts.push({ kind, id, at: at.getTime(), order: ACT_ORDER[kind], vote })
-  for (const vote of round.votes) {
-    if (!voters.has(vote.voterId) || !keys.has(vote.item)) continue
-    add('vote', vote.id, vote.votedAt, vote)
-    for (const reply of vote.replies) add('reply', reply.id, reply.repliedAt, vote)
-    for (const reaction of vote.reactions) add(reaction.kind, reaction.id, reaction.reactedAt, vote)
-  }
-  return acts
-    .filter((act) => act.at <= until)
-    .sort((a, b) => a.at - b.at || a.order - b.order || a.id - b.id)
-}
-
-function evaluateRound(facts: ProposalFacts, given: RoundFacts, nowDate: Date): RoundResult {
-  // A line of zero is left out of the vote (EARS-1015, 1030).
-  const round = { ...given, items: given.items.filter((item) => item.amount !== 0n) }
-  const withdrawnAt = round.withdrawnAt?.getTime() ?? Infinity
-  // A withdrawal ends the round where it stood, unless the result was there first.
-  const now = Math.min(nowDate.getTime(), withdrawnAt)
-  const voters = new Set(facts.voterIds)
-  const deadline = moscowDayEnd(round.deadlineOn).getTime()
-  const clock: Clock = {
-    repeat: round.number === 2,
-    deadline,
-    replyUntil: deadline + facts.settings.replyDays * DAY_MS,
-    reactionMs: facts.settings.reactionDays * DAY_MS,
-  }
-  const needed = votesNeeded(voters.size)
-  const ballots = new Map<string, Ballots>(round.items.map((item) => [item.key, new Map()]))
-  const acts = actsOf(round, voters, now)
-
-  const result = (
-    stage: RoundResult['stage'],
-    settled: Settled | null,
-    at: number,
-    isOpen: (key: string) => boolean = () => false,
-  ) => ({
-    id: round.id,
-    number: round.number,
-    stage,
-    deadline: new Date(deadline),
-    finishedAt: settled === null ? null : new Date(settled.at),
-    finishedBy: settled === null ? null : settled.by,
-    latestResultAt: null as Date | null,
-    items: round.items.map((item) =>
-      itemResult(item, ballots.get(item.key)!, {
-        voters: voters.size,
-        at,
-        clock,
-        finished: settled !== null,
-        open: isOpen(item.key),
-      }),
-    ),
-  })
-  const running = (stage: 'voting' | 'answering', isOpen: (key: string) => boolean): RoundResult =>
-    withdrawnAt <= nowDate.getTime()
-      ? result('withdrawn', null, now)
-      : result(stage, null, now, isOpen)
-
-  // Until the deadline: the round ends early once everybody has answered every
-  // item and no objection is unanswered (EARS-1029).
-  for (const moment of byMoment(acts.filter((act) => act.at < deadline))) {
-    for (const act of moment) apply(ballots.get(act.vote.item)!, act, clock)
-    const at = moment[0].at
-    const complete = [...ballots.values()].every(
-      (item) => item.size === voters.size && openObjections(item, at, clock).length === 0,
-    )
-    if (complete) return result('finished', { at, by: causeOf(moment[moment.length - 1]) }, at)
-  }
-  if (now < deadline) return running('voting', () => true)
-
-  // From the deadline on only an item with a majority and an unanswered objection waits.
-  const late = acts.filter((act) => act.at >= deadline && act.kind !== 'vote')
-  let last: Settled = { at: deadline, by: { cause: 'time' } }
-  const waiting = new Set<string>()
-  for (const item of round.items) {
-    const own = ballots.get(item.key)!
-    if (yesVotes(own) < needed) continue
-    const settled = settle(
-      own,
-      late.filter((act) => act.vote.item === item.key),
-      clock,
-      now,
-    )
-    if (settled === null) waiting.add(item.key)
-    else if (settled.at > last.at) last = settled
-  }
-  if (waiting.size === 0) return result('finished', last, last.at)
-  const answering = running('answering', (key) => waiting.has(key))
-  if (answering.stage !== 'answering') return answering
-  const latest = Math.max(...[...waiting].map((key) => latestEnd(ballots.get(key)!, now, clock)))
-  return { ...answering, latestResultAt: new Date(latest) }
-}
-
-/** The end of an answering stage that uses all of its time, as its objections stand now. */
-function latestEnd(ballots: Ballots, now: number, clock: Clock): number {
-  const ends = openObjections(ballots, now, clock).map((answer) => {
-    // Rejected, or it may still be: then it waits for a further reply to the end of that time.
-    if (answer.rejected) return clock.replyUntil
-    if (answer.firstReplyAt !== null) {
-      return Math.max(rejectUntil(answer.firstReplyAt, clock), clock.replyUntil)
-    }
-    return clock.replyUntil + (clock.repeat ? 0 : clock.reactionMs)
-  })
-  return Math.max(...ends)
+  throw new Error(`The item «${facts.key}» has no version to vote on.`)
 }
 
 function itemResult(
-  item: ItemFacts,
-  ballots: Ballots,
-  context: { voters: number; at: number; clock: Clock; finished: boolean; open: boolean },
+  key: string,
+  { lineId, version, amount, termEndsOn }: LineVersionFacts,
+  { ballots, passed }: Played,
+  status: ItemResult['status'],
+  at: number,
+  rules: Rules,
 ): ItemResult {
-  const { voters, clock, finished } = context
-  const answers = [...ballots.values()]
-  const needed = votesNeeded(voters)
+  const { voters, needed } = rules
+  const answers = [...ballots.answers].map(([voterId, { voteId, answer }]) => ({
+    voterId,
+    voteId,
+    answer,
+  }))
   const yes = yesVotes(ballots)
-  const open = openObjections(ballots, context.at, clock)
-  const standing = answers
-    .filter(({ answer }) => answer === 'objection')
-    .map((answer): StandingObjection => {
-      const status = objectionStatus(answer, context.at, clock)
-      const waitsForAuthor = status === 'no_reply' || status === 'rejected'
-      return {
-        voteId: answer.voteId,
-        status,
-        rejectUntil:
-          context.open && status === 'replied'
-            ? new Date(rejectUntil(answer.firstReplyAt!, clock))
-            : null,
-        // Only an article with a majority has an answering stage after the deadline.
-        replyUntil:
-          context.open && waitsForAuthor
-            ? new Date(yes >= needed ? clock.replyUntil : clock.deadline)
-            : null,
-      }
-    })
-  const reasons: ItemResult['reasons'] = []
-  if (finished && yes < needed) reasons.push('no_majority')
-  if (finished && open.length > 0) reasons.push('objection_unanswered')
+  const standing = standingObjections(ballots, at, rules)
   return {
-    key: item.key,
-    amount: item.amount,
-    open: context.open,
-    voters,
+    key,
+    lineId,
+    version,
+    amount,
+    status,
+    state: status === 'open' ? openState(standing, yes >= needed) : null,
+    termEndsAt: termEndsOn === null ? null : moscowDayEnd(termEndsOn),
+    closedAt: status === 'open' ? null : new Date(at),
+    passedBy: passed === null ? null : passed.by,
+    voters: voters.size,
     needed,
     yes,
     objections: standing.length,
     standing,
-    unanswered: open.length,
+    unanswered: standing.filter((objection) => objection.status !== 'answered').length,
     abstentions: answers.filter(({ answer }) => answer === 'abstention').length,
-    silent: voters - answers.length,
-    answers: [...ballots].map(([voterId, { voteId, answer }]) => ({ voterId, voteId, answer })),
-    state: runningState(open, yes >= needed, context.at, clock),
-    accepted: finished ? reasons.length === 0 : null,
-    reasons,
+    silent: voters.size - answers.length,
+    answers,
   }
 }
 
-function runningState(
-  open: readonly Answer[],
-  majority: boolean,
-  at: number,
-  clock: Clock,
-): ItemResult['state'] {
-  if (open.some((answer) => objectionStatus(answer, at, clock) !== 'replied')) return 'objection'
-  if (open.length > 0) return 'replied'
+function openState(standing: readonly StandingObjection[], majority: boolean): ItemResult['state'] {
+  if (standing.some(({ status }) => status === 'no_reply')) return 'objection'
+  if (standing.some(({ status }) => status === 'replied')) return 'replied'
   return majority ? 'majority' : 'no_majority'
 }
 
-/** The rounds, the result and the state of one proposal at `now`. */
+/** The items, the result and the state of one proposal at `now`. */
 export function evaluateProposal(facts: ProposalFacts, now: Date): ProposalResult {
-  const opened = facts.rounds.filter((round) => round.openedAt <= now)
-  const rounds = opened.map((round) => evaluateRound(facts, round, now))
-  const base = { kind: facts.kind, rounds, awaitsRepeatDecision: false, overAt: null }
-  const [first, repeat] = rounds
-  if (first === undefined) return { ...base, state: 'draft', open: false, lines: [] }
-
-  const initial = facts.kind === 'initial'
-  const lines = initial ? linesOf(first, repeat) : []
-  const last = repeat ?? first
-  if (last.stage === 'voting' || last.stage === 'answering') {
-    return { ...base, state: last.stage, open: true, lines }
+  const { kind, round } = facts
+  if (round === null || round.openedAt > now) {
+    const none = { roundId: null, overAt: null, usualTermEndsAt: null, items: [] }
+    return { kind, state: 'draft', open: false, ...none }
   }
-  if (first.stage === 'withdrawn') {
-    return { ...base, state: 'withdrawn', open: false, overAt: opened[0].withdrawnAt, lines }
+  const voters = new Set(facts.voterIds)
+  const rules: Rules = {
+    voters,
+    needed: votesNeeded(voters.size),
+    reactionMs: facts.settings.reactionDays * DAY_MS,
   }
-
-  // A withdrawn repeat round leaves the state the first round gave (EARS-1021).
-  const accepted = initial
-    ? lines.map((line) => line.status === 'accepted')
-    : first.items.map((item) => item.accepted === true)
-  const byFirst = first.items.map((item) => item.accepted === true)
-  const state = stateOf(last.stage === 'withdrawn' ? byFirst : accepted)
-  if (!initial || repeat !== undefined || state === 'accepted') {
-    const overAt = last.stage === 'withdrawn' ? opened[1].withdrawnAt : last.finishedAt
-    return { ...base, state, open: false, overAt, lines }
-  }
-
-  // The first round left something out: over once the repeat round is given up or
-  // the budget's last day has passed.
-  const ends = [opened[0].givenUpAt, facts.lastDay === null ? null : moscowDayEnd(facts.lastDay)]
-    .filter((end) => end !== null)
-    .map((end) => Math.max(end.getTime(), first.finishedAt!.getTime()))
-  const end = Math.min(...ends)
-  const over = end <= now.getTime()
+  const withdrawnAt = round.withdrawnAt?.getTime() ?? Infinity
+  const periodEnd = facts.lastDay === null ? Infinity : moscowDayEnd(facts.lastDay).getTime()
+  const horizon = { now: now.getTime(), withdrawnAt, periodEnd }
+  const items = round.items
+    // A line of zero is left out of the vote (EARS-1015).
+    .filter(({ versions }) => versions[0]?.amount !== 0n)
+    .map((item) => evaluateItem(item, rules, horizon))
+  const open = items.some(({ status }) => status === 'open')
   return {
-    ...base,
-    state,
-    open: !over,
-    overAt: over ? new Date(end) : null,
-    awaitsRepeatDecision: !over,
-    lines,
+    kind,
+    roundId: round.id,
+    state: open ? 'voting' : overState(items, withdrawnAt < periodEnd),
+    open,
+    overAt: open
+      ? null
+      : new Date(Math.max(+round.openedAt, ...items.map(({ closedAt }) => +closedAt!))),
+    usualTermEndsAt: moscowDayEnd(
+      daysAfter(moscowDayOf(round.openedAt), facts.settings.votingDays),
+    ),
+    items,
   }
 }
 
+function overState(items: readonly ItemResult[], withdrawn: boolean): ProposalResult['state'] {
+  const accepted = items.some(({ status }) => status === 'accepted')
+  if (!items.some(({ status }) => status === 'not_accepted')) {
+    return accepted ? 'accepted' : 'not_accepted'
+  }
+  if (accepted) return 'partly_accepted'
+  return withdrawn ? 'withdrawn' : 'not_accepted'
+}
+
+/** An act somebody is about to make. */
+export type GivenAct =
+  | { act: 'vote'; voterId: number; lineId: number | null; answer: FinanceVoteAnswer }
+  | { act: 'reply'; voteId: number }
+  | { act: 'lift'; voteId: number }
+
 /**
- * Whether these answers of one voter, given at `now`, would end the round (EARS-1029).
- * Asked before they are recorded, of the same rules that will read them afterwards.
+ * The keys of the items these acts, made at `now`, would pass at once (EARS-1029). Asked
+ * before they are recorded, of the same rules that will read them afterwards. An act on a
+ * closed item or on an earlier amount passes nothing.
  */
-export function votesWouldEnd(
-  facts: BudgetFacts,
-  roundId: number,
-  given: readonly Pick<VoteFacts, 'voterId' | 'item' | 'answer'>[],
+export function itemsPassingWith(
+  facts: ProposalFacts,
+  acts: readonly GivenAct[],
   now: Date,
-): boolean {
-  if (given.length === 0) return false
-  // Later than any recorded vote, also one of this very moment.
-  const votes = given.map((vote, index): VoteFacts => ({
-    ...vote,
-    id: Number.MAX_SAFE_INTEGER - index,
-    votedAt: now,
-    replies: [],
-    reactions: [],
+): string[] {
+  if (facts.round === null) return []
+  const items = facts.round.items.map((item) => ({
+    ...item,
+    versions: item.versions.map((version) => ({
+      ...version,
+      votes: votesWith(version, acts, now),
+    })),
   }))
-  return wouldEnd(facts, roundId, (recorded) => [...recorded, ...votes], now)
+  const after = evaluateProposal({ ...facts, round: { ...facts.round, items } }, now)
+  const before = evaluateProposal(facts, now)
+  return after.items
+    .filter(({ status }, index) => status === 'accepted' && before.items[index].status === 'open')
+    .map(({ key }) => key)
 }
 
-/** The same of what the objector says at `now`: the objection lifted, or the reply rejected. */
-export function reactionWouldEnd(
-  facts: BudgetFacts,
-  roundId: number,
-  { voteId, kind }: { voteId: number; kind: FinanceReactionKind },
+function votesWith(
+  { lineId, votes }: LineVersionFacts,
+  acts: readonly GivenAct[],
   now: Date,
-): boolean {
-  const said = { id: Number.MAX_SAFE_INTEGER, kind, reactedAt: now }
-  const after = (vote: VoteFacts): VoteFacts =>
-    vote.id === voteId ? { ...vote, reactions: [...vote.reactions, said] } : vote
-  return wouldEnd(facts, roundId, (recorded) => recorded.map(after), now)
-}
-
-function wouldEnd(
-  facts: BudgetFacts,
-  roundId: number,
-  change: (votes: readonly VoteFacts[]) => readonly VoteFacts[],
-  now: Date,
-): boolean {
-  const proposal = facts.proposals.find(({ rounds }) => rounds.some(({ id }) => id === roundId))
-  if (proposal === undefined) throw new Error(`Round #${roundId} is not among these facts.`)
-  const rounds = proposal.rounds.map((round) =>
-    round.id === roundId ? { ...round, votes: change(round.votes) } : round,
+): VoteFacts[] {
+  // Recorded later than any other act, also one of this very moment.
+  const id = (index: number) => Number.MAX_SAFE_INTEGER - acts.length + index
+  const saidTo = (voteId: number, act: 'reply' | 'lift') =>
+    acts.flatMap((given, index) =>
+      given.act === act && given.voteId === voteId ? [id(index)] : [],
+    )
+  const given = acts.flatMap((act, index): VoteFacts[] =>
+    act.act === 'vote' && act.lineId === lineId
+      ? [
+          {
+            id: id(index),
+            voterId: act.voterId,
+            answer: act.answer,
+            votedAt: now,
+            replies: [],
+            liftings: [],
+          },
+        ]
+      : [],
   )
-  const after = evaluateProposal({ ...proposal, rounds }, now)
-  return after.rounds.some(({ id, stage }) => id === roundId && stage === 'finished')
-}
-
-function stateOf(accepted: readonly boolean[]): 'accepted' | 'partly_accepted' | 'not_accepted' {
-  if (accepted.every(Boolean)) return 'accepted'
-  return accepted.some(Boolean) ? 'partly_accepted' : 'not_accepted'
-}
-
-/**
- * The lines of an initial proposal after its rounds. A line the first round did
- * not accept takes its amount and result from the repeat round; one the repeat
- * round does not have was set to zero and has left the proposal (EARS-1030).
- */
-function linesOf(first: RoundResult, repeat: RoundResult | undefined): ProposalLine[] {
-  const firstLines = first.items.map((item) => toLine(item, first.stage))
-  if (repeat === undefined) return firstLines
-  return firstLines.flatMap((line) => {
-    if (line.status === 'accepted') return [line]
-    const again = repeat.items.find((item) => item.key === line.key)
-    if (again === undefined) return []
-    return [toLine(again, 'finished')]
-  })
-}
-
-function toLine(item: ItemResult, stage: RoundResult['stage']): ProposalLine {
-  const decided = stage === 'finished' || stage === 'withdrawn'
-  const status = decided ? (item.accepted === true ? 'accepted' : 'not_accepted') : 'in_vote'
-  return { key: item.key, amount: item.amount ?? 0n, status }
+  const recorded = votes.map((vote): VoteFacts => ({
+    ...vote,
+    replies: [...vote.replies, ...saidTo(vote.id, 'reply').map((id) => ({ id, repliedAt: now }))],
+    liftings: [...vote.liftings, ...saidTo(vote.id, 'lift').map((id) => ({ id, liftedAt: now }))],
+  }))
+  return [...recorded, ...given]
 }
 
 /** The state, the limit and the money of one voted budget at `now` (EARS-1035). */
@@ -676,57 +556,46 @@ export function evaluateBudget(facts: BudgetFacts, now: Date): BudgetResult {
   const initial = facts.proposals.flatMap((proposal, index) =>
     proposal.kind === 'initial' ? [{ total: proposal.total, result: proposals[index] }] : [],
   )
-  const inForceOf = (result: ProposalResult) =>
-    result.lines.filter((line) => line.status === 'accepted')
   // At most one initial proposal ever has anything in force: no other opens after it.
   const current =
-    initial.find(({ result }) => inForceOf(result).length > 0) ?? initial[initial.length - 1]
-  const inForce = current === undefined ? [] : inForceOf(current.result)
-  const limit = inForce.length === 0 ? null : sum(inForce)
-
-  const running = proposals.some(({ state }) => state === 'voting' || state === 'answering')
+    initial.find(({ result }) => amountsOf(result, 'accepted').length > 0) ?? initial.at(-1)
+  const inForce = current === undefined ? [] : amountsOf(current.result, 'accepted')
   const closed =
     (facts.closedOn !== null && moscowDayStart(facts.closedOn) <= now.getTime()) ||
-    (moscowDayEnd(facts.lastDay) <= now && !running)
+    // Whatever is still open: its vote ends at the same moment (EARS-1023, 1040).
+    moscowDayEnd(facts.lastDay) <= now
 
   return {
     state: closed ? 'closed' : budgetState(current?.result),
-    limit,
-    inForce: inForce.map(({ key, amount }) => ({ key, amount })),
+    limit: inForce.length === 0 ? null : sum(inForce),
+    inForce,
     money: current === undefined ? null : moneyOf(current.total, current.result),
     proposals,
   }
 }
 
 function budgetState(result: ProposalResult | undefined): BudgetResult['state'] {
-  if (result === undefined) return 'draft'
-  if (result.lines.some((line) => line.status === 'accepted')) {
-    // While a repeat round runs its line is not accepted yet, so this stays «частично».
-    return result.lines.every((line) => line.status === 'accepted') && !result.open
-      ? 'approved'
-      : 'partly_approved'
+  const lines = result?.items.filter(({ status }) => status !== 'removed') ?? []
+  if (lines.some(({ status }) => status === 'accepted')) {
+    return lines.every(({ status }) => status === 'accepted') ? 'approved' : 'partly_approved'
   }
-  switch (result.state) {
-    case 'draft':
-    case 'withdrawn':
-      return 'draft'
-    case 'voting':
-    case 'answering':
-      return 'in_approval'
-    default:
-      return 'not_approved'
-  }
+  return result?.open === true ? 'in_approval' : 'draft'
 }
 
 function moneyOf(total: bigint | null, result: ProposalResult): BudgetMoney | null {
   if (total === null || result.state === 'draft') return null
-  const of = (status: ProposalLine['status']) =>
-    sum(result.lines.filter((line) => line.status === status))
-  const inForce = of('accepted')
-  const inVote = of('in_vote')
-  // Once the proposal is over, the money of a refused line is nobody's again.
-  const notAgreed = result.open ? of('not_accepted') : 0n
-  return { total, inForce, inVote, notAgreed, undistributed: total - inForce - inVote - notAgreed }
+  const inForce = sum(amountsOf(result, 'accepted'))
+  const inVote = sum(amountsOf(result, 'open'))
+  return { total, inForce, inVote, undistributed: total - inForce - inVote }
+}
+
+function amountsOf(
+  { items }: ProposalResult,
+  wanted: ItemResult['status'],
+): { key: string; amount: bigint }[] {
+  return items
+    .filter(({ status }) => status === wanted)
+    .map(({ key, amount }) => ({ key, amount: amount ?? 0n }))
 }
 
 function sum(lines: readonly { amount: bigint }[]): bigint {
