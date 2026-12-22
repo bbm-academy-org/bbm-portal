@@ -2,7 +2,7 @@
 status: Draft
 epic: finance (#115) — see ./brief.md
 surface: user-facing
-updated: 2026-12-15
+updated: 2026-12-22
 ---
 
 # Budget approval: drafting a budget and approving it by its holders (#746)
@@ -17,8 +17,10 @@ what each person gets.
 
 **Provenance.** _(owner)_ marks what Anton said in chat on 2026-12-14 and, about
 the layout and about who votes, on 2026-12-15, recorded on #746 and #748. On 2026-12-15 he gave the go on both specs, with one added requirement: the numbers are
-settings (US-16). Everything not marked _(owner)_ is **`agent-proposed`**: covered by that go
-as a whole, not confirmed item by item.
+settings (US-16). On 2026-12-21 he replaced the repeat round by one open vote and said that the
+majority decides when an objector stays against (recorded on #770); this page is rewritten for
+that, and he gave the go on the rewritten rules on 2026-12-22 (PR #787). Everything not marked _(owner)_ is
+**`agent-proposed`**: not confirmed with him item by item.
 
 **Holder** here means an investor, author or co-author of the project, and for BBM as a
 whole of at least one project (`docs/specs/748-participation-roles.md`). The author **of a budget** is whoever draws
@@ -34,21 +36,25 @@ it up, and votes only if they are also a holder.
   amounts; the ribbon as the base because giving to one article takes from another,
   the table below, the treemap as an extra view. What the table takes the difference
   from is `agent-proposed`)_
-- **US-2** — As the author, I put the draft to the vote with a deadline, and from
-  then on its amounts cannot change under the voters. _(`agent-proposed`)_
+- **US-2** — As the author, I put the draft to the vote with a term in which everybody
+  can answer. The vote stays open after it until every article is approved or I cancel.
+  _(owner: open until approval or cancellation; the rest is `agent-proposed`)_
 - **US-3** — As a holder, I agree with the whole budget in one act, or with all of
   it except the articles I name. _(owner: whole or by article)_
 - **US-4** — As a holder, I object to an article with a reason, and it does not
-  come into force until the objection is answered. _(owner: a majority, and every
-  objection answered)_
-- **US-5** — As a holder who was not convinced by the answer, I can say so, and all
-  holders then vote on that article once more. _(`agent-proposed`)_
+  come into force until the author has answered and I have had time to think the answer
+  over. _(owner: a majority, and every objection answered; the time to think is
+  `agent-proposed`)_
+- **US-5** — As a holder who was not convinced by the answer, I leave my objection
+  standing, everybody sees it, and the majority decides. _(owner)_
 - **US-6** — As any member, I see for every article who agreed, who objected, who
-  has not voted, how many votes are needed and why it passed or did not.
+  has not voted, how many votes are needed, and why it passed or whose word it waits for.
   _(`agent-proposed`)_
 - **US-7** — As the author or a holder, I ask to change one article later, and the
   last agreed amount stays in force until the change is agreed. _(owner: an article
-  can be re-agreed; the amount staying in force is `agent-proposed`)_
+  can be re-agreed; the amount staying in force is `agent-proposed`)_ The majority decides
+  here too, and one holder who stays against does not stop the change. _(the lead's reading
+  of the owner's words of 2026-12-21; it reverses what he agreed to on 2026-12-15)_
 - **US-8** — As the author or a holder, I propose to move money from a named article,
   or from what is not distributed, to another one; everything in one proposal passes
   or fails together. I can also propose to raise the budget's total, as a separate line
@@ -79,11 +85,15 @@ it up, and votes only if they are also a holder.
 - **US-15** — As any member, I read the rules of approval in plain Russian on the budget
   dashboard, and reach them by a link wherever a budget is drafted or voted
   on. _(owner: the rules are written out on the dashboard; the place is `agent-proposed`)_
-- **US-16** — As a portal administrator, I set how long a vote lasts, how long an author has
-  to reply and an objector to react, the shortest vote and the smallest number of voters,
+- **US-16** — As a portal administrator, I set the usual and the shortest term of a vote, the
+  time an objector has to think the reply over, and the smallest number of voters,
   never below two. A vote that is already open keeps the numbers it started with, and the
   rules on the dashboard show the new ones. _(owner: the numeric values are configurable;
   which ones, their ranges, who sets them and the open vote keeping its own are
+  `agent-proposed`)_
+- **US-17** — As the author of a budget, I change the amount of an article that is not approved
+  yet inside the same vote, with a reason. Only that article is voted on anew, with a new term;
+  what is approved stays. _(shown to the owner on 2026-12-21; the details are
   `agent-proposed`)_
 
 ## Flows
@@ -93,8 +103,8 @@ distributed yet. The author moves it to articles, takes from one to give to anot
 puts what is left into the reserve, sees who will vote and opens a vote, for seven days unless the setting or the author says otherwise.
 Most
 holders agree with everything. One objects to an article; the author answers; the
-holder accepts the answer or asks for another vote on that article. The articles
-that passed are in force as soon as the round has its result.
+holder has two days to lift the objection or leave it, and then the majority decides. Each
+article comes into force as soon as it has passed, without waiting for the others.
 
 **A change in the middle of the period.** Experts need more. A holder proposes to
 take it from the reserve, with a reason. Until it is agreed, both old amounts stand.
@@ -103,13 +113,15 @@ take it from the reserve, with a reason. Until it is agreed, both old amounts st
 draft, and the old limit applies. Everyone with a voting role on any project votes, and
 once the change is accepted the dashboard shows the new limit.
 
-**Too few answers.** The deadline passes and too few voted yes. The board says how
-many votes were missing. The author may ask once more, or says that there will be no repeat;
-nothing has come into force by silence. If no article was agreed, the author corrects the
-draft and starts over, or closes the budget without a vote.
+**Too few answers.** The term passes and too few voted yes. The vote stays open, and nothing
+comes into force by silence. The board says how many votes are missing and who has not
+answered. The author waits, changes the amount of the article, or cancels the vote. If no
+article was approved by then, the author corrects the draft and starts over, or closes the
+budget without a vote.
 
-**A change that is not agreed.** It ends there: the old amounts stay, the money it asked
-for is free again, and it may be proposed anew.
+**A change that finds no majority.** It stays open until it does, or until its author cancels it;
+an administrator may cancel it once the usual term has run. The old amounts stay, the money it
+asked for is free again, and it may be proposed anew.
 
 ## Product acceptance criteria
 
@@ -124,8 +136,13 @@ for is free again, and it may be proposed anew.
 - A holder can object to one article and agree with the rest.
 - An objection without a reason is not accepted.
 - An article with an unanswered objection does not come into force.
-- Once a holder has said that a reply does not settle the objection, only that holder can
-  lift it in that vote.
+- Only the holder who objected can lift the objection. If it stays after the reply and the time
+  to think it over, the majority decides.
+- An objection worded anew gives no second time to think for the same amount.
+- The end of the term closes nothing: an article that has not passed stays open until it passes,
+  the vote is cancelled or the budget's period ends.
+- A changed amount is voted on from the beginning; the other articles keep their votes.
+- After a cancelled vote the approved articles stay in force, the others are not accepted.
 - A budget with no agreed article can be corrected and put to the vote anew, or closed
   without a vote.
 - An article without more than half of all voters in favour does not come into force.
@@ -166,5 +183,7 @@ None. Anton answered question 1, a majority and every objection answered (2026-1
 questions 2 to 8 on 2026-12-15: voters come from roles on the project; votes are equal; one
 person's change is a draft until the team approves it; the role data now and their screen
 later; a vote may raise a budget's total; everyone with a vote on any project votes for BBM
-as a whole; a contractor who also holds a voting role votes. The go on the specs is of the same day. What he was not asked one by one is in the spec,
+as a whole; a contractor who also holds a voting role votes. The go on the specs is of the same day. On
+2026-12-21 he decided on one open vote and that the majority decides over a standing objection; on
+2026-12-22 he gave the go on the rewritten rules. What he was not asked one by one is in the spec,
 «Agent decisions, not shown to the owner one by one».

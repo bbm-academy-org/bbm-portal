@@ -1,7 +1,7 @@
 ---
 status: In dev
 issue: 748
-updated: 2026-12-15
+updated: 2026-12-22
 ---
 
 # Participation roles: who is an investor, author, co-author or contractor on a project, and when — spec (issue #748)
@@ -242,7 +242,7 @@ Three acts exist: add, end and cancel.
   projects (owner, 2026-12-15). «Исполнитель» on one project takes nothing away from a
   voting role on another.
 - **EARS-1134.** The answer is for opening a vote. A budget proposal keeps the list it
-  took when its first round opened, in a repeat round too (spec 746 EARS-1041), so
+  took when its vote opened, for as long as that vote lasts (spec 746 EARS-1041), so
   nothing done later to a role or a member shall alter it.
 
 **Examples.** All people are invented; today is 2027-03-10.
@@ -263,19 +263,19 @@ For BBM as a whole on the same day five people vote: Anna, Boris, Gleb, Egor and
 
 ## Edge cases
 
-| Case                                                      | What happens                                                                           | Clause     |
-| --------------------------------------------------------- | -------------------------------------------------------------------------------------- | ---------- |
-| the same role with a gap between two periods              | two participations; no vote in the gap                                                 | 1103, 1130 |
-| a role is entered a month late                            | the true first day is entered; the audit shows when it was recorded                    | 1103, 1113 |
-| the same role is entered twice over the same days         | accepted, one vote; the extra one is cancelled, since ending only one leaves the vote  | 1104, 1112 |
-| two projects have the same name                           | the line is refused; one of them is renamed first                                      | 1125       |
-| a date, a role, a person or a project was entered wrongly | cancel, enter again                                                                    | 1112       |
-| a member is deactivated with an open role                 | no proposal opened from then on includes them                                          | 1132       |
-| the member comes back                                     | a role still in force gives the vote again                                             | 1132       |
-| a role changes while a proposal is open                   | the proposal keeps its list, also in a repeat round; the next proposal takes a new one | 1134       |
-| the project has only contractors                          | an empty list; spec 746 does not open the vote                                         | 1132       |
-| a person invests in BBM as a whole, not in one project    | votes for BBM as a whole only with a voting role on at least one project               | 1105, 1133 |
-| a project has ended, its roles have not                   | they still give a vote, for BBM as a whole too, until each is ended                    | 1132, 1133 |
+| Case                                                      | What happens                                                                                   | Clause     |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ---------- |
+| the same role with a gap between two periods              | two participations; no vote in the gap                                                         | 1103, 1130 |
+| a role is entered a month late                            | the true first day is entered; the audit shows when it was recorded                            | 1103, 1113 |
+| the same role is entered twice over the same days         | accepted, one vote; the extra one is cancelled, since ending only one leaves the vote          | 1104, 1112 |
+| two projects have the same name                           | the line is refused; one of them is renamed first                                              | 1125       |
+| a date, a role, a person or a project was entered wrongly | cancel, enter again                                                                            | 1112       |
+| a member is deactivated with an open role                 | no proposal opened from then on includes them                                                  | 1132       |
+| the member comes back                                     | a role still in force gives the vote again                                                     | 1132       |
+| a role changes while a proposal is open                   | the proposal keeps its list, also when an amount is changed; the next proposal takes a new one | 1134       |
+| the project has only contractors                          | an empty list; spec 746 does not open the vote                                                 | 1132       |
+| a person invests in BBM as a whole, not in one project    | votes for BBM as a whole only with a voting role on at least one project                       | 1105, 1133 |
+| a project has ended, its roles have not                   | they still give a vote, for BBM as a whole too, until each is ended                            | 1132, 1133 |
 
 ## CRUD check (task-cycle stage 1a)
 
@@ -335,7 +335,7 @@ board when #747 is built.
 6. **No side effects** (EARS-1106, 1120). A person made an investor gets no new section
    or button on the portal.
 7. **Open vote** (EARS-1121, 1134), shown with #747: a role ended during a vote does not
-   change that proposal's list, also in its repeat round; the next proposal has the new
+   change that proposal's list, however long its vote lasts; the next proposal has the new
    one.
 
 ## Out of scope
