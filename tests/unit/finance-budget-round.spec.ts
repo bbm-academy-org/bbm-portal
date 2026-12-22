@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-libra
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { BudgetBoardBody } from '@/app/(platform)/p/(workspace)/finance/api/budgets/budget-contract'
+import type { ItemWire, RoundWire } from '@/app/(platform)/p/(workspace)/finance/budgets/vote-view'
 
 import {
   boardOfRound,
@@ -65,7 +66,7 @@ describe('the money of a vote', () => {
       'Не распределено: 0 ₽, 0 %',
     ])
     expect(plain(screen.getByRole('list', { name: 'Суммы по состояниям' }).textContent)).toBe(
-      'Большинство есть 420 000 ₽Есть возражение 200 000 ₽Не хватает голосов 40 000 ₽',
+      'Большинство есть 420 000 ₽Есть возражение 200 000 ₽Нет большинства 40 000 ₽',
     )
   })
 
@@ -149,19 +150,37 @@ describe('the money of a vote', () => {
     ]
     show(boardOfRound(roundOf(items, { state: 'partly_accepted', open: false }), { memberId: 11 }))
     expect(text()).toMatch(/Вступило в силу460 000 ?₽Это лимит бюджета/)
-    expect(text()).toMatch(/Не согласовано200 000 ?₽/)
+    expect(text()).toMatch(/Не распределено200 000 ?₽Это сумма несогласованной статьи/)
     expect(text()).toContain('Статей согласовано2 из 3')
     noButton('Согласен со всем бюджетом')
   })
 
-  it('EARS-1035: once it is over the refused sum is the same everywhere, and it is undistributed', () => {
+  it('EARS-1035: once it is over the money left out is one figure, and with the money in force it is the total', () => {
     const items = [closed(CONTENT, 'accepted'), closed(PLATFORM, 'not_accepted')]
     show(boardOfRound(roundOf(items, { state: 'partly_accepted', open: false })))
-    expect(text()).toMatch(/Не согласовано200 000 ?₽Вне бюджета, голосование закончено/)
-    expect(text()).toMatch(/Не распределено200 000 ?₽Сюда вернулись несогласованные суммы/)
-    expect(text()).not.toContain('Решать больше нечего')
+    expect(text()).toMatch(/Вступило в силу420 000 ?₽/)
+    expect(text()).toMatch(/Не распределено200 000 ?₽Это сумма несогласованной статьи/)
+    expect(text()).not.toMatch(/Не согласовано200 000/)
     const sums = screen.getByRole('list', { name: 'Суммы по состояниям' })
     expect(plain(sums.textContent)).toMatch(/Не согласовано 200 000 ?₽/)
+  })
+
+  it('EARS-1035: of undistributed money it is told how much the articles left out make', () => {
+    const over = { state: 'partly_accepted', open: false } as const
+    const shown = (undistributed: string, ...items: ItemWire[]) => {
+      cleanup()
+      const board = boardOfRound(roundOf([closed(CONTENT, 'accepted'), ...items], over))
+      show({ ...board, money: { ...board.money!, undistributed } })
+      return text()
+    }
+    const left = closed(PLATFORM, 'not_accepted')
+    expect(shown('28000000', left)).toMatch(
+      /Не распределено280 000 ?₽Из них 200 000 ?₽ — несогласованные статьи/,
+    )
+    expect(shown('24000000', left, closed(RESERVE, 'not_accepted'))).toMatch(
+      /Не распределено240 000 ?₽Это суммы несогласованных статей/,
+    )
+    expect(shown('8000000')).toMatch(/Не распределено80 000 ?₽Не относится ни к одной статье/)
   })
 
   it('EARS-1021: a cancelled vote with nothing in force keeps its answers and says what cannot be done yet', () => {
@@ -406,6 +425,25 @@ describe('what stands beside the vote', () => {
     expect(plain(times.textContent)).toContain('Срок, который предлагается при открытии7 дней')
   })
 
+  it('EARS-1017: only a vote that outlived its term says that it went on after it', () => {
+    const term = (round: RoundWire, asOf: string) => {
+      cleanup()
+      show(boardOfRound(round, {}, { asOf }))
+      const times = screen.getByRole('region', { name: 'Правила этого голосования' })
+      return /Срок голосования до(.*?)(Администратор|Общие)/.exec(plain(times.textContent))![1]
+    }
+    const termEnd = '2027-01-12T21:00:00.000Z'
+    const later = '2027-01-14T09:00:00.000Z'
+    const over = (overAt: string) =>
+      roundOf([closed(CONTENT, 'accepted')], { state: 'accepted', open: false, overAt })
+    expect(term(VOTING, '2027-01-12T20:59:59.000Z')).toBe('12 января')
+    expect(term(VOTING, termEnd)).toBe('12 января, голосование идёт и после срока')
+    expect(term(over(termEnd), later)).toBe('12 января')
+    expect(term(over('2027-01-13T09:00:00.000Z'), later)).toBe(
+      '12 января, голосование шло и после срока',
+    )
+  })
+
   it('EARS-1041: the voters stand with their roles', () => {
     show(boardOfRound(VOTING))
     const voters = screen.getByRole('region', { name: 'Кто голосует: 3' })
@@ -446,14 +484,14 @@ describe('what stands beside the vote', () => {
         ...passed,
         person: 'Анна Примерова',
         articles: ['Платформа'],
-        title: 'Принято с ответом голосующего',
+        title: 'Принято досрочно: ответили все',
         detail: '«Платформа». Ответ: Анна Примерова.',
       },
     ]
     show(boardOfRound(VOTING, {}, { history }))
     const items = within(screen.getByRole('region', { name: 'История' })).getAllByRole('listitem')
     expect(items.map((item) => plain(item.textContent))).toEqual([
-      'Принято с ответом голосующего2 января 2027, 12:00«Платформа». Ответ: Анна Примерова.',
+      'Принято досрочно: ответили все2 января 2027, 12:00«Платформа». Ответ: Анна Примерова.',
       'Принято по сроку2 января 2027, 12:00«Контент». Закончился срок голосования.',
       'Голосование открыто1 января 2027, 12:00Срок — до конца 12 января. Игорь Набросков.',
     ])

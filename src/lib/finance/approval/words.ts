@@ -5,7 +5,7 @@
  * The board prints these sentences and composes none of its own. What they say is
  * decided in `./result`; a moment is told in Moscow time.
  */
-import type { ItemResult, ResultCause, StandingObjection } from './result'
+import type { ItemResult, ResultCause, StandingAnswer, StandingObjection } from './result'
 
 const MOSCOW_OFFSET_MS = 3 * 60 * 60 * 1000
 const MONTHS = [
@@ -46,16 +46,18 @@ type Objection = Pick<StandingObjection, 'status' | 'reconsiderUntil'> & {
   /** It is the reader's own. */
   byReader: boolean
 }
-type Item = Pick<
-  ItemResult,
-  'status' | 'state' | 'voters' | 'needed' | 'yes' | 'termEndsAt' | 'passedBy'
-> & {
-  standing: readonly Objection[]
-  /** The reader is the author of the budget. */
-  authorReads: boolean
-  /** The vote was cancelled; an article left out otherwise was so by the end of the period. */
-  withdrawn: boolean
+/** What tells why an article passed at its moment. */
+type Passed = Pick<ItemResult, 'passedBy' | 'closedAt' | 'termEndsAt' | 'yes' | 'needed'> & {
+  answers: readonly Pick<StandingAnswer, 'voteId' | 'answer'>[]
 }
+type Item = Passed &
+  Pick<ItemResult, 'status' | 'state' | 'voters'> & {
+    standing: readonly Objection[]
+    /** The reader is the author of the budget. */
+    authorReads: boolean
+    /** The vote was cancelled; an article left out otherwise was so by the end of the period. */
+    withdrawn: boolean
+  }
 
 /**
  * Why an article was accepted or left out or, while it is open, what it waits for. It stands under
@@ -66,7 +68,7 @@ export function itemReason(item: Item): string {
     case 'open':
       return waitingReason(item)
     case 'accepted':
-      return `${passTitle(item.passedBy!)}: ${item.yes} за из ${item.voters}, ${objectionWords(item)}.`
+      return `${passTitle(item)}. ${item.yes} из ${item.voters} за, ${objectionWords(item)}.`
     case 'not_accepted': {
       const what = item.withdrawn ? 'Голосование отменено' : 'Период бюджета закончился'
       return `${what} раньше, чем статья прошла: ${missingWords(item)}.`
@@ -78,7 +80,7 @@ export function itemReason(item: Item): string {
 
 /** The votes, and what an article that was left out had still been waiting for (EARS-1025). */
 function missingWords({ yes, voters, needed, standing }: Item): string {
-  const told = [`${yes} за из ${voters}`]
+  const told = [`${yes} из ${voters} за`]
   if (yes < needed) told.push(`нужно ${needed}`)
   const unanswered = standing.filter(({ status }) => status === 'no_reply').length
   if (unanswered > 0) {
@@ -137,8 +139,12 @@ const namesOf = (objections: readonly Objection[]) =>
 const answeredWords = ({ length }: readonly Objection[]) =>
   `на ${length === 1 ? 'возражение' : 'возражения'} автор ответил`
 
-const objectionWords = ({ standing }: Item) =>
-  standing.length === 0 ? 'возражений нет' : `${answeredWords(standing)}, решило большинство`
+function objectionWords({ standing, passedBy }: Item): string {
+  if (standing.length === 0) return 'возражений нет'
+  // The title has just said that the author answered.
+  const told = passedBy?.cause === 'act' && passedBy.act === 'reply'
+  return told ? 'решило большинство' : `${answeredWords(standing)}, решило большинство`
+}
 
 /** What one standing objection waits for, without the full stop (EARS-1027); its state is beside it. */
 export function objectionStep(objection: Objection, authorReads: boolean): string {
@@ -158,28 +164,60 @@ export function objectionStep(objection: Objection, authorReads: boolean): strin
 type Told = { title: string; detail: string }
 type PassingAct = Extract<ResultCause, { cause: 'act' }>['act']
 
-const PASSED_BY: Record<PassingAct, { title: string; person: string }> = {
-  vote: { title: 'Принято с ответом голосующего', person: 'Ответ' },
-  reply: { title: 'Принято с ответом автора', person: 'Ответ на возражение' },
-  lifting: { title: 'Принято со снятым возражением', person: 'Возражение снято' },
+const PASSED_BY: Record<PassingAct, string> = {
+  vote: 'Ответ',
+  reply: 'Ответ на возражение',
+  lifting: 'Возражение снято',
 }
 
-const passTitle = (by: ResultCause) =>
-  by.cause === 'time' ? 'Принято по сроку' : PASSED_BY[by.act].title
+/**
+ * Why an article passed when it did (EARS-1025, 1031). Before the end of its term an act passes
+ * it only WHEN everybody has answered and no objection stands. After it an act brings the one
+ * thing that was missing: the majority, or the end of what held the article.
+ */
+export function passTitle({
+  passedBy,
+  closedAt,
+  termEndsAt,
+  yes,
+  needed,
+  answers,
+}: Passed): string {
+  if (passedBy!.cause === 'time') return 'Принято по сроку'
+  const { act, id } = passedBy!
+  if (closedAt! < termEndsAt!) {
+    return `Принято досрочно: ответили все${act === 'lifting' ? ', возражение снято' : ''}`
+  }
+  const late = 'Принято после срока'
+  switch (act) {
+    case 'reply':
+      return `${late}: автор ответил на возражение`
+    case 'lifting':
+      return `${late}: возражение снято`
+    case 'vote': {
+      const answer = answers.find(({ voteId }) => voteId === id)!.answer
+      // Without this yes there was one too few; else the votes sufficed, and the voter's own
+      // objection was all that held the article.
+      const completed = yes === needed && (answer === 'yes' || answer === 'yes_with_wish')
+      return `${late}: ${completed ? 'набралось большинство' : 'возражение заменили другим ответом'}`
+    }
+  }
+}
 
 /** Articles that passed at one moment. What passed by time names no person (EARS-1031). */
 export function passedWords(
   articles: readonly string[],
-  by: ResultCause,
+  passed: Passed,
   person: string | null,
 ): Told {
+  const by = passed.passedBy!
   const how =
     by.cause === 'act'
-      ? `${PASSED_BY[by.act].person}: ${person}.`
+      ? `${PASSED_BY[by.act]}: ${person}.`
       : by.ended === 'term'
         ? 'Закончился срок голосования.'
         : 'Закончилось время подумать над ответом автора.'
-  return { title: passTitle(by), detail: `${quoted(articles)}. ${how}` }
+  return { title: passTitle(passed), detail: `${quoted(articles)}. ${how}` }
 }
 
 export const openedWords = (deadlineOn: string): Told => ({

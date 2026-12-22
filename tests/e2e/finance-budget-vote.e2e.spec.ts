@@ -208,9 +208,9 @@ test.describe('the vote on a budget and its result (spec 746 §B, §C, #769)', (
     await button(sheet, 'Отправить ответы').click()
     await expectToast(gleb, 'Ваши ответы по всему бюджету записаны')
     await expect(sheet).toHaveCount(0)
-    await expectSays(row(gleb, 'platform'), '1 за из 7')
+    await expectSays(row(gleb, 'platform'), '1 из 7 за')
     await expectSays(row(gleb, 'platform'), 'Есть возражение')
-    await expectSays(row(gleb, 'content'), '2 за из 7')
+    await expectSays(row(gleb, 'content'), '2 из 7 за')
     await expectSays(thread(gleb, 'platform'), 'Хостинг уже оплачен')
 
     // not on the list: everything is seen, nothing can be answered, the address refuses too
@@ -329,7 +329,11 @@ test.describe('the vote on a budget and its result (spec 746 §B, §C, #769)', (
     await expectSays(now, 'Уже в силе 1 000 000₽')
     await expectSays(now, 'На голосовании 200 000₽')
     await expectSays(now, `Срок был до ${dayWords(dayAt(-6))} Голосование идёт дальше`)
-    const calm = 'Согласована Принято по сроку: 6 за из 7, возражений нет.'
+    await expectSays(
+      region(page, 'Правила этого голосования'),
+      `Срок голосования до ${dayWords(dayAt(-6))}, голосование идёт и после срока`,
+    )
+    const calm = 'Согласована Принято по сроку. 6 из 7 за, возражений нет.'
     for (const [key, words] of [
       ['content', calm],
       ['experts', calm],
@@ -339,11 +343,11 @@ test.describe('the vote on a budget and its result (spec 746 §B, §C, #769)', (
       ],
       [
         'promotion',
-        'Согласована Принято по сроку: 5 за из 7, на возражение автор ответил, решило большинство.',
+        'Согласована Принято по сроку. 5 из 7 за, на возражение автор ответил, решило большинство.',
       ],
       ['editing', calm],
       ['support', calm],
-      ['services', 'Согласована Принято с ответом голосующего: 6 за из 7, возражений нет.'],
+      ['services', 'Согласована Принято досрочно: ответили все. 6 из 7 за, возражений нет.'],
       ['reserve', calm],
     ] as const) {
       await expectSays(row(page, key), words)
@@ -530,8 +534,8 @@ test.describe('the vote on a budget and its result (spec 746 §B, §C, #769)', (
     // A and B are two pages of one voter
     const a = await as(browser, baseURL, 'anna', budget.id)
     const b = await as(browser, baseURL, 'anna', budget.id)
-    await expectSays(row(a, 'content'), '0 за из 2')
-    await expectSays(row(a, 'experts'), '1 за из 2')
+    await expectSays(row(a, 'content'), '0 из 2 за')
+    await expectSays(row(a, 'experts'), '1 из 2 за')
     await expectSays(row(a, 'experts'), 'Нет большинства')
     const passing = (page: Page) =>
       page.getByRole('alertdialog', { name: 'Ответить и закончить голосование по статье?' })

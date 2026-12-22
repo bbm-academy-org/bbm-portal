@@ -24,7 +24,14 @@ import { viewOfRound, type BudgetRoundItem, type BudgetRoundView } from './round
 import { APPROVAL_SETTINGS, type ApprovalSettingName, type ApprovalSettings } from './settings'
 import { spendingOf, type BudgetSpending } from './spending'
 import { evaluateStored, readVotedBudget, type VotedBudgetView } from './views'
-import { cancelledWords, NO_VOTE, openedWords, passedWords, periodEndedWords } from './words'
+import {
+  cancelledWords,
+  NO_VOTE,
+  openedWords,
+  passedWords,
+  passTitle,
+  periodEndedWords,
+} from './words'
 
 /** What happened to the votes. Single answers and replies are in the vote itself. */
 export type BudgetHistoryEntry = {
@@ -209,14 +216,15 @@ function historyOf(round: BudgetRoundView): BudgetHistoryEntry[] {
 
 /**
  * One entry for the articles that one act, or the end of one period, made pass at one moment.
- * A ballot writes an answer to each of its articles, so it is told by who gave it.
+ * A ballot writes an answer to each of its articles, so it is told by who gave it. It can pass
+ * one of them before its term and another after it: these are two reasons and two entries.
  */
 function passedTogether(items: readonly BudgetRoundItem[]): BudgetHistoryEntry[] {
   const groups = new Map<string, BudgetRoundItem[]>()
   for (const item of items.filter(({ status }) => status === 'accepted')) {
     const by = item.passedBy!
     const what = by.cause === 'time' ? by.ended : `${by.act} ${passerOf(item)!.memberId}`
-    const key = `${item.closedAt!.getTime()} ${item.version} ${what}`
+    const key = `${item.closedAt!.getTime()} ${item.version} ${what} ${passTitle(withAnswers(item))}`
     groups.set(key, [...(groups.get(key) ?? []), item])
   }
   return [...groups.values()].map((group): BudgetHistoryEntry => {
@@ -229,10 +237,15 @@ function passedTogether(items: readonly BudgetRoundItem[]): BudgetHistoryEntry[]
       version: first.version,
       person,
       articles,
-      ...passedWords(articles, first.passedBy!, person),
+      ...passedWords(articles, withAnswers(first), person),
     }
   })
 }
+
+const withAnswers = (item: BudgetRoundItem) => ({
+  ...item,
+  answers: item.votes.map(({ id, answer }) => ({ voteId: id, answer })),
+})
 
 /** Whoever made the act an article passed with; null when it passed by time. */
 function passerOf({ passedBy, votes }: BudgetRoundItem): { memberId: number; name: string } | null {

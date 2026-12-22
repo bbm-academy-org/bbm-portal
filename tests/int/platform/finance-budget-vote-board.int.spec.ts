@@ -424,7 +424,7 @@ describe('what an objection waits for (spec 746 §C)', () => {
 
     clockAt(after(DEADLINE, 49 * HOUR + MINUTE))
     expect((await told(DINA))[0]).toBe(
-      'Принято по сроку: 2 за из 3, на возражение автор ответил, решило большинство.',
+      'Принято по сроку. 2 из 3 за, на возражение автор ответил, решило большинство.',
     )
   })
 })
@@ -444,7 +444,7 @@ describe('what has passed and the history (spec 746 §C, §D)', () => {
     expect(board.budget).toMatchObject({ state: 'partly_approved', limit: 600n })
     expect(board.money).toEqual({ total: 1000n, inForce: 600n, inVote: 400n, undistributed: 0n })
     expect(board.round!.items.map(({ reason }) => reason)).toEqual([
-      'Принято с ответом голосующего: 3 за из 3, возражений нет.',
+      'Принято досрочно: ответили все. 3 из 3 за, возражений нет.',
       'Ждёт ответа автора на возражение: Вера.',
     ])
     expect(board.history).toEqual([
@@ -463,7 +463,7 @@ describe('what has passed and the history (spec 746 §C, §D)', () => {
         version: 1,
         person: 'Вера',
         articles: ['Серверы'],
-        title: 'Принято с ответом голосующего',
+        title: 'Принято досрочно: ответили все',
         detail: '«Серверы». Ответ: Вера.',
       },
     ])
@@ -524,7 +524,7 @@ describe('what has passed and the history (spec 746 §C, §D)', () => {
     await liftObjection(ANNA, answerOf(lifted, 'anna').id, { passAccepted: everyLine(lifted) })
     expect((await historyFor(lifted)).at(-1)).toMatchObject({
       person: 'Анна',
-      title: 'Принято со снятым возражением',
+      title: 'Принято досрочно: ответили все, возражение снято',
     })
     clockAt(OPENED)
     const projectId = await fundProjectId()
@@ -538,7 +538,7 @@ describe('what has passed and the history (spec 746 §C, §D)', () => {
     await reply(reworded, 'смета')
     expect((await historyFor(round)).at(-1)).toMatchObject({
       person: 'Автор Бюджета',
-      title: 'Принято с ответом автора',
+      title: 'Принято после срока: автор ответил на возражение',
       detail: '«Серверы». Ответ на возражение: Автор Бюджета.',
     })
   })

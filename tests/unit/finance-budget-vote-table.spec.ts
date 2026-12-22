@@ -74,7 +74,7 @@ describe('what the table says about an article', () => {
   it('EARS-1025: the count stands with the votes that are needed, the state with its reason', () => {
     show(boardOfRound(VOTING))
     const platform = plain(row('Платформа').textContent)
-    expect(platform).toContain('1 за из 3, нужно 2')
+    expect(platform).toContain('1 из 3 за, нужно 2')
     expect(platform).toContain('Есть возражениеАвтор может ответить до 15 января.')
     expect(platform).toMatch(/200 000 ₽ ?32,3 %/)
     expect(plain(row('Контент').textContent)).toContain('Шесть выпусков')
@@ -124,13 +124,13 @@ describe('what the table says about an article', () => {
   it('a result tells the project amount, the amount in force, the reason and both totals', () => {
     const done = roundOf(
       [
-        closed(CONTENT, 'accepted', { reason: '2 за из 3, возражений нет.' }),
+        closed(CONTENT, 'accepted', { reason: '2 из 3 за, возражений нет.' }),
         closed(PLATFORM, 'not_accepted', { reason: 'Голосование отменено раньше.' }),
       ],
       { state: 'partly_accepted', open: false },
     )
     show(boardOfRound(done, { memberId: 11 }))
-    expect(plain(row('Контент').textContent)).toContain('Согласована2 за из 3, возражений нет.')
+    expect(plain(row('Контент').textContent)).toContain('Согласована2 из 3 за, возражений нет.')
     const platform = plain(row('Платформа').textContent)
     expect(platform).toMatch(/200 000 ₽.*0 ₽/)
     expect(platform).toContain('Не согласованаГолосование отменено раньше.')

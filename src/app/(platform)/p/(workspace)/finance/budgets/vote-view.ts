@@ -3,6 +3,7 @@ import type {
   BudgetRoundBody,
 } from '@/app/(platform)/p/(workspace)/finance/api/budgets/budget-contract'
 import type { LineId } from '@/lib/finance/approval/moves'
+import { moscowDayEnd } from '@/lib/finance/approval/result'
 import { untilWords } from '@/lib/finance/approval/words'
 import { FINANCE_PARTICIPATION_LABELS } from '@/lib/finance/participation/kinds'
 
@@ -44,7 +45,7 @@ const RUNNING: Record<NonNullable<ItemWire['state']>, Standing> = {
   majority: { word: 'Большинство есть', tone: 'pos', legend: 'Большинство есть' },
   replied: { word: 'Автор ответил', tone: 'warn', legend: 'Автор ответил на возражение' },
   objection: { word: 'Есть возражение', tone: 'neg', legend: 'Есть возражение' },
-  no_majority: { word: 'Нет большинства', tone: 'quiet', legend: 'Не хватает голосов' },
+  no_majority: { word: 'Нет большинства', tone: 'quiet', legend: 'Нет большинства' },
 }
 const ACCEPTED: Standing = {
   word: 'Согласована',
@@ -252,7 +253,7 @@ export function objectionState(
     }
   }
   return open
-    ? { word: 'Решает большинство', tone: 'quiet', line: objection.next }
+    ? { word: 'Ответ дан', tone: 'quiet', line: objection.next }
     : { word: 'Решило большинство', tone: 'quiet', line: null }
 }
 
@@ -359,10 +360,20 @@ const SETTINGS: Record<SettingName, { label: string; text: (value: number) => st
 export type SettingLine = { name: SettingName; label: string; value: string; today: string | null }
 
 /** The days of this very vote: they come before the settings it keeps. */
-export function ownDays({ openedAt, deadlineOn, usualTermEndsAt, open }: RoundWire) {
+export function ownDays(
+  { openedAt, deadlineOn, usualTermEndsAt, open, overAt }: RoundWire,
+  asOf: string,
+) {
+  const termEnd = moscowDayEnd(deadlineOn).getTime()
+  const wentOn = open
+    ? Date.parse(asOf) >= termEnd
+    : overAt !== null && Date.parse(overAt) > termEnd
   return [
     { label: 'Первый день голосования', value: dayText(moscow(openedAt).slice(0, 10)) },
-    { label: 'Срок голосования до', value: dayText(deadlineOn) },
+    {
+      label: 'Срок голосования до',
+      value: `${dayText(deadlineOn)}${wentOn ? `, голосование ${open ? 'идёт' : 'шло'} и после срока` : ''}`,
+    },
     ...(open
       ? [
           {

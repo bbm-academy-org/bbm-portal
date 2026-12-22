@@ -237,7 +237,7 @@ describe('objections and replies (EARS-1027)', () => {
     show(boardOfRound(round(objection('no_reply'), other)))
     const [first, second] = within(panel()).getAllByRole('heading', { level: 3 })
     expect(plain(first!.parentElement!.textContent)).toBe('ПлатформаЖдёт ответа автора')
-    expect(plain(second!.parentElement!.textContent)).toBe('ПлатформаРешает большинство')
+    expect(plain(second!.parentElement!.textContent)).toBe('ПлатформаОтвет дан')
   })
 
   it('EARS-1027: once the article is closed its objections say how they ended', () => {
@@ -310,7 +310,7 @@ describe('whose turn it is (EARS-1027)', () => {
     show(boardOfRound(round(objection('answered', { replies: [REPLY] })), { lift: [3] }))
     expect(page()).not.toContain('Возразившие думают')
     expect(page()).not.toContain('Автор ответил на ваше возражение')
-    expect(says()).toContain('Решает большинство')
+    expect(says()).toContain('Ответ дан')
     expect(says()).toContain('Время подумать над ответом закончилось')
     expect(button('Снимаю возражение')).toBeTruthy()
   })

@@ -206,7 +206,7 @@ function RoundInfo() {
         </p>
       </VotersPanel>
       <TimesPanel
-        own={ownDays(round)}
+        own={ownDays(round, board.asOf)}
         lines={settingLines(round.settings, settings, earlierSettings)}
         over={over}
       />

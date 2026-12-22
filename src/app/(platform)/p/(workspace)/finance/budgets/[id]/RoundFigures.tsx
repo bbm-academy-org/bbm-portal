@@ -35,8 +35,6 @@ function ResultFigures(): React.ReactNode {
   const { money } = useBoard()
   const { board, round } = useRound()
   const inForce = BigInt(board.money?.inForce ?? '0')
-  // The sum of the articles, as under the ribbon: the server counts the same money as
-  // undistributed, and there it is told again under that name (EARS-1035).
   const left = round.items.filter(({ status }) => status === 'not_accepted')
   const refused = left.reduce((sum, { amount }) => sum + BigInt(amount), 0n)
   const undistributed = BigInt(board.money?.undistributed ?? '0')
@@ -50,18 +48,18 @@ function ResultFigures(): React.ReactNode {
         tone={inForce === 0n ? undefined : 'pos'}
         note={inForce === 0n ? 'Лимита у бюджета нет' : 'Это лимит бюджета'}
       />
-      <Figure
-        label="Не согласовано"
-        text={money.text(refused)}
-        tone={refused === 0n ? undefined : 'neg'}
-        note={refused === 0n ? 'Решать больше нечего' : 'Вне бюджета, голосование закончено'}
-      />
       {undistributed > 0n && (
         <Figure
           label="Не распределено"
           text={money.text(undistributed)}
           note={
-            refused > 0n ? 'Сюда вернулись несогласованные суммы' : 'Не относится ни к одной статье'
+            refused === 0n
+              ? 'Не относится ни к одной статье'
+              : refused < undistributed
+                ? `Из них ${money.text(refused)} — несогласованные статьи`
+                : left.length === 1
+                  ? 'Это сумма несогласованной статьи'
+                  : 'Это суммы несогласованных статей'
           }
         />
       )}

@@ -168,7 +168,7 @@ export function WhoCell({ item }: Cell) {
               aria-hidden
               className={cn(
                 'grid size-[26px] place-items-center rounded-full border font-medium',
-                kind === 'silent' ? 'border-dashed border-line-strong text-ink-3' : RING[tone],
+                kind === 'silent' ? 'border-dashed border-line-strong text-ink-2' : RING[tone],
               )}
             >
               {initials}
@@ -189,7 +189,7 @@ export function CountCell({ item: { yes, voters, needed, status } }: Cell) {
   return (
     <div className="max-w-40 pt-1.5 pb-1 tabular-nums">
       <span className="text-ink-2">
-        <span className="font-semibold text-ink-1">{yes}</span> за из {voters}
+        <span className="font-semibold text-ink-1">{yes}</span> из {voters} за
         <span className="sr-only">, нужно {needed}</span>
       </span>
       <div aria-hidden className="relative mt-1.5 h-1.5 rounded-full bg-line dark:bg-sunken">

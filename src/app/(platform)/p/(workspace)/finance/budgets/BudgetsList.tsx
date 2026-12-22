@@ -11,10 +11,16 @@ import { cn } from '@/ui/utils'
 
 import { LEDGER_TABLE } from '../FinanceSheet'
 
-import { moneyOf, periodText, STATE_WORDS, type BudgetRow } from './board-view'
+import { moneyOf, periodText, STATE_TONES, STATE_WORDS, type BudgetRow } from './board-view'
 
-function StateChip({ state }: { state: BudgetRow['state'] }) {
-  return <KpiChip tone={state === 'in_approval' ? 'warn' : 'neutral'}>{STATE_WORDS[state]}</KpiChip>
+function StateChip({ row: { state, draft } }: { row: BudgetRow }) {
+  // Only a vote cancelled with nothing in force leaves a budget in this state without its draft.
+  const cancelled = state === 'draft' && draft === null
+  return (
+    <KpiChip tone={STATE_TONES[state]}>
+      {cancelled ? 'Голосование отменено' : STATE_WORDS[state]}
+    </KpiChip>
+  )
 }
 
 /** The plain list of #767; what waits for the member comes with #770. */
@@ -67,7 +73,7 @@ export function BudgetsList({
               <dd className="text-right">{restOf(row)}</dd>
             </dl>
             <span className="mt-1 sm:hidden">
-              <StateChip state={row.state} />
+              <StateChip row={row} />
             </span>
           </div>
         ),
@@ -77,7 +83,7 @@ export function BudgetsList({
         header: 'Состояние',
         size: 130,
         meta: { className: 'max-sm:hidden' },
-        cell: ({ row: { original: row } }) => <StateChip state={row.state} />,
+        cell: ({ row: { original: row } }) => <StateChip row={row} />,
       },
       {
         id: 'period',
