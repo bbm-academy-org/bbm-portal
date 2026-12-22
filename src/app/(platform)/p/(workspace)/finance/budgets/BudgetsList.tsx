@@ -13,7 +13,7 @@ import { LEDGER_TABLE } from '../FinanceSheet'
 
 import { moneyOf, periodText, STATE_TONES, STATE_WORDS, type BudgetRow } from './board-view'
 
-/** The state of the budget and, as on its own page, that a vote on it was cancelled. */
+/** The state of the budget; a draft whose vote was cancelled with nothing in force says that too. */
 function StateChips({ row: { state, draft } }: { row: BudgetRow }) {
   // Only a vote cancelled with nothing in force leaves a budget in this state without its draft.
   const cancelled = state === 'draft' && draft === null

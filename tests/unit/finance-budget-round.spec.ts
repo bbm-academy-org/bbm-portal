@@ -444,7 +444,7 @@ describe('what stands beside the vote', () => {
     )
   })
 
-  it('EARS-1021/1023: no day to cancel from is named where the period ends the vote by then', () => {
+  it('EARS-1021: no day to cancel from is named where the period ends the vote by then', () => {
     const told = (endsOn: string) => {
       cleanup()
       show(boardOfRound({ ...VOTING, endsOn }))
