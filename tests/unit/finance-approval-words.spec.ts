@@ -171,10 +171,10 @@ describe('why a closed article ended as it did (spec 746 §C)', () => {
       `${before} возражения остались без ответа автора.`,
     )
     expect(out({ standing: [replied] })).toBe(
-      `${before} время подумать над ответом ещё не закончилось.`,
+      `${before} время подумать над ответом тогда ещё не закончилось.`,
     )
     for (const over of [[], [answered]]) {
-      expect(out({ standing: over })).toBe(`${before} срок голосования ещё не закончился.`)
+      expect(out({ standing: over })).toBe(`${before} срок голосования тогда ещё не закончился.`)
     }
     expect(out({ yes: 1, standing: [standing()] })).toBe(
       'Голосование отменено раньше, чем статья прошла: 1 из 7 за, нужно 4, ' +

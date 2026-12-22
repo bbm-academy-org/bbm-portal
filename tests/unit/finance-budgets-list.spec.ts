@@ -8,7 +8,9 @@ import { BudgetsList } from '@/app/(platform)/p/(workspace)/finance/budgets/Budg
 /** The state a budget has in the list (spec 746 «States», issue #789). Every name is invented. */
 afterEach(cleanup)
 
-type More = Partial<Pick<BudgetRow, 'draft' | 'limit' | 'undistributed'>>
+const CANCELLED = '2027-01-04T09:00:00.000Z'
+
+type More = Partial<Pick<BudgetRow, 'draft' | 'limit' | 'undistributed' | 'voteWithdrawnAt'>>
 const rowOf = (state: BudgetRow['state'], more: More = {}) => {
   const row: BudgetRow = {
     id: 7,
@@ -21,6 +23,7 @@ const rowOf = (state: BudgetRow['state'], more: More = {}) => {
     state,
     limit: null,
     undistributed: null,
+    voteWithdrawnAt: null,
     draft: null,
     ...more,
   }
@@ -33,15 +36,25 @@ const stateOf = (row: HTMLElement) => plain(within(row).getAllByRole('cell')[1]!
 
 describe('the list of the budgets', () => {
   it('EARS-1021: after a vote cancelled with nothing in force it is a draft again, and says why', () => {
-    const cancelled = stateOf(rowOf('draft'))
+    const cancelled = stateOf(rowOf('draft', { voteWithdrawnAt: CANCELLED }))
     expect(cancelled).toBe('ЧерновикГолосование отменено')
     cleanup()
     const draft = { state: 'draft', total: '100', undistributed: '0' } as const
     expect(stateOf(rowOf('draft', { draft }))).toBe('Черновик')
   })
 
-  it('EARS-1035: a budget in force in part keeps its word', () => {
+  it('EARS-1021: a vote cancelled with a part in force is told beside the state, as on the board', () => {
+    expect(stateOf(rowOf('partly_approved', { voteWithdrawnAt: CANCELLED }))).toBe(
+      'Утверждён частичноГолосование отменено',
+    )
+  })
+
+  it('EARS-1021: a vote that is open, or that the period ended, has no such word', () => {
+    expect(stateOf(rowOf('in_approval'))).toBe('На согласовании')
+    cleanup()
     expect(stateOf(rowOf('partly_approved'))).toBe('Утверждён частично')
+    cleanup()
+    expect(stateOf(rowOf('closed'))).toBe('Закрыт')
   })
 
   it('EARS-1035: money left out by a vote is «Не распределено» here as on the board', () => {
@@ -51,6 +64,6 @@ describe('the list of the budgets', () => {
     )
     cleanup()
     // Cancelled with nothing in force: the board has no such figure either.
-    expect(last(rowOf('draft'))).toBe('—')
+    expect(last(rowOf('draft', { voteWithdrawnAt: CANCELLED }))).toBe('—')
   })
 })

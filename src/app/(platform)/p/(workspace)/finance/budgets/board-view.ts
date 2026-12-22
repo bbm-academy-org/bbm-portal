@@ -93,6 +93,10 @@ export const STATE_TONES: Record<BudgetRow['state'], 'neutral' | 'warn' | 'good'
   closed: 'neutral',
 }
 
+/** What stands beside the state of a budget whose vote was cancelled (EARS-1021). */
+export const cancelledWord = (withdrawnAt: string | null) =>
+  withdrawnAt === null ? undefined : 'Голосование отменено'
+
 export function periodText(startsOn: string, endsOn: string): string {
   const from = longDate(startsOn)
   const sameYear = startsOn.slice(0, 4) === endsOn.slice(0, 4)

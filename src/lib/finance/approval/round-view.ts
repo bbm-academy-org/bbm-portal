@@ -292,7 +292,7 @@ export async function viewOfRound(
         }
       })
 
-  const withdrawn = round.withdrawnAt !== null
+  const withdrawn = result.withdrawnAt !== null
   const reasonOf = (item: ItemResult) =>
     itemReason({
       ...item,
@@ -313,7 +313,7 @@ export async function viewOfRound(
     deadlineOn: round.deadlineOn,
     usualTermEndsAt: result.usualTermEndsAt!,
     overAt: result.overAt,
-    withdrawnAt: round.withdrawnAt,
+    withdrawnAt: result.withdrawnAt,
     withdrawnBy: withdrawn ? await cancelledBy(tx, round) : null,
     project: { id: project.id, name: project.name, isFund: project.isFund },
     startsOn: round.startsOn!,

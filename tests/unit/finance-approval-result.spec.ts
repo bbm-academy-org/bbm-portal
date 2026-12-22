@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  cancelledVoteOf,
   daysAfter,
   evaluateBudget,
   evaluateProposal,
@@ -347,6 +348,19 @@ describe('what is in force (spec 746 EARS-1035)', () => {
       inVote,
       undistributed,
     })
+  })
+
+  it('EARS-1021: the list is told of a cancelled vote alone, with a part in force or with nothing', () => {
+    const told = (round: Partial<RoundFacts>, now: Date, lastDay?: string) => {
+      const { state, proposals } = evaluateBudget(wholeBudget({ round, lastDay }), now)
+      return [state, cancelledVoteOf(proposals)]
+    }
+    const late = day(10, '18:00')
+    expect(told({ withdrawnAt: late }, LATER)).toEqual(['partly_approved', late])
+    expect(told({ withdrawnAt: day(2) }, LATER)).toEqual(['draft', day(2)])
+    expect(told({}, day(2))).toEqual(['in_approval', null])
+    expect(told({}, day(5))).toEqual(['partly_approved', null])
+    expect(told({}, LATER, daysAfter('2027-03-01', 8))).toEqual(['closed', null])
   })
 
   it('EARS-1021: cancelling keeps what is in force and releases the rest', () => {

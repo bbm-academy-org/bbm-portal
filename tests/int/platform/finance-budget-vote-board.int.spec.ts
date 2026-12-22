@@ -576,7 +576,13 @@ describe('what has passed and the history (spec 746 §C, §D)', () => {
     expect(board.money).toEqual({ total: 1000n, inForce: 600n, inVote: 0n, undistributed: 400n })
     // EARS-1035: the list has the figure of the board.
     expect(await listVotedBudgets(DINA)).toMatchObject([
-      { state: 'partly_approved', limit: 600n, undistributed: 400n, draft: null },
+      {
+        state: 'partly_approved',
+        limit: 600n,
+        undistributed: 400n,
+        voteWithdrawnAt: board.round!.withdrawnAt,
+        draft: null,
+      },
     ])
     expect(board.history).toMatchObject([
       { kind: 'opened' },
@@ -600,7 +606,13 @@ describe('what has passed and the history (spec 746 §C, §D)', () => {
     expect(board.budget.author.name).toBe('Дина')
     // Nothing is in force: the money is back in the lines of a new proposal.
     expect(await listVotedBudgets(ANNA)).toMatchObject([
-      { state: 'draft', limit: null, undistributed: null, draft: null },
+      {
+        state: 'draft',
+        limit: null,
+        undistributed: null,
+        voteWithdrawnAt: board.round!.withdrawnAt,
+        draft: null,
+      },
     ])
     expect(board.history.at(-1)).toMatchObject({ kind: 'withdrawn', person: 'Автор Бюджета' })
   })

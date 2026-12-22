@@ -475,7 +475,7 @@ test.describe('the vote on a budget and its result (spec 746 §B, §C, #769)', (
     await expectSays(last!, `${PEOPLE.zakhar}.`)
     // EARS-1035: the list has the same figure as the board.
     const line = await listed(page, longer.id)
-    await expectSays(line, 'Утверждён частично')
+    await expectSays(line, 'Утверждён частично Голосование отменено')
     await expectSays(line, '50 000₽ 100 000₽')
   })
 

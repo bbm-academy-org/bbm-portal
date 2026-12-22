@@ -168,6 +168,8 @@ export type ProposalResult = {
   /** From the opening of the vote until the proposal is over. */
   open: boolean
   overAt: Date | null
+  /** When its vote was cancelled; null for a draft and for every other end. */
+  withdrawnAt: Date | null
   /** From when an administrator may cancel the vote too (EARS-1021); null for a draft. */
   usualTermEndsAt: Date | null
   items: ItemResult[]
@@ -440,7 +442,13 @@ function openState(standing: readonly StandingObjection[], majority: boolean): I
 export function evaluateProposal(facts: ProposalFacts, now: Date): ProposalResult {
   const { kind, round } = facts
   if (round === null || round.openedAt > now) {
-    const none = { roundId: null, overAt: null, usualTermEndsAt: null, items: [] }
+    const none = {
+      roundId: null,
+      overAt: null,
+      withdrawnAt: null,
+      usualTermEndsAt: null,
+      items: [],
+    }
     return { kind, state: 'draft', open: false, ...none }
   }
   const voters = new Set(facts.voterIds)
@@ -465,6 +473,7 @@ export function evaluateProposal(facts: ProposalFacts, now: Date): ProposalResul
     overAt: open
       ? null
       : new Date(Math.max(+round.openedAt, ...items.map(({ closedAt }) => +closedAt!))),
+    withdrawnAt: round.withdrawnAt,
     usualTermEndsAt: moscowDayEnd(
       daysAfter(moscowDayOf(round.openedAt), facts.settings.votingDays),
     ),
@@ -543,6 +552,11 @@ function votesWith(
     liftings: [...vote.liftings, ...saidTo(vote.id, 'lift').map((id) => ({ id, liftedAt: now }))],
   }))
   return [...recorded, ...given]
+}
+
+/** When the latest vote of a budget was cancelled; null for any other end and for a new draft. */
+export function cancelledVoteOf(proposals: readonly ProposalResult[]): Date | null {
+  return proposals.at(-1)?.withdrawnAt ?? null
 }
 
 /** The state, the limit and the money of one voted budget at `now` (EARS-1035). */

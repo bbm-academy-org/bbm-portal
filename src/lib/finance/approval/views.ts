@@ -20,7 +20,7 @@ import { platformReadTransaction, type PlatformTx } from '@/lib/platform/db/tran
 
 import { assertVotedBudgetReadAccess, type FinanceActor } from '../core/actor'
 import { loadBudgetFacts } from './facts'
-import { evaluateBudget, type BudgetResult } from './result'
+import { cancelledVoteOf, evaluateBudget, type BudgetResult } from './result'
 
 export type BudgetDraftLine = {
   /** Null: «Резерв», which names no article (EARS-1008). */
@@ -68,6 +68,8 @@ export type VotedBudgetSummary = Omit<VotedBudgetView, 'draft'> & {
    * that money goes back to the lines of a new proposal.
    */
   undistributed: bigint | null
+  /** When the vote its board shows was cancelled; null where it was not. */
+  voteWithdrawnAt: Date | null
   draft: Omit<BudgetDraftView, 'lines' | 'version'> | null
 }
 
@@ -89,6 +91,7 @@ export async function listVotedBudgets(actor: FinanceActor): Promise<VotedBudget
       ...budget,
       undistributed:
         money === null || proposals.at(-1)?.state === 'withdrawn' ? null : money.undistributed,
+      voteWithdrawnAt: cancelledVoteOf(proposals),
       draft:
         draft === null
           ? null

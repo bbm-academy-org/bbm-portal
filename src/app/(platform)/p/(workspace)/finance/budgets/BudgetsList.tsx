@@ -11,16 +11,22 @@ import { cn } from '@/ui/utils'
 
 import { LEDGER_TABLE } from '../FinanceSheet'
 
-import { moneyOf, periodText, STATE_TONES, STATE_WORDS, type BudgetRow } from './board-view'
+import {
+  cancelledWord,
+  moneyOf,
+  periodText,
+  STATE_TONES,
+  STATE_WORDS,
+  type BudgetRow,
+} from './board-view'
 
-/** The state of the budget; a draft whose vote was cancelled with nothing in force says that too. */
-function StateChips({ row: { state, draft } }: { row: BudgetRow }) {
-  // Only a vote cancelled with nothing in force leaves a budget in this state without its draft.
-  const cancelled = state === 'draft' && draft === null
+/** The state of the budget and, as at the head of its board, that its vote was cancelled. */
+function StateChips({ row: { state, voteWithdrawnAt } }: { row: BudgetRow }) {
+  const cancelled = cancelledWord(voteWithdrawnAt)
   return (
     <span className="flex flex-wrap gap-1">
       <KpiChip tone={STATE_TONES[state]}>{STATE_WORDS[state]}</KpiChip>
-      {cancelled && <KpiChip tone="neutral">Голосование отменено</KpiChip>}
+      {cancelled !== undefined && <KpiChip tone="neutral">{cancelled}</KpiChip>}
     </span>
   )
 }

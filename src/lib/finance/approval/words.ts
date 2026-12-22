@@ -89,9 +89,9 @@ function missingWords({ yes, voters, needed, standing }: Item): string {
       `${unanswered === 1 ? 'возражение осталось' : 'возражения остались'} без ответа автора`,
     )
   } else if (standing.some(({ status }) => status === 'replied')) {
-    told.push('время подумать над ответом ещё не закончилось')
+    told.push('время подумать над ответом тогда ещё не закончилось')
   } else if (yes >= needed) {
-    told.push('срок голосования ещё не закончился')
+    told.push('срок голосования тогда ещё не закончился')
   }
   return told.join(', ')
 }

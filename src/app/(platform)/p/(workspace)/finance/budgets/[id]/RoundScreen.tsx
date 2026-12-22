@@ -6,7 +6,7 @@ import { cn } from '@/ui/utils'
 
 import type { BudgetBoardBody } from '../../api/budgets/budget-contract'
 import { PageBody } from '../../PageHead'
-import { refusalText } from '../board-view'
+import { cancelledWord, refusalText } from '../board-view'
 import {
   lineOf,
   currentVote,
@@ -84,7 +84,7 @@ export function RoundScreen({
           <BudgetHead
             budget={budget}
             version={round.version}
-            vote={round.withdrawnAt !== null ? 'Голосование отменено' : undefined}
+            vote={cancelledWord(round.withdrawnAt)}
             actions={
               <>
                 {appointees !== null && <AppointAuthor budget={budget} members={appointees} />}
