@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import { createElement } from 'react'
 import { afterEach, describe, expect, it } from 'vitest'
 
@@ -8,7 +8,8 @@ import { BudgetsList } from '@/app/(platform)/p/(workspace)/finance/budgets/Budg
 /** The state a budget has in the list (spec 746 «States», issue #789). Every name is invented. */
 afterEach(cleanup)
 
-const stateOf = (state: BudgetRow['state'], draft: BudgetRow['draft'] = null) => {
+type More = Partial<Pick<BudgetRow, 'draft' | 'limit' | 'undistributed'>>
+const rowOf = (state: BudgetRow['state'], more: More = {}) => {
   const row: BudgetRow = {
     id: 7,
     name: 'Зимний цикл',
@@ -19,22 +20,37 @@ const stateOf = (state: BudgetRow['state'], draft: BudgetRow['draft'] = null) =>
     author: { id: 5, name: 'Игорь Набросков' },
     state,
     limit: null,
-    draft,
+    undistributed: null,
+    draft: null,
+    ...more,
   }
   render(createElement(BudgetsList, { budgets: [row], precisions: { RUB: 2 }, mayCreate: false }))
-  return screen.getAllByRole('row')[1]!.textContent
+  return screen.getAllByRole('row')[1]!
 }
 
+const plain = (element: HTMLElement) => element.textContent!.replace(/\s/g, ' ')
+const stateOf = (row: HTMLElement) => plain(within(row).getAllByRole('cell')[1]!)
+
 describe('the list of the budgets', () => {
-  it('EARS-1021: a cancelled vote with nothing in force is not told as a draft', () => {
-    expect(stateOf('draft')).toContain('Голосование отменено')
+  it('EARS-1021: after a vote cancelled with nothing in force it is a draft again, and says why', () => {
+    const cancelled = stateOf(rowOf('draft'))
+    expect(cancelled).toBe('ЧерновикГолосование отменено')
     cleanup()
-    const drafted = stateOf('draft', { state: 'draft', total: '100', undistributed: '0' })
-    expect(drafted).toContain('Черновик')
-    expect(drafted).not.toContain('Голосование отменено')
+    const draft = { state: 'draft', total: '100', undistributed: '0' } as const
+    expect(stateOf(rowOf('draft', { draft }))).toBe('Черновик')
   })
 
   it('EARS-1035: a budget in force in part keeps its word', () => {
-    expect(stateOf('partly_approved')).toContain('Утверждён частично')
+    expect(stateOf(rowOf('partly_approved'))).toBe('Утверждён частично')
+  })
+
+  it('EARS-1035: money left out by a vote is «Не распределено» here as on the board', () => {
+    const last = (row: HTMLElement) => plain(within(row).getAllByRole('cell').at(-1)!)
+    expect(last(rowOf('partly_approved', { limit: '61000000', undistributed: '39000000' }))).toBe(
+      '390 000₽',
+    )
+    cleanup()
+    // Cancelled with nothing in force: the board has no such figure either.
+    expect(last(rowOf('draft'))).toBe('—')
   })
 })

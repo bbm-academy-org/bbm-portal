@@ -5,7 +5,7 @@
  * The board prints these sentences and composes none of its own. What they say is
  * decided in `./result`; a moment is told in Moscow time.
  */
-import type { ItemResult, ResultCause, StandingAnswer, StandingObjection } from './result'
+import type { ItemResult, ResultCause, StandingObjection, VoteFacts } from './result'
 
 const MOSCOW_OFFSET_MS = 3 * 60 * 60 * 1000
 const MONTHS = [
@@ -48,7 +48,8 @@ type Objection = Pick<StandingObjection, 'status' | 'reconsiderUntil'> & {
 }
 /** What tells why an article passed at its moment. */
 type Passed = Pick<ItemResult, 'passedBy' | 'closedAt' | 'termEndsAt' | 'yes' | 'needed'> & {
-  answers: readonly Pick<StandingAnswer, 'voteId' | 'answer'>[]
+  /** Every answer given to its amount, in order, the replaced ones too. */
+  votes: readonly Pick<VoteFacts, 'id' | 'voterId' | 'answer'>[]
 }
 type Item = Passed &
   Pick<ItemResult, 'status' | 'state' | 'voters'> & {
@@ -172,34 +173,29 @@ const PASSED_BY: Record<PassingAct, string> = {
 
 /**
  * Why an article passed when it did (EARS-1025, 1031). Before the end of its term an act passes
- * it only WHEN everybody has answered and no objection stands. After it an act brings the one
- * thing that was missing: the majority, or the end of what held the article.
+ * it only WHEN everybody has answered and no objection stands; where all had answered already, it
+ * also brought what was still missing. After the term that alone is the reason: the majority, or
+ * the end of what held the article.
  */
-export function passTitle({
-  passedBy,
-  closedAt,
-  termEndsAt,
-  yes,
-  needed,
-  answers,
-}: Passed): string {
+export function passTitle({ passedBy, closedAt, termEndsAt, yes, needed, votes }: Passed): string {
   if (passedBy!.cause === 'time') return 'Принято по сроку'
   const { act, id } = passedBy!
-  if (closedAt! < termEndsAt!) {
-    return `Принято досрочно: ответили все${act === 'lifting' ? ', возражение снято' : ''}`
-  }
-  const late = 'Принято после срока'
+  const early = closedAt! < termEndsAt!
+  const title = early ? 'Принято досрочно: ответили все' : 'Принято после срока'
+  const bringing = (brought: string) => `${title}${early ? ',' : ':'} ${brought}`
   switch (act) {
     case 'reply':
-      return `${late}: автор ответил на возражение`
+      return bringing('автор ответил на возражение')
     case 'lifting':
-      return `${late}: возражение снято`
+      return bringing('возражение снято')
     case 'vote': {
-      const answer = answers.find(({ voteId }) => voteId === id)!.answer
+      const { voterId, answer } = votes.find((vote) => vote.id === id)!
+      const changed = votes.some((vote) => vote.voterId === voterId && vote.id < id)
+      if (early && !changed) return title
       // Without this yes there was one too few; else the votes sufficed, and the voter's own
       // objection was all that held the article.
       const completed = yes === needed && (answer === 'yes' || answer === 'yes_with_wish')
-      return `${late}: ${completed ? 'набралось большинство' : 'возражение заменили другим ответом'}`
+      return bringing(completed ? 'набралось большинство' : 'возражение заменили другим ответом')
     }
   }
 }

@@ -24,7 +24,7 @@ const item = (more: Partial<Item> = {}): Item => ({
   termEndsAt: TERM,
   closedAt: null,
   passedBy: null,
-  answers: [],
+  votes: [{ id: 1, voterId: 1, answer: 'yes' }],
   standing: [],
   authorReads: false,
   withdrawn: false,
@@ -139,10 +139,10 @@ describe('why a closed article ended as it did (spec 746 §C)', () => {
   })
 
   it('EARS-1031: a vote after the term brought the majority or took an objection back', () => {
-    const late = (yes: number, answer: Item['answers'][number]['answer']) =>
+    const late = (yes: number, answer: Item['votes'][number]['answer']) =>
       accepted(
         { cause: 'act', act: 'vote', id: 1 },
-        { closedAt: TERM, yes, answers: [{ voteId: 1, answer }] },
+        { closedAt: TERM, yes, votes: [{ id: 1, voterId: 1, answer }] },
       )
     const majority = /^Принято после срока: набралось большинство\. /
     const replaced = /^Принято после срока: возражение заменили другим ответом\. /

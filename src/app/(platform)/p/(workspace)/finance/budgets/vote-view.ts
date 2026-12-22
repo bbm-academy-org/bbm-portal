@@ -361,20 +361,22 @@ export type SettingLine = { name: SettingName; label: string; value: string; tod
 
 /** The days of this very vote: they come before the settings it keeps. */
 export function ownDays(
-  { openedAt, deadlineOn, usualTermEndsAt, open, overAt }: RoundWire,
+  { openedAt, deadlineOn, usualTermEndsAt, endsOn, open, overAt }: RoundWire,
   asOf: string,
 ) {
   const termEnd = moscowDayEnd(deadlineOn).getTime()
   const wentOn = open
     ? Date.parse(asOf) >= termEnd
     : overAt !== null && Date.parse(overAt) > termEnd
+  // With the budget's last day the vote is over (EARS-1023), so from then on nobody cancels it.
+  const cancellable = open && Date.parse(usualTermEndsAt) < moscowDayEnd(endsOn).getTime()
   return [
     { label: 'Первый день голосования', value: dayText(moscow(openedAt).slice(0, 10)) },
     {
       label: 'Срок голосования до',
       value: `${dayText(deadlineOn)}${wentOn ? `, голосование ${open ? 'идёт' : 'шло'} и после срока` : ''}`,
     },
-    ...(open
+    ...(cancellable
       ? [
           {
             label: 'Администратор может отменить с',

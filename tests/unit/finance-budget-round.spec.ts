@@ -444,6 +444,19 @@ describe('what stands beside the vote', () => {
     )
   })
 
+  it('EARS-1021/1023: no day to cancel from is named where the period ends the vote by then', () => {
+    const told = (endsOn: string) => {
+      cleanup()
+      show(boardOfRound({ ...VOTING, endsOn }))
+      const times = screen.getByRole('region', { name: 'Правила этого голосования' })
+      return plain(times.textContent).includes('Администратор может отменить с9 января')
+    }
+    // The usual seven days end with 8 January.
+    expect(told('2027-01-09')).toBe(true)
+    expect(told('2027-01-08')).toBe(false)
+    expect(told('2027-01-05')).toBe(false)
+  })
+
   it('EARS-1041: the voters stand with their roles', () => {
     show(boardOfRound(VOTING))
     const voters = screen.getByRole('region', { name: 'Кто голосует: 3' })

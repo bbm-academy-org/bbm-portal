@@ -805,9 +805,29 @@ describe('every way an act passes an item, in words (spec 746 §C)', () => {
       early,
     ],
     [
-      'a changed answer inside the term, when all had answered',
-      [...ballots(3, [], 4), vote(4, 'yes', { votedAt: day(5) })],
+      'the last answer inside the term, which is the yes that was missing too',
+      [...ballots(3, [], 3), vote(7, 'yes', { votedAt: day(3) })],
       early,
+    ],
+    [
+      'an abstention that becomes the missing yes inside the term, when all had answered',
+      [...ballots(3, [], 4), vote(4, 'yes', { votedAt: day(5) })],
+      `${early}, набралось большинство`,
+    ],
+    [
+      'an objector who says yes inside the term and completes the majority',
+      [...ballots(3, silent, 3), vote(4, 'yes', { votedAt: day(5) })],
+      `${early}, набралось большинство`,
+    ],
+    [
+      'an objector who says yes inside the term, where the votes sufficed',
+      [...ballots(4, silent, 2), vote(5, 'yes', { votedAt: day(5) })],
+      `${early}, возражение заменили другим ответом`,
+    ],
+    [
+      'an objector who abstains inside the term, where the votes just sufficed',
+      [...ballots(4, silent, 2), vote(5, 'abstention', { votedAt: day(5) })],
+      `${early}, возражение заменили другим ответом`,
     ],
     [
       'the last objection lifted inside the term, when all had answered',
@@ -850,6 +870,6 @@ describe('every way an act passes an item, in words (spec 746 §C)', () => {
   ])('EARS-1031: %s', (_, votes, title) => {
     const result = look(single(7, votes), LATER)
     expect(result.passedBy).toMatchObject({ cause: 'act' })
-    expect(passTitle(result)).toBe(title)
+    expect(passTitle({ ...result, votes })).toBe(title)
   })
 })

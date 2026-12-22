@@ -224,7 +224,7 @@ function passedTogether(items: readonly BudgetRoundItem[]): BudgetHistoryEntry[]
   for (const item of items.filter(({ status }) => status === 'accepted')) {
     const by = item.passedBy!
     const what = by.cause === 'time' ? by.ended : `${by.act} ${passerOf(item)!.memberId}`
-    const key = `${item.closedAt!.getTime()} ${item.version} ${what} ${passTitle(withAnswers(item))}`
+    const key = `${item.closedAt!.getTime()} ${item.version} ${what} ${passTitle(withVoters(item))}`
     groups.set(key, [...(groups.get(key) ?? []), item])
   }
   return [...groups.values()].map((group): BudgetHistoryEntry => {
@@ -237,14 +237,14 @@ function passedTogether(items: readonly BudgetRoundItem[]): BudgetHistoryEntry[]
       version: first.version,
       person,
       articles,
-      ...passedWords(articles, withAnswers(first), person),
+      ...passedWords(articles, withVoters(first), person),
     }
   })
 }
 
-const withAnswers = (item: BudgetRoundItem) => ({
+const withVoters = (item: BudgetRoundItem) => ({
   ...item,
-  answers: item.votes.map(({ id, answer }) => ({ voteId: id, answer })),
+  votes: item.votes.map(({ id, memberId, answer }) => ({ id, voterId: memberId, answer })),
 })
 
 /** Whoever made the act an article passed with; null when it passed by time. */

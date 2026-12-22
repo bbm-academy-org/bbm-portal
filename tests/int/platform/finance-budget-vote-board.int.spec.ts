@@ -13,6 +13,7 @@ import {
   FinancePassRefusal,
   getBudgetBoard,
   liftObjection,
+  listVotedBudgets,
   replyToObjection,
   withdrawBudgetRound,
   type BudgetRoundView,
@@ -519,6 +520,29 @@ describe('what has passed and the history (spec 746 §C, §D)', () => {
     ])
   })
 
+  it('EARS-1031: an answer changed before the term says what it brought to each article', async () => {
+    const round = await openedTwo()
+    const abstention = { answer: 'abstention' } as const
+    await vote(ANNA, round, YES, YES)
+    await vote(VERA, round, abstention, YES)
+    await vote(BORIS, round, abstention, objection('дорого'))
+    await vote(BORIS, round, YES, YES)
+    expect((await historyFor(round)).slice(1)).toMatchObject([
+      {
+        person: 'Борис',
+        articles: ['Серверы'],
+        title: 'Принято досрочно: ответили все, набралось большинство',
+      },
+      {
+        person: 'Борис',
+        articles: ['Дизайн'],
+        title: 'Принято досрочно: ответили все, возражение заменили другим ответом',
+      },
+    ])
+    const { items } = (await boardOf(ANNA, round.budgetId)).round!
+    expect(items[0].reason).toMatch(/^Принято досрочно: ответили все, набралось большинство\. /)
+  })
+
   it('EARS-1031: a lifted objection names the objector, and a reply its author', async () => {
     const lifted = await objected()
     await liftObjection(ANNA, answerOf(lifted, 'anna').id, { passAccepted: everyLine(lifted) })
@@ -550,6 +574,10 @@ describe('what has passed and the history (spec 746 §C, §D)', () => {
     await withdrawBudgetRound(ADMIN, round.id)
     const board = await boardOf(DINA, round.budgetId)
     expect(board.money).toEqual({ total: 1000n, inForce: 600n, inVote: 0n, undistributed: 400n })
+    // EARS-1035: the list has the figure of the board.
+    expect(await listVotedBudgets(DINA)).toMatchObject([
+      { state: 'partly_approved', limit: 600n, undistributed: 400n, draft: null },
+    ])
     expect(board.history).toMatchObject([
       { kind: 'opened' },
       { kind: 'passed', at: DEADLINE, person: null },
@@ -570,6 +598,10 @@ describe('what has passed and the history (spec 746 §C, §D)', () => {
     await appointBudgetAuthor(ADMIN, budgetId, ids.dina)
     const board = await boardOf(ANNA, budgetId)
     expect(board.budget.author.name).toBe('Дина')
+    // Nothing is in force: the money is back in the lines of a new proposal.
+    expect(await listVotedBudgets(ANNA)).toMatchObject([
+      { state: 'draft', limit: null, undistributed: null, draft: null },
+    ])
     expect(board.history.at(-1)).toMatchObject({ kind: 'withdrawn', person: 'Автор Бюджета' })
   })
 

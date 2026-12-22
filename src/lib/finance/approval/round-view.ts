@@ -294,7 +294,13 @@ export async function viewOfRound(
 
   const withdrawn = round.withdrawnAt !== null
   const reasonOf = (item: ItemResult) =>
-    itemReason({ ...item, standing: item.standing.map(objectionOf), authorReads, withdrawn })
+    itemReason({
+      ...item,
+      votes: votes.map(({ vote }) => vote).filter(({ lineId }) => lineId === item.lineId),
+      standing: item.standing.map(objectionOf),
+      authorReads,
+      withdrawn,
+    })
 
   return {
     id: round.id,

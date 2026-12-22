@@ -606,10 +606,10 @@ unnecessary. Not taken: share-weighted votes, tolerance thresholds, silence as c
   computed results, shall show it as «Принято по сроку», with the articles and what ended: the
   term or the time to reconsider. An item that passes with somebody's vote, reply or lifted
   objection names that person and act, and says why it passed then (`agent-proposed`). Before
-  the end of its term: «Принято досрочно: ответили все», with «возражение снято» where a lifted
-  objection did it. After it, «Принято после срока», with what had been missing: «набралось
-  большинство», «возражение заменили другим ответом», «возражение снято» or «автор ответил на
-  возражение».
+  the end of its term: «Принято досрочно: ответили все» and, where all had answered already, also
+  what this act brought: «набралось большинство», «возражение заменили другим ответом» or
+  «возражение снято». After it, «Принято после срока», with what had been missing: one of these
+  three or «автор ответил на возражение».
 
 **Worked examples.** One item each, a line of an initial
 proposal unless said otherwise. `N` is the voter list, `Y` yes votes, `O` standing
@@ -670,7 +670,9 @@ is 12,000.
   «Не распределено», or the starting amount of its line if nothing is in force and a new
   initial proposal is begun (EARS-1004) (`agent-proposed`). The figures of the result show that
   money once, as «Не распределено», and say how much of it the articles left out make, so that
-  it and the money in force add up to the total (`agent-proposed`). The budget reads «Утверждён»
+  it and the money in force add up to the total. After a vote cancelled with nothing in force they
+  show one sum instead, the total as «Было на согласовании»: that money goes back to the lines of
+  a new proposal (`agent-proposed`). The budget reads «Утверждён»
   when every line still in the proposal has passed, and «Утверждён
   частично» when some have.
 - **EARS-1036.** The author of the budget, or any member who may vote on that budget that

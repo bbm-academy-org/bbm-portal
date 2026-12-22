@@ -62,6 +62,12 @@ const thread = (page: Page, key: Article) =>
 const button = (page: Page | Locator, name: string) =>
   page.getByRole('button', { name, exact: true })
 const whyAgainst = (name: string) => `Почему вы против? Статья «${name}»`
+/** The line of a budget in the list. */
+async function listed(page: Page, id: number): Promise<Locator> {
+  await page.goto('/p/finance/budgets')
+  const link = page.locator(`a[href="/p/finance/budgets/${id}"]`)
+  return page.getByRole('row').filter({ has: link })
+}
 const openVote = (page: Page) => button(page, 'Открыть голосование')
 
 /** The act is recorded and the board has been read again: nothing waits any more. */
@@ -467,6 +473,8 @@ test.describe('the vote on a budget and its result (spec 746 §B, §C, #769)', (
     const [last] = await region(page, 'История').getByRole('listitem').all()
     await expectSays(last!, 'Голосование отменено')
     await expectSays(last!, `${PEOPLE.zakhar}.`)
+    // EARS-1035: the list has the same figure as the board.
+    await expectSays(await listed(page, longer.id), 'Утверждён частично 50 000₽ 100 000₽')
   })
 
   test('scenario 2: EARS-1017 — the term ends with the period at the latest, and a late one is warned about', async ({
@@ -665,5 +673,6 @@ test.describe('the vote on a budget and its result (spec 746 §B, §C, #769)', (
     await keyboard.press('Enter')
     await expectToast(page, 'Голосование отменено')
     await expectSays(region(page, 'Что было на голосовании'), 'Ничего не вступило в силу')
+    await expectSays(await listed(page, id), 'Черновик Голосование отменено — —')
   })
 })

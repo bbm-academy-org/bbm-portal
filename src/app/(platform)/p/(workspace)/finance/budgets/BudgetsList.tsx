@@ -13,13 +13,15 @@ import { LEDGER_TABLE } from '../FinanceSheet'
 
 import { moneyOf, periodText, STATE_TONES, STATE_WORDS, type BudgetRow } from './board-view'
 
-function StateChip({ row: { state, draft } }: { row: BudgetRow }) {
+/** The state of the budget and, as on its own page, that a vote on it was cancelled. */
+function StateChips({ row: { state, draft } }: { row: BudgetRow }) {
   // Only a vote cancelled with nothing in force leaves a budget in this state without its draft.
   const cancelled = state === 'draft' && draft === null
   return (
-    <KpiChip tone={STATE_TONES[state]}>
-      {cancelled ? 'Голосование отменено' : STATE_WORDS[state]}
-    </KpiChip>
+    <span className="flex flex-wrap gap-1">
+      <KpiChip tone={STATE_TONES[state]}>{STATE_WORDS[state]}</KpiChip>
+      {cancelled && <KpiChip tone="neutral">Голосование отменено</KpiChip>}
+    </span>
   )
 }
 
@@ -39,12 +41,10 @@ export function BudgetsList({
       const total = row.draft?.total ?? row.limit
       return total === null ? '—' : <Amount size="s" text={money(row).text(BigInt(total))} />
     }
-    const restOf = (row: BudgetRow) =>
-      row.draft === null ? (
-        '—'
-      ) : (
-        <Amount size="s" text={money(row).text(BigInt(row.draft.undistributed))} />
-      )
+    const restOf = (row: BudgetRow) => {
+      const rest = row.draft?.undistributed ?? row.undistributed
+      return rest === null ? '—' : <Amount size="s" text={money(row).text(BigInt(rest))} />
+    }
     const wide = { className: 'max-lg:hidden' }
     const figure = 'text-right max-sm:hidden [&>div]:justify-end'
     return [
@@ -73,7 +73,7 @@ export function BudgetsList({
               <dd className="text-right">{restOf(row)}</dd>
             </dl>
             <span className="mt-1 sm:hidden">
-              <StateChip row={row} />
+              <StateChips row={row} />
             </span>
           </div>
         ),
@@ -83,7 +83,7 @@ export function BudgetsList({
         header: 'Состояние',
         size: 130,
         meta: { className: 'max-sm:hidden' },
-        cell: ({ row: { original: row } }) => <StateChip row={row} />,
+        cell: ({ row: { original: row } }) => <StateChips row={row} />,
       },
       {
         id: 'period',
