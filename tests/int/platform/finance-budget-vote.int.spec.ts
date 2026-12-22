@@ -449,7 +449,7 @@ describe('the answers (spec 746 §B)', () => {
     expect(answerOf(again, 'anna').objection).toEqual({
       status: 'answered',
       reconsiderUntil,
-      next: 'Время подумать над ответом закончилось, решает большинство',
+      next: 'Время подумать над ответом закончилось',
     })
     expect(again.items[0]).toMatchObject({ status: 'open', state: 'majority', unanswered: 0 })
   })

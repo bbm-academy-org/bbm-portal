@@ -150,7 +150,7 @@ describe('opening the vote', () => {
     await waitFor(() => expect(document.activeElement?.textContent).toBe('Зимний цикл'))
   })
 
-  it('EARS-1023: a term too near the end of the period is warned about and still opens the vote', async () => {
+  it('a term too near the end of the period is warned about and still opens the vote', async () => {
     const sent = serve(VOTING)
     const draft = DRAFT()
     const late = {

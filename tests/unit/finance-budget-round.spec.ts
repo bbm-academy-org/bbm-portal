@@ -173,7 +173,7 @@ describe('the money of a vote', () => {
     expect(text()).toContain('Борис Образцов: согласен')
   })
 
-  it('EARS-1023: a vote ended by the end of the period says so', () => {
+  it('a vote ended by the end of the period says so', () => {
     const over = { open: false, state: 'not_accepted' } as const
     show(boardOfRound(roundOf([closed(CONTENT, 'not_accepted')], over)))
     expect(text()).toContain('Период бюджета закончился, и голосование вместе с ним.')

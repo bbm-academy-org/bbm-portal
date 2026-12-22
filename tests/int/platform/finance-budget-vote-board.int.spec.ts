@@ -409,18 +409,18 @@ describe('what an objection waits for (spec 746 §C)', () => {
     await reply(round)
     const time = 'Время подумать над ответом — до 01:01 11 марта'
     expect(await told(DINA)).toEqual([
-      `Автор ответил. ${time}: Анна.`,
+      `${time}: Анна.`,
       'Анна может подумать над ответом до 01:01 11 марта',
     ])
     expect(await told(ANNA)).toEqual([
-      'Автор ответил. Вы можете подумать над ответом до 01:01 11 марта.',
+      'Вы можете подумать над ответом до 01:01 11 марта.',
       'Вы можете подумать над ответом до 01:01 11 марта',
     ])
-    expect((await told(AUTHOR))[0]).toBe(`Вы ответили. ${time}: Анна.`)
-    // Another author from now on: that reply is not theirs.
+    expect((await told(AUTHOR))[0]).toBe(`${time}: Анна.`)
+    // It names no author, so another one from now on changes nothing in it.
     await appointBudgetAuthor(ADMIN, round.budgetId, ids.dina)
-    expect((await told(DINA))[0]).toBe(`Автор ответил. ${time}: Анна.`)
-    expect((await told(AUTHOR))[0]).toBe(`Вы ответили. ${time}: Анна.`)
+    expect((await told(DINA))[0]).toBe(`${time}: Анна.`)
+    expect((await told(AUTHOR))[0]).toBe(`${time}: Анна.`)
 
     clockAt(after(DEADLINE, 49 * HOUR + MINUTE))
     expect((await told(DINA))[0]).toBe(

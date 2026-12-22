@@ -80,7 +80,7 @@ describe('what the table says about an article', () => {
     expect(plain(row('Контент').textContent)).toContain('Шесть выпусков')
   })
 
-  it('EARS-1022: a term of its own and a new amount are told only where there are any', () => {
+  it('a term of its own and a new amount are told only where there are any', () => {
     show(boardOfRound(VOTING))
     expect(text()).not.toContain('Срок этой статьи')
     expect(text()).not.toContain('Новая сумма')

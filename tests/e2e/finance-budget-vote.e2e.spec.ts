@@ -465,7 +465,7 @@ test.describe('the vote on a budget and its result (spec 746 §B, §C, #769)', (
     await expectSays(last!, `${PEOPLE.zakhar}.`)
   })
 
-  test('scenario 2: EARS-1017/1023 — the term ends with the period at the latest, and a late one is warned about', async ({
+  test('scenario 2: EARS-1017 — the term ends with the period at the latest, and a late one is warned about', async ({
     browser,
     baseURL,
   }) => {
