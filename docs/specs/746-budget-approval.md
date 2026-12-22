@@ -1,7 +1,7 @@
 ---
-status: Draft
+status: In dev
 issue: 746
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Budget approval: drafting a budget and approving it by its holders — spec (issue #746)
@@ -15,12 +15,12 @@ updated: 2026-12-21
   release) follow. Who votes comes from the participation roles of #748
   (`docs/specs/748-participation-roles.md`). All are under
   epic #115.
-- **Owner's go: given on 2026-12-15 on an earlier version, not yet on this one.** Anton gave
-  it in chat on this spec and spec 748 together, with one added requirement, that the numbers
-  are settings (EARS-1047, 1048); his words and what he was shown: «The go» below, recorded on
-  #746. On 2026-12-21 he replaced the repeat round by one open vote («One open vote» below,
-  recorded on #770). The rules are rewritten for that. **He has not approved the rewritten
-  text, and nothing is built from it until he does.**
+- **Owner's go: given, Anton, 2026-12-22**, in chat, on the rules as they stand here, with a
+  shortest term of two days; recorded on PR #787. The first go, of 2026-12-15, was on an earlier
+  version of this spec and on spec 748 together, with one added requirement, that the numbers
+  are settings (EARS-1047, 1048), recorded on #746. On 2026-12-21 he replaced the repeat round
+  by one open vote (recorded on #770). His words and what he was shown: «One open vote»,
+  «The go on the open vote» and «The go» below.
 - **Product source:** `docs/product/finance/746-product.md` US-1…US-17.
 - **Amends:** spec 338 (EARS-338, 339, 351, 352), spec 584
   (EARS-703, 704, §H, §I), `338-product.md` US-21 and US-24, `340-product.md` US-29. Each
@@ -78,9 +78,20 @@ against, that the majority decides or that the article waits, he answered:
 **What this reverses.** On 2026-12-15 he agreed that one person can stop a change to an approved
 budget (point 3 of the seven below). The rule here is the opposite: the majority decides there
 too, and on the closing of a budget and the overall limit. **He said it about an article of a
-vote; that it covers these three as well is the lead's reading** and is shown to him with the
-revised rules. The repeat round, the separate stage for replies and «Ответ не снимает
+vote; that it covers these three as well was the lead's reading.** It was named to him on
+2026-12-22 as the first of the four points of «The go on the open vote», and he gave the go. The repeat round, the separate stage for replies and «Ответ не снимает
 возражение» are gone with it.
+
+**The go on the open vote** (Anton, in chat, 2026-12-22; recorded on PR #787). He was shown the
+whole Russian rules text (EARS-1046) and four points to note: one person can no longer stop a
+change of an approved budget; with two voters both are needed; a voter who left stays on the list
+until the vote ends; a term of one day is short, so at least two are recommended. Asked
+«Согласен с правилами и минимумом в 2 дня? Тогда начинаем разработку?» ("Do you agree with the
+rules and the minimum of 2 days? Then we start development?"), he answered:
+
+> Го
+
+("Go.")
 
 **Who votes, and when the roles are built** (Anton, in chat, 2026-12-15; the whole
 statement with its translation is in spec 748). Two sentences of it bind this spec:
@@ -425,8 +436,8 @@ unnecessary. Not taken: share-weighted votes, tolerance thresholds, silence as c
   **closes nothing** (owner, 2026-12-21: the vote stays open until approval or
   cancellation): WHEN it is over, an item that has not passed stays open, and answers,
   objections and replies go on as before. The term ends with a Moscow calendar
-  day: the voting term ahead by default (seven days), at least the shortest term ahead (one
-  full day) and not after the period's last day. Both are settings (EARS-1047). WHERE the
+  day: the voting term ahead by default (seven days), at least the shortest term ahead (two
+  full days) and not after the period's last day. Both are settings (EARS-1047). WHERE the
   voting term would end after the period's last day, that day is offered instead. The author
   chooses the term on opening. It is not moved afterwards: nobody loses a vote when it is
   over, so there is nothing to prolong (`agent-proposed`).
@@ -774,12 +785,13 @@ is 12,000.
 
   | Setting, as the form names it           | Default | Allowed | Used in   |
   | --------------------------------------- | ------- | ------- | --------- |
-  | «Срок голосования по умолчанию, дней»   | 7       | 1 to 60 | EARS-1017 |
-  | «Самый короткий срок голосования, дней» | 1       | 1 to 30 | EARS-1017 |
+  | «Срок голосования по умолчанию, дней»   | 7       | 2 to 60 | EARS-1017 |
+  | «Самый короткий срок голосования, дней» | 2       | 2 to 30 | EARS-1017 |
   | «Время подумать над ответом, дней»      | 2       | 1 to 30 | EARS-1027 |
   | «Наименьшее число голосующих»           | 2       | 2 to 20 | EARS-1043 |
 
-  The rest of this clause is `agent-proposed`:
+  The shortest term is never below two days (owner, 2026-12-22). The rest of this clause is
+  `agent-proposed`:
   1. **Where and who.** One form, «Настройки согласования», in the finance section of the
      portal's administration (`/p/admin/finance/approval-settings`). Only a `platform-admin`
      sees, opens and saves it; the server shall refuse every other session, `finance-entry`
@@ -808,8 +820,8 @@ is 12,000.
 #### The rules on the page
 
 The numbers are shown here with the default settings (EARS-1047). This is the text for one open
-vote, rewritten after the owner's words of 2026-12-21; its wording is `agent-proposed`, and he
-has not approved it yet. The one he was shown on 2026-12-15 had the repeat round.
+vote, rewritten after the owner's words of 2026-12-21. He was shown the whole of it on 2026-12-22,
+with one full day as the shortest term, and gave the go with two.
 
 > **Правила согласования бюджета и лимита**
 >
@@ -852,7 +864,7 @@ has not approved it yet. The one he was shown on 2026-12-15 had the repeat round
 > назначить другого автора.
 >
 > **Срок.** На голосование обычно даётся 7 дней. Автор предложения может назначить другой срок,
-> но не меньше 1 полного дня и не позже конца периода бюджета. Срок нужен, чтобы все успели
+> но не меньше 2 полных дней и не позже конца периода бюджета. Срок нужен, чтобы все успели
 > ответить. Когда он прошёл, голосование не закрывается: оно идёт, пока статья не утверждена или
 > голосование не отменено. Срок заканчивается в конце дня по московскому времени.
 >
@@ -877,7 +889,7 @@ has not approved it yet. The one he was shown on 2026-12-15 had the repeat round
 | --------------------------------------------- | ----------------------- | ------------------ | ------------------ |
 | the smallest number of voters, after «меньше» | not reached: at most 20 | «меньше 2 человек» | «меньше 5 человек» |
 | the voting term, the time to reconsider       | «1 день»                | «2 дня»            | «7 дней»           |
-| the shortest term, after «не меньше»          | «1 полного дня»         | «2 полных дней»    | «5 полных дней»    |
+| the shortest term, after «не меньше»          | «21 полного дня»        | «2 полных дней»    | «5 полных дней»    |
 
 ### F. One plan, one limit
 
@@ -1141,7 +1153,10 @@ in flight in the repository, so each such slice checks the open PRs first.
   `voting_days`, `min_voting_days`, `reaction_days`, `min_voters`, audit
   columns and the capture trigger, which records them by value. CHECKs hold the ranges of
   EARS-1047 and that the default term is not below the shortest. The migration writes the row
-  with the defaults, so that the first change already shows an old value. There is no history
+  with the defaults, so that the first change already shows an old value. The merged migration
+  0024 wrote one day as the shortest term and allows it; the next migration raises a stored
+  shortest or default term below two days to two, and the two CHECKs and the column default
+  with it. There is no history
   table. Opening a vote reads the row under a shared lock in its own transaction, so a
   save at the same moment is wholly before it or wholly after.
 - The function of EARS-1031 is pure: facts and a moment in; results, amounts in force,
@@ -1349,13 +1364,13 @@ eighth has one only on another project.
     half-given vote: the rules open in a new tab and nothing entered is lost. In a
     test with no limit set the rules are there too.
 17. **The settings** (EARS-1046–1048). With one vote open, as `platform-admin` open
-    «Настройки согласования»: 7, 1, 2 and 2, each with its range. Set them to 5, 2,
-    1 and 3. The rules now read «даётся 5 дней», «не меньше 2 полных дней», «есть 1 день, чтобы
+    «Настройки согласования»: 7, 2, 2 and 2, each with its range. Set them to 5, 3,
+    1 and 3. The rules now read «даётся 5 дней», «не меньше 3 полных дней», «есть 1 день, чтобы
     подумать» and «меньше 3
     человек». The open vote keeps its term and its times, also for a changed amount,
     and says that they are earlier ones. A new proposal gets a term of five days;
-    on a project with two voters it does not open. One voter, 61 days, or a shortest term
-    above the default one are refused, by the address too. Asking for more voters than a
+    on a project with two voters it does not open. One voter, 61 days, a shortest term of
+    one day or one above the default term are refused, by the address too. Asking for more voters than a
     project with a budget in force has warns and names it. As `finance-approve` and as a
     member the form does not open and its address refuses. The audit shows who changed
     what, from which value to which.
@@ -1371,13 +1386,13 @@ documents.
 
 ## Open questions
 
-None asks for a new decision before the go: questions 1 to 8 of #746 and the one of 2026-12-21
-are answered («What the owner said»). The owner still has to approve the revised rules.
+None: questions 1 to 8 of #746 and the one of 2026-12-21 are answered, and the owner gave the go
+on the revised rules on 2026-12-22 («What the owner said»).
 
 **Agent decisions, not shown to the owner one by one.** On 2026-12-15 he gave the go on the
 spec as a whole; the seven points he was shown are in «The go». On 2026-12-21 he decided the two
-things in «One open vote»; the revised rules as a whole wait for his go. He was not asked about
-each of the choices below. They are the agents', and he may change any of them. The most
+things in «One open vote», and on 2026-12-22 he gave the go on the revised rules as a whole. He
+was not asked about each of the choices below. They are the agents', and he may change any of them. The most
 important come first:
 
 1. The majority also decides over a standing objection in a change of an approved budget, its

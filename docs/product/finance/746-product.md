@@ -2,7 +2,7 @@
 status: Draft
 epic: finance (#115) — see ./brief.md
 surface: user-facing
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Budget approval: drafting a budget and approving it by its holders (#746)
@@ -19,7 +19,7 @@ what each person gets.
 the layout and about who votes, on 2026-12-15, recorded on #746 and #748. On 2026-12-15 he gave the go on both specs, with one added requirement: the numbers are
 settings (US-16). On 2026-12-21 he replaced the repeat round by one open vote and said that the
 majority decides when an objector stays against (recorded on #770); this page is rewritten for
-that, and **he has not approved the rewritten rules yet**. Everything not marked _(owner)_ is
+that, and he gave the go on the rewritten rules on 2026-12-22 (PR #787). Everything not marked _(owner)_ is
 **`agent-proposed`**: not confirmed with him item by item.
 
 **Holder** here means an investor, author or co-author of the project, and for BBM as a
