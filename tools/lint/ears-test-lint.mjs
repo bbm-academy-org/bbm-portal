@@ -242,7 +242,7 @@ const DEFERRALS_BY_ISSUE = {
   740: {
     ids: ['EARS-1050'],
     reason:
-      'spec 746 §F — the approved budget is the plan the plan-against-actual screen reads; written before any code. #740 builds that screen after #768, with a test named after this id, and drops it from this list.',
+      'spec 746 §F — the approved budget is the plan the plan-against-actual screen reads; written before any code. #740 builds that screen after #788, with a test named after this id, and drops it from this list.',
   },
   586: {
     ids: [
