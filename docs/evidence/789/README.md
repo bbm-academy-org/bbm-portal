@@ -2,8 +2,8 @@
 
 The task's own stand (`next dev`, database `platform_789`), on the code of commit `ce891d09`. Every budget, amount and person is
 invented. The frames were taken by one-off Playwright scripts; the dev server's own badge is hidden. `confirm-*`,
-`cancel-administrator`, `period-ended` and `open-sheet-late-term` are of the earlier `0ae3426a`: the changes since then, in the list,
-the treemap and the reasons for passing, alter nothing these frames are here to show.
+`cancel-administrator`, `period-ended` and `open-sheet-late-term` are of the earlier `0ae3426a`, and `cancelled-*` and
+`list-with-accepted` of the later `068f17e7`. What changed between these commits alters nothing the other frames are here to show.
 
 Two sets of data stand behind them. `open-*`, `confirm-*`, `cancel-administrator` and `period-ended` use the budgets of the e2e
 support file: the suffix after a name belongs to the run, and it makes the names of articles longer than real ones. The rest use
@@ -27,7 +27,7 @@ dialogs as the window shows them.
 | `cancelled-nothing-in-force` | 2560 light and dark; 1440, 390 light      | A cancelled vote with nothing in force                                                         |
 | `accepted`                   | 2560 light and dark; 1440, 390 light      | Every article has passed                                                                       |
 | `list`                       | 2560 light and dark; 1440, 390 light      | The list of budgets: on the vote, approved in part, draft; a cancelled vote has both its chips |
-| `list-with-accepted`         | 2560, 390 light                           | A budget approved whole, and one cancelled with 390 000 ₽ «Не распределено», as on its board   |
+| `list-with-accepted`         | 2560, 390 light                           | A budget approved whole; one cancelled in part, with both chips and 390 000 ₽, as on its board |
 
 Not captured: a changed amount with its reason and a term of an article's own, which no act can produce before #770 (unit tests cover
 them).
