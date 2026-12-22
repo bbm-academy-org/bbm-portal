@@ -363,7 +363,7 @@ describe('the acts of the author', () => {
     show(boardOfRound(VOTING, { withdraw: true, memberId: 40 }))
     fireEvent.click(button('Отменить голосование'))
     const dialog = await screen.findByRole('alertdialog')
-    expect(plain(dialog.textContent)).toContain('Вы отменяете его как администратор')
+    expect(plain(dialog.textContent)).toContain('Вы отменяете голосование как администратор')
     expect(plain(dialog.textContent)).toContain('В истории останется ваше имя.')
   })
 

@@ -255,9 +255,10 @@ export function OwnAnswerCell({ item }: Cell) {
   // It passed while a text was being typed: the form stays, the choice does not.
   if (!mayAnswer && form === null) {
     return (
-      <p className="py-1.5 text-13 text-ink-2">
+      <div className="py-1.5 text-13 text-ink-2">
+        <CardLabel>Ваш ответ</CardLabel>
         {mine === null ? 'Вы не ответили' : lifted ? 'Возражение снято' : ANSWER_WORDS[mine.answer]}
-      </p>
+      </div>
     )
   }
   const close = (answer: Answer) => {

@@ -277,7 +277,8 @@ export const objects = (comment: string): Answer => ({ answer: 'objection', comm
 /** An open vote, and the acts of its people at the moments given, now when none is. */
 export async function voteOn(plan: Plan = {}, past?: { opened: Date; deadlineOn: string }) {
   const author = signedIn(plan.author ?? 'igor')
-  const budget = await drafted(plan)
+  // Drafted at that moment too: a period that is over by now takes no new budget (EARS-1040).
+  const budget = await clockAt(past?.opened, () => drafted(plan))
   let round: BudgetRoundView = await clockAt(past?.opened, () =>
     openBudgetRound(author, budget.id, {
       version: budget.draft!.version,

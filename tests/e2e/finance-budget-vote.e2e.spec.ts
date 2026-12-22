@@ -456,7 +456,7 @@ test.describe('the vote on a budget and its result (spec 746 §B, §C, #769)', (
     const page = await as(browser, baseURL, 'zakhar', longer.id, admin)
     await button(page, 'Отменить голосование').click()
     const question = page.getByRole('alertdialog', { name: 'Отменить голосование?' })
-    await expectSays(question, 'Вы отменяете его как администратор')
+    await expectSays(question, 'Вы отменяете голосование как администратор')
     await button(question, 'Отменить голосование').click()
     await expectToast(page, 'Голосование отменено')
     await expectSays(region(page, 'Что согласовано'), 'Вступило в силу 50 000₽')

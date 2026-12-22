@@ -40,6 +40,8 @@ const SEGMENT_NAME = cn(
   'hidden font-semibold @min-[84px]:block',
   // Two lines where the bar is tall enough for them, so that a long name is read whole.
   'md:@min-[84px]:line-clamp-2! md:@min-[84px]:leading-[18px] md:@min-[84px]:break-words md:@min-[84px]:whitespace-normal!',
+  // Just wide enough to lie flat: smaller, so that a word is not broken in the middle.
+  '@min-[84px]:@max-[108px]:text-12 @min-[84px]:@max-[108px]:hyphens-auto',
   '@min-[26px]:@max-[84px]:block @min-[26px]:@max-[84px]:min-h-0 @min-[26px]:@max-[84px]:flex-[0_1_auto] @min-[26px]:@max-[84px]:text-12 @min-[26px]:@max-[84px]:font-medium @min-[26px]:@max-[84px]:[writing-mode:vertical-rl]',
 )
 

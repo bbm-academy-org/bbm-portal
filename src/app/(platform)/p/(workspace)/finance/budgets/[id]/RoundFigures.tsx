@@ -19,7 +19,7 @@ import { useRound } from './round-context'
 
 /** One line where all of them fit in it, else a grid of even columns. */
 const FIGURES =
-  'grid grid-cols-2 items-start gap-3 md:grid-cols-4 md:gap-x-6 min-[90rem]:flex min-[90rem]:flex-wrap min-[90rem]:items-end min-[90rem]:gap-x-7 min-[106.25rem]:gap-x-12 md:[&>*:first-child]:col-span-2'
+  'grid grid-cols-2 items-start gap-3 md:grid-cols-3 md:gap-x-6 lg:grid-cols-4 min-[90rem]:flex min-[90rem]:flex-wrap min-[90rem]:items-end min-[90rem]:gap-x-7 min-[106.25rem]:gap-x-12 md:[&>*:first-child]:col-span-3 lg:[&>*:first-child]:col-span-2'
 
 /** The figures above the ribbon: what is asked while it runs, what came of it afterwards. */
 export function RoundFigures() {
