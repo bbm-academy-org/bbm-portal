@@ -83,6 +83,20 @@ export const itemOf = (
   ...rest,
 })
 
+/** The same article after its own moment. */
+export const closed = (
+  item: ItemWire,
+  status: Exclude<ItemWire['status'], 'open'>,
+  rest: Partial<ItemWire> = {},
+): ItemWire => ({
+  ...item,
+  status,
+  state: null,
+  closedAt: '2027-01-04T09:00:00.000Z',
+  passedBy: status === 'accepted' ? { cause: 'time', ended: 'term' } : null,
+  ...rest,
+})
+
 export const roundOf = (items: ItemWire[], rest: Partial<RoundWire> = {}): RoundWire => ({
   id: 21,
   budgetId: 7,

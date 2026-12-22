@@ -52,4 +52,5 @@ export function browserParts() {
   Element.prototype.releasePointerCapture ??= () => {}
 }
 
-export const GOES_ON = { endsRound: false, message: null, replaces: [] }
+/** The answer of a check: the act makes no article pass and replaces nothing. */
+export const GOES_ON = { passes: [], message: null, replaces: [] }

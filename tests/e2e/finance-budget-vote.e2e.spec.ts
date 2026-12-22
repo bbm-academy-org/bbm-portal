@@ -23,7 +23,7 @@ import {
 import { signInAsPlatformMember } from './support/platform-session'
 
 /**
- * Spec 746 §B and §C (issue #769): opening a vote, voting and the result on the board,
+ * Spec 746 §B and §C (issues #769 and #788): opening a vote, voting and the result on the board,
  * acceptance scenarios 2, 3, 4 and 6 and the vote's part of 14, once with the keyboard alone.
  *
  * What no lower tier can say: which row is painted, where the focus stands once a dialog or a
@@ -162,18 +162,17 @@ test.describe('the vote on a budget and its result (spec 746 §B, §C, #769)', (
 
     await openVote(page).click()
     const sheet = page.getByRole('dialog', { name: 'Открыть голосование' })
-    await expect(sheet.getByLabel('Последний день голосования')).toHaveValue(dayAt(7))
+    await expect(sheet.getByLabel('Последний день срока')).toHaveValue(dayAt(7))
     await button(sheet, 'Открыть голосование').click()
-    await expectSays(region(page, 'Что согласовано сейчас'), `Голосование до ${dayWords(dayAt(7))}`)
+    await expectSays(region(page, 'Что согласовано сейчас'), `Срок до ${dayWords(dayAt(7))}`)
     await expect(row(page, 'reserve')).toContainText(/80\s000/)
     await expect(votes(page).getByRole('textbox')).toHaveCount(0)
     await expect(total).toHaveCount(0)
     const times = region(page, 'Правила этого голосования')
-    await expectSays(times, `Последний день голосования ${dayWords(dayAt(7))}`)
+    await expectSays(times, `Срок голосования до ${dayWords(dayAt(7))}`)
     await expectSays(times, 'закреплены при открытии')
     await expectSays(times, 'Срок, который предлагается при открытии 7 дней')
-    await expectSays(times, 'Автору бюджета на ответ 3 дня')
-    await expectSays(times, 'Возражавшему на реакцию 2 дня')
+    await expectSays(times, 'Время подумать над ответом 2 дня')
   })
 
   test('scenario 3: EARS-1018/1019/1020/1043 — one act, one act with an exception, and no vote', async ({
@@ -217,7 +216,7 @@ test.describe('the vote on a budget and its result (spec 746 §B, §C, #769)', (
       await expect(page.getByRole('group', { name: /^Ваш ответ/ })).toHaveCount(0)
       await expect(page.getByRole('button', { name: /^(Согласен|Возражаю)/ })).toHaveCount(0)
       const refused = await page.request.post(`/p/finance/api/budgets/rounds/${roundId}/votes`, {
-        data: { whole: { answer: 'yes' } },
+        data: { whole: { answer: 'yes', version: 1 } },
       })
       expect(refused.status()).toBe(403)
       expect(await refused.text()).toContain('вас нет в списке голосующих')
@@ -297,7 +296,7 @@ test.describe('the vote on a budget and its result (spec 746 §B, §C, #769)', (
     expect(await answersOf('anna', id)).toEqual([`${article('content')}: objection`])
   })
 
-  test('scenario 4: EARS-1025/1026/1027/1028/1031/1035 — a result that arrives by time', async ({
+  test('scenario 4: EARS-1017/1025/1026/1027/1029/1031/1035 — articles pass one by one, by an act and by time', async ({
     browser,
     baseURL,
   }) => {
@@ -306,43 +305,65 @@ test.describe('the vote on a budget and its result (spec 746 §B, §C, #769)', (
     await budget.says('boris', {}, at(-12, '12:00'))
     await budget.says('vera', {}, at(-11, '17:20'))
     await budget.says('gleb', { platform: objects('Хостинг уже оплачен') }, at(-10, '09:50'))
-    await budget.says('dina', { promotion: objects('Не видно учеников') }, at(-10, '13:05'))
+    await budget.says(
+      'dina',
+      { platform: objects('Дорого'), promotion: objects('Не видно учеников') },
+      at(-10, '13:05'),
+    )
     await budget.says('egor', {}, at(-9, '15:45'))
+    // The seventh answer to «Сервисы» brings it into force before the term.
+    const silent = { content: null, experts: null, platform: null, promotion: null }
+    const rest = { editing: null, support: null, reserve: null }
+    await budget.says('zhanna', { ...silent, ...rest, services: ABSTAINS }, at(-9, '16:00'))
     await budget.replies('gleb', 'platform', 'Оплачен до февраля', at(-8, '11:00'))
-    await budget.replies('dina', 'promotion', 'План: 60 заявок', at(-8, '11:20'))
-    await budget.rejects('gleb', 'platform', at(-7, '10:15'))
+    await budget.replies('dina', 'promotion', 'План: 60 заявок', at(-7, '12:00'))
 
     const page = await as(browser, baseURL, 'zhanna', budget.id)
-    const result = region(page, 'Что согласовано')
-    await expectSays(result, 'Вступило в силу 1 000 000₽')
-    await expectSays(result, 'Не согласовано 200 000₽')
-    const calm = 'Согласована 6 за из 7, возражений нет.'
+    const now = region(page, 'Что согласовано сейчас')
+    await expectSays(now, 'Уже в силе 1 000 000₽')
+    await expectSays(now, 'На голосовании 200 000₽')
+    await expectSays(now, `Срок был до ${dayWords(dayAt(-6))} Голосование идёт дальше`)
+    const calm = 'Согласована Принято по сроку: 6 за из 7, возражений нет.'
     for (const [key, words] of [
       ['content', calm],
       ['experts', calm],
-      ['platform', 'Не согласована 4 за из 7, но ответ автора не снял возражение.'],
-      ['promotion', 'Согласована 5 за из 7, на возражение автор ответил.'],
+      [
+        'platform',
+        `Есть возражение Ждёт ответа автора на возражение: ${PEOPLE.dina}. Не хватает голосов: 1.`,
+      ],
+      [
+        'promotion',
+        'Согласована Принято по сроку: 5 за из 7, на возражение автор ответил, решило большинство.',
+      ],
       ['editing', calm],
       ['support', calm],
-      ['services', calm],
+      ['services', 'Согласована Принято с ответом голосующего: 6 за из 7, возражений нет.'],
       ['reserve', calm],
     ] as const) {
       await expectSays(row(page, key), words)
     }
-    const latest = region(page, 'История').getByRole('listitem').first()
-    await expectSays(latest, 'Итог по сроку')
-    await expectSays(latest, `Первое голосование, до конца ${dayWords(dayAt(-6))}`)
-    await expectSays(latest, 'ответы на возражения до')
-    const told = await textOf(latest)
-    for (const name of Object.values(PEOPLE)) expect(told).not.toContain(name)
+    // What is in force takes no more answers, what is open does.
+    await expect(page.getByRole('group', { name: /^Ваш ответ/ })).toHaveCount(1)
+    await expect(answer(page, 'platform', 'Согласен')).toBeEnabled()
+
+    const history = region(page, 'История').getByRole('listitem')
+    await expect(history).toHaveCount(4)
+    await expectSays(history.nth(0), 'Принято по сроку')
+    await expectSays(history.nth(0), `«${article('promotion')}». Закончилось время подумать`)
+    await expectSays(history.nth(1), 'Закончился срок голосования.')
+    for (const byTime of [history.nth(0), history.nth(1)]) {
+      const told = await textOf(byTime)
+      for (const name of Object.values(PEOPLE)) expect(told).not.toContain(name)
+    }
+    await expectSays(history.nth(2), `«${article('services')}». Ответ: ${PEOPLE.zhanna}.`)
   })
 
-  test('scenario 6: EARS-1025/1026 — no majority, no reply, and a tie', async ({
+  test('scenario 6: EARS-1025/1026/1027 — after the term an article stays open and says what it waits for', async ({
     browser,
     baseURL,
   }) => {
     const past = { opened: at(-13, '10:00'), deadlineOn: dayAt(-6) }
-    // rows 2 and 4 of the worked examples, one article each
+    // rows 3 and 6 of the worked examples, one article each
     const seven = await voteOn({ lines: { content: 100_000, experts: 50_000 } }, past)
     await seven.says('anna', {}, at(-12, '10:00'))
     await seven.says('boris', {}, at(-12, '11:00'))
@@ -352,14 +373,16 @@ test.describe('the vote on a budget and its result (spec 746 §B, §C, #769)', (
     await seven.says('egor', { content: ABSTAINS, experts: objects('Дорого') }, at(-12, '15:00'))
     await seven.says('zhanna', { content: ABSTAINS, experts: null }, at(-12, '16:00'))
     const page = await as(browser, baseURL, 'igor', seven.id)
-    await expectSays(row(page, 'content'), 'Не согласована 3 за из 7, а нужно 4: большинства нет.')
+    await expectSays(row(page, 'content'), 'Нет большинства Не хватает голосов: 1.')
     await expectSays(
       row(page, 'experts'),
-      'Не согласована 5 за из 7, но автор не ответил на возражение.',
+      `Есть возражение Ждёт вашего ответа на возражение: ${PEOPLE.egor}.`,
     )
-    await expectSays(region(page, 'Что согласовано'), 'Вступило в силу 0₽')
+    const now = region(page, 'Что согласовано сейчас')
+    await expectSays(now, 'Голосование идёт дальше')
+    await expectSays(now, `От вас ждут ответа на возражение: «${article('experts')}»`)
 
-    // row 3: three for and three against, all of them answered
+    // row 5: three for and three against, all of them answered
     const six = await voteOn({ project: 'six', lines: { content: 100_000 } }, past)
     const against = ['gleb', 'dina', 'egor'] as const
     for (const who of ['anna', 'boris', 'vera'] as const) await six.says(who, {}, at(-12, '10:00'))
@@ -368,25 +391,26 @@ test.describe('the vote on a budget and its result (spec 746 §B, §C, #769)', (
     const tie = await as(browser, baseURL, 'igor', six.id)
     await expectSays(
       row(tie, 'content'),
-      'Не согласована 3 за из 6, а нужно 4: ровно половина — не большинство.',
+      'Нет большинства Не хватает голосов: 1. Ровно половина — не большинство.',
     )
   })
 
-  test('scenario 14: EARS-1029/1043 — two voters, and the answer that ends the vote is asked about', async ({
+  test('scenario 14: EARS-1029/1043 — two voters, and the answer that passes an article is asked about', async ({
     browser,
     baseURL,
   }) => {
     const budget = await voteOn({ project: 'two', lines: { content: 100_000, experts: 50_000 } })
-    await budget.says('zhanna')
+    await budget.says('zhanna', { content: null })
     // A and B are two pages of one voter
     const a = await as(browser, baseURL, 'anna', budget.id)
     const b = await as(browser, baseURL, 'anna', budget.id)
-    await expectSays(row(a, 'content'), '1 за из 2')
-    await expectSays(row(a, 'content'), 'Нет большинства')
-    const ending = (page: Page) =>
-      page.getByRole('alertdialog', { name: 'Закончить голосование этим ответом?' })
+    await expectSays(row(a, 'content'), '0 за из 2')
+    await expectSays(row(a, 'experts'), '1 за из 2')
+    await expectSays(row(a, 'experts'), 'Нет большинства')
+    const passing = (page: Page) =>
+      page.getByRole('alertdialog', { name: 'Ответить и закончить голосование по статье?' })
 
-    // A real 409: the answer of A is held on its way until B has given the other one.
+    // A real 409: the answer of A is held on its way until the other voter has given theirs.
     let letGo = () => {}
     const gate = new Promise<void>((resolve) => (letGo = resolve))
     await a.route(
@@ -400,27 +424,33 @@ test.describe('the vote on a budget and its result (spec 746 §B, §C, #769)', (
     const held = a.waitForRequest(VOTES)
     await answer(a, 'content', 'Согласен').click()
     await held
-    await answer(b, 'experts', 'Согласен').click()
-    await expectToast(b, `Ответ записан: ${article('experts')}, согласен`)
+    await budget.says('zhanna')
     letGo()
-    await expectSays(ending(a), 'Голос ещё не записан')
-    await button(ending(a), 'Вернуться').click()
-    await expect(ending(a)).toHaveCount(0)
+    const warning = `С вашим ответом пройдёт статья «${article('content')}»`
+    await expectSays(passing(a), warning)
+    await button(passing(a), 'Вернуться').click()
+    await expect(passing(a)).toHaveCount(0)
     await expect(a.locator('main [aria-disabled=true]')).toHaveCount(0)
     await expect(answer(a, 'content', 'Согласен')).toHaveAttribute('aria-pressed', 'false')
-    expect(await answersOf('anna', budget.id)).toEqual([`${article('experts')}: yes`])
+    expect(await answersOf('anna', budget.id)).toEqual([])
 
-    // A asks again and waits, B ends the round, and A is told so.
+    // A asks again and waits, B passes the article, and A is told so. The other one stays open.
     await answer(a, 'content', 'Согласен').click()
-    await expectSays(ending(a), 'С вашим ответом голосование закончится')
+    await expectSays(passing(a), warning)
     await answer(b, 'content', 'Согласен').click()
-    await button(ending(b), 'Ответить и закончить').click()
-    await expectToast(b, 'Голосование закончилось, итог подведён')
-    await expectSays(region(b, 'Что согласовано'), 'Вступило в силу 150 000₽')
-    await button(ending(a), 'Ответить и закончить').click()
-    await expectToast(a, 'Голос не записан: у голосования уже есть итог.')
-    await expectSays(region(a, 'Что согласовано'), 'Вступило в силу 150 000₽')
+    await button(passing(b), 'Ответить').click()
+    await expectToast(b, `Вступила в силу статья «${article('content')}»`)
+    await expectSays(region(b, 'Что согласовано сейчас'), 'Уже в силе 100 000₽')
+    await button(passing(a), 'Ответить').click()
+    await expectToast(a, `Голос не записан: статья «${article('content')}» уже согласована`)
+    await expectSays(region(a, 'Что согласовано сейчас'), 'На голосовании 50 000₽')
     await expect(a.getByRole('heading', { level: 1 })).toBeFocused()
+
+    // The last article ends the vote.
+    await answer(b, 'experts', 'Согласен').click()
+    await button(passing(b), 'Ответить').click()
+    await expectToast(b, 'Голосование закончилось')
+    await expectSays(region(b, 'Что согласовано'), 'Вступило в силу 150 000₽')
   })
 
   test('scenario 14: EARS-1025/1043 — one yes of two is not enough, and BBM as a whole lists everybody once', async ({
@@ -433,7 +463,7 @@ test.describe('the vote on a budget and its result (spec 746 §B, §C, #769)', (
     )
     await budget.says('zhanna', {}, at(-8, '10:00'))
     const page = await as(browser, baseURL, 'anna', budget.id)
-    await expectSays(row(page, 'content'), 'Не согласована 1 за из 2, а нужно 2')
+    await expectSays(row(page, 'content'), 'Нет большинства Не хватает голосов: 1.')
 
     const { id } = await drafted({ project: 'whole', lines: { content: 100_000 } })
     const whole = await as(browser, baseURL, 'igor', id)
@@ -445,7 +475,7 @@ test.describe('the vote on a budget and its result (spec 746 §B, §C, #769)', (
     await expect(voters.filter({ hasText: PEOPLE.kirill })).toHaveCount(0)
   })
 
-  test('EARS-1015/1018/1021/1027/1028: the whole way with the keyboard alone', async ({
+  test('EARS-1015/1018/1021/1027: the whole way with the keyboard alone', async ({
     browser,
     baseURL,
   }) => {
