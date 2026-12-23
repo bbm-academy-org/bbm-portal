@@ -409,7 +409,7 @@ test.describe('a new amount inside the vote, and a cancelled one (spec 746, #770
     await expect(page.locator('[data-cell][aria-label^="Без статьи:"]')).toHaveCount(1)
   })
 
-  test('scenario 12: EARS-1023/1035 — the period ends with an article open: closed, and what was in force stays', async ({
+  test('scenario 12: EARS-1035 — the period ends with an article open: closed, and what was in force stays', async ({
     browser,
     baseURL,
   }) => {
