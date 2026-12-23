@@ -8,6 +8,7 @@ import {
   boardOfRound,
   closed,
   itemOf,
+  moneyOf,
   roundOf,
   SETTINGS,
   voteOf,
@@ -122,8 +123,8 @@ describe('the money of a vote', () => {
   })
 
   it('EARS-1035: money an open vote left without an article has its place', () => {
-    const board = boardOfRound(roundOf([closed(CONTENT, 'accepted'), PLATFORM]))
-    show({ ...board, money: { ...board.money!, undistributed: '8000000' } })
+    const items = [closed(CONTENT, 'accepted'), PLATFORM]
+    show(boardOfRound(roundOf(items, { money: moneyOf(items, 8_000_000n) })))
     expect(text()).toMatch(/Не распределено80 000 ?₽/)
     // In the ribbon and in the treemap.
     expect(screen.getAllByRole('button', { name: /^Не распределено: 80\s000/ })).toHaveLength(2)
@@ -167,28 +168,32 @@ describe('the money of a vote', () => {
 
   it('EARS-1035: of undistributed money it is told how much the articles left out make', () => {
     const over = { state: 'partly_accepted', open: false } as const
-    const shown = (undistributed: string, ...items: ItemWire[]) => {
+    const shown = (free: bigint, ...others: ItemWire[]) => {
       cleanup()
-      const board = boardOfRound(roundOf([closed(CONTENT, 'accepted'), ...items], over))
-      show({ ...board, money: { ...board.money!, undistributed } })
+      const items = [closed(CONTENT, 'accepted'), ...others]
+      show(boardOfRound(roundOf(items, { ...over, money: moneyOf(items, free) })))
       return text()
     }
     const left = closed(PLATFORM, 'not_accepted')
-    expect(shown('28000000', left)).toMatch(
+    expect(shown(8_000_000n, left)).toMatch(
       /Не распределено280 000 ?₽Из них 200 000 ?₽ — несогласованные статьи/,
     )
-    expect(shown('24000000', left, closed(RESERVE, 'not_accepted'))).toMatch(
+    expect(shown(0n, left, closed(RESERVE, 'not_accepted'))).toMatch(
       /Не распределено240 000 ?₽Это суммы несогласованных статей/,
     )
-    expect(shown('8000000')).toMatch(/Не распределено80 000 ?₽Не относится ни к одной статье/)
+    expect(shown(8_000_000n)).toMatch(/Не распределено80 000 ?₽Не относится ни к одной статье/)
   })
 
-  it('EARS-1021: a cancelled vote with nothing in force keeps its answers and says what cannot be done yet', () => {
+  it('EARS-1021: a cancelled vote with nothing in force keeps its answers and says who can put it forward again', () => {
     const left = closed(CONTENT, 'not_accepted', { votes: [voteOf(1, 12, 'yes')] })
     show(boardOfRound(roundOf([left], CANCELLED), { memberId: 11 }))
     expect(text()).toContain('Голосование отменено')
     expect(text()).toContain('Ни одна статья не вступила в силу')
-    expect(text()).toContain('Открыть по этому бюджету новое голосование пока нельзя')
+    // EARS-1004: the author may, so nobody is told any more that it cannot be done.
+    expect(text()).toContain(
+      'Исправить бюджет и предложить его снова может его автор, Игорь Набросков.',
+    )
+    expect(text()).not.toContain('пока нельзя')
     expect(text()).toContain('Борис Образцов: согласен')
   })
 

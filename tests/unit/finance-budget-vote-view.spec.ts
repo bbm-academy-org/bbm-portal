@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  askedAgain,
   awaitedOf,
+  changeText,
   daysLeftText,
+  formerObjectionsOf,
+  freeOf,
   initialsOf,
   momentText,
   openRound,
+  ownTerm,
   replacedOf,
   rolesText,
   saidAfter,
@@ -17,10 +22,14 @@ import {
   unansweredBy,
   voterMarks,
   wishesOf,
+  type ItemWire,
+  type VoteWire,
 } from '@/app/(platform)/p/(workspace)/finance/budgets/vote-view'
 
 import {
+  closed,
   itemOf,
+  moneyOf,
   NO_RIGHTS,
   roundOf,
   SETTINGS,
@@ -199,6 +208,98 @@ describe('whose word it is (EARS-1027, 1029)', () => {
   it('EARS-1019: only the open articles count as not answered', () => {
     expect(unansweredBy(round, 11)).toBe(0)
     expect(unansweredBy(round, 12)).toBe(2)
+  })
+})
+
+describe('a new amount inside the vote (EARS-1014, 1020, 1022)', () => {
+  const before = (amount: string, ...votes: VoteWire[]): ItemWire['earlier'][number] => ({
+    lineId: 90,
+    version: 1,
+    amount,
+    putAt: '2027-01-01T09:00:00.000Z',
+    termEndsAt: '2027-01-12T21:00:00.000Z',
+    changeReason: null,
+    changedBy: null,
+    votes,
+  })
+
+  it('EARS-1014: the whole of the ribbon is the total: free money, and that of the articles left out once', () => {
+    const items = [
+      closed(itemOf(1, 'Монтаж', '100'), 'accepted'),
+      closed(itemOf(2, 'Эксперты', '250'), 'not_accepted'),
+      closed(itemOf(3, 'Свет', '0'), 'removed'),
+    ]
+    const round = roundOf(items, { money: moneyOf(items, 50n), open: false })
+    expect(freeOf(round)).toBe(50n)
+    expect(openRound(round, NO_RIGHTS).board.total).toBe(400n)
+    expect(round.money!.total).toBe('400')
+    expect(freeOf({ money: null })).toBe(0n)
+  })
+
+  it('EARS-1020: the last answer to a former amount is asked again, until there is a new one', () => {
+    const item = itemOf(1, 'Монтаж', '100', {
+      earlier: [
+        before('300', voteOf(1, 11, 'yes'), voteOf(2, 12, 'yes')),
+        before('200', voteOf(3, 11, 'yes', { current: false }), voteOf(4, 11, 'abstention')),
+      ],
+    })
+    expect(askedAgain(item, 11)?.id).toBe(4)
+    expect(askedAgain(item, 12)?.id).toBe(2)
+    expect(askedAgain(item, 13)).toBeNull()
+    expect(askedAgain({ ...item, votes: [voteOf(5, 11, 'yes')] }, 11)).toBeNull()
+    expect(askedAgain(closed(item, 'accepted'), 11)).toBeNull()
+  })
+
+  it('EARS-1022: a former objection is told apart, every other former answer is among the replaced', () => {
+    const item = itemOf(1, 'Монтаж', '100', {
+      earlier: [
+        before(
+          '200',
+          voteOf(1, 11, 'yes'),
+          voteOf(2, 12, 'objection', { comment: 'Дорого' }),
+          voteOf(3, 13, 'yes', { current: false }),
+        ),
+      ],
+      earlierObjections: [
+        {
+          voteId: 2,
+          memberId: 12,
+          name: 'Борис Образцов',
+          comment: 'Дорого',
+          votedAt: '2027-01-02T08:00:00.000Z',
+          replies: [],
+          amount: '200',
+        },
+      ],
+    })
+    const round = roundOf([item])
+    expect(formerObjectionsOf(round).map(({ objection }) => objection.voteId)).toEqual([2])
+    expect(replacedOf(round).map(({ vote, amount }) => [vote.id, amount])).toEqual([[1, '200']])
+    expect(threadsOf(round)).toEqual([])
+  })
+
+  it('EARS-1022: the change is told with its Moscow day, its author and its reason', () => {
+    const changed = {
+      putAt: '2027-01-04T21:30:00.000Z',
+      changeReason: 'Нашли дешевле',
+      changedBy: 'Игорь Набросков',
+      status: 'open' as const,
+    }
+    expect(changeText(changed)).toBe(
+      'Новая сумма с 5 января, Игорь Набросков. Причина: Нашли дешевле',
+    )
+    expect(changeText({ ...changed, status: 'removed' })).toBe(
+      'Снята с голосования 5 января, Игорь Набросков. Причина: Нашли дешевле',
+    )
+    expect(changeText({ ...changed, changeReason: null })).toBeNull()
+  })
+
+  it('EARS-1022: an article has a term of its own only where it differs from that of the vote', () => {
+    const vote = { deadlineOn: '2027-01-12' }
+    const until = (termEndsAt: string | null) => ownTerm({ status: 'open', termEndsAt }, vote)
+    expect(until('2027-01-12T21:00:00.000Z')).toBeNull()
+    expect(until('2027-01-15T21:00:00.000Z')).toBe('2027-01-15')
+    expect(until(null)).toBeNull()
   })
 })
 

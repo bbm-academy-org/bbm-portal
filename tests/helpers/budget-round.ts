@@ -107,11 +107,12 @@ const sum = (items: ItemWire[]) =>
 const having = (items: ItemWire[], status: ItemWire['status']) =>
   items.filter((item) => item.status === status)
 
-const moneyOf = (items: ItemWire[]): NonNullable<RoundWire['money']> => ({
-  total: sum(items),
+/** `free` is money of no article: what a lowered amount or a removed article gave back. */
+export const moneyOf = (items: ItemWire[], free = 0n): NonNullable<RoundWire['money']> => ({
+  total: (BigInt(sum(items)) + free).toString(),
   inForce: sum(having(items, 'accepted')),
   inVote: sum(having(items, 'open')),
-  undistributed: sum(having(items, 'not_accepted')),
+  undistributed: (BigInt(sum(having(items, 'not_accepted'))) + free).toString(),
   leftOut: sum(having(items, 'not_accepted')),
 })
 
@@ -166,7 +167,7 @@ export const boardOfRound = (
   const inForce = having(items, 'accepted')
   const state =
     inForce.length > 0
-      ? inForce.length === items.length
+      ? inForce.length === items.length - having(items, 'removed').length
         ? 'approved'
         : 'partly_approved'
       : round.open
@@ -186,7 +187,7 @@ export const boardOfRound = (
       limit: inForce.length === 0 ? null : sum(inForce),
       draft: null,
     },
-    money: moneyOf(items),
+    money: round.money,
     spending: {
       articles: [],
       withoutArticle: {
