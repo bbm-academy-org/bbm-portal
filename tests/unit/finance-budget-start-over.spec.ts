@@ -487,6 +487,27 @@ describe('the name and the period of a draft (EARS-1004)', () => {
     expect(amountOf('Платформа')).toMatch(/^200 000 ₽/)
   })
 
+  it('EARS-1011: an entry the board refused is told of too, for reloading drops it', async () => {
+    serveAt(() => draftOf(), {
+      '/7/details': () => ({ status: 409, text: 'Черновик изменили в другом окне (EARS-1011).' }),
+    })
+    show(draftOf(), PLACES)
+    const amount = screen.getByRole('textbox', { name: 'Сумма: Платформа' })
+    fireEvent.change(amount, { target: { value: '900 000' } })
+    fireEvent.keyDown(amount, { key: 'Enter' })
+    expect(text()).toContain('Отклонённый ввод не сохранён')
+    const { sheet, save } = await open()
+    save()
+    const load = await within(sheet).findByRole('button', {
+      name: 'Загрузить сохранённый черновик',
+    })
+    expect(plain(sheet.textContent)).toContain(
+      'Введённое в этой форме и несохранённые суммы черновика пропадут.',
+    )
+    fireEvent.click(load)
+    await waitFor(() => expect(text()).toContain('Всё сохранено'))
+  })
+
   it('EARS-1011: a refusal that reloading does not cure offers none', async () => {
     serveAt(() => draftOf(), {
       '/7/details': () => ({ status: 422, text: 'Последний день уже прошёл (EARS-1001).' }),

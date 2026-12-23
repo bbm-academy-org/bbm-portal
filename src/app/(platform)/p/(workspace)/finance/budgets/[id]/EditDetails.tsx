@@ -30,7 +30,7 @@ type EditDetailsProps = {
   /** The draft the author has on the screen: another one is not overwritten (EARS-1011). */
   version: string
   places: { projects: { id: number; name: string }[]; wholeId: number | null }
-  /** There are amounts on the board that are not saved: reloading drops them too. */
+  /** The board has amounts not saved, or an entry it refused: reloading drops them too. */
   unsaved: boolean
   /** The saved draft instead of the one on the screen; null when it did not come. */
   onReload: () => Promise<BudgetWire | null>

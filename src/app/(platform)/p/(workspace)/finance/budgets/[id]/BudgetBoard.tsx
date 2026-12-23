@@ -342,7 +342,7 @@ function DraftBoardScreen({
                   budget={budget}
                   version={version}
                   places={places}
-                  unsaved={dirty}
+                  unsaved={dirty || refusedEntry}
                   onReload={reload}
                   onSaved={async (next) => {
                     // Together, whether or not the board can be read again: old values under
