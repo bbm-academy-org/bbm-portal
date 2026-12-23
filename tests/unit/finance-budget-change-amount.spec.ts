@@ -695,17 +695,17 @@ describe('the money after a change (EARS-1014, 1022, 1035)', () => {
     )
   })
 
-  it('EARS-1014: a new amount is drawn at once, and the selection stays on its article', async () => {
-    it('EARS-1035: money of no article keeps the name of the figure where the two are one sum', () => {
-      const over = { open: false, state: 'accepted' } as const
-      expect(shown(boardOfRound(voting([closed(CONTENT, 'accepted')], 8_000_000n, over)))).toEqual([
-        'Контент: 420 000 ₽, Согласована',
-        'Не распределено: 80 000 ₽, 16 %',
-      ])
-      expect(text()).toMatch(/Не распределено80 000 ?₽Не относится ни к одной статье/)
-    })
+  it('EARS-1035: money of no article keeps the name of the figure where the two are one sum', () => {
+    const over = { open: false, state: 'accepted' } as const
+    expect(shown(boardOfRound(voting([closed(CONTENT, 'accepted')], 8_000_000n, over)))).toEqual([
+      'Контент: 420 000 ₽, Согласована',
+      'Не распределено: 80 000 ₽, 16 %',
+    ])
+    expect(text()).toMatch(/Не распределено80 000 ?₽Не относится ни к одной статье/)
+  })
 
-    serveAt(() => DONE, { [CHECK]: checked() })
+  serveAt(() => DONE, { [CHECK]: checked() })
+  it('EARS-1014: a new amount is drawn at once, and the selection stays on its article', async () => {
     const { container } = show(boardOfRound(VOTING, AUTHOR))
     // Not the article the new version would open on by itself.
     fireEvent.click(container.querySelector('[data-segment="2"]')!)
