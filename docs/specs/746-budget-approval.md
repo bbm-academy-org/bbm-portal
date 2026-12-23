@@ -673,7 +673,10 @@ is 12,000.
   «Не распределено», or the starting amount of its line if nothing is in force and a new
   initial proposal is begun (EARS-1004) (`agent-proposed`). The figures of the result show that
   money once, as «Не распределено», and say how much of it the articles left out make, so that
-  it and the money in force add up to the total. After a vote cancelled with nothing in force they
+  it and the money in force add up to the total. Where that sum holds both the money of articles
+  left out and money that belonged to no article, the ribbon and the treemap show the articles
+  left out as areas of their own and call the rest «Без статьи», and the figure names both parts,
+  so that two different sums never carry one name (`agent-proposed`). After a vote cancelled with nothing in force they
   show one sum instead, the last amounts of the articles that were on the vote as «Было на
   согласовании», the same sum that was «На голосовании» before, and name the total under it where
   money given up inside the vote makes it larger: all of it goes back to a new proposal
