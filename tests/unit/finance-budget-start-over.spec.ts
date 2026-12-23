@@ -168,6 +168,106 @@ describe('the draft of a budget that was voted on (EARS-1004, 1040)', () => {
     expect(line(lowered)).toMatch(/, 620 000 ₽, весь бюджет 700 000 ₽$/)
   })
 
+  describe('an amount changed inside the cancelled vote (EARS-1004, 1022)', () => {
+    const REPLY = {
+      id: 1,
+      author: { id: 5, name: 'Игорь Набросков' },
+      body: 'Цена рынка',
+      repliedAt: '2027-01-02T10:00:00.000Z',
+    }
+    const FORMER = voteOf(3, 13, 'objection', { comment: 'Дорого', replies: [REPLY] })
+    const change = {
+      amountBefore: '20000000',
+      putAt: '2027-01-03T09:00:00.000Z',
+      changeReason: 'Нашли дешевле',
+      changedBy: 'Игорь Набросков',
+      earlier: [
+        {
+          lineId: 90,
+          version: 1,
+          amount: '20000000',
+          putAt: PLATFORM.putAt,
+          termEndsAt: PLATFORM.termEndsAt!,
+          changeReason: null,
+          changedBy: null,
+          votes: [voteOf(4, 11, 'yes'), FORMER],
+        },
+      ],
+      earlierObjections: [
+        {
+          voteId: 3,
+          memberId: 13,
+          name: 'Вера Тестова',
+          comment: 'Дорого',
+          votedAt: FORMER.votedAt,
+          replies: [REPLY],
+          amount: '20000000',
+        },
+      ],
+    }
+    const LIFTED = voteOf(5, 12, 'objection', {
+      comment: 'Всё ещё много',
+      replies: [{ ...REPLY, id: 2, body: 'Меньше не выйдет' }],
+      lifting: { id: 6, liftedAt: '2027-01-03T12:00:00.000Z' },
+    })
+    const lowered = closed(PLATFORM, 'not_accepted', {
+      ...change,
+      amount: '12000000',
+      votes: [LIFTED],
+    })
+    const removed = closed(PLATFORM, 'removed', { ...change, amount: '0', termEndsAt: null })
+    const opened = (item: typeof PLATFORM, memberId = 11) => {
+      const round = { ...CANCELLED, items: [closed(CONTENT, 'not_accepted'), item] }
+      const draft = draftOf({ round })
+      show({ ...draft, rights: { ...draft.rights, memberId } })
+      const earlier = screen.getByRole('region', { name: 'Отменённые голосования' })
+      fireEvent.click(within(earlier).getByRole('button'))
+      return { earlier, says: () => plain(earlier.textContent) }
+    }
+
+    it('EARS-1022: the former amount, who changed it and why, and the former objection with its reply', () => {
+      const { earlier, says } = opened(lowered)
+      expect(says()).toMatch(/Платформа120 000 ₽ ?было 200 000 ₽/)
+      expect(says()).toContain('Новая сумма с 3 января, Игорь Набросков. Причина: Нашли дешевле')
+      const former = within(earlier).getByRole('region', { name: 'Возражения против прежних сумм' })
+      expect(plain(former.textContent)).toMatch(
+        /Платформа, прежняя сумма 200 000 ₽Вера Тестова.*Дорого.*Игорь Набросков, ответ автора.*Цена рынка/,
+      )
+    })
+
+    it('EARS-1022: the other former answers open on demand', () => {
+      const { earlier, says } = opened(lowered)
+      expect(says()).not.toContain('Анна Примерова, согласен, прежняя сумма')
+      fireEvent.click(within(earlier).getByRole('button', { name: 'Прежние ответы: 1' }))
+      expect(says()).toContain('Анна Примерова, согласен, прежняя сумма 200 000 ₽')
+    })
+
+    it('EARS-1027: an objection keeps its words, the reply and the lifting', () => {
+      expect(opened(lowered).says()).toMatch(
+        /Борис Образцов: возражение снято\. Всё ещё многоИгорь Набросков, ответ автора.*Меньше не выйдетБорис Образцов: возражение снято/,
+      )
+      cleanup()
+      expect(opened(lowered, 5).says()).toMatch(/Ваш ответ.*Меньше не выйдет/)
+    })
+
+    it('EARS-1022: an article taken out keeps its amount, the reason and what was said of it', () => {
+      const { says } = opened(removed)
+      expect(says()).toMatch(/Платформа ?снята с голосования ?было 200 000 ₽/)
+      expect(says()).toContain('Снята с голосования 3 января, Игорь Набросков. Причина: Нашли')
+      expect(says()).toMatch(/Возражения против прежних сумм.*Дорого/)
+    })
+
+    it('EARS-1022: the same stands under a new vote, apart from what is said in that one', () => {
+      const round = { ...CANCELLED, items: [lowered] }
+      show(boardOfRound(roundOf([PLATFORM], { id: 23 }), {}, { earlierRounds: [round] }))
+      const earlier = screen.getByRole('region', { name: 'Отменённые голосования' })
+      fireEvent.click(within(earlier).getByRole('button'))
+      expect(plain(earlier.textContent)).toMatch(/Возражения против прежних сумм.*Дорого/)
+      const now = screen.getByRole('region', { name: /^Возражения и ответы/ })
+      expect(plain(now.textContent)).not.toContain('Дорого')
+    })
+  })
+
   it('EARS-1004: a new vote shows the earlier ones too, the latest first', () => {
     const second = { ...CANCELLED, id: 22, openedAt: '2027-01-10T09:00:00.000Z' }
     const now = roundOf([CONTENT, PLATFORM], { id: 23, openedAt: '2027-01-20T09:00:00.000Z' })

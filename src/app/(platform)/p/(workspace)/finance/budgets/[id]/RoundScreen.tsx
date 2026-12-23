@@ -227,7 +227,7 @@ function RoundInfo() {
         over={over}
       />
       <HistoryPanel history={history} />
-      <EarlierVotes rounds={board.earlierRounds} />
+      <EarlierVotes rounds={board.earlierRounds} reader={board.rights.memberId} />
     </div>
   )
 }

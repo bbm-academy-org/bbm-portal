@@ -472,7 +472,7 @@ function DraftBoardScreen({
           {round !== null && (
             <div className="grid items-start gap-3 min-[90rem]:grid-cols-2">
               <HistoryPanel history={history} />
-              <EarlierVotes rounds={[...earlierRounds, round]} />
+              <EarlierVotes rounds={[...earlierRounds, round]} reader={rights.memberId} />
             </div>
           )}
         </PageBody>

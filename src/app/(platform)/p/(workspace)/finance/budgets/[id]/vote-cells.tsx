@@ -62,9 +62,9 @@ function CardLabel({ children }: { children: string }) {
   )
 }
 
-export function VoteArticleCell({ item }: Cell) {
-  const { spendingOf, money } = useBoard()
-  const line = lineOf(item)
+/** Why the amount changed, and who had held an objection against the former one (EARS-1022). */
+export function ChangeNotes({ item }: Cell) {
+  const { money } = useBoard()
   const change = changeText(item)
   const former = new Map<string, string[]>()
   for (const { amount, name } of item.earlierObjections) {
@@ -72,13 +72,25 @@ export function VoteArticleCell({ item }: Cell) {
   }
   return (
     <>
-      <ArticleCell line={line} />
-      {change !== null && <p className="pl-8 text-12 break-words text-ink-2">{change}</p>}
+      {change !== null && <p className="text-12 break-words text-ink-2">{change}</p>}
       {[...former].map(([amount, names]) => (
-        <p key={amount} className="mt-1 pl-8 text-12 break-words text-ink-3">
+        <p key={amount} className="mt-1 text-12 break-words text-ink-3">
           Против прежней суммы {money.text(BigInt(amount))}: {names.join(', ')}
         </p>
       ))}
+    </>
+  )
+}
+
+export function VoteArticleCell({ item }: Cell) {
+  const { spendingOf } = useBoard()
+  const line = lineOf(item)
+  return (
+    <>
+      <ArticleCell line={line} />
+      <div className="pl-8">
+        <ChangeNotes item={item} />
+      </div>
       {!isUnspent(spendingOf(line)) && (
         <div className="pl-8">
           <SpendingCell line={line} />
@@ -116,7 +128,7 @@ export function AmountCell({ item, project = false }: Cell & { project?: boolean
 }
 
 /** What was voted on before the author changed it: muted, beside the amount that counts. */
-function AmountBefore({ item: { amountBefore } }: Cell) {
+export function AmountBefore({ item: { amountBefore } }: Cell) {
   const { money } = useBoard()
   return amountBefore === null ? null : (
     <span className="block text-12 leading-5 whitespace-nowrap text-ink-3">
