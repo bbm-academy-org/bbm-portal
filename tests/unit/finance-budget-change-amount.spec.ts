@@ -710,6 +710,89 @@ describe('zero takes the article out (EARS-1022)', () => {
       await waitFor(() => expect(acts(sent)).toMatchObject([{ amount: '12000000' }]))
     })
 
+    /** A click that no pointer and no key began, as assistive tools send it. */
+    const clickAlone = async (button: HTMLElement) => {
+      fireEvent.click(button, { detail: 0 })
+      await act(async () => {})
+    }
+
+    it.each<[string, (button: HTMLElement) => void]>([
+      [
+        'a pointer dragged off it',
+        (button) => {
+          fireEvent.pointerDown(button)
+          fireEvent.pointerLeave(button, { buttons: 1 })
+          fireEvent.pointerUp(document.body)
+        },
+      ],
+      [
+        'a touch that became a scroll',
+        (button) => {
+          fireEvent.pointerDown(button)
+          fireEvent.pointerCancel(button)
+        },
+      ],
+      ['Tab', (button) => fireEvent.keyDown(button, { key: 'Tab' })],
+      [
+        'Space held while the focus went on',
+        (button) => {
+          button.focus()
+          fireEvent.keyDown(button, { key: ' ' })
+          button.blur()
+        },
+      ],
+    ])(
+      'EARS-1022: a press never finished (%s) does not swallow a later click',
+      async (_, unfinished) => {
+        const { sent, button, says, type } = await asked()
+        act(() => unfinished(button))
+        type('0')
+        await act(async () => {})
+        expect(says()).toContain(FOR_GOOD)
+        await clickAlone(button)
+        await waitFor(() => expect(acts(sent)).toMatchObject([{ amount: '0' }]))
+      },
+    )
+
+    it('EARS-1022: the stopped half of a double click does not swallow a later click', async () => {
+      const { sent, button, typing, press, type } = await asked()
+      typing('0')
+      await press()
+      await press(2)
+      expect(acts(sent)).toEqual([])
+      type('120 000')
+      await act(async () => {})
+      await clickAlone(button)
+      await waitFor(() => expect(acts(sent)).toMatchObject([{ amount: '12000000' }]))
+    })
+
+    it('EARS-1022: a press dragged off «Изменить сумму» and back is still a press on it', async () => {
+      const { sent, button, says, typing } = await asked()
+      typing('0')
+      fireEvent.pointerDown(button)
+      act(() => button.focus())
+      fireEvent.pointerLeave(button, { buttons: 1 })
+      fireEvent.pointerEnter(button, { buttons: 1 })
+      fireEvent.pointerUp(button)
+      fireEvent.click(button, { detail: 1 })
+      await act(async () => {})
+      expect(says()).toContain(FOR_GOOD)
+      expect(acts(sent)).toEqual([])
+    })
+
+    it('EARS-1022: a finger leaves the button before its click, which is still a press on «Изменить сумму»', async () => {
+      const { sent, button, says, typing } = await asked()
+      typing('0')
+      fireEvent.pointerDown(button, { pointerType: 'touch' })
+      act(() => button.focus())
+      fireEvent.pointerUp(button, { pointerType: 'touch' })
+      fireEvent.pointerLeave(button, { pointerType: 'touch' })
+      fireEvent.click(button, { detail: 1 })
+      await act(async () => {})
+      expect(says()).toContain(FOR_GOOD)
+      expect(acts(sent)).toEqual([])
+    })
+
     it('EARS-1022: Enter in the field only takes the zero, and the keyboard sends it from the button', async () => {
       const { sent, button, says, type } = await asked()
       type('0')

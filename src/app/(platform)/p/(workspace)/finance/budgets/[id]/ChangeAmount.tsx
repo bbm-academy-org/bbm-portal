@@ -148,11 +148,13 @@ function AmountForm({
   const refusalId = React.useId()
 
   const takesOut = shownAmount === 0n
-  /** What the button said when the press on it began, true for «Снять статью с голосования». */
-  const pressed = React.useRef<boolean | null>(null)
-  const pressBegins = () => {
-    pressed.current = takesOut
-  }
+  /**
+   * The press on the button that is under way, and what the button said when it began: `named` is
+   * true for «Снять статью с голосования». It may never come to a click.
+   */
+  const press = React.useRef<{ by: 'pointer' | 'key'; named: boolean } | null>(null)
+  /** What the click that sends the form was a press on. */
+  const clicked = React.useRef<boolean | null>(null)
   const offersZero = !takesOut && board.rights.takeOut.includes(lineId)
   const undistributed = facts === null ? freeOf(round) : BigInt(facts.undistributed)
   const most = facts === null ? now + undistributed : BigInt(facts.most)
@@ -210,8 +212,8 @@ function AmountForm({
       <form
         noValidate
         onSubmit={(event) => {
-          const named = pressed.current ?? takesOut
-          pressed.current = null
+          const named = clicked.current ?? takesOut
+          clicked.current = null
           void form.handleSubmit((values) => send(values, named))(event)
         }}
         className="flex min-h-0 flex-1 flex-col"
@@ -366,11 +368,28 @@ function AmountForm({
             type="submit"
             variant={takesOut ? 'destructive' : 'default'}
             disabled={busy}
-            onPointerDown={pressBegins}
-            onKeyDown={pressBegins}
+            onPointerDown={() => {
+              press.current = { by: 'pointer', named: takesOut }
+            }}
+            // Not on `pointerleave`: a finger leaves before its click, and a mouse may come back.
+            onPointerCancel={() => {
+              press.current = null
+            }}
+            onKeyDown={({ key }) => {
+              if (key === 'Enter' || key === ' ') press.current = { by: 'key', named: takesOut }
+            }}
+            onBlur={() => {
+              if (press.current?.by === 'key') press.current = null
+            }}
             onClick={(event) => {
+              const begun = press.current
+              press.current = null
               // The second half of a double click: its warning may have only just appeared.
-              if (takesOut && event.detail > 1) event.preventDefault()
+              if (takesOut && event.detail > 1) return event.preventDefault()
+              // A click of the keyboard or of an assistive tool counts no presses of a pointer,
+              // so one that was left unfinished is not its beginning.
+              const its = event.detail === 0 && begun?.by === 'pointer' ? null : begun
+              clicked.current = its?.named ?? takesOut
             }}
           >
             {takesOut
