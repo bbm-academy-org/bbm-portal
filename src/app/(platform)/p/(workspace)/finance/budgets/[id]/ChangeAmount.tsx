@@ -252,8 +252,8 @@ function AmountForm({
                 looking={seen === null && facts === null}
               />
             )}
-            {/* A refusal the act has met as well stands above already. */}
-            {seen?.ok === false && (seen.status === null || seen.message !== shownRefusal) && (
+            {/* Not while the act is under way: its refusal is the same one, and stands above. */}
+            {!busy && seen?.ok === false && (seen.status === null || seen.message !== refusal) && (
               <Alert variant="destructive">
                 <AlertDescription>
                   <p>{seen.message}</p>
