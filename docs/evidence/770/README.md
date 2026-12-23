@@ -38,5 +38,5 @@ them.
 destructive form at zero, the primary act after a cancelled vote, and the quiet link in a row, each state forced through CDP
 (`CSS.forcePseudoState`).
 
-Not captured: the waiting texts «Считаем новый срок…» and «Отправляем…», a check without an answer, and the refusal as a toast (unit
-tests cover them).
+Not captured: a check without an answer and the refusal as a toast, which unit tests cover, and the short waiting texts «Считаем новый
+срок…» and «Отправляем…», which nothing here shows.
