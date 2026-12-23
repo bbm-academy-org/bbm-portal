@@ -73,14 +73,14 @@ export function VoteArticleCell({ item }: Cell) {
   return (
     <>
       <ArticleCell line={line} />
-      {change !== null && <p className="pl-7 text-12 break-words text-ink-2">{change}</p>}
+      {change !== null && <p className="pl-8 text-12 break-words text-ink-2">{change}</p>}
       {[...former].map(([amount, names]) => (
-        <p key={amount} className="pl-7 text-12 break-words text-ink-3">
+        <p key={amount} className="mt-1 pl-8 text-12 break-words text-ink-3">
           Против прежней суммы {money.text(BigInt(amount))}: {names.join(', ')}
         </p>
       ))}
       {!isUnspent(spendingOf(line)) && (
-        <div className="pl-7">
+        <div className="pl-8">
           <SpendingCell line={line} />
         </div>
       )}
@@ -125,8 +125,12 @@ function AmountBefore({ item: { amountBefore } }: Cell) {
   )
 }
 
-/** Nobody votes on an article that was taken out. */
-const NO_VOTES = <span className="block py-1.5 text-ink-3 @max-[71.875rem]/votes:hidden">–</span>
+/** Nobody votes on an article that was taken out. A card leaves such a cell out (`VoteTable`). */
+const NO_VOTES = (
+  <span data-no-votes className="block py-1.5 text-ink-3">
+    –
+  </span>
+)
 
 export function InForceCell({ item }: Cell) {
   const { money } = useBoard()

@@ -126,6 +126,7 @@ const TABLE = cn(
   // or two abreast where a tablet has the room.
   '@max-[71.875rem]/votes:[&_tbody_td:nth-child(n+3)]:col-span-full',
   '@min-[42rem]/votes:@max-[71.875rem]/votes:[&_tbody_tr]:grid-cols-2! @min-[42rem]/votes:@max-[71.875rem]/votes:[&_tbody_td:nth-child(n+3)]:col-span-1!',
+  '@max-[71.875rem]/votes:[&_td:has([data-no-votes])]:hidden',
   '@max-[71.875rem]/votes:[&_tfoot_td:nth-child(3)]:col-span-full @max-[71.875rem]/votes:[&_tfoot_td:nth-child(3)]:empty:hidden @max-[71.875rem]/votes:[&_tfoot_td:nth-child(n+4)]:hidden',
 )
 

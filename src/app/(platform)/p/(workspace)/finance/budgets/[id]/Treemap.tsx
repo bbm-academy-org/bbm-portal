@@ -45,7 +45,8 @@ const FREE_NAME = cn(
 )
 const CELL_SHARE = cn(
   'hidden text-12 tabular-nums',
-  '[@container(min-width:60px)_and_(min-height:50px)]:block',
+  // The last of three lines: from the height that holds them all.
+  '[@container(min-width:60px)_and_(min-height:58px)]:block',
   '[@container(min-width:100px)_and_(min-height:20px)_and_(max-height:49.9px)]:block',
   // Under its number and before the name on its side: a name that does not fit leaves it alone.
   '[@container(min-width:50px)_and_(max-width:99.9px)_and_(min-height:84px)]:block',
