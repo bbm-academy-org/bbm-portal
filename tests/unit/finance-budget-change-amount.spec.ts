@@ -704,8 +704,8 @@ describe('the money after a change (EARS-1014, 1022, 1035)', () => {
     expect(text()).toMatch(/Не распределено80 000 ?₽Не относится ни к одной статье/)
   })
 
-  serveAt(() => DONE, { [CHECK]: checked() })
   it('EARS-1014: a new amount is drawn at once, and the selection stays on its article', async () => {
+    serveAt(() => DONE, { [CHECK]: checked() })
     const { container } = show(boardOfRound(VOTING, AUTHOR))
     // Not the article the new version would open on by itself.
     fireEvent.click(container.querySelector('[data-segment="2"]')!)
