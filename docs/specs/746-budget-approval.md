@@ -503,6 +503,9 @@ unnecessary. Not taken: share-weighted votes, tolerance thresholds, silence as c
      latest. So the author cannot shake off an objection by changing the amount a little: the
      objector gets at least as long to object again. IF fewer days are left in the period than the
      longer of the shortest term and the time to reconsider, THEN the change shall be refused.
+     The term of the vote itself is not moved (EARS-1017). The board names above the vote a term that
+     still runs for an open article, that of the vote first, and says so where it is the term of an
+     article with a new amount (`agent-proposed`).
   3. **Going back to an earlier amount** is a change like any other: no earlier answer comes
      back.
   4. **The money** moves only between this article and «Не распределено». An increase may take

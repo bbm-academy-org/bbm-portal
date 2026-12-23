@@ -98,6 +98,71 @@ describe('the money of a vote', () => {
     expect(button('Согласен со всем бюджетом')).toBeTruthy()
   })
 
+  describe('the term that still runs (EARS-1017, 1022)', () => {
+    /** An article voted on anew until the end of that day in January. */
+    const until = (item: ItemWire, day: number): ItemWire => ({
+      ...item,
+      termEndsAt: `2027-01-${day}T21:00:00.000Z`,
+    })
+    const term = (items: ItemWire[], day: number) => {
+      cleanup()
+      show(boardOfRound(roundOf(items), VOTER, { asOf: `2027-01-${day}T09:00:00.000Z` }))
+      return /(Срок (?:был )?до.*?)Вы ответили/.exec(text())![1]
+    }
+
+    it('EARS-1017: while that of the vote runs for some article, it is the one named', () => {
+      expect(term([CONTENT, until(PLATFORM, 15)], 10)).toBe('Срок до12 январяОсталось 2 дня')
+    })
+
+    it('EARS-1022: once it is over, the term of the article with a new amount is named', () => {
+      const one = [CONTENT, until(PLATFORM, 15)]
+      expect(term(one, 13)).toBe('Срок до15 январяПо статье с новой суммой, осталось 2 дня')
+      expect(term(one, 15)).toBe('Срок до15 январяПо статье с новой суммой, сегодня последний день')
+      expect(term([CONTENT, until(PLATFORM, 15), until(RESERVE, 15)], 14)).toBe(
+        'Срок до15 январяПо статьям с новой суммой, остался 1 день',
+      )
+      expect(term([CONTENT, until(RESERVE, 18), until(PLATFORM, 15)], 13)).toBe(
+        'Срок до15 январяБлижайший по статьям с новой суммой, осталось 2 дня',
+      )
+      expect(term([CONTENT, until(RESERVE, 18), until(PLATFORM, 15)], 16)).toBe(
+        'Срок до18 январяПо статье с новой суммой, осталось 2 дня',
+      )
+    })
+
+    it('EARS-1022: a term no open article has is not named, though it still runs', () => {
+      expect(term([closed(CONTENT, 'accepted'), until(PLATFORM, 15)], 10)).toBe(
+        'Срок до15 январяПо статье с новой суммой, осталось 5 дней',
+      )
+    })
+
+    it('EARS-1017: with every term over the vote goes on', () => {
+      expect(term([CONTENT, until(PLATFORM, 15)], 16)).toBe(
+        'Срок был до12 январяГолосование идёт дальше',
+      )
+      expect(term([until(PLATFORM, 15)], 16)).toBe(
+        'Срок был до15 январяПо статье с новой суммой, голосование идёт дальше',
+      )
+      expect(term([until(PLATFORM, 15), until(RESERVE, 18)], 20)).toBe(
+        'Срок был до18 январяПо статьям с новой суммой, голосование идёт дальше',
+      )
+    })
+
+    it('EARS-1022: the rules of the vote name the terms of the open articles beside its own', () => {
+      const own = (items: ItemWire[]) => {
+        cleanup()
+        show(boardOfRound(roundOf(items)))
+        const times = screen.getByRole('region', { name: 'Правила этого голосования' })
+        return /По стать.*?(?=Администратор)/.exec(plain(times.textContent))?.[0]
+      }
+      expect(own([CONTENT, PLATFORM])).toBeUndefined()
+      expect(own([CONTENT, until(PLATFORM, 15)])).toBe('По статьям с новой суммой до15 января')
+      expect(own([until(RESERVE, 18), until(PLATFORM, 15), until(CONTENT, 15)])).toBe(
+        'По статьям с новой суммой до15 января, 18 января',
+      )
+      expect(own([CONTENT, closed(until(PLATFORM, 15), 'accepted')])).toBeUndefined()
+    })
+  })
+
   it('EARS-1035: an article in force is told beside the money still voted on', () => {
     show(boardOfRound(roundOf([closed(CONTENT, 'accepted'), PLATFORM, RESERVE]), VOTER))
     expect(text()).toMatch(/Уже в силе420 000 ?₽Это лимит бюджета сейчас/)

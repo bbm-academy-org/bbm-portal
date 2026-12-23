@@ -17,6 +17,7 @@ import {
   changeText,
   currentVote,
   dayText,
+  daysLeftText,
   freeOf,
   isLifted,
   lineOf,
@@ -260,14 +261,18 @@ export function CountCell({ item: { yes, voters, needed, status } }: Cell) {
 
 export function StateCell({ item }: Cell) {
   const { word, tone } = standingOf(item)
-  const term = ownTerm(item, useRound().round)
+  const { board, round } = useRound()
+  const term = ownTerm(item, round)
   return (
     <div className="pt-1.5 pb-1">
       <KpiChip tone={TONE_CHIP[tone]}>{word}</KpiChip>
       <p className="mt-1 text-12 break-words text-ink-2">{refusalText(item.reason)}</p>
       {/* The reason of a majority names the end of the term itself. */}
       {term !== null && item.state !== 'majority' && (
-        <p className="mt-1 text-12 text-ink-2">Срок этой статьи — {dayText(term)}.</p>
+        <p className="mt-1 text-12 text-ink-2">
+          Срок этой статьи {daysLeftText(board.asOf, term) === null ? 'был до' : '—'}{' '}
+          {dayText(term)}.
+        </p>
       )}
     </div>
   )

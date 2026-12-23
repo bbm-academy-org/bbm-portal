@@ -6,9 +6,9 @@ import { plural } from '../../operations/operations-view'
 import {
   awaitedOf,
   dayText,
-  daysLeftText,
   onVote,
   onVoteNote,
+  termOf,
   turnsOf,
   unansweredBy,
   type ItemWire,
@@ -109,7 +109,7 @@ function RunningFigures(): React.ReactNode {
   const answered = count - unansweredBy(round, board.rights.memberId)
   const inForce = BigInt(board.money?.inForce ?? '0')
   const undistributed = BigInt(board.money?.undistributed ?? '0')
-  const daysLeft = daysLeftText(board.asOf, round.deadlineOn)
+  const term = termOf(round, board.asOf)
   return (
     <>
       {inForce > 0n && (
@@ -136,9 +136,9 @@ function RunningFigures(): React.ReactNode {
       )}
       <Figure
         words
-        label={daysLeft === null ? 'Срок был до' : 'Срок до'}
-        text={dayText(round.deadlineOn)}
-        note={daysLeft ?? 'Голосование идёт дальше'}
+        label={term.runs ? 'Срок до' : 'Срок был до'}
+        text={dayText(term.day)}
+        note={<span className="block max-w-56">{term.note}</span>}
       />
       <AwaitedFigures />
       {board.rights.vote && (

@@ -415,6 +415,45 @@ export function daysLeftText(asOf: string, deadlineOn: string): string | null {
     : `${plural(days, 'Остался', 'Осталось', 'Осталось')} ${daysText(days)}`
 }
 
+/** The days the open articles with a new amount have as their own terms, each once, in order. */
+const ownTermDays = (round: Pick<RoundWire, 'items' | 'deadlineOn'>): string[] =>
+  [...new Set(round.items.flatMap((item) => ownTerm(item, round) ?? []))].sort()
+
+/**
+ * The term to name above the vote: the one that still runs for an article people answer now.
+ * That of the vote comes first; it is not moved (EARS-1017), so the term of an article with a
+ * new amount (EARS-1022) is said to be that article's.
+ */
+export function termOf(
+  round: Pick<RoundWire, 'items' | 'deadlineOn'>,
+  asOf: string,
+): { runs: boolean; day: string; note: string } {
+  const { deadlineOn } = round
+  const own = ownTermDays(round)
+  const ofVote = openItems(round).some((item) => ownTerm(item, round) === null)
+  const left = daysLeftText(asOf, deadlineOn)
+  if (own.length === 0 || (ofVote && left !== null)) {
+    return { runs: left !== null, day: deadlineOn, note: left ?? 'Голосование идёт дальше' }
+  }
+  const whose = (days: readonly string[]) => {
+    const { length } = round.items.filter((item) => days.includes(ownTerm(item, round) ?? ''))
+    return length === 1 ? 'статье' : 'статьям'
+  }
+  const running = own.filter((day) => daysLeftText(asOf, day) !== null)
+  const [day] = running
+  if (day !== undefined) {
+    const words = running.length === 1 ? 'По' : 'Ближайший по'
+    const rest = daysLeftText(asOf, day)!.toLowerCase()
+    return { runs: true, day, note: `${words} ${whose(running)} с новой суммой, ${rest}` }
+  }
+  if (ofVote) return { runs: false, day: deadlineOn, note: 'Голосование идёт дальше' }
+  return {
+    runs: false,
+    day: own.at(-1)!,
+    note: `По ${whose(own)} с новой суммой, голосование идёт дальше`,
+  }
+}
+
 // ── who votes, and the times of the proposal ─────────────────────────────────
 
 /** «инвестор, соавтор»; for BBM as a whole a role is told with its project. */
@@ -439,22 +478,24 @@ const SETTINGS: Record<SettingName, { label: string; text: (value: number) => st
 export type SettingLine = { name: SettingName; label: string; value: string; today: string | null }
 
 /** The days of this very vote: they come before the settings it keeps. */
-export function ownDays(
-  { openedAt, deadlineOn, usualTermEndsAt, endsOn, open, overAt }: RoundWire,
-  asOf: string,
-) {
+export function ownDays(round: RoundWire, asOf: string) {
+  const { openedAt, deadlineOn, usualTermEndsAt, endsOn, open, overAt } = round
   const termEnd = moscowDayEnd(deadlineOn).getTime()
   const wentOn = open
     ? Date.parse(asOf) >= termEnd
     : overAt !== null && Date.parse(overAt) > termEnd
   // With the budget's last day the vote is over (EARS-1023), so from then on nobody cancels it.
   const cancellable = open && Date.parse(usualTermEndsAt) < moscowDayEnd(endsOn).getTime()
+  const own = ownTermDays(round)
   return [
     { label: 'Первый день голосования', value: dayText(moscow(openedAt).slice(0, 10)) },
     {
       label: 'Срок голосования до',
       value: `${dayText(deadlineOn)}${wentOn ? `, голосование ${open ? 'идёт' : 'шло'} и после срока` : ''}`,
     },
+    ...(own.length > 0
+      ? [{ label: 'По статьям с новой суммой до', value: own.map(dayText).join(', ') }]
+      : []),
     ...(cancellable
       ? [
           {
