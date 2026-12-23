@@ -909,6 +909,44 @@ describe('an answer given to the amount of an old page (EARS-1020)', () => {
     })
   })
 
+  it('EARS-1020: the sheet of exceptions says that an amount changed since its answer was prepared', async () => {
+    const CHANGED =
+      /сумма изменилась\. Ответ запишется к новой сумме, 120 000 ₽, когда вы нажмёте «Отправить ответы»/
+    show(boardOfRound(VOTING, VOTER))
+    const exceptions = async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Согласен, кроме…' }))
+      return screen.findByRole('dialog')
+    }
+    const choose = async (sheet: HTMLElement, name: string) => {
+      const list = within(sheet).getByRole('combobox', { name: /Платформа/ })
+      fireEvent.keyDown(list, { key: 'Enter' })
+      fireEvent.click(await screen.findByRole('option', { name }))
+    }
+    const first = await exceptions()
+    await choose(first, 'Возражаю')
+    fireEvent.change(within(first).getByRole('textbox'), { target: { value: 'Нет расчёта' } })
+    expect(plain(first.textContent)).not.toMatch(/сумма изменилась/)
+    fireEvent.click(within(first).getByRole('button', { name: 'Отмена' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    // Another act of the same person brings the new amount.
+    serve(MOVED, GOES_ON)
+    fireEvent.click(within(row('Контент')).getByRole('button', { name: /^Воздерж/ }))
+    await waitFor(() => expect(plain(row('Платформа').textContent)).toContain('было 200 000 ₽'))
+
+    const sheet = await exceptions()
+    expect(within(sheet).getByRole<HTMLTextAreaElement>('textbox').value).toBe('Нет расчёта')
+    expect(plain(sheet.textContent).match(/сумма изменилась/g)).toHaveLength(1)
+    expect(plain(sheet.textContent)).toMatch(CHANGED)
+    const list = within(sheet).getByRole('combobox', { name: /Платформа/ })
+    const about = list.getAttribute('aria-describedby')!.split(' ')
+    expect(about.map((id) => plain(document.getElementById(id)?.textContent)).join()).toMatch(
+      CHANGED,
+    )
+    // An answer chosen with the new amount in view is an answer to it.
+    await choose(sheet, 'Воздерживаюсь')
+    expect(plain(sheet.textContent)).not.toMatch(/сумма изменилась/)
+  })
+
   it('EARS-1020: a reply to an objection that left the threads meanwhile is refused in view', async () => {
     serve(boardOfRound(AFTER, NEW_RIGHTS), {
       status: 422,

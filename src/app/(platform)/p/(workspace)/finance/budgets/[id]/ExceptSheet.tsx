@@ -7,7 +7,15 @@ import { z } from 'zod'
 
 import { Alert, AlertDescription } from '@/ui/alert'
 import { Button } from '@/ui/button'
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/ui/form'
+import {
+  Form,
+  FormControl,
+  FormDescription,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from '@/ui/form'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/select'
 import { SheetClose } from '@/ui/sheet'
 import { Textarea } from '@/ui/textarea'
@@ -50,6 +58,8 @@ const schema = z.object({
     z
       .object({
         line: z.union([z.number(), z.literal('reserve')]),
+        /** The amount the answer was chosen for: a new one is another line. */
+        lineId: z.number(),
         answer: z.enum(['yes', 'yes_with_wish', 'objection', 'abstention']),
         comment: z.string().trim(),
       })
@@ -119,14 +129,14 @@ function ExceptForm({
     // It begins with the answers given so far: a yes in their place would go unseen.
     defaultValues: {
       answers: items.map((item) => {
-        const line = lineOf(item)
-        const chosen = kept?.answers.find((one) => one.line === line)
+        const about = { line: lineOf(item), lineId: item.lineId }
+        const chosen = kept?.answers.find((one) => one.line === about.line)
         if (chosen !== undefined) return chosen
         const mine = currentVote(item, board.rights.memberId)
-        if (mine === null) return { line, answer: 'yes', comment: '' }
+        if (mine === null) return { ...about, answer: 'yes', comment: '' }
         return isLifted(mine)
-          ? { line, answer: 'abstention', comment: '' }
-          : { line, answer: mine.answer, comment: mine.comment ?? '' }
+          ? { ...about, answer: 'abstention', comment: '' }
+          : { ...about, answer: mine.answer, comment: mine.comment ?? '' }
       }),
     },
   })
@@ -175,7 +185,10 @@ function ExceptForm({
               item={item}
               index={index}
               control={form.control}
-              onPick={keep}
+              onPick={() => {
+                form.setValue(`answers.${index}.lineId`, item.lineId)
+                keep()
+              }}
             />
           ))}
         </FinanceSheetBody>
@@ -212,6 +225,7 @@ function ExceptRow({
 }) {
   const { money } = useBoard()
   const answer = useWatch({ control, name: `answers.${index}.answer` })
+  const lineId = useWatch({ control, name: `answers.${index}.lineId` })
   return (
     <div className="flex flex-col gap-2 py-3">
       <FormField
@@ -245,6 +259,12 @@ function ExceptRow({
                 ))}
               </SelectContent>
             </Select>
+            {lineId !== item.lineId && (
+              <FormDescription className="basis-full text-12 text-ink-2">
+                Пока вы выбирали ответ, сумма изменилась. Ответ запишется к новой сумме,{' '}
+                {money.text(BigInt(item.amount))}, когда вы нажмёте «Отправить ответы».
+              </FormDescription>
+            )}
           </FormItem>
         )}
       />
