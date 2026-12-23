@@ -8,8 +8,8 @@ import type { BudgetBoardBody } from '../../api/budgets/budget-contract'
 import { PageBody } from '../../PageHead'
 import { cancelledWord, refusalText } from '../board-view'
 import {
+  answeredIn,
   lineOf,
-  currentVote,
   openRound,
   freeName,
   ownDays,
@@ -205,16 +205,13 @@ function RoundInfo() {
   const { board, round } = useRound()
   const { settings, earlierSettings, history } = board
   const over = !round.open
-  const answered = round.voters
-    .map(({ memberId }) => memberId)
-    .filter((id) => round.items.some((item) => currentVote(item, id) !== null))
   return (
     <div className="grid min-w-0 items-start gap-3 md:grid-cols-2 min-[90rem]:grid-cols-3">
       <VotersPanel
         voters={round.voters}
         ofOneProject={!round.project.isFund}
         sub="список закреплён при открытии"
-        answered={over ? new Set(answered) : null}
+        answered={over ? answeredIn(round) : null}
       >
         <p>
           Чтобы статья прошла, нужно {over && 'было '}

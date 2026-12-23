@@ -8,6 +8,7 @@ import {
   initialsOf,
   momentText,
   rolesText,
+  type answeredIn,
   type ownDays,
   type SettingLine,
   type VoterWire,
@@ -23,8 +24,8 @@ export function VotersPanel({
 }: {
   voters: readonly VoterWire[]
   ofOneProject: boolean
-  /** Once votes are closed: whoever gave an answer. Only they «voted». */
-  answered?: ReadonlySet<number> | null
+  /** Once votes are closed: whoever gave an answer, and to what. Only they «voted». */
+  answered?: ReturnType<typeof answeredIn> | null
   sub: string
   children?: React.ReactNode
 }) {
@@ -58,6 +59,7 @@ export function VotersPanel({
                 <span className="block text-12 break-words text-ink-3">
                   {rolesText(roles, ofOneProject)}
                   {answered?.has(memberId) === false && ', нет ответа'}
+                  {answered?.get(memberId) === 'former' && ', ответ только на прежнюю сумму'}
                 </span>
               </span>
             </li>

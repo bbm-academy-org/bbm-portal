@@ -316,6 +316,18 @@ export function askedAgain(item: ItemWire, memberId: number | null): VoteWire | 
   return null
 }
 
+/**
+ * Whoever answered in the vote at all: `now` where an answer to an amount of today counted, else
+ * `former`, for answers given only to amounts changed since (EARS-1022).
+ */
+export function answeredIn({ items }: Pick<RoundWire, 'items'>): Map<number, 'now' | 'former'> {
+  const answered = new Map<number, 'now' | 'former'>()
+  for (const { memberId } of items.flatMap(({ earlier }) => earlier.flatMap(({ votes }) => votes)))
+    answered.set(memberId, 'former')
+  for (const { memberId } of items.flatMap(({ votes }) => votes)) answered.set(memberId, 'now')
+  return answered
+}
+
 export const wishesOf = ({ items }: RoundWire) =>
   items.flatMap((item) =>
     withWords(

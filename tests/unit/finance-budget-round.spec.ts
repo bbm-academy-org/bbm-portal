@@ -565,6 +565,32 @@ describe('what stands beside the vote', () => {
     expect(plain(voters.textContent)).toContain('Чтобы статья прошла, нужно было 2 из 3')
   })
 
+  it('EARS-1022/1041: whoever answered only a former amount did vote, and that is said', () => {
+    const earlier = (...votes: ItemWire['votes']): ItemWire['earlier'] => [
+      {
+        lineId: 90,
+        version: 1,
+        amount: '30000000',
+        putAt: PLATFORM.putAt,
+        termEndsAt: PLATFORM.termEndsAt!,
+        changeReason: null,
+        changedBy: null,
+        votes,
+      },
+    ]
+    const changed = {
+      ...PLATFORM,
+      earlier: earlier(voteOf(1, 11, 'yes'), voteOf(2, 12, 'yes')),
+      votes: [voteOf(3, 11, 'yes')],
+    }
+    show(boardOfRound(roundOf([closed(changed, 'accepted')], { state: 'accepted', open: false })))
+    const voters = screen.getByRole('region', { name: /^Кто голосовал: 2 из 3/ })
+    const said = plain(voters.textContent)
+    expect(said).toContain('Борис Образцовинвестор, ответ только на прежнюю сумму')
+    expect(said).toContain('Вера Тестоваавтор, нет ответа')
+    expect(said).not.toMatch(/соавтор, /)
+  })
+
   it('EARS-1031: the history is told from its end, and what passed by time names nobody', () => {
     const at = '2027-01-02T09:00:00.000Z'
     const passed = { kind: 'passed', at, version: 1 } as const
