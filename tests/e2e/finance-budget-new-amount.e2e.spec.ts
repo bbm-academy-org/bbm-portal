@@ -319,6 +319,7 @@ test.describe('a new amount inside the vote, and a cancelled one (spec 746, #770
   }) => {
     const budget = await voteOn({ lines: { content: 100_000, experts: 50_000, editing: 30_000 } })
     await budget.says('anna', { experts: objects('Дорого') })
+    await budget.changes('experts', 40_000, 'Один эксперт согласен на меньшее')
     const page = await as(browser, baseURL, 'igor', budget.id)
     // one article is taken out on the way: its money is nobody's in the new draft too
     const { sheet, amount, reason } = await changing(page, 'editing')
@@ -335,18 +336,22 @@ test.describe('a new amount inside the vote, and a cancelled one (spec 746, #770
       page.locator('main'),
       'Голосование отменено, ни одна статья не вступила в силу',
     )
-    await expectSays(region(page, 'Что было на голосовании'), 'Ничего не вступило в силу')
+    const over = region(page, 'Что было на голосовании')
+    await expectSays(over, 'Ничего не вступило в силу')
+    // 100 000 + 40 000: what was on the vote, not the whole budget it was a part of
+    await expectSays(over, 'Было на согласовании 140 000₽ Статей: 2, весь бюджет 180 000 ₽')
     await button(page, 'Исправить и предложить снова').click()
     await expectTold(page, 'Черновик открыт')
 
     // the previous lines and amounts, all of them to be changed
     const sum = (key: Article) => page.getByRole('textbox', { name: `Сумма: ${article(key)}` })
     await expect(sum('content')).toHaveValue(/^100\s000$/)
-    await expect(sum('experts')).toHaveValue(/^50\s000$/)
+    await expect(sum('experts')).toHaveValue(/^40\s000$/)
     await expect(page.getByRole('textbox', { name: 'Общая сумма' })).toHaveValue(/^180\s000$/)
-    await expectSays(page.locator('main'), 'Не распределено 30 000')
+    await expectSays(page.locator('main'), 'Не распределено 40 000')
     const earlier = region(page, 'Отменённые голосования')
     await expect(earlier.getByRole('button')).toHaveCount(1)
+    await expectSays(earlier, ', 140 000 ₽, весь бюджет 180 000 ₽')
 
     await button(page, 'Название и период').click()
     const details = page.getByRole('dialog', { name: 'Название и период' })
@@ -381,7 +386,12 @@ test.describe('a new amount inside the vote, and a cancelled one (spec 746, #770
     // the first vote is still in the history, as it was voted
     await earlier.getByRole('button').click()
     await expectSays(earlier, `${article('content')} 100 000 ₽ ${PEOPLE.anna}: согласен`)
-    await expectSays(earlier, `${PEOPLE.anna}: возражает. Дорого`)
+    // the last amount with the former one, why it changed, and what was held against the former
+    await expectSays(earlier, `${article('experts')} 40 000 ₽ было 50 000 ₽ Новая сумма с`)
+    await expectSays(earlier, 'Причина: Один эксперт согласен на меньшее')
+    const former = earlier.getByRole('region', { name: 'Возражения против прежних сумм' })
+    await expectSays(former, `${article('experts')}, прежняя сумма 50 000 ₽ ${PEOPLE.anna}`)
+    await expectSays(former, 'Дорого')
     await expectSays(earlier, `${article('editing')} снята с голосования`)
 
     await cancel(page)
