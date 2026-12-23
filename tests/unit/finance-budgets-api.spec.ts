@@ -26,6 +26,10 @@ const lib = vi.hoisted(() => ({
   liftObjection: vi.fn(),
   checkObjectionLift: vi.fn(),
   checkObjectionReply: vi.fn(),
+  changeOpenAmount: vi.fn(),
+  checkOpenAmount: vi.fn(),
+  startBudgetOver: vi.fn(),
+  changeBudgetDetails: vi.fn(),
 }))
 vi.mock('@/auth', () => ({ auth: async () => state.session }))
 vi.mock('@/lib/finance', async (original) => ({
@@ -34,6 +38,8 @@ vi.mock('@/lib/finance', async (original) => ({
 }))
 
 import * as author from '@/app/(platform)/p/(workspace)/finance/api/budgets/[id]/author/route'
+import * as details from '@/app/(platform)/p/(workspace)/finance/api/budgets/[id]/details/route'
+import * as startOver from '@/app/(platform)/p/(workspace)/finance/api/budgets/[id]/draft/route'
 import * as opening from '@/app/(platform)/p/(workspace)/finance/api/budgets/[id]/round/route'
 import * as one from '@/app/(platform)/p/(workspace)/finance/api/budgets/[id]/route'
 import * as lifting from '@/app/(platform)/p/(workspace)/finance/api/budgets/objections/[voteId]/lift/route'
@@ -41,6 +47,8 @@ import * as liftCheck from '@/app/(platform)/p/(workspace)/finance/api/budgets/o
 import * as replyCheck from '@/app/(platform)/p/(workspace)/finance/api/budgets/objections/[voteId]/replies/check/route'
 import * as replies from '@/app/(platform)/p/(workspace)/finance/api/budgets/objections/[voteId]/replies/route'
 import * as many from '@/app/(platform)/p/(workspace)/finance/api/budgets/route'
+import * as amounts from '@/app/(platform)/p/(workspace)/finance/api/budgets/rounds/[roundId]/amounts/route'
+import * as amountCheck from '@/app/(platform)/p/(workspace)/finance/api/budgets/rounds/[roundId]/amounts/check/route'
 import * as check from '@/app/(platform)/p/(workspace)/finance/api/budgets/rounds/[roundId]/votes/check/route'
 import * as votes from '@/app/(platform)/p/(workspace)/finance/api/budgets/rounds/[roundId]/votes/route'
 import * as withdrawal from '@/app/(platform)/p/(workspace)/finance/api/budgets/rounds/[roundId]/withdraw/route'
@@ -96,6 +104,10 @@ const ADDRESSES: [string, () => Promise<Response>, ReturnType<typeof vi.fn>][] =
   ['reply', () => replies.POST(send('POST', {}), objection('9')), lib.replyToObjection],
   ['lift', () => lifting.POST(send('POST'), objection('9')), lib.liftObjection],
   ['lift check', () => liftCheck.POST(send('POST'), objection('9')), lib.checkObjectionLift],
+  ['details', () => details.PUT(send('PUT', {}), at('7')), lib.changeBudgetDetails],
+  ['start over', () => startOver.POST(send('POST'), at('7')), lib.startBudgetOver],
+  ['amount', () => amounts.POST(send('POST', {}), round('5')), lib.changeOpenAmount],
+  ['amount check', () => amountCheck.POST(send('POST', {}), round('5')), lib.checkOpenAmount],
   ['reply check', () => replyCheck.POST(send('POST'), objection('9')), lib.checkObjectionReply],
 ]
 
@@ -179,6 +191,29 @@ describe('a draft over the wire (spec 746 §A)', () => {
     expect(lib.deleteBudgetDraft).toHaveBeenCalledWith(actor, 7)
   })
 
+  it('EARS-1004: starting over and correcting the period answer with the budget as it is then', async () => {
+    lib.startBudgetOver.mockResolvedValue(budget)
+    const started = await startOver.POST(send('POST'), at('7'))
+    expect([started.status, await started.json()]).toEqual([201, { budget: wire }])
+    expect(lib.startBudgetOver).toHaveBeenCalledWith(actor, 7)
+
+    const asked = { version: '17', endsOn: '2027-06-30' }
+    lib.changeBudgetDetails.mockResolvedValue(budget)
+    const changed = await details.PUT(send('PUT', asked), at('7'))
+    expect([changed.status, await changed.json()]).toEqual([200, { budget: wire }])
+    expect(lib.changeBudgetDetails).toHaveBeenCalledWith(actor, 7, asked)
+  })
+
+  it('EARS-1022: the question before a new amount answers with exact amounts', async () => {
+    lib.checkOpenAmount.mockResolvedValue({ free: 2n ** 60n, obstacles: [] })
+    const asked = await amountCheck.POST(send('POST', { lineId: 1 }), round('5'))
+    expect([asked.status, await asked.json()]).toEqual([
+      200,
+      { free: '1152921504606846976', obstacles: [] },
+    ])
+    expect(lib.checkOpenAmount).toHaveBeenCalledWith(actor, 5, { lineId: 1 })
+  })
+
   it('EARS-1011: a stale save is a conflict of its own, apart from every other refusal', async () => {
     lib.saveBudgetDraft.mockRejectedValue(new FinanceStaleDraftRefusal('Загрузите заново.'))
     const stale = await one.PUT(send('PUT', {}), at('7'))
@@ -243,6 +278,13 @@ describe('a vote over the wire (spec 746 §B, #769)', () => {
       () => lifting.POST(send('POST', { passAccepted: [1] }), objection('9')),
       [9, { passAccepted: [1] }],
       200,
+    ],
+    [
+      'EARS-1022',
+      lib.changeOpenAmount,
+      () => amounts.POST(send('POST', { lineId: 1, amount: '90', reason: 'дешевле' }), round('5')),
+      [5, { lineId: 1, amount: '90', reason: 'дешевле' }],
+      201,
     ],
   ])('%s: an act answers with the round as it stands after it', async (_id, fn, call, args, ok) => {
     fn.mockResolvedValue(view)

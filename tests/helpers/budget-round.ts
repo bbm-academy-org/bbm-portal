@@ -66,6 +66,8 @@ export const itemOf = (
   version: 1,
   putAt: '2027-01-01T09:00:00.000Z',
   changeReason: null,
+  changedBy: null,
+  amountBefore: null,
   termEndsAt: '2027-01-12T21:00:00.000Z',
   status: 'open',
   closedAt: null,
@@ -80,6 +82,8 @@ export const itemOf = (
   state: 'no_majority',
   reason: 'Не хватает голосов: 2.',
   votes: [],
+  earlier: [],
+  earlierObjections: [],
   ...rest,
 })
 
@@ -95,6 +99,20 @@ export const closed = (
   closedAt: '2027-01-04T09:00:00.000Z',
   passedBy: status === 'accepted' ? { cause: 'time', ended: 'term' } : null,
   ...rest,
+})
+
+const sum = (items: ItemWire[]) =>
+  items.reduce((total, { amount }) => total + BigInt(amount), 0n).toString()
+
+const having = (items: ItemWire[], status: ItemWire['status']) =>
+  items.filter((item) => item.status === status)
+
+const moneyOf = (items: ItemWire[]): NonNullable<RoundWire['money']> => ({
+  total: sum(items),
+  inForce: sum(having(items, 'accepted')),
+  inVote: sum(having(items, 'open')),
+  undistributed: sum(having(items, 'not_accepted')),
+  leftOut: sum(having(items, 'not_accepted')),
 })
 
 export const roundOf = (items: ItemWire[], rest: Partial<RoundWire> = {}): RoundWire => ({
@@ -118,6 +136,7 @@ export const roundOf = (items: ItemWire[], rest: Partial<RoundWire> = {}): Round
   settings: SETTINGS,
   voters: VOTERS,
   needed: 2,
+  money: moneyOf(items),
   items,
   ...rest,
 })
@@ -131,11 +150,11 @@ export const NO_RIGHTS: BudgetBoardBody['rights'] = {
   reply: [],
   lift: [],
   withdraw: false,
+  changeAmount: [],
+  takeOut: [],
+  startOver: false,
   appointAuthor: false,
 }
-
-const sum = (items: ItemWire[]) =>
-  items.reduce((total, { amount }) => total + BigInt(amount), 0n).toString()
 
 /** The whole read of a budget whose latest vote is `round`; the money follows from its articles. */
 export const boardOfRound = (
@@ -144,9 +163,7 @@ export const boardOfRound = (
   rest: Partial<BudgetBoardBody> = {},
 ): BudgetBoardBody => {
   const { items } = round
-  const having = (status: ItemWire['status']) => items.filter((item) => item.status === status)
-  const inForce = having('accepted')
-  const inVote = having('open')
+  const inForce = having(items, 'accepted')
   const state =
     inForce.length > 0
       ? inForce.length === items.length
@@ -169,12 +186,7 @@ export const boardOfRound = (
       limit: inForce.length === 0 ? null : sum(inForce),
       draft: null,
     },
-    money: {
-      total: sum(items),
-      inForce: sum(inForce),
-      inVote: sum(inVote),
-      undistributed: sum(having('not_accepted')),
-    },
+    money: moneyOf(items),
     spending: {
       articles: [],
       withoutArticle: {
@@ -187,6 +199,7 @@ export const boardOfRound = (
     earlierSettings: [],
     preview: null,
     round,
+    earlierRounds: [],
     history: [],
     rights: { ...NO_RIGHTS, ...rights },
     ...rest,

@@ -347,7 +347,74 @@ describe('what is in force (spec 746 EARS-1035)', () => {
       inForce: limit ?? 0n,
       inVote,
       undistributed,
+      leftOut: 0n,
     })
+  })
+
+  it('EARS-1022: the lowered article is voted on anew: old answers are gone, and 80,000 stays undistributed', () => {
+    const platform = (now: Date) =>
+      evaluateBudget(wholeBudget(), now).proposals[0].items.find(({ key }) => key === 'platform')
+    expect(platform(at(PLATFORM_LOWERED, -MS))).toMatchObject({ yes: 3, objections: 2, silent: 2 })
+    expect(platform(PLATFORM_LOWERED)).toMatchObject({
+      version: 2,
+      amount: 120_000n,
+      yes: 0,
+      objections: 0,
+      silent: 7,
+      termEndsAt: PLATFORM_PASSES,
+    })
+    expect(platform(at(PLATFORM_PASSES, -MS))).toMatchObject({ status: 'open', yes: 5, silent: 2 })
+    expect(platform(PLATFORM_PASSES)).toMatchObject({ status: 'accepted', passedBy: BY_TERM })
+    expect(evaluateBudget(wholeBudget(), PLATFORM_PASSES)).toMatchObject({
+      state: 'approved',
+      limit: 1_120_000n,
+      money: { total: 1_200_000n, undistributed: 80_000n, leftOut: 0n },
+    })
+  })
+
+  it('EARS-1021: cancelled at 1,000,000: the 200,000 of the open article is «Не распределено»', () => {
+    const facts = wholeBudget({ round: { withdrawnAt: day(8, '18:00') } })
+    const after = evaluateBudget(facts, LATER)
+    expect(after).toMatchObject({ state: 'partly_approved', limit: 1_000_000n })
+    expect(after.money).toMatchObject({ inVote: 0n, undistributed: 200_000n, leftOut: 200_000n })
+  })
+
+  it('EARS-1035: money given up and money of the articles left out are told apart', () => {
+    // 80,000 was given up on day 9 and belongs to no article; 120,000 is the article’s own.
+    const facts = wholeBudget({ round: { withdrawnAt: day(10) } })
+    const { money } = evaluateBudget(facts, LATER)
+    expect(money).toMatchObject({ undistributed: 200_000n, leftOut: 120_000n })
+  })
+
+  it('EARS-1035: the period ends with an article open: closed, not accepted, the rest in force', () => {
+    const facts = wholeBudget({ lastDay: daysAfter('2027-03-01', 8) })
+    const after = evaluateBudget(facts, endOf(8))
+    expect(after).toMatchObject({ state: 'closed', limit: 1_000_000n })
+    expect(after.proposals[0].items[2]).toMatchObject({ status: 'not_accepted', version: 1 })
+  })
+
+  it('EARS-1004: a new proposal after one cancelled with nothing in force counts by itself', () => {
+    const facts = wholeBudget({ round: { withdrawnAt: day(2) } })
+    const draft = proposal(7, [], { total: 900n, round: null })
+    const started = evaluateBudget({ ...facts, proposals: [...facts.proposals, draft] }, day(3))
+    expect(started).toMatchObject({ state: 'draft', limit: null, money: null })
+
+    const opened = proposal(3, [], {
+      total: 900n,
+      round: round([item('content', version(ballots(3, [], 0, day(5)), { amount: 900n }))], {
+        id: 2,
+        openedAt: day(4),
+      }),
+    })
+    const both = { ...facts, proposals: [...facts.proposals, opened] }
+    expect(evaluateBudget(both, at(day(5), -MS))).toMatchObject({
+      state: 'in_approval',
+      limit: null,
+      money: { total: 900n, inVote: 900n },
+    })
+    const after = evaluateBudget(both, LATER)
+    expect(after).toMatchObject({ state: 'approved', limit: 900n })
+    expect(after.proposals.map(({ state }) => state)).toEqual(['withdrawn', 'accepted'])
   })
 
   it('EARS-1021: the list is told of a cancelled vote alone, with a part in force or with nothing', () => {
@@ -595,6 +662,17 @@ describe('changed amounts (spec 746 §B)', () => {
       item('content', version(ballots(2, [], 0, day(5))), changed(day(5))),
     ])
     expectPasses(facts, day(5), byAct('vote'))
+  })
+
+  it('EARS-1022: going back to the earlier amount revives none of its answers', () => {
+    const back = version([], {
+      version: 3,
+      putAt: day(6),
+      termEndsOn: daysAfter('2027-03-01', 13),
+    })
+    const facts = proposal(7, [item('content', version(ballots(5)), changed(day(5)), back)])
+    expect(look(facts, day(6))).toMatchObject({ version: 3, amount: 100n, yes: 0, silent: 7 })
+    expectOpen(facts, 'no_majority')
   })
 
   it('EARS-1020: an answer to the earlier amount recorded later counts nowhere', () => {

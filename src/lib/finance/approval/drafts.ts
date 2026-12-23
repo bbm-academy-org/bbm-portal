@@ -1,14 +1,17 @@
 /**
- * Creating a budget and keeping its draft — spec 746 §A, EARS-1042 (issue #766).
+ * Creating a budget and keeping its draft — spec 746 §A, EARS-1042 (issues #766 and
+ * #770).
  *
- * A budget is created with an empty draft: an initial proposal without a round.
+ * A budget is created with an empty draft: an initial proposal without a round. After a vote
+ * cancelled with nothing in force the author starts over with another one (EARS-1004). While
+ * a vote is open, and once anything is in force, there is no draft and nothing is edited.
  * Nothing here opens a vote, and nothing here touches a line that was voted on.
  *
  * Every act locks first (`./locks`) and only then takes the moment it asks
  * `./result` about. A creation holds the node while it reads the other budgets
  * there, so two of them cannot both take the same days (EARS-1002).
  */
-import { and, eq, inArray, isNull } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm'
 import { z } from 'zod'
 
 import { getMemberById } from '@/lib/member'
@@ -40,11 +43,19 @@ import {
   lockBudget,
   lockBudgetsSharingDays,
   lockNode,
+  lockNodes,
   momentOf,
   requireBudgetAuthor,
+  requireLiveNode,
 } from './locks'
 import { moscowDayEnd } from './result'
-import { evaluateStored, findDraftProposal, readVotedBudget, type VotedBudgetView } from './views'
+import {
+  evaluateStored,
+  findDraftProposal,
+  readVotedBudget,
+  type DraftProposal,
+  type VotedBudgetView,
+} from './views'
 
 /** The draft was changed after it was opened: reload it, nothing is merged (EARS-1011). */
 export class FinanceStaleDraftRefusal extends FinanceRefusal {
@@ -58,17 +69,24 @@ export class FinanceStaleDraftRefusal extends FinanceRefusal {
 
 const NAME_ERROR = 'Укажите название бюджета.'
 const CURRENCY_ERROR = 'Укажите валюту бюджета.'
+/** What a budget is about (EARS-1001, 1004). */
+const details = {
+  name: z.string({ error: NAME_ERROR }).trim().min(1, NAME_ERROR),
+  /** A project, or the root row for BBM as a whole. */
+  projectId: id('Укажите проект бюджета.'),
+  startsOn: day('Первый день'),
+  endsOn: day('Последний день'),
+  currency: z.string({ error: CURRENCY_ERROR }).trim().min(1, CURRENCY_ERROR),
+}
+const inOrder = (value: { startsOn: string; endsOn: string }) => value.endsOn >= value.startsOn
+const OUT_OF_ORDER = 'Последний день раньше первого.'
+
 const createSchema = z
-  .strictObject({
-    name: z.string({ error: NAME_ERROR }).trim().min(1, NAME_ERROR),
-    /** A project, or the root row for BBM as a whole. */
-    projectId: id('Укажите проект бюджета.'),
-    startsOn: day('Первый день'),
-    endsOn: day('Последний день'),
-    currency: z.string({ error: CURRENCY_ERROR }).trim().min(1, CURRENCY_ERROR),
-    authorMemberId: id('Укажите автора бюджета.'),
-  })
-  .refine((value) => value.endsOn >= value.startsOn, 'Последний день раньше первого.')
+  .strictObject({ ...details, authorMemberId: id('Укажите автора бюджета.') })
+  .refine(inOrder, OUT_OF_ORDER)
+const detailsSchema = z
+  .strictObject({ version: draftVersion, ...details })
+  .refine(inOrder, OUT_OF_ORDER)
 
 const saveSchema = z.strictObject({
   version: draftVersion,
@@ -89,6 +107,7 @@ const saveSchema = z.strictObject({
 })
 
 export type CreateVotedBudgetInput = z.input<typeof createSchema>
+export type BudgetDetailsInput = z.input<typeof detailsSchema>
 export type SaveBudgetDraftInput = z.input<typeof saveSchema>
 type DraftLine = z.output<typeof saveSchema>['lines'][number]
 
@@ -108,25 +127,8 @@ export async function createVotedBudget(
     const project = await lockNode(tx, values.projectId)
     const sharing = await lockBudgetsSharingDays(tx, project.id, values)
     const now = new Date()
-    if (moscowDayEnd(values.endsOn) <= now) {
-      throw new FinanceRefusal(
-        `Последний день ${values.endsOn} уже прошёл: такой бюджет был бы закрыт с самого начала ` +
-          '(EARS-1040).',
-      )
-    }
-    const limit = await getLiveBudget(actor, { db: tx })
-    if (limit === null) {
-      throw new FinanceRefusal(
-        'Общего лимита BBM нет, а бюджет ведётся в его валюте. Сначала задайте общий лимит ' +
-          '(EARS-1003).',
-      )
-    }
-    if (values.currency !== limit.currency) {
-      throw new FinanceRefusal(
-        `Бюджет ведётся в валюте общего лимита — ${limit.currency}, а не ${values.currency}. ` +
-          'Расход в другой валюте внесите оценкой, с примечанием к строке (EARS-1003).',
-      )
-    }
+    assertPeriodAhead(values.endsOn, now)
+    await assertLimitCurrency(tx, actor, values.currency)
     await requireActiveAuthor(tx, values.authorMemberId)
     await assertDaysFree(tx, project, sharing, now)
 
@@ -157,27 +159,117 @@ export async function saveBudgetDraft(
   const values = parseOrRefuse(saveSchema, input, 'Черновик не сохранён')
   return platformTransaction(financeAuditContext(actor), async (tx) => {
     const budget = await lockOwnBudget(tx, actor, budgetId)
-    const draft = await findDraftProposal(tx, budget.id)
-    if (draft === null) {
-      throw new FinanceRefusal(
-        `Бюджет «${budget.name}» уже выносился на голосование, и черновика у него нет: ` +
-          'его суммы напрямую не меняются (EARS-1040).',
-      )
-    }
-    if (draft.version !== values.version) {
-      throw new FinanceStaleDraftRefusal(
-        `Черновик бюджета «${budget.name}» изменили после того, как вы его открыли. Ваши ` +
-          'правки не записаны: загрузите черновик заново (EARS-1011).',
-      )
-    }
+    const draft = await requireDraft(tx, budget)
+    if (draft.version !== values.version) throw staleDraft(budget)
     await assertArticles(tx, values.lines)
     assertWithinTotal(values, budget.currency)
-    // Written even when the total is the same: the write is what makes a new version.
-    await tx
-      .update(financeBudgetProposal)
-      .set({ totalAmount: values.total })
-      .where(eq(financeBudgetProposal.id, draft.id))
+    await writeDraftTotal(tx, draft.id, values.total)
     await writeLines(tx, draft.id, values.lines)
+    return viewOf(tx, budget.id)
+  })
+}
+
+/**
+ * Correct what the budget is about: its name, node, period and currency (EARS-1004). Only a
+ * budget with a draft has nothing in force and no open vote. The draft takes a new version, so
+ * nobody puts to the vote a period they have not seen (EARS-1011).
+ */
+export async function changeBudgetDetails(
+  actor: FinanceActor,
+  budgetId: number,
+  input: BudgetDetailsInput,
+): Promise<VotedBudgetView> {
+  assertVotedBudgetReadAccess(actor)
+  const { version, ...values } = parseOrRefuse(detailsSchema, input, 'Бюджет не изменён')
+  return platformTransaction(financeAuditContext(actor), async (tx) => {
+    // Nodes before budgets, so the budget's own is read before it is held and compared after.
+    const [read] = await tx
+      .select({ projectId: financeBudget.projectId })
+      .from(financeBudget)
+      .where(eq(financeBudget.id, budgetId))
+    const nodes = await lockNodes(tx, [values.projectId, ...(read ? [read.projectId] : [])])
+    const budget = await lockBudget(tx, budgetId)
+    const node = nodes.find(({ id }) => id === values.projectId)
+    const sharing = await lockBudgetsSharingDays(tx, values.projectId, values)
+    const { now } = await momentOf(tx, budget)
+    await requireDraftAuthor(tx, actor, budget)
+    const draft = await requireDraft(tx, budget)
+    if (draft.version !== version || budget.projectId !== read.projectId) throw staleDraft(budget)
+
+    const project =
+      node !== undefined && node.id === budget.projectId
+        ? node
+        : requireLiveNode(node, values.projectId)
+    assertPeriodAhead(values.endsOn, now)
+    await assertLimitCurrency(tx, actor, values.currency)
+    const others = sharing.filter(({ id }) => id !== budget.id)
+    await assertDaysFree(tx, project, others, now)
+
+    await tx.update(financeBudget).set(values).where(eq(financeBudget.id, budget.id))
+    await writeDraftTotal(tx, draft.id, draft.total)
+    return viewOf(tx, budget.id)
+  })
+}
+
+/**
+ * Draw up a new initial proposal after a vote cancelled with nothing in force (EARS-1004): the
+ * total of the cancelled one and its lines, each with the last amount it had there. The
+ * cancelled one stays as it was voted.
+ */
+export async function startBudgetOver(
+  actor: FinanceActor,
+  budgetId: number,
+): Promise<VotedBudgetView> {
+  assertVotedBudgetReadAccess(actor)
+  return platformTransaction(financeAuditContext(actor), async (tx) => {
+    const budget = await lockBudget(tx, budgetId)
+    const { result } = await momentOf(tx, budget)
+    await requireDraftAuthor(tx, actor, budget)
+    const refuse = (why: string) => {
+      throw new FinanceRefusal(`Новый черновик бюджета «${budget.name}» не создан: ${why}`)
+    }
+    if ((await findDraftProposal(tx, budget.id)) !== null) refuse('черновик уже есть (EARS-1004).')
+    if (result.limit !== null) {
+      refuse(
+        'в нём уже есть согласованные статьи, и его суммы меняются только новым голосованием ' +
+          '(EARS-1004).',
+      )
+    }
+    if (result.proposals.some(({ open }) => open)) {
+      refuse('по нему идёт голосование. Сначала отмените его (EARS-1004).')
+    }
+
+    const [previous] = await tx
+      .select({ total: financeBudgetProposal.totalAmount, roundId: financeBudgetRound.id })
+      .from(financeBudgetProposal)
+      .innerJoin(financeBudgetRound, eq(financeBudgetRound.proposalId, financeBudgetProposal.id))
+      .where(
+        and(
+          eq(financeBudgetProposal.budgetId, budget.id),
+          eq(financeBudgetProposal.kind, 'initial'),
+        ),
+      )
+      .orderBy(desc(financeBudgetProposal.id))
+      .limit(1)
+    const rows = await tx
+      .select()
+      .from(financeBudgetLine)
+      .where(eq(financeBudgetLine.roundId, previous.roundId))
+      .orderBy(asc(financeBudgetLine.id))
+    // The later row of an article takes the place of the earlier one.
+    const last = new Map(
+      rows.map(({ categoryId, amount, note }) => [categoryId, { categoryId, amount, note }]),
+    )
+    const [draft] = await tx
+      .insert(financeBudgetProposal)
+      .values({
+        kind: 'initial',
+        budgetId: budget.id,
+        authorMemberId: budget.authorMemberId!,
+        totalAmount: previous.total,
+      })
+      .returning({ id: financeBudgetProposal.id })
+    await writeLines(tx, draft.id, [...last.values()])
     return viewOf(tx, budget.id)
   })
 }
@@ -237,6 +329,49 @@ export async function appointBudgetAuthor(
 
 // ── what they check ──────────────────────────────────────────────────────────
 
+async function requireDraft(tx: PlatformTx, budget: FinanceBudgetRow): Promise<DraftProposal> {
+  const draft = await findDraftProposal(tx, budget.id)
+  if (draft !== null) return draft
+  throw new FinanceRefusal(
+    `Бюджет «${budget.name}» уже выносился на голосование, и черновика у него нет: ` +
+      'напрямую он не меняется (EARS-1040).',
+  )
+}
+
+const staleDraft = ({ name }: FinanceBudgetRow) =>
+  new FinanceStaleDraftRefusal(
+    `Черновик бюджета «${name}» изменили после того, как вы его открыли. Ваши ` +
+      'правки не записаны: загрузите черновик заново (EARS-1011).',
+  )
+
+function assertPeriodAhead(endsOn: string, now: Date): void {
+  if (moscowDayEnd(endsOn) > now) return
+  throw new FinanceRefusal(
+    `Последний день ${endsOn} уже прошёл: такой бюджет был бы закрыт с самого начала ` +
+      '(EARS-1040).',
+  )
+}
+
+async function assertLimitCurrency(
+  tx: PlatformTx,
+  actor: FinanceActor,
+  currency: string,
+): Promise<void> {
+  const limit = await getLiveBudget(actor, { db: tx })
+  if (limit === null) {
+    throw new FinanceRefusal(
+      'Общего лимита BBM нет, а бюджет ведётся в его валюте. Сначала задайте общий лимит ' +
+        '(EARS-1003).',
+    )
+  }
+  if (currency !== limit.currency) {
+    throw new FinanceRefusal(
+      `Бюджет ведётся в валюте общего лимита — ${limit.currency}, а не ${currency}. ` +
+        'Расход в другой валюте внесите оценкой, с примечанием к строке (EARS-1003).',
+    )
+  }
+}
+
 async function assertDaysFree(
   tx: PlatformTx,
   project: FinanceProjectRow,
@@ -274,9 +409,12 @@ async function lockOwnBudget(
 ): Promise<FinanceBudgetRow> {
   const budget = await lockBudget(tx, budgetId)
   await momentOf(tx, budget)
-  await requireBudgetAuthor(tx, actor, budget, 'черновик бюджета ведёт')
+  await requireDraftAuthor(tx, actor, budget)
   return budget
 }
+
+const requireDraftAuthor = (tx: PlatformTx, actor: FinanceActor, budget: FinanceBudgetRow) =>
+  requireBudgetAuthor(tx, actor, budget, 'черновик бюджета ведёт')
 
 async function assertArticles(tx: PlatformTx, lines: readonly DraftLine[]): Promise<void> {
   const ids = lines.flatMap(({ categoryId }) => (categoryId === null ? [] : [categoryId]))
@@ -309,6 +447,14 @@ function assertWithinTotal(
     `По статьям распределено ${money(distributed)}, а сумма бюджета — ${money(total)}. Сначала ` +
       `верните в «Не распределено» ${money(distributed - total)} (EARS-1005).`,
   )
+}
+
+/** Written even when the total is the same: the write is what makes a new version. */
+async function writeDraftTotal(tx: PlatformTx, proposalId: number, total: bigint): Promise<void> {
+  await tx
+    .update(financeBudgetProposal)
+    .set({ totalAmount: total })
+    .where(eq(financeBudgetProposal.id, proposalId))
 }
 
 /** Only the lines that differ are written, so the edit audit shows what was changed. */

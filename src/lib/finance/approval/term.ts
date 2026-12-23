@@ -1,8 +1,8 @@
 /**
- * The days the term of a vote may end on — spec 746 EARS-1017, 1023 (issue #788). Pure, and
- * the same for every kind of proposal: a limit proposal has no last day.
+ * The days the term of a vote may end on — spec 746 EARS-1017, 1022, 1023 (issues #788 and
+ * #770). Pure, and the same for every kind of proposal: a limit proposal has no last day.
  */
-import { daysAfter } from './result'
+import { daysAfter, daysBetween } from './result'
 import { LONGEST_TERM_DAYS, type ApprovalSettings } from './settings'
 
 /** The first and the last day a term may be set to, and the one offered. */
@@ -37,13 +37,48 @@ export function lateTermWarning(
   reactionDays: number,
 ): LateTermWarning | null {
   if (lastDay === null) return null
-  const after = daysAfter(lastDay, -reactionDays)
-  if (latest <= after) return null
-  return {
-    after,
-    text:
-      `Срок заканчивается слишком близко к последнему дню бюджета, ${lastDay}. Если в конце ` +
-      'срока кто-то возразит, времени подумать над ответом может не хватить, и статья ' +
-      'останется без согласия (EARS-1023).',
-  }
+  const text = lateTermText(latest, lastDay, reactionDays)
+  return text === null ? null : { after: daysAfter(lastDay, -reactionDays), text }
+}
+
+/** The same about one term; null when it leaves enough time. */
+export function lateTermText(endsOn: string, lastDay: string, reactionDays: number): string | null {
+  if (endsOn <= daysAfter(lastDay, -reactionDays)) return null
+  return (
+    `Срок заканчивается слишком близко к последнему дню бюджета, ${lastDay}. Если в конце ` +
+    'срока кто-то возразит, времени подумать над ответом может не хватить, и статья ' +
+    'останется без согласия (EARS-1023).'
+  )
+}
+
+/** The fewest days a new amount needs, so that whoever objected can object again (EARS-1022). */
+export const leastNewTermDays = ({
+  minVotingDays,
+  reactionDays,
+}: Pick<ApprovalSettings, 'minVotingDays' | 'reactionDays'>): number =>
+  Math.max(minVotingDays, reactionDays)
+
+/** The term of an amount changed inside a vote. */
+export type NewAmountTerm = { endsOn: string; days: number }
+
+/**
+ * As many days as were chosen on opening, no fewer than the time to reconsider, and the last day
+ * of the period at the latest (EARS-1022). Null when too few days are left for it.
+ */
+export function newAmountTerm(
+  today: string,
+  vote: {
+    /** The day the vote opened, and the last day of the term chosen then. */
+    openedOn: string
+    deadlineOn: string
+    lastDay: string
+    /** The proposal's own (EARS-1048). */
+    settings: Pick<ApprovalSettings, 'minVotingDays' | 'reactionDays'>
+  },
+): NewAmountTerm | null {
+  const { openedOn, deadlineOn, lastDay, settings } = vote
+  if (daysAfter(today, leastNewTermDays(settings)) > lastDay) return null
+  const full = daysAfter(today, Math.max(daysBetween(openedOn, deadlineOn), settings.reactionDays))
+  const endsOn = full > lastDay ? lastDay : full
+  return { endsOn, days: daysBetween(today, endsOn) }
 }

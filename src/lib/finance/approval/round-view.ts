@@ -1,7 +1,7 @@
 /**
  * The vote of a proposal as people see it: what it votes on, the voter list, every answer
  * by name with its replies, and what the votes give at the moment of the read — spec 746
- * EARS-1016, 1020, 1041, 1044, 1048 (issues #768, #769 and #788).
+ * EARS-1016, 1020, 1041, 1044, 1048 (issues #768, #769, #788 and #770).
  *
  * The counts, the states, the answer that counts and the state of an objection come from
  * `./result`, and why an article stands as it does from `./words`; nothing here decides
@@ -22,6 +22,7 @@ import {
   financeBudgetRound,
   financeBudgetVote,
   financeBudgetVoter,
+  type FinanceBudgetLineRow,
   type FinanceBudgetProposalRow,
   type FinanceBudgetRoundRow,
   type FinanceVoteAnswer,
@@ -34,7 +35,10 @@ import { assertVotedBudgetReadAccess, type FinanceActor } from '../core/actor'
 import { FinanceRefusal } from '../core/errors'
 import { assertNotClosed, lockBudget, momentOf } from './locks'
 import {
+  moneyOf,
+  moscowDayEnd,
   votesNeeded,
+  type BudgetMoney,
   type BudgetResult,
   type ItemResult,
   type ProposalResult,
@@ -54,9 +58,15 @@ export type BudgetVoteView = {
   /** The wish, or the reason of the objection. */
   comment: string | null
   votedAt: Date
-  /** The last answer of this voter to this item, the one that counts (EARS-1020). */
+  /**
+   * The last answer of this voter to this amount: the one that counts or, under an earlier
+   * amount, that counted until it was changed (EARS-1020).
+   */
   current: boolean
-  /** Where the objection stands; null for another answer and for one replaced or lifted. */
+  /**
+   * Where the objection stands; null for another answer, for one replaced or lifted and for one
+   * to an earlier amount.
+   */
   objection:
     | (Omit<StandingObjection, 'voteId' | 'voterId'> & {
         /** What it waits for, said to this reader. */
@@ -66,6 +76,29 @@ export type BudgetVoteView = {
   replies: { id: number; author: Named; body: string; repliedAt: Date }[]
   /** «Снимаю возражение»: from then on it counted as an abstention. */
   lifting: { id: number; liftedAt: Date } | null
+}
+
+/** An amount the author has changed since, with everything said about it (EARS-1022). */
+export type EarlierAmount = {
+  lineId: number
+  version: number
+  amount: bigint
+  putAt: Date
+  termEndsAt: Date
+  /** Why and by whom it had been put there; null for the one the vote opened with. */
+  changeReason: string | null
+  changedBy: string | null
+  votes: BudgetVoteView[]
+}
+
+/** An objection that stood when the amount was changed; it counts no more (EARS-1022). */
+export type EarlierObjection = Pick<
+  BudgetVoteView,
+  'memberId' | 'name' | 'comment' | 'votedAt' | 'replies'
+> & {
+  voteId: number
+  /** The amount it was said about. */
+  amount: bigint
 }
 
 /**
@@ -85,10 +118,18 @@ export type BudgetRoundItem = Omit<ItemResult, 'key' | 'standing' | 'answers' | 
   putAt: Date
   /** Why the author changed the amount inside the vote; null for the one it opened with. */
   changeReason: string | null
+  /** Who did; null also when the registry has no such member. */
+  changedBy: string | null
+  /** The amount before that change. */
+  amountBefore: bigint | null
   /** Why it was or was not accepted or, while it is open, what it waits for (EARS-1031). */
   reason: string
   /** Every answer given to this amount, in order, the replaced ones too. */
   votes: BudgetVoteView[]
+  /** The amounts before this one, oldest first. */
+  earlier: EarlierAmount[]
+  /** Shown by name beside the new amount; oldest first. */
+  earlierObjections: EarlierObjection[]
 }
 
 export type BudgetRoundView = {
@@ -122,6 +163,8 @@ export type BudgetRoundView = {
   voters: { memberId: number; name: string; roles: FinanceVoterRole[] }[]
   /** The yes votes an item needs. */
   needed: number
+  /** The money of this vote; null for a proposal that distributes none. */
+  money: BudgetMoney | null
   items: BudgetRoundItem[]
 }
 
@@ -246,6 +289,7 @@ export async function viewOfRound(
     proposal.authorMemberId,
     ...voters.map((voter) => voter.memberId),
     ...votes.flatMap(({ replies }) => replies.map((reply) => reply.authorMemberId)),
+    ...lines.flatMap(({ createdBy }) => (createdBy === null ? [] : [createdBy])),
   ])
   const memberOf = new Map(voters.map((voter) => [voter.id, voter.memberId]))
 
@@ -260,7 +304,11 @@ export async function viewOfRound(
     }
   }
 
-  const voteViews = ({ lineId, answers, standing }: ItemResult): BudgetVoteView[] =>
+  const voteViews = ({
+    lineId,
+    answers,
+    standing,
+  }: Pick<ItemResult, 'lineId' | 'answers' | 'standing'>): BudgetVoteView[] =>
     votes
       .filter(({ vote }) => vote.lineId === lineId)
       .map(({ vote, replies, lifting }) => {
@@ -289,6 +337,34 @@ export async function viewOfRound(
             repliedAt,
           })),
           lifting,
+        }
+      })
+
+  // The row of a changed amount is written once, by whoever changed it.
+  const changedBy = ({ changeReason, createdBy }: FinanceBudgetLineRow) =>
+    changeReason === null || createdBy === null ? null : name(createdBy)
+
+  const earlierOf = (line: FinanceBudgetLineRow): EarlierAmount[] =>
+    lines
+      .filter(({ id, categoryId }) => categoryId === line.categoryId && id < line.id)
+      .map((before) => {
+        const last = new Map(
+          votes
+            .filter(({ vote }) => vote.lineId === before.id)
+            .map(({ vote }) => [
+              vote.voterId,
+              { voterId: vote.voterId, voteId: vote.id, answer: vote.answer },
+            ]),
+        )
+        return {
+          lineId: before.id,
+          version: before.versionNumber ?? round.versionNumber,
+          amount: before.amount,
+          putAt: before.putAt ?? round.openedAt,
+          termEndsAt: moscowDayEnd(before.termEndsOn ?? round.deadlineOn),
+          changeReason: before.changeReason,
+          changedBy: changedBy(before),
+          votes: voteViews({ lineId: before.id, answers: [...last.values()], standing: [] }),
         }
       })
 
@@ -323,9 +399,11 @@ export async function viewOfRound(
     settings: keptSettings(proposal),
     voters: voters.map(({ memberId, roles }) => ({ memberId, name: name(memberId), roles })),
     needed: votesNeeded(voters.length),
+    money: moneyOf(proposal.totalAmount, result),
     items: result.items.map((item) => {
       const { key: _key, standing: _standing, answers: _answers, ...counts } = item
       const line = lines.find(({ id }) => id === item.lineId)!
+      const earlier = earlierOf(line)
       return {
         ...counts,
         lineId: line.id,
@@ -335,12 +413,30 @@ export async function viewOfRound(
         note: line.note,
         putAt: line.putAt ?? round.openedAt,
         changeReason: line.changeReason,
+        changedBy: changedBy(line),
+        amountBefore: line.amountBefore,
         reason: reasonOf(item),
         votes: voteViews(item),
+        earlier,
+        earlierObjections: earlier.flatMap(stoodAgainst),
       }
     }),
   }
 }
+
+/** The objections that nobody had replaced or lifted when the amount was changed. */
+const stoodAgainst = ({ amount, votes }: EarlierAmount): EarlierObjection[] =>
+  votes
+    .filter(({ current, answer, lifting }) => current && answer === 'objection' && lifting === null)
+    .map(({ id, memberId, name, comment, votedAt, replies }) => ({
+      voteId: id,
+      memberId,
+      name,
+      comment,
+      votedAt,
+      replies,
+      amount,
+    }))
 
 /** The number of the last version put to this vote. */
 export const latestVersion = (round: FinanceBudgetRoundRow, { items }: ProposalResult): number =>
@@ -407,7 +503,8 @@ async function cancelledBy(tx: PlatformTx, round: FinanceBudgetRoundRow): Promis
   return rows[0]?.name ?? null
 }
 
-function keptSettings(proposal: FinanceBudgetProposalRow): ApprovalSettings {
+/** The settings the proposal took when its vote opened (EARS-1048). */
+export function keptSettings(proposal: FinanceBudgetProposalRow): ApprovalSettings {
   const { votingDays, minVotingDays, reactionDays, minVoters } = proposal
   if (
     votingDays === null ||

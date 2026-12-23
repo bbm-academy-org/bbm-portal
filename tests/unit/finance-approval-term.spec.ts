@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
 import { DEFAULT_APPROVAL_SETTINGS, LONGEST_TERM_DAYS } from '@/lib/finance/approval/settings'
-import { lateTermWarning, termBounds } from '@/lib/finance/approval/term'
+import {
+  lateTermText,
+  lateTermWarning,
+  newAmountTerm,
+  termBounds,
+} from '@/lib/finance/approval/term'
 
 /** The days a term may end on (spec 746 EARS-1017, 1023, issue #788). */
 const TODAY = '2027-03-01'
@@ -43,5 +48,41 @@ describe('the term of a vote (spec 746 §B)', () => {
     expect(late('2027-05-02')).toBeNull()
     expect(late('2027-05-01')?.after).toBe('2027-04-29')
     expect(late(null)).toBeNull()
+  })
+})
+
+describe('the term of a changed amount (spec 746 §B)', () => {
+  /** Opened on 1 March; asked on the 10th. */
+  const term = (deadlineOn: string, lastDay: string, more: object = {}) =>
+    newAmountTerm('2027-03-10', {
+      openedOn: TODAY,
+      deadlineOn,
+      lastDay,
+      settings: { ...DEFAULT_APPROVAL_SETTINGS, ...more },
+    })
+
+  it('EARS-1022: as many days as were chosen on opening, over a month end too', () => {
+    expect(term('2027-03-08', '2027-12-31')).toEqual({ endsOn: '2027-03-17', days: 7 })
+    expect(term('2027-04-30', '2027-12-31')).toEqual({ endsOn: '2027-05-09', days: 60 })
+  })
+
+  it('EARS-1022: not shorter than the time to reconsider', () => {
+    expect(term('2027-03-03', '2027-12-31', { reactionDays: 5 })).toEqual({
+      endsOn: '2027-03-15',
+      days: 5,
+    })
+  })
+
+  it('EARS-1022: the last day of the period at the latest, while enough days are left', () => {
+    expect(term('2027-03-08', '2027-03-13')).toEqual({ endsOn: '2027-03-13', days: 3 })
+    expect(term('2027-03-08', '2027-03-12')).toEqual({ endsOn: '2027-03-12', days: 2 })
+    expect(term('2027-03-08', '2027-03-11')).toBeNull()
+    expect(term('2027-03-08', '2027-03-13', { reactionDays: 4 })).toBeNull()
+    expect(term('2027-03-08', '2027-03-13', { minVotingDays: 4 })).toBeNull()
+  })
+
+  it('EARS-1022: a term that leaves less than the time to reconsider is warned about', () => {
+    expect(lateTermText('2027-03-18', '2027-03-20', 2)).toBeNull()
+    expect(lateTermText('2027-03-19', '2027-03-20', 2)).toMatch(/2027-03-20.*EARS-1023/)
   })
 })

@@ -99,6 +99,7 @@ const read = ({
   earlierSettings: [],
   preview: null,
   round,
+  earlierRounds: [],
   history: [],
   rights: { ...NO_RIGHTS, editDraft: mayEdit },
 })

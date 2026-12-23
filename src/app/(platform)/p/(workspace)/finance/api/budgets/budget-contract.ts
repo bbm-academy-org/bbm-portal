@@ -3,6 +3,7 @@ import type {
   BudgetPassCheck,
   BudgetRoundView,
   BudgetVotesCheck,
+  OpenAmountCheck,
   VotedBudgetSummary,
   VotedBudgetView,
 } from '@/lib/finance'
@@ -21,7 +22,7 @@ export type Wire<T> = T extends bigint | Date
 
 /** `GET /p/finance/api/budgets`. */
 export type BudgetListBody = Wire<{ budgets: VotedBudgetSummary[] }>
-/** What creating, saving and appointing an author answer. */
+/** What every act on a budget or its draft answers. */
 export type BudgetBody = Wire<{ budget: VotedBudgetView }>
 /** `GET /p/finance/api/budgets/<id>`: everything the page shows, of one moment. */
 export type BudgetBoardBody = Wire<BudgetBoard>
@@ -31,6 +32,8 @@ export type BudgetRoundBody = Wire<{ round: BudgetRoundView }>
 export type BudgetVotesCheckBody = Wire<BudgetVotesCheck>
 /** `POST …/budgets/objections/<voteId>/lift/check` and `…/replies/check`. */
 export type BudgetPassCheckBody = Wire<BudgetPassCheck>
+/** `POST …/budgets/rounds/<roundId>/amounts/check`. */
+export type OpenAmountCheckBody = Wire<OpenAmountCheck>
 
 export function toWire<T>(value: T): Wire<T> {
   const text = JSON.stringify(value, (_key, part: unknown) =>

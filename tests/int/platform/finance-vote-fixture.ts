@@ -1,3 +1,4 @@
+import { eq, sql } from 'drizzle-orm'
 import { expect, vi } from 'vitest'
 
 import {
@@ -19,7 +20,10 @@ import {
   type FinanceActor,
   type VotedBudgetView,
 } from '@/lib/finance'
+import { getPlatformDb } from '@/lib/platform/db/client'
 import { financeApprovalSettings } from '@/lib/platform/db/schema/finance/finance-approval-settings'
+import { financeBudget } from '@/lib/platform/db/schema/finance/finance-budget'
+import type { PlatformTx } from '@/lib/platform/db/transaction'
 
 import { ADMIN, APPROVER, fixtureWrite, seedMember, truncateFinanceTables } from './finance-helpers'
 
@@ -207,3 +211,39 @@ export async function expectAccessRefusal(promise: Promise<unknown>, ...words: R
   expect(refusal).toBeInstanceOf(FinanceAccessRefusal)
   for (const word of words) expect(refusal.message).toMatch(word)
 }
+
+export async function untilSomebodyWaits(): Promise<void> {
+  for (let attempt = 0; attempt < 200; attempt++) {
+    const { rows } = await getPlatformDb().execute(
+      sql`select pid from pg_stat_activity
+          where datname = current_database() and wait_event_type = 'Lock'`,
+    )
+    if (rows.length > 0) return
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+  throw new Error('nobody waited for a lock')
+}
+
+/**
+ * Run `act` while somebody else holds the budget, and `meanwhile` once it waits: the
+ * act then goes on with whatever clock and rows `meanwhile` has left.
+ */
+export async function whileLocked<T>(
+  budgetId: number,
+  act: () => Promise<T>,
+  meanwhile: (tx: PlatformTx) => unknown,
+): Promise<PromiseSettledResult<T>> {
+  let waiting: Promise<PromiseSettledResult<T>[]> | undefined
+  await fixtureWrite(async (tx) => {
+    await tx.select().from(financeBudget).where(eq(financeBudget.id, budgetId)).for('update')
+    waiting = Promise.allSettled([act()])
+    await untilSomebodyWaits()
+    await meanwhile(tx)
+  })
+  return (await waiting!)[0]
+}
+
+export const refusedWith = (word: RegExp, name = 'FinanceRefusal') => ({
+  status: 'rejected',
+  reason: { name, message: expect.stringMatching(word) },
+})

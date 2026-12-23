@@ -309,6 +309,7 @@ describe('the board in one read (spec 746 §E)', () => {
       inForce: 0n,
       inVote: 1000n,
       undistributed: 0n,
+      leftOut: 0n,
     })
     expect(board.round!.voters.map(({ name }) => name)).toEqual(['Анна', 'Борис', 'Вера'])
     expect(board.spending.articles.map(({ articleName }) => articleName)).toEqual([
@@ -443,7 +444,13 @@ describe('what has passed and the history (spec 746 §C, §D)', () => {
     clockAt(after(DEADLINE, 3 * 24 * HOUR))
     const board = await boardOf(DINA, round.budgetId)
     expect(board.budget).toMatchObject({ state: 'partly_approved', limit: 600n })
-    expect(board.money).toEqual({ total: 1000n, inForce: 600n, inVote: 400n, undistributed: 0n })
+    expect(board.money).toEqual({
+      total: 1000n,
+      inForce: 600n,
+      inVote: 400n,
+      undistributed: 0n,
+      leftOut: 0n,
+    })
     expect(board.round!.items.map(({ reason }) => reason)).toEqual([
       'Принято досрочно: ответили все. 3 из 3 за, возражений нет.',
       'Ждёт ответа автора на возражение: Вера.',
@@ -573,7 +580,13 @@ describe('what has passed and the history (spec 746 §C, §D)', () => {
     clockAt(after(DEADLINE, HOUR))
     await withdrawBudgetRound(ADMIN, round.id)
     const board = await boardOf(DINA, round.budgetId)
-    expect(board.money).toEqual({ total: 1000n, inForce: 600n, inVote: 0n, undistributed: 400n })
+    expect(board.money).toEqual({
+      total: 1000n,
+      inForce: 600n,
+      inVote: 0n,
+      undistributed: 400n,
+      leftOut: 400n,
+    })
     // EARS-1035: the list has the figure of the board.
     expect(await listVotedBudgets(DINA)).toMatchObject([
       {

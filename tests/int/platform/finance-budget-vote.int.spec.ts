@@ -17,6 +17,7 @@ import {
   replyToObjection,
   retireReferenceRow,
   saveBudgetDraft,
+  startBudgetOver,
   updateCategory,
   withdrawBudgetRound,
   type ApprovalSettings,
@@ -24,7 +25,6 @@ import {
 } from '@/lib/finance'
 import { closePlatformDb, getPlatformDb } from '@/lib/platform/db/client'
 import { financeApprovalSettings } from '@/lib/platform/db/schema/finance/finance-approval-settings'
-import { financeBudget } from '@/lib/platform/db/schema/finance/finance-budget'
 import {
   financeBudgetLine,
   financeBudgetProposal,
@@ -67,13 +67,16 @@ import {
   openedTwo,
   project,
   refusalOf,
+  refusedWith,
   reply,
   saveSettings,
   seedVote,
   servers,
+  untilSomebodyWaits,
   signedIn,
   tick,
   vote,
+  whileLocked,
 } from './finance-vote-fixture'
 
 /**
@@ -92,43 +95,7 @@ afterAll(async () => {
   await closePlatformDb()
 })
 
-async function untilSomebodyWaits(): Promise<void> {
-  for (let attempt = 0; attempt < 200; attempt++) {
-    const { rows } = await db.execute(
-      sql`select pid from pg_stat_activity
-          where datname = current_database() and wait_event_type = 'Lock'`,
-    )
-    if (rows.length > 0) return
-    await new Promise((resolve) => setTimeout(resolve, 20))
-  }
-  throw new Error('nobody waited for a lock')
-}
-
-/**
- * Run `act` while somebody else holds the budget, and `meanwhile` once it waits: the
- * act then goes on with whatever clock and rows `meanwhile` has left.
- */
-async function whileLocked<T>(
-  budgetId: number,
-  act: () => Promise<T>,
-  meanwhile: (tx: PlatformTx) => unknown,
-): Promise<PromiseSettledResult<T>> {
-  let waiting: Promise<PromiseSettledResult<T>[]> | undefined
-  await fixtureWrite(async (tx) => {
-    await tx.select().from(financeBudget).where(eq(financeBudget.id, budgetId)).for('update')
-    waiting = Promise.allSettled([act()])
-    await untilSomebodyWaits()
-    await meanwhile(tx)
-  })
-  return (await waiting!)[0]
-}
-
-const refusedWith = (word: RegExp, name = 'FinanceRefusal') => ({
-  status: 'rejected',
-  reason: { name, message: expect.stringMatching(word) },
-})
-
-/** A new amount of an article of the vote. The act itself is #770, so it is put in by hand. */
+/** A new amount of an article, written inside the transaction that holds the lock. */
 async function changeAmount(tx: PlatformTx, round: BudgetRoundView, amount: bigint) {
   const [item] = round.items
   const [stored] = await tx
@@ -269,22 +236,16 @@ describe('opening the vote (spec 746 §B)', () => {
     // An amount changed inside the vote has taken a number of its own.
     await fixtureWrite((tx) => changeAmount(tx, first, 90n))
     await withdrawBudgetRound(AUTHOR, first.id)
-    // Drawing up the next initial proposal is #770, so this one is put in by hand.
-    await fixtureWrite(async (tx) => {
-      const [{ id: proposalId }] = await tx
-        .insert(financeBudgetProposal)
-        .values({
-          kind: 'initial',
-          budgetId: budget.id,
-          authorMemberId: ids.author,
-          totalAmount: 7n,
-        })
-        .returning()
-      await tx.insert(financeBudgetLine).values({ proposalId, categoryId: design, amount: 7n })
-    })
     tick()
-    const again = (await getVotedBudget(AUTHOR, budget.id))!
-    expect(await open(again)).toMatchObject({ openedVersion: 3, version: 3, state: 'voting' })
+    const again = await startBudgetOver(AUTHOR, budget.id)
+    // The 10 given up inside the vote stay «Не распределено» until the author decides.
+    await expectRefusal(open(again), /Не распределено 0,10/, /EARS-1015/)
+    const ready = await saveBudgetDraft(AUTHOR, budget.id, {
+      version: again.draft!.version,
+      total: 90n,
+      lines: [{ categoryId: servers, amount: 90n }],
+    })
+    expect(await open(ready)).toMatchObject({ openedVersion: 3, version: 3, state: 'voting' })
   })
 })
 

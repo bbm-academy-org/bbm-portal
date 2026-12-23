@@ -180,8 +180,13 @@ export type BudgetMoney = {
   inForce: bigint
   /** «На голосовании»: the latest amounts of the open lines. */
   inVote: bigint
-  /** «Не распределено». */
+  /** «Не распределено»: all that is neither in force nor voted on. */
   undistributed: bigint
+  /**
+   * The part of it that is the amounts of the articles left out. The rest belongs to no
+   * article: it was given up inside the vote (EARS-1022).
+   */
+  leftOut: bigint
 }
 
 export type BudgetResult = {
@@ -214,6 +219,11 @@ export function moscowDayOf(moment: Date): string {
 /** The calendar day `days` after `day`. */
 export function daysAfter(day: string, days: number): string {
   return new Date(Date.parse(`${day}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10)
+}
+
+/** How many calendar days `to` is after `from`. */
+export function daysBetween(from: string, to: string): number {
+  return (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS
 }
 
 function moscowDayStart(day: string): number {
@@ -596,11 +606,13 @@ function budgetState(result: ProposalResult | undefined): BudgetResult['state'] 
   return result?.open === true ? 'in_approval' : 'draft'
 }
 
-function moneyOf(total: bigint | null, result: ProposalResult): BudgetMoney | null {
+/** The money of one vote; null for a draft and for a proposal that distributes none. */
+export function moneyOf(total: bigint | null, result: ProposalResult): BudgetMoney | null {
   if (total === null || result.state === 'draft') return null
   const inForce = sum(amountsOf(result, 'accepted'))
   const inVote = sum(amountsOf(result, 'open'))
-  return { total, inForce, inVote, undistributed: total - inForce - inVote }
+  const leftOut = sum(amountsOf(result, 'not_accepted'))
+  return { total, inForce, inVote, undistributed: total - inForce - inVote, leftOut }
 }
 
 function amountsOf(

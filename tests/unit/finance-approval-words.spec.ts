@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  amountChangedWords,
   cancelledWords,
   itemReason,
   openedWords,
   passedWords,
   passWarning,
   periodEndedWords,
+  takenOutWords,
   untilWords,
 } from '@/lib/finance/approval/words'
 
@@ -258,6 +260,24 @@ describe('the history (spec 746 §C)', () => {
       title: 'Период бюджета закончился',
       detail: 'Не согласованы: «Дизайн». Принятое остаётся в силе.',
     })
+  })
+
+  it('EARS-1022: a new amount and an article taken out, with the reason', () => {
+    const changed = { article: 'Серверы', before: '600 ₽', after: '450 ₽', reason: 'нашли дешевле' }
+    expect(amountChangedWords(changed, TERM)).toEqual({
+      title: 'Сумма статьи изменена',
+      detail:
+        `«Серверы»: было 600 ₽, стало 450 ₽. По этой статье голосуют заново ${untilWords(TERM)}. ` +
+        'Причина: нашли дешевле',
+    })
+    expect(takenOutWords(changed)).toEqual({
+      title: 'Статья снята с голосования',
+      detail: '«Серверы»: было 600 ₽. Причина: нашли дешевле',
+    })
+  })
+
+  it('EARS-1004: a vote opened after a cancelled one says so', () => {
+    expect(openedWords('2027-03-08', true).title).toBe('Открыто новое голосование')
   })
 
   it('EARS-1017: a moment at midnight belongs to the day that ends there', () => {

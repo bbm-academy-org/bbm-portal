@@ -216,9 +216,28 @@ export function passedWords(
   return { title: passTitle(passed), detail: `${quoted(articles)}. ${how}` }
 }
 
-export const openedWords = (deadlineOn: string): Told => ({
-  title: 'Голосование открыто',
+/** `again`: an earlier vote on this budget was cancelled (EARS-1004). */
+export const openedWords = (deadlineOn: string, again = false): Told => ({
+  title: again ? 'Открыто новое голосование' : 'Голосование открыто',
   detail: `Срок — до конца ${calendarDay(deadlineOn)}.`,
+})
+
+/** An amount changed inside the vote (EARS-1022); the amounts come as they are printed. */
+export type ChangedAmount = { article: string; before: string; after: string; reason: string }
+
+export const amountChangedWords = (
+  { article, before, after, reason }: ChangedAmount,
+  termEndsAt: Date,
+): Told => ({
+  title: 'Сумма статьи изменена',
+  detail:
+    `«${article}»: было ${before}, стало ${after}. По этой статье голосуют заново ` +
+    `${untilWords(termEndsAt)}. Причина: ${reason}`,
+})
+
+export const takenOutWords = ({ article, before, reason }: Omit<ChangedAmount, 'after'>): Told => ({
+  title: 'Статья снята с голосования',
+  detail: `«${article}»: было ${before}. Причина: ${reason}`,
 })
 
 /** `left`: the articles the vote ended without; `inForce`: something had passed by then. */
