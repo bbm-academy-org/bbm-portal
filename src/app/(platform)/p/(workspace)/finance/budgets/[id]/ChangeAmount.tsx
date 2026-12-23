@@ -91,17 +91,28 @@ function AmountForm({
   const [refusal, setRefusal] = React.useState<string | null>(null)
   /** A text in the field that is no amount. */
   const [noAmount, setNoAmount] = React.useState<string | null>(null)
-  const { seen, facts, look } = useCheck(`rounds/${round.id}/amounts/check`, lineId, amount, now)
+  // The field hands its amount over while the focus is leaving it. If parts of the sheet went away
+  // in that same moment, the focus trap of the dialog would take the focus to itself, and the
+  // field that was pressed or tabbed to would never get it. So they follow one render later.
+  const shownAmount = React.useDeferredValue(amount)
+  const shownNoAmount = React.useDeferredValue(noAmount)
+  const shownRefusal = React.useDeferredValue(refusal)
+  const { seen, facts, look } = useCheck(
+    `rounds/${round.id}/amounts/check`,
+    lineId,
+    shownAmount,
+    now,
+  )
   const field = React.useRef<HTMLInputElement>(null)
   const refusalId = React.useId()
 
-  const takesOut = amount === 0n
+  const takesOut = shownAmount === 0n
   const undistributed = facts === null ? freeOf(round) : BigInt(facts.undistributed)
   const most = facts === null ? now + undistributed : BigInt(facts.most)
   const left = undistributed + now - amount
   const difference = amount - now
   const obstacles =
-    noAmount !== null
+    shownNoAmount !== null
       ? ['Введите сумму числом.']
       : seen?.ok === true
         ? seen.body.obstacles.map(({ text }) => refusalText(text))
@@ -147,9 +158,9 @@ function AmountForm({
           description={`«${articleName}», сейчас ${money.text(now)}`}
         />
         <FinanceSheetBody className="flex flex-col gap-5">
-          {refusal !== null && (
+          {shownRefusal !== null && (
             <Alert variant="destructive">
-              <AlertDescription>{refusal}</AlertDescription>
+              <AlertDescription>{shownRefusal}</AlertDescription>
             </Alert>
           )}
           <div className="flex flex-col gap-2">
@@ -194,8 +205,7 @@ function AmountForm({
             <dl className="mt-1 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-13 tabular-nums">
               <dt className="text-ink-2">Разница</dt>
               <dd className="text-right font-medium text-ink-1">
-                {difference > 0n ? '+' : ''}
-                {money.text(difference)}
+                {`${difference > 0n ? '+' : ''}${money.text(difference)}`}
               </dd>
               <dt className="text-ink-2">
                 {left < 0n ? 'Не хватает' : `Останется в «${UNDISTRIBUTED}»`}
@@ -275,7 +285,7 @@ function AmountForm({
                 : 'Снять статью с голосования'
               : busy
                 ? 'Отправляем…'
-                : 'Начать голосование заново'}
+                : 'Изменить сумму'}
           </Button>
         </FinanceSheetFoot>
       </form>
@@ -300,7 +310,7 @@ function VotedAnew({
       {answers === 0
         ? 'По этой статье ещё никто не ответил. '
         : `Ответы по этой статье перестанут учитываться: ${answers}. Они останутся в истории. `}
-      Заново голосуют только по ней, по остальным статьям всё остаётся как есть.{' '}
+      Голосование начнётся заново только по ней, по остальным статьям всё остаётся как есть.{' '}
       {looking ? 'Считаем новый срок…' : until !== null && `Новый срок — до ${dayText(until)}.`}
     </p>
   )

@@ -140,8 +140,7 @@ const open = async (name = 'Платформа') => {
       fireEvent.keyDown(amount, { key: 'Enter' })
     },
     why: (words: string) => fireEvent.change(reason, { target: { value: words } }),
-    send: (name = 'Начать голосование заново') =>
-      fireEvent.click(within(sheet).getByRole('button', { name })),
+    send: (name = 'Изменить сумму') => fireEvent.click(within(sheet).getByRole('button', { name })),
   }
 }
 const acts = (sent: { path: string; body: unknown }[]) =>
@@ -186,7 +185,7 @@ describe('the sheet of a new amount (EARS-1022)', () => {
     expect(says()).toMatch(/Останется в «Не распределено»110 000 ₽/)
     // One answer was replaced by its voter long ago: two count until now.
     expect(says()).toContain('Ответы по этой статье перестанут учитываться: 2.')
-    expect(says()).toContain('Заново голосуют только по ней')
+    expect(says()).toContain('Голосование начнётся заново только по ней')
     await waitFor(() => expect(sent.at(-1)!.body).toEqual({ lineId: 102, amount: '12000000' }))
   })
 
