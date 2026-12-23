@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { toast } from 'sonner'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { BudgetBoardBody } from '@/app/(platform)/p/(workspace)/finance/api/budgets/budget-contract'
@@ -66,8 +67,8 @@ const button = (name: string) => screen.getByRole('button', { name })
 const amountOf = (name: string) => plain(screen.getByRole('slider', { name }).ariaValueText)
 const toastWith = (words: string) =>
   waitFor(() => {
-    const said = [...document.querySelectorAll('[data-sonner-toast]')].map((toast) =>
-      plain(toast.textContent),
+    const said = [...document.querySelectorAll('[data-sonner-toast]')].map((one) =>
+      plain(one.textContent),
     )
     expect(said.some((one) => one.includes(words))).toBe(true)
   })
@@ -78,6 +79,8 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  // A toast outlives its screen, and the next one would show it again.
+  toast.dismiss()
   vi.unstubAllGlobals()
 })
 

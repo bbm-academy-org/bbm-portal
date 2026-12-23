@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { toast } from 'sonner'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { BudgetBoardBody } from '@/app/(platform)/p/(workspace)/finance/api/budgets/budget-contract'
@@ -117,8 +118,8 @@ const row = (name: string) =>
 const link = (name = 'Платформа') => screen.getByRole('button', { name: `Изменить сумму: ${name}` })
 const toastWith = (words: string) =>
   waitFor(() => {
-    const said = [...document.querySelectorAll('[data-sonner-toast]')].map((toast) =>
-      plain(toast.textContent),
+    const said = [...document.querySelectorAll('[data-sonner-toast]')].map((one) =>
+      plain(one.textContent),
     )
     expect(said.some((one) => one.includes(words))).toBe(true)
   })
@@ -152,6 +153,8 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  // A toast outlives its screen, and the next one would show it again.
+  toast.dismiss()
   vi.unstubAllGlobals()
 })
 
@@ -291,7 +294,10 @@ describe('the sheet of a new amount (EARS-1022)', () => {
         waitingFor.get(amount)!(Response.json(checked(rest)({ lineId: 102, amount }))),
       )
     await answer('12000000')
-    await answer('25000000', { obstacles: [{ short: 'Много', text: 'Слишком много.' }] })
+    await answer('25000000', {
+      obstacles: [{ short: 'Много', text: 'Слишком много.' }],
+      term: { endsOn: '2027-01-20', days: 7 },
+    })
     expect(says()).not.toContain('Слишком много.')
     expect(says()).toContain('Новый срок — до 15 января.')
   })
@@ -369,9 +375,52 @@ describe('the sheet of a new amount (EARS-1022)', () => {
     expect(reason.value).toBe('Нашли дешевле')
   })
 
-  it('EARS-1022: a refusal is told also when the vote has ended and the sheet is gone with it', async () => {
-    const items = [closed(CONTENT, 'accepted'), closed(PLATFORM, 'accepted')]
-    const over = boardOfRound(voting(items, FREE, { open: false, state: 'accepted' }))
+  const cancelled = boardOfRound(
+    voting([closed(CONTENT, 'not_accepted'), closed(PLATFORM, 'not_accepted')], FREE, {
+      open: false,
+      state: 'withdrawn',
+      withdrawnAt: '2027-01-05T09:00:00.000Z',
+    }),
+    { memberId: 5 },
+  )
+
+  it('EARS-1022: a refusal stays in the sheet where the vote was cancelled meanwhile', async () => {
+    serveAt(() => cancelled, {
+      [CHECK]: checked(),
+      [ACT]: () => ({ status: 422, text: 'Сумма не изменена: голосование отменено.' }),
+    })
+    show(boardOfRound(VOTING, AUTHOR))
+    const { sheet, reason, type, why, send } = await open()
+    type('120 000')
+    why('Нашли дешевле')
+    send()
+    await within(sheet).findByText('Сумма не изменена: голосование отменено.')
+    expect(sheet.isConnected).toBe(true)
+    expect(reason.value).toBe('Нашли дешевле')
+  })
+
+  it.each([
+    [
+      'the vote has ended',
+      boardOfRound(
+        voting([closed(CONTENT, 'accepted'), closed(PLATFORM, 'accepted')], FREE, {
+          open: false,
+          state: 'accepted',
+        }),
+      ),
+    ],
+    [
+      'the budget is a draft again',
+      {
+        ...cancelled,
+        budget: {
+          ...cancelled.budget,
+          draft: { state: 'draft', version: 'v1', total: '0', undistributed: '0', lines: [] },
+        },
+      } satisfies BudgetBoardBody,
+    ],
+    ['another vote is open', boardOfRound({ ...VOTING, id: 22 }, AUTHOR)],
+  ])('EARS-1022: a refusal is told also when %s and the sheet is gone with it', async (_, over) => {
     serveAt(() => over, {
       [CHECK]: checked(),
       [ACT]: () => ({ status: 422, text: 'Сумма не изменена: статья уже согласована.' }),
@@ -419,6 +468,21 @@ describe('zero takes the article out (EARS-1022)', () => {
     expect(screen.queryByRole('button', { name: 'Изменить сумму: Платформа' })).toBeNull()
     // Its act is gone with it, so the reader is taken to the top of the board.
     await waitFor(() => expect(document.activeElement?.textContent).toBe('Зимний цикл'))
+  })
+
+  it('EARS-1022: the result counts what was taken out apart from what did not pass', () => {
+    const accepted = closed(CONTENT, 'accepted')
+    const over = { open: false, state: 'accepted' } as const
+    show(boardOfRound(voting([accepted, REMOVED], 20_000_000n, over)))
+    expect(text()).toContain('Статей согласовано1 из 1Снято автором: 1')
+    cleanup()
+    const left = closed(itemOf(3, 'Свет', '100'), 'not_accepted')
+    show(
+      boardOfRound(
+        voting([accepted, left, REMOVED], 20_000_000n, { ...over, state: 'partly_accepted' }),
+      ),
+    )
+    expect(text()).toContain('Статей согласовано1 из 2Не прошли: 1, Снято автором: 1')
   })
 
   it('EARS-1022: with something in force the last open article ends the vote, and that is said', async () => {
@@ -632,7 +696,8 @@ describe('the money after a change (EARS-1014, 1022, 1035)', () => {
   it('EARS-1014: a new amount is drawn at once, and the selection stays on its article', async () => {
     serveAt(() => DONE, { [CHECK]: checked() })
     const { container } = show(boardOfRound(VOTING, AUTHOR))
-    fireEvent.click(container.querySelector('[data-segment="1"]')!)
+    // Not the article the new version would open on by itself.
+    fireEvent.click(container.querySelector('[data-segment="2"]')!)
     const { type, why, send } = await open()
     type('120 000')
     why('Нашли дешевле')
@@ -643,6 +708,11 @@ describe('the money after a change (EARS-1014, 1022, 1035)', () => {
       'Платформа: 120 000 ₽, Нет большинства',
       'Не распределено: 110 000 ₽, 16,9 %',
     ])
-    expect(container.querySelector('[data-segment="1"]')!.getAttribute('aria-pressed')).toBe('true')
+    const segment = container.querySelector<HTMLElement>('[data-segment="2"]')!
+    expect(segment.getAttribute('aria-pressed')).toBe('true')
+    // 120 000 of 650 000.
+    expect(parseFloat(segment.style.width)).toBeCloseTo(18.46, 1)
+    const area = container.querySelector('[data-cell="2"]')!
+    expect(plain(area.getAttribute('aria-label'))).toBe('Платформа: 120 000 ₽, 18,5 %')
   })
 })

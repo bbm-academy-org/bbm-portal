@@ -118,7 +118,7 @@ export function RoundScreen({
                 </span>
               </div>
               <div>
-                <Ribbon key={round.version} />
+                <Ribbon />
                 <StandingSums />
               </div>
               {!votesFirst && <YourTurn />}
@@ -128,7 +128,7 @@ export function RoundScreen({
             <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-3 min-[106.25rem]:grid-cols-[minmax(0,1fr)_560px] min-[106.25rem]:grid-rows-[auto_1fr]">
               <VoteTable />
               <div className="grid min-w-0 items-start gap-3 md:max-[106.2rem]:grid-cols-2 min-[106.25rem]:col-start-2 min-[106.25rem]:row-span-2 min-[106.25rem]:row-start-1">
-                <Treemap key={round.version} />
+                <Treemap />
                 <Objections />
               </div>
               <RoundInfo />
