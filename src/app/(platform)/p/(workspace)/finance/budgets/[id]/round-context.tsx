@@ -45,6 +45,15 @@ type RoundActs = {
    * `hasPlace` tells whether the control that shows its refusal is still there.
    */
   act: (path: string, said: string, body?: object, hasPlace?: HasPlace) => Promise<Outcome>
+  /**
+   * The server refused even a question about an act. When the act itself is gone on the board
+   * read now, that board is shown, and the refusal with it where its place is gone too.
+   */
+  refused: (
+    message: string,
+    isGone: (after: BudgetBoardBody) => boolean,
+    hasPlace: HasPlace,
+  ) => Promise<void>
   /** An answer: checked first, confirmed when it replaces others or makes an article pass. */
   vote: (ballot: Ballot, said: string) => Promise<Outcome>
   /** «Снимаю возражение», checked and confirmed the same way. */
@@ -130,6 +139,14 @@ export function RoundActsProvider({
       setAsking(true)
     })
 
+  /** A refusal is a toast where the control that would show it is no longer on the screen. */
+  const tell = (refusal: string, fresh: BudgetBoardBody, hasPlace: HasPlace) => {
+    const { budget, round: after, rights } = fresh
+    // A draft or another vote is another screen, and nothing of this one is left on it.
+    const sameScreen = budget.draft === null && after?.id === round.id
+    if (!sameScreen || !hasPlace(after, rights)) toast.error(refusal, { duration: 10_000 })
+  }
+
   /** One act at a time, and the board read after it whatever came of it: rights go with time. */
   async function run(
     said: string,
@@ -145,15 +162,20 @@ export function RoundActsProvider({
       toast.success(`${said}${fresh.ok ? cameOf(round, fresh.body.round) : ''}`)
       if (!fresh.ok) toast.error('Записано, но экран не обновился. Обновите страницу.')
     } else if (outcome !== undefined && fresh.ok) {
-      const { budget, round: after, rights } = fresh.body
-      // A draft or another vote is another screen, and nothing of this one is left on it.
-      const sameScreen = budget.draft === null && after?.id === round.id
-      if (!sameScreen || !hasPlace(after, rights)) toast.error(outcome, { duration: 10_000 })
+      tell(outcome, fresh.body, hasPlace)
     }
     if (fresh.ok) onFresh(fresh.body)
     running.current = false
     setBusy(false)
     return outcome
+  }
+
+  const refused: RoundActs['refused'] = async (message, isGone, hasPlace) => {
+    const fresh = await readBoard(board.budget.id)
+    // An act under way reads the board itself and tells its own refusal.
+    if (running.current || !fresh.ok || !isGone(fresh.body)) return
+    tell(message, fresh.body, hasPlace)
+    onFresh(fresh.body)
   }
 
   const act: RoundActs['act'] = (path, said, body, hasPlace) =>
@@ -266,6 +288,7 @@ export function RoundActsProvider({
         round,
         busy,
         act,
+        refused,
         vote,
         lift,
         reply,

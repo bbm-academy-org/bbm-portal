@@ -264,7 +264,7 @@ test.describe('a new amount inside the vote, and a cancelled one (spec 746, #770
     await expect(amount).toHaveValue(held)
   })
 
-  test('EARS-1022: a vote cancelled meanwhile refuses the amount once, and the focus stays at the button', async ({
+  test('EARS-1022: a vote cancelled meanwhile refuses the amount once, and leaves nothing to send', async ({
     browser,
     baseURL,
   }) => {
@@ -278,10 +278,39 @@ test.describe('a new amount inside the vote, and a cancelled one (spec 746, #770
     await budget.cancels()
     const send = button(sheet, 'Изменить сумму')
     await send.click()
-    await expect(sheet.getByText('Сумма не изменена: голосование отменено.')).toHaveCount(1)
+    const refusal = sheet.getByRole('alert')
+    await expect(refusal).toHaveText('Сумма не изменена: голосование отменено.')
+    await expect(refusal).toBeFocused()
+    await expect(send).toHaveCount(0)
+    await expect(sheet.getByText(/Новый срок|перестанут учитываться|начнётся заново/)).toHaveCount(
+      0,
+    )
+    await expectSays(sheet, 'Снимем сами')
+    await sheet.getByRole('button', { name: 'Закрыть' }).last().click()
+    await expect(sheet).toHaveCount(0)
+  })
+
+  test('EARS-1020/1022: an amount changed meanwhile refuses this one, and the focus stays at the button', async ({
+    browser,
+    baseURL,
+  }) => {
+    const budget = await voteOn({ lines: { content: 100_000, experts: 50_000 } })
+    const page = await as(browser, baseURL, 'igor', budget.id)
+    const { sheet, amount, reason } = await changing(page, 'content')
+    await amount.fill('60000')
+    await amount.press('Tab')
+    await expectSays(sheet, 'Разница −40 000 ₽')
+    await reason.fill('Снимем сами')
+    await budget.changes('content', 70_000, 'С другой страницы')
+    const send = button(sheet, 'Изменить сумму')
+    await send.click()
+    await expect(sheet.getByText(/изменили после того, как вы открыли страницу/)).toHaveCount(1)
     await expect(send).toBeEnabled()
     await expect(send).toBeFocused()
     await expect(reason).toHaveValue('Снимем сами')
+    // This one can be cured: what the change would do now is said, and it can be sent.
+    await expectSays(sheet, 'Разница −10 000 ₽')
+    await expect(sheet.getByText(/Новый срок/)).toBeVisible()
   })
 
   test('scenario 11: EARS-1004/1021/1022 — nothing approved: cancelled, corrected, voted on again', async ({

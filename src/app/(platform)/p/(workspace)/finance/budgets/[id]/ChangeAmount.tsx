@@ -23,7 +23,15 @@ import {
   FinanceSheetHead,
 } from '../../FinanceSheet'
 import { parseAmount, refusalText, UNDISTRIBUTED } from '../board-view'
-import { dayText, freeOf, hasResult, openItems, type ItemWire } from '../vote-view'
+import {
+  dayText,
+  freeOf,
+  hasResult,
+  lineOf,
+  openItems,
+  type ItemWire,
+  type RoundWire,
+} from '../vote-view'
 
 import { useBoard } from './board-context'
 import { ask, BUDGETS_API, type Answered } from './requests'
@@ -34,6 +42,9 @@ const schema = z.object({
   reason: z.string().trim().min(1, 'Напишите, почему меняете сумму.'),
 })
 type Values = z.infer<typeof schema>
+
+/** The table of the result has no such act, and the sheet goes with it. */
+const hasSheet = (after: RoundWire) => !hasResult(after)
 
 /** «Изменить сумму»: the author's act on one open article inside the vote (EARS-1022). */
 export function ChangeAmount({ item }: { item: ItemWire }) {
@@ -60,7 +71,13 @@ export function ChangeAmount({ item }: { item: ItemWire }) {
       )}
       <FinanceSheet open={open} onOpenChange={setOpen} width="form">
         {open && (
-          <AmountForm item={item} kept={kept} onKeep={setKept} onDone={() => setOpen(false)} />
+          <AmountForm
+            item={item}
+            gone={!mayChange}
+            kept={kept}
+            onKeep={setKept}
+            onDone={() => setOpen(false)}
+          />
         )}
       </FinanceSheet>
     </>
@@ -69,16 +86,19 @@ export function ChangeAmount({ item }: { item: ItemWire }) {
 
 function AmountForm({
   item,
+  gone,
   kept,
   onKeep,
   onDone,
 }: {
   item: ItemWire
+  /** The act went away while the sheet was open: the vote is over, or this article is closed. */
+  gone: boolean
   kept: Values | null
   onKeep: (values: Values | null) => void
   onDone: () => void
 }) {
-  const { round, act } = useRound()
+  const { round, act, refused } = useRound()
   const { money, step, pointerStep } = useBoard()
   const { lineId, articleName } = item
   const now = BigInt(item.amount)
@@ -104,6 +124,16 @@ function AmountForm({
     lineId,
     shownAmount,
     now,
+    gone,
+    (message) =>
+      refused(
+        message,
+        ({ round: after, rights }) =>
+          !after?.items.some(
+            (one) => lineOf(one) === lineOf(item) && rights.changeAmount.includes(one.lineId),
+          ),
+        hasSheet,
+      ),
   )
   const field = React.useRef<HTMLInputElement>(null)
   const refusalId = React.useId()
@@ -140,8 +170,7 @@ function AmountForm({
         ? `Статья «${articleName}» снята с голосования`
         : `Новая сумма статьи «${articleName}»: ${money.text(values.amount)}. По ней голосуют заново`,
       { lineId, amount: values.amount.toString(), reason: values.reason },
-      // The table of the result has no such act, and the sheet goes with it.
-      (after) => !hasResult(after),
+      hasSheet,
     )
     if (said === null) {
       onKeep(null)
@@ -149,6 +178,15 @@ function AmountForm({
     } else setRefusal(said ?? null)
   }
 
+  if (gone) {
+    return (
+      <Gone
+        item={item}
+        refusal={refusal ?? (seen?.ok === false ? seen.message : null)}
+        entered={form.getValues()}
+      />
+    )
+  }
   return (
     <Form {...form}>
       <form
@@ -300,6 +338,60 @@ function AmountForm({
   )
 }
 
+/**
+ * Nothing can be sent any more, so nothing is said of what sending would do. What was entered
+ * stays to be read and copied: a proposal drawn up anew may need it.
+ */
+function Gone({
+  item,
+  refusal,
+  entered,
+}: {
+  item: ItemWire
+  refusal: string | null
+  entered: Values
+}) {
+  const { money } = useBoard()
+  const now = BigInt(item.amount)
+  const told = React.useRef<HTMLDivElement>(null)
+  // The control that had the focus is gone; a button in its place could be pressed by accident.
+  React.useEffect(() => told.current?.focus(), [])
+  return (
+    <>
+      <FinanceSheetHead
+        title="Изменить сумму"
+        description={`«${item.articleName}», сейчас ${money.text(now)}`}
+      />
+      <FinanceSheetBody className="flex flex-col gap-5">
+        <Alert ref={told} tabIndex={-1} variant="destructive" className="outline-none">
+          <AlertDescription>{refusal ?? 'Изменить сумму этой статьи уже нельзя.'}</AlertDescription>
+        </Alert>
+        <dl className="flex flex-col gap-4 text-13">
+          {entered.amount !== now && (
+            <div>
+              <dt className="text-ink-2">Новая сумма, не записана</dt>
+              <dd className="font-medium text-ink-1 tabular-nums">{money.text(entered.amount)}</dd>
+            </div>
+          )}
+          {entered.reason.trim() !== '' && (
+            <div>
+              <dt className="text-ink-2">Причина</dt>
+              <dd className="break-words whitespace-pre-wrap text-ink-1">{entered.reason}</dd>
+            </div>
+          )}
+        </dl>
+      </FinanceSheetBody>
+      <FinanceSheetFoot>
+        <SheetClose asChild>
+          <Button type="button" variant="outline">
+            Закрыть
+          </Button>
+        </SheetClose>
+      </FinanceSheetFoot>
+    </>
+  )
+}
+
 /** What a new amount does to the answers, and until when the article is voted on again. */
 function VotedAnew({
   item,
@@ -344,7 +436,16 @@ const REST_MS = 200
  * What the server says of the amount in the field (EARS-1022): the new term, the money there is
  * and why it would be refused. The latest question counts, whatever the order of the answers.
  */
-function useCheck(path: string, lineId: number, amount: bigint, now: bigint) {
+function useCheck(
+  path: string,
+  lineId: number,
+  amount: bigint,
+  now: bigint,
+  /** The act is gone, and there is nothing to ask about. */
+  gone: boolean,
+  /** The server gave no answer to the question itself: the act may be gone. */
+  onRefused: (message: string) => void,
+) {
   const [answer, setAnswer] = React.useState<{
     of: string
     said: Answered<OpenAmountCheckBody>
@@ -369,13 +470,18 @@ function useCheck(path: string, lineId: number, amount: bigint, now: bigint) {
     },
     [path, lineId, now],
   )
+  const tellRefused = React.useEffectEvent(onRefused)
   React.useEffect(() => {
+    if (answer?.said.ok === false && answer.said.status !== null) tellRefused(answer.said.message)
+  }, [answer])
+  React.useEffect(() => {
+    if (gone) return
     // The amount nobody has touched yet is no mistake to be told of.
     timer.current = setTimeout(
       () => void look(amount === now ? null : amount),
       latest.current === 0 ? 0 : REST_MS,
     )
     return () => clearTimeout(timer.current)
-  }, [look, amount, now])
+  }, [look, amount, now, gone])
   return { seen: answer?.of === `${lineId}/${amount}` ? answer.said : null, facts, look }
 }

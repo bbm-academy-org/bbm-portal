@@ -436,13 +436,86 @@ describe('the sheet of a new amount (EARS-1022)', () => {
       [ACT]: () => ({ status: 422, text: 'Сумма не изменена: голосование отменено.' }),
     })
     show(boardOfRound(VOTING, AUTHOR))
-    const { sheet, reason, type, why, send } = await open()
+    const { sheet, type, why, send } = await open()
     type('120 000')
     why('Нашли дешевле')
     send()
     await within(sheet).findByText('Сумма не изменена: голосование отменено.')
     expect(sheet.isConnected).toBe(true)
-    expect(reason.value).toBe('Нашли дешевле')
+    nothingToSend(sheet)
+    // The button that was pressed is gone, so the reader is at the refusal.
+    expect(plain(document.activeElement?.textContent)).toBe(
+      'Сумма не изменена: голосование отменено.',
+    )
+  })
+
+  /** The act is gone: no consequence of it is told, and nothing asks to send it again. */
+  const nothingToSend = (sheet: HTMLElement) => {
+    expect(plain(sheet.textContent)).not.toMatch(
+      /перестанут учитываться|Голосование начнётся заново|Новый срок|Останется в|насовсем/,
+    )
+    expect(
+      within(sheet).queryByRole('button', {
+        name: /^(Изменить сумму|Снять статью с голосования|Проверить ещё раз)$/,
+      }),
+    ).toBeNull()
+    expect(within(sheet).queryByRole('slider')).toBeNull()
+    expect(within(sheet).queryByRole('button', { name: 'Отмена' })).toBeNull()
+    // What was entered is still there to be read and copied.
+    expect(plain(sheet.textContent)).toContain('Новая сумма, не записана120 000 ₽')
+    expect(plain(sheet.textContent)).toContain('ПричинаНашли дешевле')
+  }
+
+  it('EARS-1022: a check refused because the vote was cancelled leaves nothing to send either', async () => {
+    let gone = false
+    const sent = serveAt(() => cancelled, {
+      [CHECK]: (asked: Asked) =>
+        gone
+          ? { status: 422, text: 'Сумма не изменена: голосование отменено (EARS-1021).' }
+          : checked()(asked),
+    })
+    show(boardOfRound(VOTING, AUTHOR))
+    const { sheet, says, type, why } = await open()
+    await waitFor(() => expect(says()).toContain('Новый срок — до 15 января.'))
+    why('Нашли дешевле')
+    gone = true
+    type('120 000')
+    await within(sheet).findByText('Сумма не изменена: голосование отменено.')
+    await waitFor(() => nothingToSend(sheet))
+    expect(within(sheet).getAllByText('Сумма не изменена: голосование отменено.')).toHaveLength(1)
+    expect(acts(sent)).toEqual([])
+  })
+
+  it('EARS-1022: a check refused because the vote has ended is told where the sheet was', async () => {
+    const over = boardOfRound(
+      voting([closed(CONTENT, 'accepted'), closed(PLATFORM, 'accepted')], FREE, {
+        open: false,
+        state: 'accepted',
+      }),
+    )
+    serveAt(() => over, {
+      [CHECK]: () => ({ status: 422, text: 'Сумма не изменена: у голосования уже есть итог.' }),
+    })
+    show(boardOfRound(VOTING, AUTHOR))
+    await open()
+    await toastWith('Сумма не изменена: у голосования уже есть итог.')
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('EARS-1020: a stale amount can be cured, so the sheet still says what the change does', async () => {
+    serveAt(() => DONE, {
+      [CHECK]: checked(),
+      [ACT]: () => ({ status: 409, text: 'Сумма не изменена: теперь это 120 000 ₽ (EARS-1020).' }),
+    })
+    show(boardOfRound(VOTING, AUTHOR))
+    const { sheet, says, type, why, send } = await open()
+    type('110 000')
+    why('Нашли дешевле')
+    send()
+    await within(sheet).findByText('Сумма не изменена: теперь это 120 000 ₽.')
+    expect(says()).toContain('«Платформа», сейчас 120 000 ₽')
+    await waitFor(() => expect(says()).toContain('Новый срок — до 15 января.'))
+    expect(within(sheet).getByRole('button', { name: 'Изменить сумму' })).toBeTruthy()
   })
 
   it.each([
