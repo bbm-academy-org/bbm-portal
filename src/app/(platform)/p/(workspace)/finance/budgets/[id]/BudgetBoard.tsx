@@ -258,13 +258,13 @@ function DraftBoardScreen({
   }
 
   /** The saved draft instead of what is on the screen: only on the author's word (EARS-1011). */
-  async function reload() {
+  async function reload(): Promise<BudgetWire | null> {
     setBusy('reload')
     const answer = await readBoard(budget.id)
     setBusy(null)
     if (!answer.ok) {
       toast.error('Сохранённый черновик не загрузился. Повторите попытку.')
-      return
+      return null
     }
     const next = answer.body.budget.draft
     if (next !== null) {
@@ -274,11 +274,10 @@ function DraftBoardScreen({
       setVersion(next.version)
       setSaved(JSON.stringify(draftBody(fresh)))
       setRefusal(null)
-      // The button that was pressed goes away with the refusal.
-      saveButton.current?.focus()
     }
     // Without a draft it was put to the vote meanwhile, and the page shows that.
     onFresh(answer.body)
+    return answer.body.budget
   }
 
   async function openVote(deadlineOn: string): Promise<string | null> {
@@ -341,6 +340,8 @@ function DraftBoardScreen({
                   budget={budget}
                   version={version}
                   places={places}
+                  unsaved={dirty}
+                  onReload={reload}
                   onSaved={async (next) => {
                     setVersion(next)
                     const fresh = await readBoard(budget.id)
@@ -422,7 +423,10 @@ function DraftBoardScreen({
                       size="sm"
                       className="text-ink-1 max-md:h-11"
                       disabled={busy !== null}
-                      onClick={() => void reload()}
+                      onClick={async () => {
+                        // The button that was pressed goes away with the refusal.
+                        if ((await reload()) !== null) saveButton.current?.focus()
+                      }}
                     >
                       {busy === 'reload' ? 'Загружаем…' : 'Загрузить сохранённый черновик'}
                     </Button>

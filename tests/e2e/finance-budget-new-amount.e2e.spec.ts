@@ -8,6 +8,7 @@ import {
   at,
   dayAt,
   dayWords,
+  drafted,
   objects,
   PEOPLE,
   removeAll,
@@ -447,6 +448,42 @@ test.describe('a new amount inside the vote, and a cancelled one (spec 746, #770
     await button(page, 'Исправить и предложить снова').click()
     await expectTold(page, 'Черновик открыт')
     await expect(earlier.getByRole('button')).toHaveCount(2)
+  })
+
+  test('scenario 14: EARS-1011 — a stale name and period is refused, and the saved draft comes on demand', async ({
+    browser,
+    baseURL,
+  }) => {
+    const draft = await drafted({ lines: { content: 100_000, experts: 50_000 } })
+    const [first, second] = [
+      await as(browser, baseURL, 'igor', draft.id),
+      await as(browser, baseURL, 'igor', draft.id),
+    ]
+    const details = async (page: Page) => {
+      await button(page, 'Название и период').click()
+      const sheet = page.getByRole('dialog', { name: 'Название и период' })
+      return { sheet, name: sheet.getByRole('textbox', { name: 'Название' }) }
+    }
+    const before = await details(second)
+    const one = await details(first)
+    await one.name.fill('Весенний цикл')
+    await button(one.sheet, 'Сохранить').click()
+    await expect(one.sheet).toHaveCount(0)
+
+    await before.name.fill('Осенний цикл')
+    await button(before.sheet, 'Сохранить').click()
+    const refusal = before.sheet.getByRole('alert')
+    await expectSays(refusal, 'изменили после того, как вы его открыли')
+    await expectSays(refusal, 'То, что введено в этой форме, пропадёт.')
+    await expect(before.name).toHaveValue('Осенний цикл')
+    await button(refusal, 'Загрузить сохранённый черновик').press('Enter')
+    await expect(before.name).toHaveValue('Весенний цикл')
+    await expect(refusal).toHaveCount(0)
+    await expect(before.name).toBeFocused()
+    await before.name.fill('Осенний цикл')
+    await button(before.sheet, 'Сохранить').click()
+    await expect(before.sheet).toHaveCount(0)
+    await expect(second.getByRole('heading', { level: 1 })).toHaveText('Осенний цикл')
   })
 
   test('scenario 12: EARS-1004/1021/1035 — cancelled with articles in force: they stay, the rest is undistributed', async ({

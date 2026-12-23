@@ -409,6 +409,67 @@ describe('the name and the period of a draft (EARS-1004)', () => {
     expect(field('Название').value).toBe('Весенний цикл')
   })
 
+  it('EARS-1011: the saved draft comes into the sheet only on the word of the author, who is told what goes', async () => {
+    const saved = draftOf({}, { name: 'Летний цикл', endsOn: '2027-06-30' })
+    saved.budget.draft = { ...saved.budget.draft!, version: 'v2' }
+    let answers = true
+    const sent: unknown[] = []
+    vi.mocked(fetch).mockImplementation(async (_, init) => {
+      if ((init?.method ?? 'GET') === 'GET') {
+        if (!answers) throw new TypeError('no connection')
+        return Response.json(saved)
+      }
+      const body = JSON.parse(String(init!.body)) as { version: string }
+      sent.push(body)
+      return body.version === 'v2'
+        ? Response.json({ budget: saved.budget })
+        : new Response('Черновик изменили в другом окне (EARS-1011).', { status: 409 })
+    })
+    show(draftOf(), PLACES)
+    const amount = screen.getByRole('textbox', { name: 'Сумма: Платформа' })
+    fireEvent.change(amount, { target: { value: '150 000' } })
+    fireEvent.keyDown(amount, { key: 'Enter' })
+    const { sheet, field, set, save } = await open()
+    set('Название', 'Весенний цикл')
+    save()
+    const load = await within(sheet).findByRole('button', {
+      name: 'Загрузить сохранённый черновик',
+    })
+    expect(plain(sheet.textContent)).toContain(
+      'Введённое в этой форме и несохранённые суммы черновика пропадут.',
+    )
+    expect(field('Название').value).toBe('Весенний цикл')
+
+    answers = false
+    fireEvent.click(load)
+    await toastWith('Сохранённый черновик не загрузился. Повторите попытку.')
+    expect(field('Название').value).toBe('Весенний цикл')
+
+    answers = true
+    fireEvent.click(load)
+    await waitFor(() => expect(field('Название').value).toBe('Летний цикл'))
+    expect(field('Последний день').value).toBe('2027-06-30')
+    expect(within(sheet).queryByRole('alert')).toBeNull()
+    // The button that was pressed is gone: the focus goes to what it filled in.
+    expect(document.activeElement).toBe(field('Название'))
+    expect(amountOf('Платформа')).toMatch(/^200 000 ₽/)
+    set('Название', 'Осенний цикл')
+    save()
+    await toastWith('Изменения сохранены')
+    expect(sent).toMatchObject([{ version: 'v1' }, { version: 'v2', name: 'Осенний цикл' }])
+  })
+
+  it('EARS-1011: a refusal that reloading does not cure offers none', async () => {
+    serveAt(() => draftOf(), {
+      '/7/details': () => ({ status: 422, text: 'Последний день уже прошёл (EARS-1001).' }),
+    })
+    show(draftOf(), PLACES)
+    const { sheet, save } = await open()
+    save()
+    await within(sheet).findByText('Последний день уже прошёл.')
+    expect(within(sheet).queryByRole('button', { name: /Загрузить/ })).toBeNull()
+  })
+
   it('EARS-1001: a period that ends before it begins is not sent', async () => {
     const sent = serveAt(() => draftOf(), {})
     show(draftOf(), PLACES)

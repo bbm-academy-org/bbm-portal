@@ -30,6 +30,10 @@ type EditDetailsProps = {
   /** The draft the author has on the screen: another one is not overwritten (EARS-1011). */
   version: string
   places: { projects: { id: number; name: string }[]; wholeId: number | null }
+  /** There are amounts on the board that are not saved: reloading drops them too. */
+  unsaved: boolean
+  /** The saved draft instead of the one on the screen; null when it did not come. */
+  onReload: () => Promise<BudgetWire | null>
   /** Gets the version of the draft after the change. */
   onSaved: (version: string) => Promise<void>
 }
@@ -49,23 +53,28 @@ export function EditDetails(props: EditDetailsProps) {
   )
 }
 
+const valuesOf = ({ name, project, startsOn, endsOn }: BudgetWire): Values => ({
+  name,
+  projectId: String(project.id),
+  startsOn,
+  endsOn,
+})
+
 function DetailsForm({
   budget,
   version,
   places: { projects, wholeId },
+  unsaved,
+  onReload,
   onSaved,
   onDone,
 }: EditDetailsProps & { onDone: () => void }) {
-  const [refusal, setRefusal] = React.useState<string | null>(null)
+  const [refusal, setRefusal] = React.useState<{ stale: boolean; message: string } | null>(null)
+  const [loading, setLoading] = React.useState(false)
   const { project } = budget
   const form = useForm<Values>({
     resolver: zodResolver(schema),
-    defaultValues: {
-      name: budget.name,
-      projectId: String(project.id),
-      startsOn: budget.startsOn,
-      endsOn: budget.endsOn,
-    },
+    defaultValues: valuesOf(budget),
   })
   const busy = form.formState.isSubmitting
 
@@ -78,10 +87,25 @@ function DetailsForm({
       // Always that of the overall limit, which does not change (EARS-1003).
       currency: budget.currency,
     })
-    if (!answer.ok) return setRefusal(answer.message)
+    if (!answer.ok) {
+      return setRefusal({ stale: answer.status === 409, message: answer.message })
+    }
     await onSaved(answer.body.budget.draft?.version ?? version)
     toast.success('Изменения сохранены')
     onDone()
+  }
+
+  /** Only on the author's word: what was typed goes (EARS-1011). */
+  async function reload() {
+    setLoading(true)
+    const saved = await onReload()
+    setLoading(false)
+    if (saved === null) return
+    // First, while the button that was pressed still stands: with it gone the dialog would take
+    // the focus to itself.
+    form.setFocus('name')
+    form.reset(valuesOf(saved))
+    setRefusal(null)
   }
 
   const known = project.isFund || projects.some(({ id }) => id === project.id)
@@ -99,7 +123,31 @@ function DetailsForm({
         <FinanceSheetBody className="flex flex-col gap-5">
           {refusal !== null && (
             <Alert variant="destructive">
-              <AlertDescription>{refusal}</AlertDescription>
+              <AlertDescription>
+                <p>{refusal.message}</p>
+                {refusal.stale && (
+                  <div className="mt-2 flex flex-col items-start gap-2 text-ink-1">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      // Not `disabled`: that would drop the focus of the keyboard.
+                      aria-disabled={loading || undefined}
+                      className="aria-disabled:opacity-50 max-md:h-11"
+                      onClick={() => {
+                        if (!loading) void reload()
+                      }}
+                    >
+                      {loading ? 'Загружаем…' : 'Загрузить сохранённый черновик'}
+                    </Button>
+                    <span>
+                      {unsaved
+                        ? 'Введённое в этой форме и несохранённые суммы черновика пропадут.'
+                        : 'То, что введено в этой форме, пропадёт.'}
+                    </span>
+                  </div>
+                )}
+              </AlertDescription>
             </Alert>
           )}
           <DetailsFields
@@ -113,7 +161,7 @@ function DetailsForm({
               Отмена
             </Button>
           </SheetClose>
-          <Button type="submit" disabled={busy}>
+          <Button type="submit" disabled={busy || loading}>
             {busy ? 'Сохраняем…' : 'Сохранить'}
           </Button>
         </FinanceSheetFoot>
