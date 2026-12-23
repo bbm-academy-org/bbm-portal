@@ -36,7 +36,8 @@ function ResultFigures(): React.ReactNode {
   const { board, round } = useRound()
   const inForce = BigInt(board.money?.inForce ?? '0')
   const left = round.items.filter(({ status }) => status === 'not_accepted')
-  const refused = left.reduce((sum, { amount }) => sum + BigInt(amount), 0n)
+  const refused = BigInt(board.money?.leftOut ?? '0')
+  const removed = round.items.filter(({ status }) => status === 'removed').length
   const undistributed = BigInt(board.money?.undistributed ?? '0')
   const accepted = round.items.filter(({ status }) => status === 'accepted').length
   return (
@@ -67,7 +68,12 @@ function ResultFigures(): React.ReactNode {
         words
         label="Статей согласовано"
         text={`${accepted} из ${accepted + left.length}`}
-        note={left.length === 0 ? 'Прошли все' : `Не прошли: ${left.length}`}
+        note={[
+          left.length > 0 ? `Не прошли: ${left.length}` : removed === 0 ? 'Прошли все' : null,
+          removed > 0 ? `Снято автором: ${removed}` : null,
+        ]
+          .filter(Boolean)
+          .join(', ')}
       />
     </>
   )
@@ -95,6 +101,9 @@ function RunningFigures(): React.ReactNode {
   const answered = count - unansweredBy(round, board.rights.memberId)
   const inForce = BigInt(board.money?.inForce ?? '0')
   const undistributed = BigInt(board.money?.undistributed ?? '0')
+  // The total stands here only while all of it is voted on: beside «Не распределено» the two
+  // would count that money twice.
+  const whole = inForce === 0n && undistributed === 0n
   const daysLeft = daysLeftText(board.asOf, round.deadlineOn)
   return (
     <>
@@ -109,9 +118,13 @@ function RunningFigures(): React.ReactNode {
       )}
       <Figure
         big={inForce === 0n}
-        label={inForce === 0n ? 'Бюджет на согласовании' : 'На голосовании'}
-        text={money.text(inForce === 0n ? total : BigInt(board.money?.inVote ?? '0'))}
-        note={`Статей: ${count}`}
+        label={whole ? 'Бюджет на согласовании' : 'На голосовании'}
+        text={money.text(whole ? total : BigInt(board.money?.inVote ?? '0'))}
+        note={
+          whole || inForce > 0n
+            ? `Статей: ${count}`
+            : `Статей: ${count}, весь бюджет ${money.text(total)}`
+        }
       />
       {undistributed > 0n && (
         <Figure

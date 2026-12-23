@@ -3,6 +3,7 @@ import type React from 'react'
 import { Panel } from '@/ui/panel'
 
 import type { BudgetBoardBody } from '../../api/budgets/budget-contract'
+import { refusalText } from '../board-view'
 import {
   initialsOf,
   momentText,
@@ -128,6 +129,9 @@ export function TimesPanel({
   )
 }
 
+/** A reason ends as its author left it, and a name comes after it. */
+const closedSentence = (text: string) => (/[.!?…]$/.test(text) ? text : `${text}.`)
+
 /** What happened to the votes, the latest first; what passed by time names nobody (EARS-1031). */
 export function HistoryPanel({ history }: { history: BudgetBoardBody['history'] }) {
   if (history.length === 0) return null
@@ -146,7 +150,7 @@ export function HistoryPanel({ history }: { history: BudgetBoardBody['history'] 
               </time>
             </div>
             <p className="text-12 text-ink-2">
-              {detail}
+              {closedSentence(refusalText(detail))}
               {/* The words about a passed article name whose act it was themselves. */}
               {person !== null && kind !== 'passed' && ` ${person}.`}
             </p>

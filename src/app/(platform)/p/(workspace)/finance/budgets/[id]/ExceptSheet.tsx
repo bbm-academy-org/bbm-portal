@@ -23,6 +23,7 @@ import {
   ANSWERS,
   currentVote,
   isLifted,
+  lineOf,
   needsWords,
   openItems,
   type Answer,
@@ -48,7 +49,7 @@ const schema = z.object({
   answers: z.array(
     z
       .object({
-        lineId: z.number(),
+        line: z.union([z.number(), z.literal('reserve')]),
         answer: z.enum(['yes', 'yes_with_wish', 'objection', 'abstention']),
         comment: z.string().trim(),
       })
@@ -84,7 +85,7 @@ export function ExceptSheet({
       {open && (
         // An article that passes meanwhile leaves the form; the rest of it stays as it was.
         <ExceptForm
-          key={items.map(({ lineId }) => lineId).join()}
+          key={items.map(lineOf).join()}
           items={items}
           kept={kept}
           onKeep={setKept}
@@ -118,14 +119,14 @@ function ExceptForm({
     // It begins with the answers given so far: a yes in their place would go unseen.
     defaultValues: {
       answers: items.map((item) => {
-        const { lineId } = item
-        const chosen = kept?.answers.find((one) => one.lineId === lineId)
+        const line = lineOf(item)
+        const chosen = kept?.answers.find((one) => one.line === line)
         if (chosen !== undefined) return chosen
         const mine = currentVote(item, board.rights.memberId)
-        if (mine === null) return { lineId, answer: 'yes', comment: '' }
+        if (mine === null) return { line, answer: 'yes', comment: '' }
         return isLifted(mine)
-          ? { lineId, answer: 'abstention', comment: '' }
-          : { lineId, answer: mine.answer, comment: mine.comment ?? '' }
+          ? { line, answer: 'abstention', comment: '' }
+          : { line, answer: mine.answer, comment: mine.comment ?? '' }
       }),
     },
   })
@@ -134,9 +135,12 @@ function ExceptForm({
 
   async function send({ answers }: Values) {
     setRefusal(null)
-    const exceptions = answers.flatMap(({ lineId, answer, comment }) =>
-      answer === 'yes' ? [] : { lineId, answer, ...(needsWords(answer) && { comment }) },
-    )
+    // The amount of now: an article that got a new one meanwhile keeps its answer in the form.
+    const exceptions = items.flatMap((item) => {
+      const { answer, comment } = answers.find(({ line }) => line === lineOf(item))!
+      const { lineId } = item
+      return answer === 'yes' ? [] : { lineId, answer, ...(needsWords(answer) && { comment }) }
+    })
     if (exceptions.length === 0) {
       setRefusal(
         'Выберите другой ответ хотя бы для одной статьи. Если согласны со всеми, закройте это окно и нажмите «Согласен со всем бюджетом».',
@@ -167,7 +171,7 @@ function ExceptForm({
         <FinanceSheetBody className="flex flex-col divide-y divide-line py-1">
           {items.map((item, index) => (
             <ExceptRow
-              key={item.lineId}
+              key={lineOf(item)}
               item={item}
               index={index}
               control={form.control}

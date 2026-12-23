@@ -33,8 +33,9 @@ import { BudgetHead } from './BudgetHead'
 import { Objections } from './Objections'
 import { Ribbon } from './Ribbon'
 import { RoundActsProvider, useRound } from './round-context'
-import { Withdraw } from './RoundActs'
+import { StartOver, Withdraw } from './RoundActs'
 import { RoundFigures } from './RoundFigures'
+import { EarlierVotes } from './EarlierVotes'
 import { HistoryPanel, TimesPanel, VotersPanel } from './RoundPanels'
 import { Treemap } from './Treemap'
 import { VoteTable } from './VoteTable'
@@ -55,10 +56,20 @@ export function RoundScreen({
   appointees: { id: number; name: string }[] | null
   onFresh: (board: BudgetBoardBody) => void
 }) {
-  // The amounts are frozen, so the store holds the selection alone and outlives every new read.
-  const [store] = React.useState(() =>
-    createBoardStore(openRound(round, board.rights, board.money)),
-  )
+  // The amounts of one version are frozen, so the store holds the selection alone and outlives
+  // every new read; a new amount makes a new version, and the selection goes over to it.
+  const [held, setHeld] = React.useState(() => ({
+    version: round.version,
+    store: createBoardStore(openRound(round, board.rights)),
+  }))
+  if (held.version !== round.version) {
+    const { selected } = held.store.get()
+    setHeld({
+      version: round.version,
+      store: createBoardStore({ ...openRound(round, board.rights), selected }),
+    })
+  }
+  const { store } = held
   const { budget, spending } = board
   const votesFirst = board.rights.vote && unansweredBy(round, board.rights.memberId) > 0
   const shared = React.useMemo<Board>(() => {
@@ -107,17 +118,17 @@ export function RoundScreen({
                 </span>
               </div>
               <div>
-                <Ribbon />
+                <Ribbon key={round.version} />
                 <StandingSums />
               </div>
               {!votesFirst && <YourTurn />}
-              <WholeVote line={lineInstead(board)} />
+              {board.rights.startOver ? <StartOver /> : <WholeVote line={lineInstead(board)} />}
               {votesFirst && <YourTurn />}
             </section>
             <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-3 min-[106.25rem]:grid-cols-[minmax(0,1fr)_560px] min-[106.25rem]:grid-rows-[auto_1fr]">
               <VoteTable />
               <div className="grid min-w-0 items-start gap-3 md:max-[106.2rem]:grid-cols-2 min-[106.25rem]:col-start-2 min-[106.25rem]:row-span-2 min-[106.25rem]:row-start-1">
-                <Treemap />
+                <Treemap key={round.version} />
                 <Objections />
               </div>
               <RoundInfo />
@@ -137,10 +148,13 @@ function ribbonTitle({ open, state }: RoundWire): string {
 /** Stands where the voter's word would, for whoever cannot give one. */
 function lineInstead({ budget, rights, round }: BudgetBoardBody): string | null {
   if (round?.state === 'withdrawn') {
-    const state = budget.state === 'draft' ? ', и бюджет снова черновик' : ''
+    const next =
+      budget.state === 'closed'
+        ? ''
+        : ` Исправить бюджет и предложить его снова может его автор, ${budget.author.name}.`
     return (
-      `Голосование отменено${state}. Ни одна статья не вступила в силу, суммы и ответы ` +
-      'сохранены для чтения. Открыть по этому бюджету новое голосование пока нельзя.'
+      'Голосование отменено. Ни одна статья не вступила в силу, суммы и ответы сохранены для ' +
+      `чтения.${next}`
     )
   }
   if (round != null && round.withdrawnAt !== null) {
@@ -211,6 +225,7 @@ function RoundInfo() {
         over={over}
       />
       <HistoryPanel history={history} />
+      <EarlierVotes rounds={board.earlierRounds} />
     </div>
   )
 }

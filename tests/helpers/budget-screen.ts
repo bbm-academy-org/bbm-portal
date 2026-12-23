@@ -9,7 +9,17 @@ import { BudgetBoard } from '@/app/(platform)/p/(workspace)/finance/budgets/[id]
 export const show = (
   board: BudgetBoardBody,
   props: Partial<Omit<Parameters<typeof BudgetBoard>[0], 'board'>> = {},
-) => render(h(BudgetBoard, { board, articles: [], precision: 2, appointees: null, ...props }))
+) =>
+  render(
+    h(BudgetBoard, {
+      board,
+      articles: [],
+      precision: 2,
+      places: { projects: [], wholeId: null },
+      appointees: null,
+      ...props,
+    }),
+  )
 
 export const plain = (text: string | null | undefined) => (text ?? '').replace(/\s+/g, ' ').trim()
 

@@ -1,10 +1,14 @@
 'use client'
 
+import type React from 'react'
+
 import { Button } from '@/ui/button'
+import { cn } from '@/ui/utils'
 
 import { turnsOf, unansweredBy, untilText, type Thread } from '../vote-view'
 
 import { useRound } from './round-context'
+import { WAITING } from './WholeVote'
 
 const articles = (threads: Thread[]) =>
   [...new Set(threads.map(({ item }) => `«${item.articleName}»`))].join(', ')
@@ -45,18 +49,23 @@ export function YourTurn() {
   )
 }
 
-function Turn({
+/** One thing the budget waits for from this reader, with the button that does it. */
+export function Turn({
   title,
   detail,
   action,
   secondary = false,
+  busy = false,
   onClick,
+  children,
 }: {
   title: string
-  detail: string
+  detail: React.ReactNode
   action: string
   secondary?: boolean
+  busy?: boolean
   onClick: () => void
+  children?: React.ReactNode
 }) {
   return (
     <section className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t border-line pt-3.5">
@@ -66,11 +75,15 @@ function Turn({
       </div>
       <Button
         variant={secondary ? 'outline' : 'default'}
-        className="max-md:h-11 max-md:w-full"
-        onClick={onClick}
+        aria-disabled={busy || undefined}
+        className={cn(WAITING, 'max-md:h-11 max-md:w-full')}
+        onClick={() => {
+          if (!busy) onClick()
+        }}
       >
         {action}
       </Button>
+      {children}
     </section>
   )
 }

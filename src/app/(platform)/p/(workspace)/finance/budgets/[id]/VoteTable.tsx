@@ -51,7 +51,7 @@ const RUNNING: ColumnDef<ItemWire>[] = [
   {
     id: 'amount',
     header: 'Сумма',
-    size: 102,
+    size: 132,
     meta: { className: RIGHT },
     cell: ({ row }) => <AmountCell item={row.original} />,
   },
@@ -65,7 +65,7 @@ const RUNNING: ColumnDef<ItemWire>[] = [
   {
     id: 'state',
     header: 'Состояние',
-    size: 212,
+    size: 182,
     cell: ({ row }) => <StateCell item={row.original} />,
   },
 ]
@@ -151,7 +151,8 @@ export function VoteTable() {
     data: rows,
     columns: TABLES[`${over ? 'result' : partly ? 'partly' : 'running'}${own ? 'Own' : ''}`],
     getCoreRowModel: getCoreRowModel(),
-    getRowId: ({ lineId }) => String(lineId),
+    // A new amount is a new line of the vote and the same article: what is typed in it stays.
+    getRowId: (item) => String(lineOf(item)),
   })
   return (
     <section
