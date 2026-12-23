@@ -68,7 +68,7 @@ const LOWERED: ItemWire = {
       version: 1,
       amount: '20000000',
       putAt: PLATFORM.putAt,
-      termEndsAt: PLATFORM.termEndsAt,
+      termEndsAt: PLATFORM.termEndsAt!,
       changeReason: null,
       changedBy: null,
       votes: PLATFORM.votes,

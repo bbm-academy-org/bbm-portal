@@ -23,7 +23,7 @@ import {
   FinanceSheetHead,
 } from '../../FinanceSheet'
 import { parseAmount, refusalText, UNDISTRIBUTED } from '../board-view'
-import { dayText, freeOf, openItems, type ItemWire } from '../vote-view'
+import { dayText, freeOf, hasResult, openItems, type ItemWire } from '../vote-view'
 
 import { useBoard } from './board-context'
 import { ask, BUDGETS_API, type Answered } from './requests'
@@ -125,6 +125,8 @@ function AmountForm({
         ? `Статья «${articleName}» снята с голосования`
         : `Новая сумма статьи «${articleName}»: ${money.text(values.amount)}. По ней голосуют заново`,
       { lineId, amount: values.amount.toString(), reason: values.reason },
+      // The table of the result has no such act, and the sheet goes with it.
+      (after) => !hasResult(after),
     )
     if (said === null) {
       onKeep(null)
@@ -318,6 +320,9 @@ function TakesOut({ item }: { item: ItemWire }) {
   )
 }
 
+/** How long a changed amount rests before it is asked about: a drag changes it at every step. */
+const REST_MS = 200
+
 /**
  * What the server says of the amount in the field (EARS-1022): the new term, the money there is
  * and why it would be refused. The latest question counts, whatever the order of the answers.
@@ -330,8 +335,10 @@ function useCheck(path: string, lineId: number, amount: bigint, now: bigint) {
   // The term and the money are the same for every amount but zero, so they stay on the screen.
   const [facts, setFacts] = React.useState<OpenAmountCheckBody | null>(null)
   const latest = React.useRef(0)
+  const timer = React.useRef<ReturnType<typeof setTimeout>>(undefined)
   const look = React.useCallback(
     async (asked: bigint | null) => {
+      clearTimeout(timer.current)
       const turn = ++latest.current
       const said = await ask<OpenAmountCheckBody>(`${BUDGETS_API}/${path}`, 'POST', {
         lineId,
@@ -347,8 +354,11 @@ function useCheck(path: string, lineId: number, amount: bigint, now: bigint) {
   )
   React.useEffect(() => {
     // The amount nobody has touched yet is no mistake to be told of.
-    const timer = setTimeout(() => void look(amount === now ? null : amount))
-    return () => clearTimeout(timer)
+    timer.current = setTimeout(
+      () => void look(amount === now ? null : amount),
+      latest.current === 0 ? 0 : REST_MS,
+    )
+    return () => clearTimeout(timer.current)
   }, [look, amount, now])
   return { seen: answer?.of === `${lineId}/${amount}` ? answer.said : null, facts, look }
 }

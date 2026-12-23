@@ -83,6 +83,9 @@ export function standingOf({ status, state }: Pick<ItemWire, 'status' | 'state'>
   }
 }
 
+/** Over with something decided; a vote cancelled before that reads as it stood. */
+export const hasResult = ({ open, state }: RoundWire) => !open && state !== 'withdrawn'
+
 /** The articles that still take answers: every act of the vote is about these alone. */
 export const openItems = ({ items }: Pick<RoundWire, 'items'>): ItemWire[] =>
   items.filter(({ status }) => status === 'open')

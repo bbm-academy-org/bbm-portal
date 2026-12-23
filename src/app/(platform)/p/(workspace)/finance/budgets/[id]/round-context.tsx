@@ -32,13 +32,19 @@ export type Ballot = {
 /** The refusal in words, null when it was done, undefined when the person turned back. */
 export type Outcome = string | null | undefined
 
+/** Whether the place where a refusal would stand is still there on the board read after it. */
+type HasPlace = (after: RoundWire, rights: BudgetBoardBody['rights']) => boolean
+
 type RoundActs = {
   board: BudgetBoardBody
   round: RoundWire
   /** An act is on its way: another one waits for it. */
   busy: boolean
-  /** One act at an address of the budgets; `said` is what the screen announces after it. */
-  act: (path: string, said: string, body?: object) => Promise<Outcome>
+  /**
+   * One act at an address of the budgets; `said` is what the screen announces after it, and
+   * `hasPlace` tells whether the control that shows its refusal is still there.
+   */
+  act: (path: string, said: string, body?: object, hasPlace?: HasPlace) => Promise<Outcome>
   /** An answer: checked first, confirmed when it replaces others or makes an article pass. */
   vote: (ballot: Ballot, said: string) => Promise<Outcome>
   /** «Снимаю возражение», checked and confirmed the same way. */
@@ -128,8 +134,7 @@ export function RoundActsProvider({
   async function run(
     said: string,
     send: () => Promise<Outcome>,
-    /** Whether the place where the refusal would stand is still there afterwards. */
-    hasPlace: (after: RoundWire) => boolean = () => true,
+    hasPlace: HasPlace = () => true,
   ): Promise<Outcome> {
     if (running.current) return WAIT
     running.current = true
@@ -140,8 +145,10 @@ export function RoundActsProvider({
       toast.success(`${said}${fresh.ok ? cameOf(round, fresh.body.round) : ''}`)
       if (!fresh.ok) toast.error('Записано, но экран не обновился. Обновите страницу.')
     } else if (outcome !== undefined && fresh.ok) {
-      const after = fresh.body.round
-      if (after === null || !hasPlace(after)) toast.error(outcome, { duration: 10_000 })
+      const { budget, round: after, rights } = fresh.body
+      // A draft or another vote is another screen, and nothing of this one is left on it.
+      const sameScreen = budget.draft === null && after?.id === round.id
+      if (!sameScreen || !hasPlace(after, rights)) toast.error(outcome, { duration: 10_000 })
     }
     if (fresh.ok) onFresh(fresh.body)
     running.current = false
@@ -149,11 +156,15 @@ export function RoundActsProvider({
     return outcome
   }
 
-  const act: RoundActs['act'] = (path, said, body) =>
-    run(said, async () => {
-      const answer = await ask(`${BUDGETS_API}/${path}`, 'POST', body)
-      return answer.ok ? null : answer.message
-    })
+  const act: RoundActs['act'] = (path, said, body, hasPlace) =>
+    run(
+      said,
+      async () => {
+        const answer = await ask(`${BUDGETS_API}/${path}`, 'POST', body)
+        return answer.ok ? null : answer.message
+      },
+      hasPlace,
+    )
 
   /** Ask what the act would do, let the person confirm that, and only then do it. */
   async function confirmed(

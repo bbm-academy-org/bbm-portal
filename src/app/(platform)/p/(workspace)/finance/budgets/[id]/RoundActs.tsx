@@ -59,7 +59,6 @@ export function Withdraw() {
 export function StartOver() {
   const { board, busy, act } = useRound()
   const [refusal, setRefusal] = React.useState<string | null>(null)
-  if (!board.rights.startOver && refusal === null) return null
   return (
     <Turn
       title="Голосование отменено, ни одна статья не вступила в силу"
@@ -68,9 +67,12 @@ export function StartOver() {
       busy={busy}
       onClick={() => {
         setRefusal(null)
-        void act(`${board.budget.id}/draft`, 'Черновик открыт').then((said) =>
-          setRefusal(said ?? null),
-        )
+        void act(
+          `${board.budget.id}/draft`,
+          'Черновик открыт',
+          undefined,
+          (_, rights) => rights.startOver,
+        ).then((said) => setRefusal(said ?? null))
       }}
     >
       {refusal !== null && (

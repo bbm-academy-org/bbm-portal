@@ -6,7 +6,7 @@ import React from 'react'
 import { DataTable } from '@/ui/refine-ui/data-table/data-table'
 import { cn } from '@/ui/utils'
 
-import { isLifted, lineOf, MARKS, type ItemWire, type MarkKind, type RoundWire } from '../vote-view'
+import { hasResult, isLifted, lineOf, MARKS, type ItemWire, type MarkKind } from '../vote-view'
 
 import { ROW } from './ArticleTable'
 import { useBoard } from './board-context'
@@ -134,9 +134,6 @@ const CARD_ROW = cn(
   ROW,
   '@max-[71.875rem]/votes:has-[button[data-article][aria-pressed=true]]:shadow-[inset_3px_0_0_var(--brand)] @max-[71.875rem]/votes:has-[button[data-article][aria-pressed=true]]:[&>td]:first:shadow-none',
 )
-
-/** Over with something decided; a vote cancelled before that reads as it stood. */
-const hasResult = ({ open, state }: RoundWire) => !open && state !== 'withdrawn'
 
 /** Every article with the named answers, the count, the state and its reason (EARS-1020, 1025). */
 export function VoteTable() {
