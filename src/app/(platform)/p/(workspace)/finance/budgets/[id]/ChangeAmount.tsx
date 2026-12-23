@@ -9,7 +9,15 @@ import { z } from 'zod'
 import { shareText } from '@/lib/finance/approval/moves'
 import { Alert, AlertDescription } from '@/ui/alert'
 import { Button } from '@/ui/button'
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/ui/form'
+import {
+  Form,
+  FormControl,
+  FormDescription,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from '@/ui/form'
 import { SheetClose } from '@/ui/sheet'
 import { Slider, SliderInput } from '@/ui/slider'
 import { Textarea } from '@/ui/textarea'
@@ -98,7 +106,7 @@ function AmountForm({
   onKeep: (values: Values | null) => void
   onDone: () => void
 }) {
-  const { round, act, refused } = useRound()
+  const { board, round, act, refused } = useRound()
   const { money, step, pointerStep } = useBoard()
   const { lineId, articleName } = item
   const now = BigInt(item.amount)
@@ -136,9 +144,11 @@ function AmountForm({
       ),
   )
   const field = React.useRef<HTMLInputElement>(null)
+  const hintId = React.useId()
   const refusalId = React.useId()
 
   const takesOut = shownAmount === 0n
+  const offersZero = !takesOut && board.rights.takeOut.includes(lineId)
   const undistributed = facts === null ? freeOf(round) : BigInt(facts.undistributed)
   const most = facts === null ? now + undistributed : BigInt(facts.most)
   const pointed = inHand ?? amount
@@ -205,60 +215,77 @@ function AmountForm({
               <AlertDescription>{shownRefusal}</AlertDescription>
             </Alert>
           )}
-          <div className="flex flex-col gap-2">
-            <p aria-hidden className="text-13 font-medium text-ink-1">
-              Новая сумма
-            </p>
-            <div className="grid grid-cols-[minmax(0,1fr)_172px] items-center gap-3">
-              <Slider
-                label={`Новая сумма на шкале: ${articleName}`}
-                valueText={`${money.text(amount)}, ${shareText(amount, most)} %`}
-                value={amount > most ? most : amount}
-                max={most}
-                step={step}
-                pointerStep={pointerStep}
-                reach={most}
-                onValueChange={setAmount}
-                onDrag={setInHand}
-                onDragCancel={() => setInHand(null)}
-                className="max-md:h-11"
-              />
-              <SliderInput
-                inputRef={field}
-                label="Новая сумма"
-                value={money.field(pointed)}
-                refused={inHand === null ? (noAmount ?? undefined) : undefined}
-                suffix={money.symbol}
-                describedBy={obstacles.length > 0 ? refusalId : undefined}
-                onGiveUp={() => setNoAmount(null)}
-                onCommit={(typed) => {
-                  const asked = parseAmount(typed, money.precision)
-                  if (asked === null) setNoAmount(typed)
-                  else setAmount(asked)
-                }}
-                className="max-md:h-11"
-              />
-            </div>
-            {obstacles.length > 0 && (
-              <div id={refusalId} role="alert" className="flex flex-col gap-1 text-13 text-neg">
-                {obstacles.map((text) => (
-                  <p key={text}>{text}</p>
-                ))}
-              </div>
+          <FormField
+            control={form.control}
+            name="amount"
+            render={() => (
+              <FormItem className="flex flex-col gap-2">
+                <p aria-hidden className="text-13 font-medium text-ink-1">
+                  Новая сумма
+                </p>
+                <div className="grid grid-cols-[minmax(0,1fr)_172px] items-center gap-3">
+                  <Slider
+                    label={`Новая сумма на шкале: ${articleName}`}
+                    valueText={`${money.text(amount)}, ${shareText(amount, most)} %`}
+                    value={amount > most ? most : amount}
+                    max={most}
+                    step={step}
+                    pointerStep={pointerStep}
+                    reach={most}
+                    onValueChange={setAmount}
+                    onDrag={setInHand}
+                    onDragCancel={() => setInHand(null)}
+                    className="max-md:h-11"
+                  />
+                  <SliderInput
+                    inputRef={field}
+                    label="Новая сумма"
+                    value={money.field(pointed)}
+                    refused={inHand === null ? (noAmount ?? undefined) : undefined}
+                    suffix={money.symbol}
+                    describedBy={
+                      [offersZero && hintId, obstacles.length > 0 && refusalId]
+                        .filter(Boolean)
+                        .join(' ') || undefined
+                    }
+                    onGiveUp={() => setNoAmount(null)}
+                    onCommit={(typed) => {
+                      const asked = parseAmount(typed, money.precision)
+                      if (asked === null) setNoAmount(typed)
+                      else setAmount(asked)
+                    }}
+                    className="max-md:h-11"
+                  />
+                </div>
+                {offersZero && (
+                  <FormDescription id={hintId} className="text-12 text-ink-3">
+                    Чтобы снять статью с голосования, поставьте 0.
+                  </FormDescription>
+                )}
+                {obstacles.length > 0 && (
+                  <div id={refusalId} role="alert" className="flex flex-col gap-1 text-13 text-neg">
+                    {obstacles.map((text) => (
+                      <p key={text}>{text}</p>
+                    ))}
+                  </div>
+                )}
+                <dl className="mt-1 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-13 tabular-nums">
+                  <dt className="text-ink-2">Разница</dt>
+                  <dd className="text-right font-medium text-ink-1">
+                    {`${difference > 0n ? '+' : ''}${money.text(difference)}`}
+                  </dd>
+                  <dt className="text-ink-2">
+                    {left < 0n ? 'Не хватает' : `Останется в «${UNDISTRIBUTED}»`}
+                  </dt>
+                  <dd
+                    className={cn('text-right font-medium', left < 0n ? 'text-neg' : 'text-ink-1')}
+                  >
+                    {money.text(left < 0n ? -left : left)}
+                  </dd>
+                </dl>
+              </FormItem>
             )}
-            <dl className="mt-1 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-13 tabular-nums">
-              <dt className="text-ink-2">Разница</dt>
-              <dd className="text-right font-medium text-ink-1">
-                {`${difference > 0n ? '+' : ''}${money.text(difference)}`}
-              </dd>
-              <dt className="text-ink-2">
-                {left < 0n ? 'Не хватает' : `Останется в «${UNDISTRIBUTED}»`}
-              </dt>
-              <dd className={cn('text-right font-medium', left < 0n ? 'text-neg' : 'text-ink-1')}>
-                {money.text(left < 0n ? -left : left)}
-              </dd>
-            </dl>
-          </div>
+          />
           <FormField
             control={form.control}
             name="reason"

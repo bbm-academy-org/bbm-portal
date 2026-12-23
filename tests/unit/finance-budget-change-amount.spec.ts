@@ -237,9 +237,8 @@ describe('the sheet of a new amount (EARS-1022)', () => {
     const refusal = await within(sheet).findByText(
       'В «Не распределено» свободно 30 000 ₽, а нужно 50 000 ₽.',
     )
-    expect(document.getElementById(amount.getAttribute('aria-describedby')!)).toBe(
-      refusal.parentElement,
-    )
+    const about = amount.getAttribute('aria-describedby')!.split(' ')
+    expect(about.map((id) => document.getElementById(id))).toContain(refusal.parentElement)
     why('Подорожало')
     send()
     await waitFor(() => expect(document.activeElement).toBe(amount))
@@ -669,6 +668,25 @@ describe('zero takes the article out (EARS-1022)', () => {
       ),
     )
     expect(text()).toContain('Статей согласовано1 из 2Не прошли: 1, Снято автором: 1')
+  })
+
+  it('EARS-1022: the field says that zero takes the article out, until zero is in it', async () => {
+    serveAt(() => DONE, { [CHECK]: checked() })
+    show(boardOfRound(VOTING, AUTHOR))
+    const { sheet, amount, says, type } = await open()
+    const hint = within(sheet).getByText('Чтобы снять статью с голосования, поставьте 0.')
+    expect(amount.getAttribute('aria-describedby')!.split(' ')).toContain(hint.id)
+    type('0')
+    expect(says()).not.toContain('поставьте 0')
+    expect(says()).toContain('Статья уйдёт из этого голосования насовсем')
+  })
+
+  it('EARS-1022: where the article may not be taken out, zero is not offered', async () => {
+    serveAt(() => DONE, { [CHECK]: checked() })
+    show(boardOfRound(voting([PLATFORM]), { ...AUTHOR, changeAmount: [102], takeOut: [] }))
+    const { amount, says } = await open()
+    expect(says()).not.toContain('поставьте 0')
+    expect(amount.getAttribute('aria-describedby')).toBeNull()
   })
 
   it('EARS-1022: with something in force the last open article ends the vote, and that is said', async () => {
