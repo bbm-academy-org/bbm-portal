@@ -2,7 +2,7 @@
 
 The task's own stand (`next dev`, database `platform_770`), on the code of commit `ee22b940`. Every budget, amount and person is
 invented; the suffix after a name belongs to the run and makes names longer than real ones. The budgets are those of the e2e support
-file. The frames were taken by a one-off Playwright script; the dev server's own badge is hidden.
+file. `sheet-vote-cancelled` was retaken on `f60b86da`. The frames were taken by a one-off Playwright script; the dev server's own badge is hidden.
 
 The files are `<state>-<width>-<theme>.png`, at 2560x1440, 1440x900 and 390x844. Pages are shot whole; the sheets as the window shows
 them.
@@ -16,7 +16,7 @@ them.
 | `sheet-no-reason`           | 1440 light; 390 dark                 | Sent without a reason                                                                              |
 | `sheet-zero`                | 1440 light and dark; 390 light       | Zero: the act becomes «Снять статью с голосования»                                                 |
 | `sheet-late-term`           | 1440 light and dark; 390 light       | The warning about a new term too near the end of the period; it refuses nothing                    |
-| `sheet-vote-cancelled`      | 1440 light; 390 dark                 | The vote was cancelled while the sheet was open                                                    |
+| `sheet-vote-cancelled`      | 1440 light; 390 dark                 | The vote was cancelled while the sheet was open: the refusal, what was entered, nothing to send    |
 | `toast-changed`             | 2560 light                           | Right after the change: the toast                                                                  |
 | `changed-author`            | 2560 light and dark; 1440, 390 light | Scenario 5 for the author: 120 000 ₽ on the vote anew, 80 000 ₽ «Не распределено»                  |
 | `changed-voter`             | 2560 light and dark; 1440, 390 light | The same vote for one whose objection was to the earlier amount; another article is taken out      |
