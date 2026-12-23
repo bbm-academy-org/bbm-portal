@@ -452,11 +452,12 @@ describe('the name and the period of a draft (EARS-1004)', () => {
     expect(within(sheet).queryByRole('alert')).toBeNull()
     // The button that was pressed is gone: the focus goes to what it filled in.
     expect(document.activeElement).toBe(field('Название'))
-    expect(amountOf('Платформа')).toMatch(/^200 000 ₽/)
     set('Название', 'Осенний цикл')
     save()
     await toastWith('Изменения сохранены')
     expect(sent).toMatchObject([{ version: 'v1' }, { version: 'v2', name: 'Осенний цикл' }])
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(amountOf('Платформа')).toMatch(/^200 000 ₽/)
   })
 
   it('EARS-1011: a refusal that reloading does not cure offers none', async () => {
