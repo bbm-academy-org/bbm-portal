@@ -301,6 +301,73 @@ describe('the sheet of a new amount (EARS-1022)', () => {
     expect(says()).toContain('Новый срок — до 15 января.')
   })
 
+  /** Every request to the address waits until it is let go. */
+  const hold = (address: string) => {
+    const answer = vi.mocked(fetch).getMockImplementation()!
+    let letGo = () => {}
+    const gate = new Promise<void>((resolve) => (letGo = resolve))
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      if (String(url).endsWith(address)) await gate
+      return answer(url, init)
+    })
+    return () => act(async () => letGo())
+  }
+
+  it('EARS-1022: until the first answer of the check the sheet says that the term is being counted', async () => {
+    serveAt(() => DONE, { [CHECK]: checked() })
+    const letGo = hold(CHECK)
+    show(boardOfRound(VOTING, AUTHOR))
+    const { says } = await open()
+    expect(says()).toContain('Считаем новый срок…')
+    expect(says()).not.toContain('Новый срок — до')
+    await letGo()
+    await waitFor(() => expect(says()).toContain('Новый срок — до 15 января.'))
+    expect(says()).not.toContain('Считаем новый срок…')
+  })
+
+  it.each([
+    ['a new amount', '120 000', 'Изменить сумму', 'Отправляем…'],
+    ['taking the article out', '0', 'Снять статью с голосования', 'Снимаем…'],
+  ])(
+    'EARS-1022: while %s is on its way the button says so and takes no second click',
+    async (_, typed, name, waits) => {
+      const sent = serveAt(() => boardOfRound(VOTING, AUTHOR), {
+        [CHECK]: checked(),
+        [ACT]: () => ({ status: 422, text: 'Сумма не изменена: другой отказ (EARS-1022).' }),
+      })
+      const letGo = hold(ACT)
+      show(boardOfRound(VOTING, AUTHOR))
+      const { sheet, type, why, send } = await open()
+      type(typed)
+      why('Нашли дешевле')
+      send(name)
+      const waiting = await within(sheet).findByRole<HTMLButtonElement>('button', { name: waits })
+      expect(waiting.disabled).toBe(true)
+      fireEvent.click(waiting)
+      await letGo()
+      await within(sheet).findByText('Сумма не изменена: другой отказ.')
+      expect(within(sheet).getByRole<HTMLButtonElement>('button', { name }).disabled).toBe(false)
+      expect(acts(sent)).toHaveLength(1)
+    },
+  )
+
+  it('EARS-1022: sending takes the place of a check that was still to come', async () => {
+    const sent = serveAt(() => boardOfRound(VOTING, AUTHOR), {
+      [CHECK]: checked(),
+      [ACT]: () => ({ status: 422, text: 'Сумма не изменена: другой отказ (EARS-1022).' }),
+    })
+    show(boardOfRound(VOTING, AUTHOR))
+    const { sheet, type, why, send } = await open()
+    await waitFor(() => expect(sent).toHaveLength(1))
+    why('Нашли дешевле')
+    type('120 000')
+    send()
+    await within(sheet).findByText('Сумма не изменена: другой отказ.')
+    // Longer than an amount rests before it is asked about.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 300)))
+    expect(sent.map(({ path }) => path)).toEqual([CHECK, CHECK, ACT])
+  })
+
   it('EARS-1022: a slider on its way asks nothing of the server until it rests', async () => {
     const sent = serveAt(() => DONE, { [CHECK]: checked() })
     show(boardOfRound(VOTING, AUTHOR))

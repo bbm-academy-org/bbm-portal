@@ -2,7 +2,8 @@
 
 The task's own stand (`next dev`, database `platform_770`), on the code of commit `ee22b940`. Every budget, amount and person is
 invented; the suffix after a name belongs to the run and makes names longer than real ones. The budgets are those of the e2e support
-file. `sheet-vote-cancelled` was retaken on `f60b86da`. The frames were taken by a one-off Playwright script; the dev server's own badge is hidden.
+file. The frames were taken by a one-off Playwright script; the dev server's own badge is hidden. `sheet-vote-cancelled` was retaken
+on `f60b86da`.
 
 The files are `<state>-<width>-<theme>.png`, at 2560x1440, 1440x900 and 390x844. Pages are shot whole; the sheets as the window shows
 them.
@@ -38,5 +39,5 @@ them.
 destructive form at zero, the primary act after a cancelled vote, and the quiet link in a row, each state forced through CDP
 (`CSS.forcePseudoState`).
 
-Not captured: a check without an answer and the refusal as a toast, which unit tests cover, and the short waiting texts «Считаем новый
-срок…» and «Отправляем…», which nothing here shows.
+Not captured, covered by unit tests: a check without an answer, the refusal as a toast, and the short waiting texts «Считаем новый
+срок…», «Отправляем…» and «Снимаем…».
