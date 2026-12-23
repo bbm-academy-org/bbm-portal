@@ -7,7 +7,8 @@ import {
   awaitedOf,
   dayText,
   daysLeftText,
-  openItems,
+  onVote,
+  onVoteNote,
   turnsOf,
   unansweredBy,
   type ItemWire,
@@ -80,30 +81,34 @@ function ResultFigures(): React.ReactNode {
 }
 
 function WithdrawnFigures(): React.ReactNode {
-  const { money, total } = useBoard()
+  const { money } = useBoard()
+  const asked = onVote(useRound().round)
   return (
     <>
       <Figure
         big
         label="Было на согласовании"
-        text={money.text(total)}
-        note="Ничего не вступило в силу"
+        text={money.text(asked.sum)}
+        note={onVoteNote(asked, money.text)}
       />
-      <Figure words label="Итог" text="Голосование отменено" note="Ответы сохранены" />
+      <Figure
+        words
+        label="Итог"
+        text="Голосование отменено"
+        note="Ничего не вступило в силу, ответы сохранены"
+      />
     </>
   )
 }
 
 function RunningFigures(): React.ReactNode {
-  const { money, total } = useBoard()
+  const { money } = useBoard()
   const { board, round } = useRound()
-  const count = openItems(round).length
+  const asked = onVote(round)
+  const { count } = asked
   const answered = count - unansweredBy(round, board.rights.memberId)
   const inForce = BigInt(board.money?.inForce ?? '0')
   const undistributed = BigInt(board.money?.undistributed ?? '0')
-  // The total stands here only while all of it is voted on: beside «Не распределено» the two
-  // would count that money twice.
-  const whole = inForce === 0n && undistributed === 0n
   const daysLeft = daysLeftText(board.asOf, round.deadlineOn)
   return (
     <>
@@ -118,13 +123,9 @@ function RunningFigures(): React.ReactNode {
       )}
       <Figure
         big={inForce === 0n}
-        label={whole ? 'Бюджет на согласовании' : 'На голосовании'}
-        text={money.text(whole ? total : BigInt(board.money?.inVote ?? '0'))}
-        note={
-          whole || inForce > 0n
-            ? `Статей: ${count}`
-            : `Статей: ${count}, весь бюджет ${money.text(total)}`
-        }
+        label={inForce === 0n && asked.whole === null ? 'Бюджет на согласовании' : 'На голосовании'}
+        text={money.text(asked.sum)}
+        note={onVoteNote(asked, money.text)}
       />
       {undistributed > 0n && (
         <Figure

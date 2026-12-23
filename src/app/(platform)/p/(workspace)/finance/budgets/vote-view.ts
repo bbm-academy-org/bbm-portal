@@ -121,6 +121,30 @@ export const freeName = (round: Pick<RoundWire, 'money' | 'open' | 'state'>): st
     : UNDISTRIBUTED
 
 /**
+ * The money a vote is about, or was when it ended: that of the articles still voted on, and after
+ * the end that of the articles left out. `whole` is the total to name beside it, where that is
+ * another sum and nothing of it is in force. Every place that tells what a vote is or was on
+ * takes it from here (EARS-1014, 1035).
+ */
+export function onVote({ items, money }: Pick<RoundWire, 'items' | 'money'>): {
+  sum: bigint
+  count: number
+  whole: bigint | null
+} {
+  const count = items.filter(({ status }) => status === 'open' || status === 'not_accepted').length
+  if (money === null) return { sum: 0n, count, whole: null }
+  const sum = BigInt(money.inVote) + BigInt(money.leftOut)
+  const total = BigInt(money.total)
+  return { sum, count, whole: sum === total || BigInt(money.inForce) > 0n ? null : total }
+}
+
+/** «Статей: 7, весь бюджет 1 200 000 ₽»: what stands under that sum. */
+export const onVoteNote = (
+  { count, whole }: Pick<ReturnType<typeof onVote>, 'count' | 'whole'>,
+  text: (amount: bigint) => string,
+): string => `Статей: ${count}${whole === null ? '' : `, весь бюджет ${text(whole)}`}`
+
+/**
  * One version of the vote as the ribbon and the treemap read it: fixed amounts, one selection.
  * It is the article this reader has something to do about, else the first one in trouble. The
  * whole is always the total, also when an amount was lowered or taken out (EARS-1014, 1022).

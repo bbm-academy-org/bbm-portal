@@ -12,6 +12,7 @@ import {
   lineOf,
   MARKS,
   momentText,
+  onVote,
   voterMarks,
   type ItemWire,
   type RoundWire,
@@ -38,8 +39,7 @@ export function EarlierVotes({ rounds }: { rounds: readonly RoundWire[] }) {
                   size="sm"
                   className="group/earlier -ml-2.5 h-auto min-h-8 max-w-full justify-start py-1 text-left whitespace-normal text-ink-1 max-md:min-h-11"
                 >
-                  Открыто {momentText(round.openedAt)},{' '}
-                  {money.text(BigInt(round.money?.total ?? '0'))}
+                  {earlierVoteLine(round, money.text)}
                   <ChevronDownIcon
                     aria-hidden
                     className="transition-transform duration-200 group-data-[state=open]/earlier:rotate-180 motion-reduce:transition-none"
@@ -59,6 +59,13 @@ export function EarlierVotes({ rounds }: { rounds: readonly RoundWire[] }) {
       </ul>
     </Panel>
   )
+}
+
+/** When it was opened and what it was on, by the rule of the figure of a vote (EARS-1014). */
+function earlierVoteLine(round: RoundWire, text: (amount: bigint) => string): string {
+  const { sum, whole } = onVote(round)
+  const budget = whole === null ? '' : `, весь бюджет ${text(whole)}`
+  return `Открыто ${momentText(round.openedAt)}, ${text(sum)}${budget}`
 }
 
 function EarlierItem({ item, round }: { item: ItemWire; round: RoundWire }) {

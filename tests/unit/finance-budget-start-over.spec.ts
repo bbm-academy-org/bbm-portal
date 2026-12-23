@@ -4,7 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 
 import type { BudgetBoardBody } from '@/app/(platform)/p/(workspace)/finance/api/budgets/budget-contract'
 
-import { boardOfRound, closed, itemOf, roundOf, voteOf } from '../helpers/budget-round'
+import { boardOfRound, closed, itemOf, moneyOf, roundOf, voteOf } from '../helpers/budget-round'
 import { browserParts, plain, serveAt, show } from '../helpers/budget-screen'
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }) }))
@@ -154,6 +154,18 @@ describe('the draft of a budget that was voted on (EARS-1004, 1040)', () => {
     expect(plain(earlier.textContent)).toMatch(/Контент420 000 ₽Анна Примерова: согласен/)
     expect(plain(earlier.textContent)).toContain('Борис Образцов: возражает. Рано')
     expect(plain(earlier.textContent)).toContain('Вера Тестова: нет ответа')
+  })
+
+  it('EARS-1014: its line names the sum that was on the vote, and the whole budget where that is more', () => {
+    const line = (round: typeof CANCELLED) => {
+      cleanup()
+      show(draftOf({ round }))
+      const earlier = screen.getByRole('region', { name: 'Отменённые голосования' })
+      return plain(within(earlier).getByRole('button').textContent)
+    }
+    expect(line(CANCELLED)).toMatch(/, 620 000 ₽$/)
+    const lowered = { ...CANCELLED, money: moneyOf(CANCELLED.items, 8_000_000n) }
+    expect(line(lowered)).toMatch(/, 620 000 ₽, весь бюджет 700 000 ₽$/)
   })
 
   it('EARS-1004: a new vote shows the earlier ones too, the latest first', () => {

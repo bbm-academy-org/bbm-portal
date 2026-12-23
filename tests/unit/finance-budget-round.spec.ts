@@ -197,6 +197,28 @@ describe('the money of a vote', () => {
     expect(text()).toContain('Борис Образцов: согласен')
   })
 
+  it('EARS-1014/1021: the vote on a lowered budget names one and the same sum, before and after it was cancelled', () => {
+    const removed = { ...closed(RESERVE, 'removed'), amount: '0' }
+    const figure = (items: ItemWire[], free: bigint, rest: Partial<RoundWire> = {}) => {
+      cleanup()
+      show(boardOfRound(roundOf(items, { money: moneyOf(items, free), ...rest })))
+      return text()
+    }
+    const left = [closed(CONTENT, 'not_accepted'), closed(PLATFORM, 'not_accepted')]
+    // 40 000 of the reserve and 80 000 of a lowered article belong to nobody any more.
+    const said = /620 000 ?₽Статей: 2, весь бюджет 740 000 ?₽/
+    expect(figure([CONTENT, PLATFORM, removed], 12_000_000n)).toMatch(said)
+    const over = figure([...left, removed], 12_000_000n, CANCELLED)
+    expect(over).toMatch(said)
+    expect(over).toMatch(/Было на согласовании620 000/)
+    // The legend under the ribbon has the same sum.
+    expect(over).toMatch(/Не согласовано 620 000/)
+    expect(over).toContain('Ничего не вступило в силу')
+    // Nothing was given up: one sum, said once.
+    const whole = figure(left, 0n, CANCELLED)
+    expect(whole).toMatch(/Было на согласовании620 000 ?₽Статей: 2Итог/)
+  })
+
   it('a vote ended by the end of the period says so', () => {
     const over = { open: false, state: 'not_accepted' } as const
     show(boardOfRound(roundOf([closed(CONTENT, 'not_accepted')], over)))

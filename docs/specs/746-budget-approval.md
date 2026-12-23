@@ -671,8 +671,10 @@ is 12,000.
   initial proposal is begun (EARS-1004) (`agent-proposed`). The figures of the result show that
   money once, as «Не распределено», and say how much of it the articles left out make, so that
   it and the money in force add up to the total. After a vote cancelled with nothing in force they
-  show one sum instead, the total as «Было на согласовании»: that money goes back to the lines of
-  a new proposal (`agent-proposed`). The budget reads «Утверждён»
+  show one sum instead, the last amounts of the articles that were on the vote as «Было на
+  согласовании», the same sum that was «На голосовании» before, and name the total under it where
+  money given up inside the vote makes it larger: all of it goes back to a new proposal
+  (`agent-proposed`). The budget reads «Утверждён»
   when every line still in the proposal has passed, and «Утверждён
   частично» when some have.
 - **EARS-1036.** The author of the budget, or any member who may vote on that budget that
