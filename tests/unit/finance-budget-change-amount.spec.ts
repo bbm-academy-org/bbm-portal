@@ -655,6 +655,74 @@ describe('zero takes the article out (EARS-1022)', () => {
     await waitFor(() => expect(document.activeElement?.textContent).toBe('Зимний цикл'))
   })
 
+  describe('only by a press on the button that named it', () => {
+    const FOR_GOOD = 'вернуть её сюда будет нельзя'
+    const asked = async () => {
+      const sent = serveAt(() => DONE, { [CHECK]: checked() })
+      show(boardOfRound(VOTING, AUTHOR))
+      const parts = await open()
+      const button = within(parts.sheet).getByRole('button', { name: 'Изменить сумму' })
+      parts.why('Делаем сами')
+      parts.amount.focus()
+      return {
+        ...parts,
+        sent,
+        button,
+        typing: (typed: string) => fireEvent.change(parts.amount, { target: { value: typed } }),
+        /** As a browser does it: the press takes the focus out of the field, the click follows. */
+        press: async (detail = 1) => {
+          fireEvent.pointerDown(button)
+          act(() => button.focus())
+          fireEvent.pointerUp(button)
+          fireEvent.click(button, { detail })
+          await act(async () => {})
+        },
+      }
+    }
+
+    it('EARS-1022: a press on «Изменить сумму» with the zero still being typed sends nothing', async () => {
+      const { sent, button, says, typing, press } = await asked()
+      typing('0')
+      expect(says()).not.toContain(FOR_GOOD)
+      await press()
+      expect(says()).toContain(FOR_GOOD)
+      expect(button.textContent).toBe('Снять статью с голосования')
+      expect(acts(sent)).toEqual([])
+      // The second half of a double click is no answer to what has only just appeared.
+      await press(2)
+      expect(acts(sent)).toEqual([])
+      await press()
+      await waitFor(() =>
+        expect(acts(sent)).toEqual([{ lineId: 102, amount: '0', reason: 'Делаем сами' }]),
+      )
+    })
+
+    it('EARS-1022: a press on «Снять статью с голосования» sends no other amount either', async () => {
+      const { sent, says, amount, type, typing, press } = await asked()
+      type('0')
+      amount.focus()
+      typing('120 000')
+      expect(says()).toContain(FOR_GOOD)
+      await press()
+      expect(says()).not.toContain(FOR_GOOD)
+      expect(acts(sent)).toEqual([])
+      await press()
+      await waitFor(() => expect(acts(sent)).toMatchObject([{ amount: '12000000' }]))
+    })
+
+    it('EARS-1022: Enter in the field only takes the zero, and the keyboard sends it from the button', async () => {
+      const { sent, button, says, type } = await asked()
+      type('0')
+      await act(async () => {})
+      expect(says()).toContain(FOR_GOOD)
+      expect(acts(sent)).toEqual([])
+      act(() => button.focus())
+      fireEvent.keyDown(button, { key: 'Enter' })
+      fireEvent.click(button)
+      await waitFor(() => expect(acts(sent)).toMatchObject([{ amount: '0' }]))
+    })
+  })
+
   it('EARS-1022: the result counts what was taken out apart from what did not pass', () => {
     const accepted = closed(CONTENT, 'accepted')
     const over = { open: false, state: 'accepted' } as const

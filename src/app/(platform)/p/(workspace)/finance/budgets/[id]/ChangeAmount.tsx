@@ -148,6 +148,11 @@ function AmountForm({
   const refusalId = React.useId()
 
   const takesOut = shownAmount === 0n
+  /** What the button said when the press on it began, true for «Снять статью с голосования». */
+  const pressed = React.useRef<boolean | null>(null)
+  const pressBegins = () => {
+    pressed.current = takesOut
+  }
   const offersZero = !takesOut && board.rights.takeOut.includes(lineId)
   const undistributed = facts === null ? freeOf(round) : BigInt(facts.undistributed)
   const most = facts === null ? now + undistributed : BigInt(facts.most)
@@ -168,7 +173,10 @@ function AmountForm({
     onKeep({ ...form.getValues(), amount: next })
   }
 
-  async function send(values: Values) {
+  async function send(values: Values, named: boolean) {
+    // The press itself takes the amount out of the field and may turn the button into the other
+    // act. Taking an article out is for good, so each act is sent only by the button that named it.
+    if ((values.amount === 0n) !== named) return
     setRefusal(null)
     if (noAmount !== null) return field.current?.focus()
     const check = await look(values.amount)
@@ -201,7 +209,11 @@ function AmountForm({
     <Form {...form}>
       <form
         noValidate
-        onSubmit={(event) => void form.handleSubmit(send)(event)}
+        onSubmit={(event) => {
+          const named = pressed.current ?? takesOut
+          pressed.current = null
+          void form.handleSubmit((values) => send(values, named))(event)
+        }}
         className="flex min-h-0 flex-1 flex-col"
         aria-busy={busy}
       >
@@ -350,7 +362,17 @@ function AmountForm({
               Отмена
             </Button>
           </SheetClose>
-          <Button type="submit" variant={takesOut ? 'destructive' : 'default'} disabled={busy}>
+          <Button
+            type="submit"
+            variant={takesOut ? 'destructive' : 'default'}
+            disabled={busy}
+            onPointerDown={pressBegins}
+            onKeyDown={pressBegins}
+            onClick={(event) => {
+              // The second half of a double click: its warning may have only just appeared.
+              if (takesOut && event.detail > 1) event.preventDefault()
+            }}
+          >
             {takesOut
               ? busy
                 ? 'Снимаем…'

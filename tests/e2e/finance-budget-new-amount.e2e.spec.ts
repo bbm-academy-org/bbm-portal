@@ -264,6 +264,55 @@ test.describe('a new amount inside the vote, and a cancelled one (spec 746, #770
     await expect(amount).toHaveValue(held)
   })
 
+  test('EARS-1022: zero is sent only by a press on the button that named it', async ({
+    browser,
+    baseURL,
+  }) => {
+    const budget = await voteOn({ lines: { content: 100_000, experts: 50_000 } })
+    const page = await as(browser, baseURL, 'igor', budget.id)
+    const sent: string[] = []
+    page.on('request', (request) => {
+      if (/\/rounds\/\d+\/amounts$/.test(request.url())) sent.push(request.postData() ?? '')
+    })
+    const { sheet, amount, reason } = await changing(page, 'content')
+    const send = button(sheet, 'Изменить сумму')
+    const out = button(sheet, 'Снять статью с голосования')
+    const forGood = sheet.getByText(/вернуть её сюда будет нельзя/)
+    await reason.fill('Делаем сами')
+    const box = (await send.boundingBox())!
+    // Each press begins with the zero still being typed, and turns the button into the other one.
+    const presses = [
+      () => send.click(),
+      () => send.dblclick(),
+      async () => {
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+        await page.mouse.down()
+        await expect(out).toBeVisible()
+        await page.mouse.up()
+      },
+      () => amount.press('Enter'),
+    ]
+    for (const press of presses) {
+      await amount.fill('0')
+      await expect(forGood).toHaveCount(0)
+      await press()
+      await expect(forGood).toBeVisible()
+      // Long enough for the check that goes before the act, and for the act.
+      await page.waitForTimeout(1_000)
+      expect(sent).toEqual([])
+      await expect(out).toBeEnabled()
+      await amount.fill('60000')
+      await amount.press('Tab')
+      await expect(send).toBeVisible()
+    }
+    await amount.fill('0')
+    await send.click()
+    await expect(forGood).toBeVisible()
+    await out.click()
+    await expectToast(page, `Статья «${article('content')}» снята с голосования`)
+    expect(sent).toHaveLength(1)
+  })
+
   test('EARS-1022: a vote cancelled meanwhile refuses the amount once, and leaves nothing to send', async ({
     browser,
     baseURL,
