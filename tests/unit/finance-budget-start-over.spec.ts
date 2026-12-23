@@ -11,7 +11,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), refres
 
 /**
  * Starting over after a vote cancelled with nothing in force — spec 746 EARS-1003, 1004, 1011,
- * 1021, 1039, scenario 11 (issue #770). Every name and amount is invented.
+ * 1021, scenario 11 (issue #770). Every name and amount is invented.
  */
 const CONTENT = itemOf(1, 'Контент', '42000000', {
   votes: [voteOf(1, 11, 'yes'), voteOf(2, 12, 'objection', { comment: 'Рано' })],
@@ -144,8 +144,8 @@ describe('after a cancelled vote (EARS-1004, 1021)', () => {
   })
 })
 
-describe('the draft of a budget that was voted on (EARS-1004, 1039, 1040)', () => {
-  it('EARS-1039: the cancelled vote stays in the history with its amounts and named answers', () => {
+describe('the draft of a budget that was voted on (EARS-1004, 1040)', () => {
+  it('EARS-1004: the cancelled vote stays in the history with its amounts and named answers', () => {
     show(draftOf())
     const earlier = screen.getByRole('region', { name: 'Отменённые голосования' })
     const one = within(earlier).getByRole('button', { name: /^Открыто 1 января 2027, 12:00, 620/ })
@@ -156,7 +156,7 @@ describe('the draft of a budget that was voted on (EARS-1004, 1039, 1040)', () =
     expect(plain(earlier.textContent)).toContain('Вера Тестова: нет ответа')
   })
 
-  it('EARS-1039: a new vote shows the earlier ones too, the latest first', () => {
+  it('EARS-1004: a new vote shows the earlier ones too, the latest first', () => {
     const second = { ...CANCELLED, id: 22, openedAt: '2027-01-10T09:00:00.000Z' }
     const now = roundOf([CONTENT, PLATFORM], { id: 23, openedAt: '2027-01-20T09:00:00.000Z' })
     show(boardOfRound(now, {}, { earlierRounds: [CANCELLED, second] }))
@@ -181,7 +181,7 @@ describe('the draft of a budget that was voted on (EARS-1004, 1039, 1040)', () =
     expect(screen.getByRole('button', { name: /^Удалить/ })).toBeTruthy()
   })
 
-  it('EARS-1039: the history of a new amount names what was, what is, why and who', () => {
+  it('EARS-1022: the history of a new amount names what was, what is, why and who', () => {
     const history: BudgetBoardBody['history'] = [
       {
         kind: 'amount_changed',

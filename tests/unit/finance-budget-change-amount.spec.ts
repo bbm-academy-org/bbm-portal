@@ -315,7 +315,7 @@ describe('the sheet of a new amount (EARS-1022)', () => {
     expect(sent).toHaveLength(2)
   })
 
-  it('EARS-1023: a term too near the end of the period warns and refuses nothing', async () => {
+  it('EARS-1022: a term too near the end of the period warns and refuses nothing', async () => {
     const lateTerm = 'Срок заканчивается слишком близко к последнему дню бюджета (EARS-1023).'
     const sent = serveAt(() => DONE, { [CHECK]: checked({ lateTerm }) })
     show(boardOfRound(VOTING, AUTHOR))
