@@ -516,7 +516,9 @@ unnecessary. Not taken: share-weighted votes, tolerance thresholds, silence as c
      days are left. It makes a new version like any other changed amount, with no term. The article
      is out at once, and free for a change proposal as soon as something is in force (EARS-1036,
      1037). IF it is the last open article and nothing is in force, THEN zero shall be refused and
-     cancelling offered instead (EARS-1021).
+     cancelling offered instead (EARS-1021). The board shall send zero only on a press of its own,
+     begun on the act that names taking the article out, with the warning that this is for good
+     already in view (`agent-proposed`).
 
   A change proposal and a limit proposal are one item, so a new amount there would drop every
   answer anyway. They are not edited: the author cancels and puts forward a new one, which the
