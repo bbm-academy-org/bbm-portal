@@ -1001,6 +1001,10 @@ Entry format:
 
 <!-- debt-entry-end: 2026-12-15-737-baht-sign -->
 
+- [ ] 2026-12-23 Local e2e of the platform module (#770, PR #794): a run against a hand-started stand without the CMS database needs a private copy of `playwright.config.ts` with `webServer: undefined`. The config probes the stand at `/`, which is the CMS side and answers 500 without its database, so Playwright takes the named stand for absent and boots a second `next dev`. The copy lived in the git-ignored `.playwright-mcp/` and is not in the repo; the specs themselves are the committed ones. Return condition: the next task that runs platform e2e on a stand without the CMS database, or any change to `webServer` in `playwright.config.ts`: the probe then moves to an address the platform answers by itself, or a named stand skips `webServer`, in that PR.
+
+<!-- debt-entry-end: 2026-12-23-770-e2e-webserver-probe -->
+
 <!-- debt-append-marker -->
 
 _(Swept 2026-09-02 (#440, owner-requested full sweep of the 44 open lines: 43
