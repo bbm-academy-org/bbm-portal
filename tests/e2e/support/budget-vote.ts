@@ -4,6 +4,7 @@ import { sql } from 'drizzle-orm'
 
 import {
   castBudgetVotes,
+  changeOpenAmount,
   changeParticipations,
   createCategory,
   createProject,
@@ -15,6 +16,7 @@ import {
   openBudgetRound,
   replyToObjection,
   saveBudgetDraft,
+  withdrawBudgetRound,
   type BudgetRoundView,
   type FinanceActor,
 } from '@/lib/finance'
@@ -290,7 +292,7 @@ export async function voteOn(plan: Plan = {}, past?: { opened: Date; deadlineOn:
       .find(({ articleName }) => articleName === article(key))!
       .votes.find((vote) => vote.current && vote.memberId === memberIds.get(who))!
   /** Here nobody is asked: whatever an act makes pass has been agreed to (EARS-1029). */
-  const passAccepted = round.items.map(({ lineId }) => lineId)
+  const passAccepted = () => round.items.map(({ lineId }) => lineId)
   return {
     id: budget.id,
     roundId: round.id,
@@ -303,12 +305,24 @@ export async function voteOn(plan: Plan = {}, past?: { opened: Date; deadlineOn:
         return given === null ? [] : [{ lineId, ...given }]
       })
       round = await clockAt(moment, () =>
-        castBudgetVotes(signedIn(who), round.id, { answers, passAccepted }),
+        castBudgetVotes(signedIn(who), round.id, { answers, passAccepted: passAccepted() }),
       )
     },
     async replies(to: Who, key: Article, body: string, moment?: Date) {
       const vote = objectionOf(to, key)
-      round = await clockAt(moment, () => replyToObjection(author, vote.id, { body, passAccepted }))
+      round = await clockAt(moment, () =>
+        replyToObjection(author, vote.id, { body, passAccepted: passAccepted() }),
+      )
+    },
+    /** The author's new amount of an open article; zero takes it out (EARS-1022). */
+    async changes(key: Article, whole: number, reason: string, moment?: Date) {
+      const { lineId } = round.items.find(({ articleName }) => articleName === article(key))!
+      round = await clockAt(moment, () =>
+        changeOpenAmount(author, round.id, { lineId, amount: rub(whole), reason }),
+      )
+    },
+    async cancels(moment?: Date) {
+      await clockAt(moment, () => withdrawBudgetRound(author, round.id))
     },
   }
 }
