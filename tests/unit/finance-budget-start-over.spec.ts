@@ -233,6 +233,8 @@ describe('the draft of a budget that was voted on (EARS-1004, 1040)', () => {
       expect(plain(former.textContent)).toMatch(
         /Платформа, прежняя сумма 200 000 ₽Вера Тестова.*Дорого.*Игорь Набросков, ответ автора.*Цена рынка/,
       )
+      // said in full there, so the article does not name the objector a second time
+      expect(says()).not.toContain('Против прежней суммы')
     })
 
     it('EARS-1022: the other former answers open on demand', () => {

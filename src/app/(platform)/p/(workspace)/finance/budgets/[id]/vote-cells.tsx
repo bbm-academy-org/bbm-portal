@@ -63,17 +63,22 @@ function CardLabel({ children }: { children: string }) {
   )
 }
 
-/** Why the amount changed, and who had held an objection against the former one (EARS-1022). */
-export function ChangeNotes({ item }: Cell) {
-  const { money } = useBoard()
+/** When, by whom and why the amount changed (EARS-1022). */
+export function ChangeNote({ item }: Cell) {
   const change = changeText(item)
+  return change === null ? null : <p className="text-12 break-words text-ink-2">{change}</p>
+}
+
+/** The change, and who had held an objection against the former amount. */
+function ChangeNotes({ item }: Cell) {
+  const { money } = useBoard()
   const former = new Map<string, string[]>()
   for (const { amount, name } of item.earlierObjections) {
     former.set(amount, [...(former.get(amount) ?? []), name])
   }
   return (
     <>
-      {change !== null && <p className="text-12 break-words text-ink-2">{change}</p>}
+      <ChangeNote item={item} />
       {[...former].map(([amount, names]) => (
         <p key={amount} className="mt-1 text-12 break-words text-ink-3">
           Против прежней суммы {money.text(BigInt(amount))}: {names.join(', ')}

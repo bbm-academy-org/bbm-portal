@@ -138,7 +138,7 @@ function RunningFigures(): React.ReactNode {
         words
         label={term.runs ? 'Срок до' : 'Срок был до'}
         text={dayText(term.day)}
-        note={<span className="block max-w-56">{term.note}</span>}
+        note={<span className="block max-w-64 text-balance">{term.note}</span>}
       />
       <AwaitedFigures />
       {board.rights.vote && (

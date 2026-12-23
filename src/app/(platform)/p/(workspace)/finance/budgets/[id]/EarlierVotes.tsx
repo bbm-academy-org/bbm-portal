@@ -21,7 +21,7 @@ import {
 
 import { useBoard } from './board-context'
 import { Former, Replaced, SaidAfter } from './Said'
-import { AmountBefore, ChangeNotes } from './vote-cells'
+import { AmountBefore, ChangeNote } from './vote-cells'
 
 /** The votes cancelled before this proposal, as they were voted: collapsed (EARS-1004). */
 export function EarlierVotes({
@@ -110,7 +110,7 @@ function EarlierItem({
           <AmountBefore item={item} />
         </div>
       </div>
-      <ChangeNotes item={item} />
+      <ChangeNote item={item} />
       {item.status !== 'removed' && (
         <ul className="text-12 text-ink-2">
           {voterMarks(item, voters).map(({ memberId, name, kind }) => {
