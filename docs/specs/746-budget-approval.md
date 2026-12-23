@@ -399,7 +399,8 @@ unnecessary. Not taken: share-weighted votes, tolerance thresholds, silence as c
   same article numbers in each, and an article selected in one shall be selected in
   all:
   1. the **ribbon**, the main view: the total as one bar whose widths are amounts,
-     with «Не распределено» as its last, hatched segment. In a draft, dragging an
+     with «Не распределено» as its last, hatched segment; in a result where money left out and
+     money of no article stand side by side, that segment is called «Без статьи» (EARS-1035). In a draft, dragging an
      edge moves money between the two neighbours. In a vote and in its result the
      edges are fixed and the colour shows the state of each article, with the sum of
      money in each state beside it;
@@ -678,7 +679,7 @@ is 12,000.
   left out as areas of their own and call the rest «Без статьи», and the figure names both parts,
   so that two different sums never carry one name (`agent-proposed`). After a vote cancelled with nothing in force they
   show one sum instead, the last amounts of the articles that were on the vote as «Было на
-  согласовании», the same sum that was «На голосовании» before, and name the total under it where
+  согласовании», the same sum the running vote showed, and name the total under it where
   money given up inside the vote makes it larger: all of it goes back to a new proposal
   (`agent-proposed`). The budget reads «Утверждён»
   when every line still in the proposal has passed, and «Утверждён
