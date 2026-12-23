@@ -5,7 +5,7 @@ invented; the suffix after a name belongs to the run and makes names longer than
 file. The frames were taken by a one-off Playwright script; the dev server's own badge is hidden.
 
 The code the frames show: `5b03abfe` for the states marked with an asterisk, retaken after the UX findings; `f60b86da` for
-`sheet-vote-cancelled`; `ee22b940` for the rest, whose screens have not changed since.
+`sheet-vote-cancelled`; `a4321921` for `details-stale` and `except-changed-amount`; `ee22b940` for the rest, whose screens have not changed since.
 
 The files are `<state>-<width>-<theme>.png`, at 2560x1440, 1440x900 and 390x844. Pages are shot whole; the sheets as the window shows
 them.
@@ -33,6 +33,8 @@ them.
 | `cancelled-voter` *         | 2560 dark                            | The same for a voter, who has no such act                                                                                          |
 | `new-draft` *               | 2560 light and dark; 1440, 390 light | The draft after starting over: the previous lines and last amounts                                                                 |
 | `details-form`              | 1440 light and dark; 390 light       | «Название и период» of a draft                                                                                                     |
+| `details-stale`             | 1440 light; 390 dark                 | The same form after somebody else changed the draft: refused, what was typed stays, and the saved draft can be loaded              |
+| `except-changed-amount`     | 1440 light; 390 dark                 | «Согласен, кроме…» with an answer prepared for an amount that has changed since                                                    |
 | `earlier-votes` *           | 2560, 1440, 390 light                | The cancelled vote, opened below the new draft: its sum, the former amount, why it changed, and the former objections with a reply |
 | `left-out-and-free`         | 2560 light and dark; 1440, 390 light | An article left out and money of no article: two sums, two names                                                                   |
 | `before-left-out-and-free`  | 2560 light                           | The same state before `84c6c132`: «Не распределено» named both 200 000 ₽ and the free 80 000 ₽                                     |
