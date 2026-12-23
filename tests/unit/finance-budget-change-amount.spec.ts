@@ -314,6 +314,34 @@ describe('the sheet of a new amount (EARS-1022)', () => {
     expect(sent).toHaveLength(2)
   })
 
+  it('EARS-1022: the amount and the difference follow the thumb, and one asks when it is let go', async () => {
+    const sent = serveAt(() => DONE, { [CHECK]: checked() })
+    show(boardOfRound(VOTING, AUTHOR))
+    const { sheet, amount, says } = await open()
+    await waitFor(() => expect(sent).toHaveLength(1))
+    const track = sheet.querySelector<HTMLElement>('[data-slot=slider]')!
+    track.getBoundingClientRect = () => ({ left: 0, width: 1_000, top: 0, height: 28 }) as DOMRect
+    track.setPointerCapture = () => {}
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(0)
+    const before = amount.value
+    const at = (clientX: number) => ({ button: 0, clientX, pointerId: 1 })
+    fireEvent.pointerDown(track, at(500))
+    fireEvent.pointerMove(track, at(0))
+    expect(plain(amount.value)).toBe('0')
+    expect(says()).toMatch(/Разница[−-]200 000 ₽/)
+    // Nothing is decided yet: the sheet does not turn into the one that takes the article out.
+    expect(within(sheet).queryByRole('button', { name: 'Снять статью с голосования' })).toBeNull()
+    fireEvent.pointerCancel(track, at(0))
+    expect(amount.value).toBe(before)
+    fireEvent.pointerDown(track, at(500))
+    fireEvent.pointerMove(track, at(0))
+    fireEvent.pointerUp(track, at(0))
+    expect(plain(amount.value)).toBe('0')
+    await waitFor(() => expect(sent.at(-1)!.body).toEqual({ lineId: 102, amount: '0' }))
+    expect(sent).toHaveLength(2)
+    vi.restoreAllMocks()
+  })
+
   it('EARS-1022: a term too near the end of the period warns and refuses nothing', async () => {
     const lateTerm = 'Срок заканчивается слишком близко к последнему дню бюджета (EARS-1023).'
     const sent = serveAt(() => DONE, { [CHECK]: checked({ lateTerm }) })
@@ -372,6 +400,25 @@ describe('the sheet of a new amount (EARS-1022)', () => {
     send()
     await within(sheet).findByText('Сумма не изменена: другой отказ.')
     expect(reason.value).toBe('Нашли дешевле')
+  })
+
+  it('EARS-1022: what the check and the act both refuse is said once', async () => {
+    const no = () => ({ status: 422, text: 'Сумма не изменена: другой отказ (EARS-1022).' })
+    let gone = false
+    const sent = serveAt(() => boardOfRound(VOTING, AUTHOR), {
+      [CHECK]: (...asked) => (gone ? no() : checked()(...asked)),
+      [ACT]: no,
+    })
+    show(boardOfRound(VOTING, AUTHOR))
+    const { sheet, type, why, send } = await open()
+    type('120 000')
+    why('Нашли дешевле')
+    await waitFor(() => expect(plain(sheet.textContent)).toContain('Новый срок'))
+    gone = true
+    send()
+    await waitFor(() => expect(acts(sent)).toHaveLength(1))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    expect(within(sheet).getAllByText('Сумма не изменена: другой отказ.')).toHaveLength(1)
   })
 
   const cancelled = boardOfRound(

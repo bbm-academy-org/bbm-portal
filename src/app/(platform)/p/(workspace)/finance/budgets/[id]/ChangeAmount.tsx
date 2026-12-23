@@ -97,6 +97,8 @@ function AmountForm({
   const shownAmount = React.useDeferredValue(amount)
   const shownNoAmount = React.useDeferredValue(noAmount)
   const shownRefusal = React.useDeferredValue(refusal)
+  /** Where the thumb in hand stands. It is no amount yet: nothing is asked or decided by it. */
+  const [inHand, setInHand] = React.useState<bigint | null>(null)
   const { seen, facts, look } = useCheck(
     `rounds/${round.id}/amounts/check`,
     lineId,
@@ -109,8 +111,9 @@ function AmountForm({
   const takesOut = shownAmount === 0n
   const undistributed = facts === null ? freeOf(round) : BigInt(facts.undistributed)
   const most = facts === null ? now + undistributed : BigInt(facts.most)
-  const left = undistributed + now - amount
-  const difference = amount - now
+  const pointed = inHand ?? amount
+  const left = undistributed + now - pointed
+  const difference = pointed - now
   const obstacles =
     shownNoAmount !== null
       ? ['Введите сумму числом.']
@@ -118,6 +121,7 @@ function AmountForm({
         ? seen.body.obstacles.map(({ text }) => refusalText(text))
         : []
   const setAmount = (next: bigint) => {
+    setInHand(null)
     setNoAmount(null)
     setRefusal(null)
     form.setValue('amount', next)
@@ -177,13 +181,15 @@ function AmountForm({
                 pointerStep={pointerStep}
                 reach={most}
                 onValueChange={setAmount}
+                onDrag={setInHand}
+                onDragCancel={() => setInHand(null)}
                 className="max-md:h-11"
               />
               <SliderInput
                 inputRef={field}
                 label="Новая сумма"
-                value={money.field(amount)}
-                refused={noAmount ?? undefined}
+                value={money.field(pointed)}
+                refused={inHand === null ? (noAmount ?? undefined) : undefined}
                 suffix={money.symbol}
                 describedBy={obstacles.length > 0 ? refusalId : undefined}
                 onGiveUp={() => setNoAmount(null)}
@@ -246,7 +252,8 @@ function AmountForm({
                 looking={seen === null && facts === null}
               />
             )}
-            {seen?.ok === false && (
+            {/* A refusal the act has met as well stands above already. */}
+            {seen?.ok === false && (seen.status === null || seen.message !== shownRefusal) && (
               <Alert variant="destructive">
                 <AlertDescription>
                   <p>{seen.message}</p>
