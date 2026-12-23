@@ -11,6 +11,7 @@ import {
   lineOf,
   currentVote,
   openRound,
+  freeName,
   ownDays,
   settingLines,
   standingOf,
@@ -86,6 +87,7 @@ export function RoundScreen({
       ),
       spending,
       standingOf: (line) => standings.get(line)!,
+      freeName: freeName(round),
     })
   }, [store, round, spending, precision])
   return (

@@ -57,7 +57,7 @@ function ResultFigures(): React.ReactNode {
             refused === 0n
               ? 'Не относится ни к одной статье'
               : refused < undistributed
-                ? `Из них ${money.text(refused)} — несогласованные статьи`
+                ? `Из них ${money.text(refused)} — несогласованные статьи, ${money.text(undistributed - refused)} — без статьи`
                 : left.length === 1
                   ? 'Это сумма несогласованной статьи'
                   : 'Это суммы несогласованных статей'

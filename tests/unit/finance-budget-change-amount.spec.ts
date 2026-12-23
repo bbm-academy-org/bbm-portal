@@ -683,9 +683,12 @@ describe('the money after a change (EARS-1014, 1022, 1035)', () => {
     expect(shown(boardOfRound(voting(items, 8_000_000n, over)))).toEqual([
       'Контент: 420 000 ₽, Согласована',
       'Платформа: 120 000 ₽, Не согласована',
-      'Не распределено: 80 000 ₽, 12,9 %',
+      'Без статьи: 80 000 ₽, 12,9 %',
     ])
-    expect(text()).toMatch(/Не распределено200 000 ?₽Из них 120 000 ₽ — несогласованные статьи/)
+    // Two sums never carry one name: the figure is the whole, and its note names both parts.
+    expect(text()).toMatch(
+      /Не распределено200 000 ?₽Из них 120 000 ₽ — несогласованные статьи, 80 000 ₽ — без статьи/,
+    )
     // The foot adds up its own column: 420 000 and 120 000.
     expect(plain(screen.getAllByRole('row').at(-1)!.textContent)).toMatch(
       /^Итого.*540 000 ₽.*420 000 ₽/,
@@ -693,6 +696,15 @@ describe('the money after a change (EARS-1014, 1022, 1035)', () => {
   })
 
   it('EARS-1014: a new amount is drawn at once, and the selection stays on its article', async () => {
+    it('EARS-1035: money of no article keeps the name of the figure where the two are one sum', () => {
+      const over = { open: false, state: 'accepted' } as const
+      expect(shown(boardOfRound(voting([closed(CONTENT, 'accepted')], 8_000_000n, over)))).toEqual([
+        'Контент: 420 000 ₽, Согласована',
+        'Не распределено: 80 000 ₽, 16 %',
+      ])
+      expect(text()).toMatch(/Не распределено80 000 ?₽Не относится ни к одной статье/)
+    })
+
     serveAt(() => DONE, { [CHECK]: checked() })
     const { container } = show(boardOfRound(VOTING, AUTHOR))
     // Not the article the new version would open on by itself.

@@ -176,7 +176,7 @@ describe('the money of a vote', () => {
     }
     const left = closed(PLATFORM, 'not_accepted')
     expect(shown(8_000_000n, left)).toMatch(
-      /Не распределено280 000 ?₽Из них 200 000 ?₽ — несогласованные статьи/,
+      /Не распределено280 000 ?₽Из них 200 000 ?₽ — несогласованные статьи, 80 000 ?₽ — без статьи/,
     )
     expect(shown(0n, left, closed(RESERVE, 'not_accepted'))).toMatch(
       /Не распределено240 000 ?₽Это суммы несогласованных статей/,

@@ -9,7 +9,7 @@ import { FINANCE_PARTICIPATION_LABELS } from '@/lib/finance/participation/kinds'
 
 import { plural } from '../operations/operations-view'
 import { longDate } from '../reports/budget/budget-view'
-import { openBoard, type BoardState } from './board-view'
+import { openBoard, UNDISTRIBUTED, type BoardState } from './board-view'
 
 /**
  * The vote and its result without their markup — spec 746 §B, §C (issue #769): the words and
@@ -106,6 +106,19 @@ export function sumsByStanding({ items }: RoundWire): (Standing & { amount: bigi
  */
 export const freeOf = ({ money }: Pick<RoundWire, 'money'>): bigint =>
   money === null ? 0n : BigInt(money.undistributed) - BigInt(money.leftOut)
+
+/**
+ * The result has the figure «Не распределено», which is all of that money (EARS-1035). Where it
+ * has both parts, the free one goes by a name of its own, so that two sums never carry one name.
+ */
+export const freeName = (round: Pick<RoundWire, 'money' | 'open' | 'state'>): string =>
+  !round.open &&
+  round.state !== 'withdrawn' &&
+  round.money !== null &&
+  BigInt(round.money.leftOut) > 0n &&
+  freeOf(round) > 0n
+    ? 'Без статьи'
+    : UNDISTRIBUTED
 
 /**
  * One version of the vote as the ribbon and the treemap read it: fixed amounts, one selection.
