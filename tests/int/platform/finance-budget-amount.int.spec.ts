@@ -419,6 +419,23 @@ describe('taking an article out (spec 746 §B)', () => {
     })
   })
 
+  it('EARS-1022: of two zeros at the same moment for the last two open articles one is refused', async () => {
+    const round = await openedTwo()
+    tick()
+    const results = await Promise.allSettled(
+      round.items.map(({ lineId }) =>
+        changeOpenAmount(AUTHOR, round.id, { lineId, amount: 0n, reason: REASON }),
+      ),
+    )
+    expect(results.map(({ status }) => status).sort()).toEqual(['fulfilled', 'rejected'])
+    expect(results.find(({ status }) => status === 'rejected')).toMatchObject(
+      refusedWith(/отмените голосование/),
+    )
+    const { rights } = await boardOf(round)
+    expect(rights.changeAmount).toHaveLength(1)
+    expect(rights.takeOut).toEqual([])
+  })
+
   it('EARS-1022: with something in force the last one may go, and the budget is «Утверждён»', async () => {
     const round = await disputed()
     clockAt(after(DEADLINE, HOUR))
