@@ -34,8 +34,8 @@ type EditDetailsProps = {
   unsaved: boolean
   /** The saved draft instead of the one on the screen; null when it did not come. */
   onReload: () => Promise<BudgetWire | null>
-  /** Gets the version of the draft after the change. */
-  onSaved: (version: string) => Promise<void>
+  /** Gets the budget as it was saved. */
+  onSaved: (budget: BudgetWire) => Promise<void>
 }
 
 /** «Название и период»: what the draft is about, its author only (EARS-1004). */
@@ -90,7 +90,7 @@ function DetailsForm({
     if (!answer.ok) {
       return setRefusal({ stale: answer.status === 409, message: answer.message })
     }
-    await onSaved(answer.body.budget.draft?.version ?? version)
+    await onSaved(answer.body.budget)
     toast.success('Изменения сохранены')
     onDone()
   }

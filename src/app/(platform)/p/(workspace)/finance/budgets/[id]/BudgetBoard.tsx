@@ -67,7 +67,8 @@ export function BudgetBoard({ board: read, ...props }: BudgetBoardProps) {
   if (shown.read !== read) setShown({ read, board: read })
   const { board } = shown
   const onFresh = React.useCallback(
-    (fresh: BudgetBoardBody) => setShown((now) => ({ ...now, board: fresh })),
+    (fresh: Partial<BudgetBoardBody>) =>
+      setShown((now) => ({ ...now, board: { ...now.board, ...fresh } })),
     [],
   )
   const { budget, round } = board
@@ -199,7 +200,8 @@ function DraftBoardScreen({
   onFresh,
 }: BudgetBoardProps & {
   draft: NonNullable<BudgetWire['draft']>
-  onFresh: (board: BudgetBoardBody) => void
+  /** What was read again, or the part of it that an act has answered. */
+  onFresh: (board: Partial<BudgetBoardBody>) => void
 }) {
   const mayEdit = rights.editDraft
   const [store] = React.useState(() => createBoardStore(openBoard(draft)))
@@ -343,7 +345,10 @@ function DraftBoardScreen({
                   unsaved={dirty}
                   onReload={reload}
                   onSaved={async (next) => {
-                    setVersion(next)
+                    // Together, whether or not the board can be read again: old values under
+                    // the new version would be saved back unnoticed (EARS-1011).
+                    if (next.draft !== null) setVersion(next.draft.version)
+                    onFresh({ budget: next })
                     const fresh = await readBoard(budget.id)
                     if (fresh.ok) onFresh(fresh.body)
                   }}

@@ -397,6 +397,33 @@ describe('the name and the period of a draft (EARS-1004)', () => {
     expect(sent[1]).toMatchObject({ method: 'PUT', path: '/7', body: { version: 'v2' } })
   })
 
+  it('EARS-1011: saved details stand in the form also when the board could not be read again', async () => {
+    const sent: unknown[] = []
+    vi.mocked(fetch).mockImplementation(async (_, init) => {
+      if ((init?.method ?? 'GET') === 'GET') throw new TypeError('no connection')
+      const body = JSON.parse(String(init!.body)) as { name: string; endsOn: string }
+      sent.push(body)
+      const { budget } = draftOf({}, { name: body.name, endsOn: body.endsOn })
+      return Response.json({
+        budget: { ...budget, draft: { ...budget.draft!, version: `v${sent.length + 1}` } },
+      })
+    })
+    show(draftOf(), PLACES)
+    const first = await open()
+    first.set('Название', 'Весенний цикл')
+    first.set('Последний день', '2027-05-31')
+    first.save()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Весенний цикл')
+
+    const again = await open()
+    expect(again.field('Название').value).toBe('Весенний цикл')
+    expect(again.field('Последний день').value).toBe('2027-05-31')
+    again.save()
+    await waitFor(() => expect(sent).toHaveLength(2))
+    expect(sent[1]).toMatchObject({ version: 'v2', name: 'Весенний цикл', endsOn: '2027-05-31' })
+  })
+
   it('EARS-1011: a draft changed elsewhere is refused in the sheet, and what was typed stays', async () => {
     serveAt(() => draftOf(), {
       '/7/details': () => ({ status: 409, text: 'Черновик изменили в другом окне (EARS-1011).' }),
