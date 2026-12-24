@@ -154,6 +154,7 @@ describe('what waits for the reader', () => {
     const [turn, ...rest] = whatWaits(vote, member(11)).turns
     expect(turn).toEqual({
       kind: 'vote',
+      lineIds: [2, 3],
       articles: ['Статья 2', 'Статья 3'],
       voteIds: [],
       until: TERM,
@@ -217,7 +218,8 @@ describe('the same in short, for the list', () => {
       lines(voteOf([one, item(2, { 1: 'yes', 2: 'yes' })], { voters: votersOf([3]) })),
     ).toEqual([
       'Игорь: ответ на возражение',
-      'Вера (больше не участник), Глеб, Дина: нет ответа, голосов пока не хватает',
+      'Вера (больше не участник), Глеб, Дина: нет ответа',
+      'Не хватает голосов: до 2 на статью',
       'Срок: до конца 8 марта',
     ])
   })
@@ -231,9 +233,27 @@ describe('the same in short, for the list', () => {
     ])
   })
 
+  it('EARS-1045: a long list of people is cut to three names and a count', () => {
+    const people = (count: number) => ({
+      voters: Array.from({ length: count }, (_, index) => ({
+        voterId: index + 1,
+        memberId: index + 11,
+        name: `Имя ${index + 1}`,
+        left: false,
+      })),
+    })
+    expect(lines(voteOf([item(1, {})], people(4)))[0]).toBe(
+      'Имя 1, Имя 2, Имя 3, Имя 4: нет ответа',
+    )
+    expect(lines(voteOf([item(1, {})], people(9)))[0]).toBe(
+      'Имя 1, Имя 2, Имя 3 и ещё 6: нет ответа',
+    )
+  })
+
   it('EARS-1045: after the term without a majority it says so', () => {
     expect(lines(voteOf([item(1, { 1: 'yes', 2: 'abstention' }, { termEndsAt: PAST })]))).toEqual([
-      'Вера, Глеб, Дина: нет ответа, не хватает голосов: 2',
+      'Вера, Глеб, Дина: нет ответа',
+      'Не хватает голосов: 2',
       'Срок: закончился, большинства нет',
     ])
   })

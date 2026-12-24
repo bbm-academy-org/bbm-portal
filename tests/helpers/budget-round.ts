@@ -1,10 +1,17 @@
-import type { BudgetBoardBody } from '@/app/(platform)/p/(workspace)/finance/api/budgets/budget-contract'
+import {
+  toWire,
+  type BudgetBoardBody,
+} from '@/app/(platform)/p/(workspace)/finance/api/budgets/budget-contract'
 import type {
   Answer,
   ItemWire,
   RoundWire,
   VoteWire,
 } from '@/app/(platform)/p/(workspace)/finance/budgets/vote-view'
+
+import { whatWaits, type Reader } from '@/lib/finance/approval/waiting'
+
+const AS_OF = '2027-01-05T09:00:00.000Z'
 
 /** The wire of one vote for the unit specs of the board (spec 746, #769 and #788): all of it invented. */
 export const SETTINGS = {
@@ -18,9 +25,9 @@ const role = (kind: 'investor' | 'author' | 'co_author') => [
   { kind, projectId: 3, projectName: 'Учебный проект' },
 ]
 export const VOTERS: RoundWire['voters'] = [
-  { memberId: 11, name: 'Анна Примерова', roles: role('co_author') },
-  { memberId: 12, name: 'Борис Образцов', roles: role('investor') },
-  { memberId: 13, name: 'Вера Тестова', roles: role('author') },
+  { memberId: 11, name: 'Анна Примерова', left: false, roles: role('co_author') },
+  { memberId: 12, name: 'Борис Образцов', left: false, roles: role('investor') },
+  { memberId: 13, name: 'Вера Тестова', left: false, roles: role('author') },
 ]
 
 export const voteOf = (
@@ -32,6 +39,7 @@ export const voteOf = (
   id,
   memberId,
   name: VOTERS.find((voter) => voter.memberId === memberId)!.name,
+  left: false,
   answer,
   comment: null,
   votedAt: '2027-01-02T08:00:00.000Z',
@@ -81,6 +89,7 @@ export const itemOf = (
   silent: 3,
   state: 'no_majority',
   reason: 'Не хватает голосов: 2.',
+  waiting: null,
   votes: [],
   earlier: [],
   earlierObjections: [],
@@ -116,7 +125,60 @@ export const moneyOf = (items: ItemWire[], free = 0n): NonNullable<RoundWire['mo
   leftOut: sum(having(items, 'not_accepted')),
 })
 
-export const roundOf = (items: ItemWire[], rest: Partial<RoundWire> = {}): RoundWire => ({
+/** The read of a round for one reader, by the same function the server uses (EARS-1045). */
+export function readBy(round: RoundWire, reader: Reader, authorId = round.author.id): RoundWire {
+  const { items, turns } = whatWaits(
+    {
+      now: new Date(AS_OF),
+      author: { memberId: authorId, left: false },
+      voters: round.voters.map((voter) => ({ ...voter, voterId: voter.memberId })),
+      items: round.items.map((item) => ({
+        ...item,
+        newAmount: item.changeReason !== null,
+        termEndsAt: item.termEndsAt === null ? null : new Date(item.termEndsAt),
+        answers: item.votes
+          .filter(({ current }) => current)
+          .map(({ id, memberId, answer, lifting }) => ({
+            voterId: memberId,
+            voteId: id,
+            answer: lifting === null ? answer : 'abstention',
+          })),
+        standing: item.votes.flatMap(({ id, memberId, objection }) =>
+          objection === null
+            ? []
+            : [
+                {
+                  voterId: memberId,
+                  voteId: id,
+                  status: objection.status,
+                  reconsiderUntil:
+                    objection.reconsiderUntil === null ? null : new Date(objection.reconsiderUntil),
+                },
+              ],
+        ),
+      })),
+      votedAt: new Map(
+        round.items.flatMap(({ votes }) =>
+          votes.map(({ id, votedAt }) => [id, new Date(votedAt)] as const),
+        ),
+      ),
+    },
+    reader,
+  )
+  return {
+    ...round,
+    items: round.items.map((item) => ({
+      ...item,
+      waiting: toWire(items.get(item.lineId) ?? null),
+    })),
+    turns: toWire(turns),
+  }
+}
+
+export const roundOf = (items: ItemWire[], rest: Partial<RoundWire> = {}): RoundWire =>
+  readBy(bareRound(items, rest), { memberId: null, isAdmin: false })
+
+const bareRound = (items: ItemWire[], rest: Partial<RoundWire>): RoundWire => ({
   id: 21,
   budgetId: 7,
   openedVersion: 1,
@@ -139,6 +201,8 @@ export const roundOf = (items: ItemWire[], rest: Partial<RoundWire> = {}): Round
   needed: 2,
   money: moneyOf(items),
   items,
+  tooFew: null,
+  turns: [],
   ...rest,
 })
 
@@ -159,10 +223,19 @@ export const NO_RIGHTS: BudgetBoardBody['rights'] = {
 
 /** The whole read of a budget whose latest vote is `round`; the money follows from its articles. */
 export const boardOfRound = (
-  round: RoundWire,
+  given: RoundWire,
   rights: Partial<BudgetBoardBody['rights']> = {},
   rest: Partial<BudgetBoardBody> = {},
 ): BudgetBoardBody => {
+  const { memberId = null, reply = [] } = rights
+  // A right to reply is the author's: the reader is the author then.
+  const reader = memberId ?? (reply.length > 0 ? given.author.id : null)
+  const read = readBy(
+    given,
+    { memberId: reader, isAdmin: false },
+    reply.length > 0 ? reader! : undefined,
+  )
+  const round = given.turns.length > 0 ? { ...read, turns: given.turns } : read
   const { items } = round
   const inForce = having(items, 'accepted')
   const state =
@@ -174,7 +247,7 @@ export const boardOfRound = (
         ? 'in_approval'
         : 'draft'
   return {
-    asOf: '2027-01-05T09:00:00.000Z',
+    asOf: AS_OF,
     budget: {
       id: round.budgetId,
       name: 'Зимний цикл',
@@ -182,7 +255,7 @@ export const boardOfRound = (
       startsOn: round.startsOn,
       endsOn: round.endsOn,
       currency: round.currency,
-      author: round.author,
+      author: { ...round.author, left: false },
       state,
       limit: inForce.length === 0 ? null : sum(inForce),
       draft: null,

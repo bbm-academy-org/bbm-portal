@@ -41,7 +41,7 @@ import { HistoryPanel, TimesPanel, VotersPanel } from './RoundPanels'
 import { Treemap } from './Treemap'
 import { VoteTable } from './VoteTable'
 import { WholeVote } from './WholeVote'
-import { YourTurn } from './YourTurn'
+import { TooFew, YourTurn } from './YourTurn'
 
 /** The vote on a budget and its result (spec 746 §B, §C), as the read gives them. */
 export function RoundScreen({
@@ -61,13 +61,13 @@ export function RoundScreen({
   // every new read; a new amount makes a new version, and the selection goes over to it.
   const [held, setHeld] = React.useState(() => ({
     version: round.version,
-    store: createBoardStore(openRound(round, board.rights)),
+    store: createBoardStore(openRound(round)),
   }))
   if (held.version !== round.version) {
     const { selected } = held.store.get()
     setHeld({
       version: round.version,
-      store: createBoardStore({ ...openRound(round, board.rights), selected }),
+      store: createBoardStore({ ...openRound(round), selected }),
     })
   }
   const { store } = held
@@ -123,9 +123,10 @@ export function RoundScreen({
                 <Ribbon />
                 <StandingSums />
               </div>
-              {!votesFirst && <YourTurn />}
+              <TooFew />
+              {!votesFirst && <YourTurn appointees={appointees} />}
               {board.rights.startOver ? <StartOver /> : <WholeVote line={lineInstead(board)} />}
-              {votesFirst && <YourTurn />}
+              {votesFirst && <YourTurn appointees={appointees} />}
             </section>
             <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-3 min-[106.25rem]:grid-cols-[minmax(0,1fr)_560px] min-[106.25rem]:grid-rows-[auto_1fr]">
               <VoteTable />

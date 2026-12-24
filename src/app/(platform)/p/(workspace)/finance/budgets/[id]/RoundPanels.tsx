@@ -1,5 +1,6 @@
 import type React from 'react'
 
+import { LEFT } from '@/lib/finance/approval/words'
 import { Panel } from '@/ui/panel'
 
 import type { BudgetBoardBody } from '../../api/budgets/budget-contract'
@@ -22,7 +23,8 @@ export function VotersPanel({
   answered = null,
   children,
 }: {
-  voters: readonly VoterWire[]
+  /** Before a vote opens the list is of today, and nobody on it has left. */
+  voters: readonly (Omit<VoterWire, 'left'> & Partial<Pick<VoterWire, 'left'>>)[]
   ofOneProject: boolean
   /** Once votes are closed: whoever gave an answer, and to what. Only they «voted». */
   answered?: ReturnType<typeof answeredIn> | null
@@ -46,7 +48,7 @@ export function VotersPanel({
       )}
       {voters.length > 0 && (
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(168px,1fr))] gap-x-4 gap-y-3">
-          {voters.map(({ memberId, name, roles }) => (
+          {voters.map(({ memberId, name, left, roles }) => (
             <li key={memberId} className="flex min-w-0 items-center gap-2.5">
               <span
                 aria-hidden
@@ -56,6 +58,11 @@ export function VotersPanel({
               </span>
               <span className="min-w-0">
                 <span className="block text-13 break-words text-ink-1">{name}</span>
+                {left && (
+                  <span className="block text-12 font-medium text-warn">
+                    {answered === null ? `${LEFT}, голос остаётся` : LEFT}
+                  </span>
+                )}
                 <span className="block text-12 break-words text-ink-3">
                   {rolesText(roles, ofOneProject)}
                   {answered?.has(memberId) === false && ', нет ответа'}

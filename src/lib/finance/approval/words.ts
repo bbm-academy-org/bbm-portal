@@ -59,15 +59,14 @@ type Item = Passed &
     authorReads: boolean
     /** The vote was cancelled; an article left out otherwise was so by the end of the period. */
     withdrawn: boolean
-    /** Whoever has not answered, by name, the reader as «вы»; read while votes are missing. */
-    silent: readonly string[]
     /** Its term is not over yet. */
     termRuns: boolean
   }
 
 /**
  * Why an article was accepted or left out or, while it is open, what it waits for. It stands under
- * the word of the state, so it never repeats it.
+ * the word of the state, so it never repeats it. Who has not answered is told beside it, from
+ * `ItemWait`: that list may be long.
  */
 export function itemReason(item: Item): string {
   switch (item.status) {
@@ -126,7 +125,6 @@ function waitingReason(item: Item): string {
   if (yes < needed) {
     told.push(`Не хватает голосов: ${needed - yes}.`)
     if (yes * 2 === voters) told.push('Ровно половина — не большинство.')
-    if (item.silent.length > 0) told.push(`Нет ответа: ${item.silent.join(', ')}.`)
   } else if (state === 'majority' && termEndsAt !== null) {
     const sooner = standing.length === 0 ? ', или раньше, если ответят все' : ''
     if (standing.length === 1) told.push('На возражение автор ответил.')
@@ -143,6 +141,7 @@ function waitingReason(item: Item): string {
 
 /** The one mark of somebody who is not an active member any more (EARS-1023). */
 export const LEFT = 'больше не участник'
+export const LEFT_MANY = 'больше не участники'
 export const markedName = ({ name, left }: Pick<Waiter, 'name' | 'left'>): string =>
   left ? `${name} (${LEFT})` : name
 
@@ -204,12 +203,10 @@ export function waitLines(
   if (lacking.length > 0) {
     const silent = once(lacking.flatMap((wait) => wait.silent))
     const most = Math.max(...lacking.map(({ missing }) => missing))
-    const short = lacking.length === 1 ? `не хватает голосов: ${most}` : 'голосов пока не хватает'
-    lines.push(
-      silent.length > 0
-        ? { who: someNames(silent), what: `нет ответа, ${short}` }
-        : { who: 'Голоса', what: short },
-    )
+    // The numbers differ by article, and the board has them; here it is the largest.
+    const short = lacking.length === 1 ? `${most}` : `до ${most} на статью`
+    if (silent.length > 0) lines.push({ who: someNames(silent), what: 'нет ответа' })
+    lines.push({ who: 'Не хватает голосов', what: short })
   }
   const terms = waits.flatMap(({ term }) => term ?? []).map((term) => term.getTime())
   if (terms.length > 0) {

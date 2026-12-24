@@ -46,6 +46,8 @@ export type TurnKind =
 /** One thing the vote waits for from the reader, over all the items it is about. */
 export type Turn = {
   kind: TurnKind
+  /** The items it is about, each once, in their order. */
+  lineIds: number[]
   articles: string[]
   /** The objections it is about; none for the other kinds. */
   voteIds: number[]
@@ -146,6 +148,7 @@ function turnsOf(
       : [
           {
             kind,
+            lineIds: [...new Set(about.map(({ item }) => item.lineId))],
             articles: [...new Set(about.map(({ item }) => item.articleName))],
             voteIds: about.flatMap(({ voteId }) => voteId ?? []),
             until: first(about.flatMap(({ until }) => until ?? [])),

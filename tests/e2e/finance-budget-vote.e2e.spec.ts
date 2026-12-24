@@ -476,7 +476,7 @@ test.describe('the vote on a budget and its result (spec 746 §B, §C, #769)', (
     // EARS-1035: the list has the same figure as the board.
     const line = await listed(page, longer.id)
     await expectSays(line, 'Утверждён частично Голосование отменено')
-    await expectSays(line, '50 000₽ 100 000₽')
+    await expectSays(line, '150 000₽ в силе 50 000 ₽ не распределено 100 000 ₽')
   })
 
   test('scenario 2: EARS-1017 — the term ends with the period at the latest, and a late one is warned about', async ({
@@ -677,6 +677,6 @@ test.describe('the vote on a budget and its result (spec 746 §B, §C, #769)', (
     await expectSays(region(page, 'Что было на голосовании'), 'Ничего не вступило в силу')
     const line = await listed(page, id)
     await expectSays(line, 'Черновик Голосование отменено')
-    await expectSays(line, '— —')
+    await expectSays(line, '150 000₽ ничего не в силе')
   })
 })

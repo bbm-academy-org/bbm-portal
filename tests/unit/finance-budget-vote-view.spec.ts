@@ -28,6 +28,7 @@ import {
 
 import {
   closed,
+  readBy,
   itemOf,
   moneyOf,
   NO_RIGHTS,
@@ -86,7 +87,6 @@ describe('the state of an article (EARS-1014, 1035)', () => {
         itemOf(1, 'Монтаж', '100', { state: 'majority' }),
         itemOf(null, 'Резерв', '50', { state: 'objection' }),
       ]),
-      NO_RIGHTS,
     )
     expect(state.board.total).toBe(150n)
     expect(state.board.lines.map(({ id }) => id)).toEqual([1, 'reserve'])
@@ -199,10 +199,12 @@ describe('whose word it is (EARS-1027, 1029)', () => {
   })
 
   it('EARS-1027: the objector reads first the reply whose time runs out first', () => {
-    const { reply, read } = turnsOf(round, { ...NO_RIGHTS, lift: [1, 2, 4] })
+    const { reply, read } = turnsOf(readBy(round, { memberId: 11, isAdmin: false }))
     expect(ids(reply)).toEqual([])
     expect(ids(read)).toEqual([2, 1])
-    expect(ids(turnsOf(round, { ...NO_RIGHTS, reply: [1, 2, 3, 4] }).reply)).toEqual([3])
+    expect(
+      ids(turnsOf(readBy(round, { memberId: round.author.id, isAdmin: false })).reply),
+    ).toEqual([3])
   })
 
   it('EARS-1019: only the open articles count as not answered', () => {
@@ -231,7 +233,7 @@ describe('a new amount inside the vote (EARS-1014, 1020, 1022)', () => {
     ]
     const round = roundOf(items, { money: moneyOf(items, 50n), open: false })
     expect(freeOf(round)).toBe(50n)
-    expect(openRound(round, NO_RIGHTS).board.total).toBe(400n)
+    expect(openRound(round).board.total).toBe(400n)
     expect(round.money!.total).toBe('400')
     expect(freeOf({ money: null })).toBe(0n)
   })
@@ -265,6 +267,7 @@ describe('a new amount inside the vote (EARS-1014, 1020, 1022)', () => {
           voteId: 2,
           memberId: 12,
           name: 'Борис Образцов',
+          left: false,
           comment: 'Дорого',
           votedAt: '2027-01-02T08:00:00.000Z',
           replies: [],

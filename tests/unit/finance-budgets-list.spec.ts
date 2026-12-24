@@ -3,36 +3,63 @@ import { createElement } from 'react'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import type { BudgetRow } from '@/app/(platform)/p/(workspace)/finance/budgets/board-view'
-import { BudgetsList } from '@/app/(platform)/p/(workspace)/finance/budgets/BudgetsList'
+import {
+  BudgetsList,
+  type OverallLimit,
+} from '@/app/(platform)/p/(workspace)/finance/budgets/BudgetsList'
+import type { TurnWire } from '@/app/(platform)/p/(workspace)/finance/budgets/vote-view'
+import { WaitsForMe } from '@/app/(platform)/p/(workspace)/finance/budgets/WaitsForMe'
 
-/** The state a budget has in the list (spec 746 «States», issue #789). Every name is invented. */
+/**
+ * The list of the budgets and what waits for whoever reads it (spec 746 «States», EARS-1045;
+ * issues #789 and #790). Every name is invented.
+ */
 afterEach(cleanup)
 
 const CANCELLED = '2027-01-04T09:00:00.000Z'
+type Vote = NonNullable<BudgetRow['vote']>
 
-type More = Partial<Pick<BudgetRow, 'draft' | 'limit' | 'undistributed' | 'voteWithdrawnAt'>>
-const rowOf = (state: BudgetRow['state'], more: More = {}) => {
-  const row: BudgetRow = {
-    id: 7,
-    name: 'Зимний цикл',
-    project: { id: 3, name: 'Учебный проект', isFund: false },
-    startsOn: '2027-01-01',
-    endsOn: '2027-03-31',
-    currency: 'RUB',
-    author: { id: 5, name: 'Игорь Набросков' },
-    state,
-    limit: null,
-    undistributed: null,
-    voteWithdrawnAt: null,
-    draft: null,
-    ...more,
-  }
-  render(createElement(BudgetsList, { budgets: [row], precisions: { RUB: 2 }, mayCreate: false }))
+const budget = (state: BudgetRow['state'], more: Partial<BudgetRow> = {}): BudgetRow => ({
+  id: 7,
+  name: 'Зимний цикл',
+  project: { id: 3, name: 'Учебный проект', isFund: false },
+  startsOn: '2027-01-01',
+  endsOn: '2027-03-31',
+  currency: 'RUB',
+  author: { id: 5, name: 'Игорь Набросков', left: false },
+  state,
+  limit: null,
+  total: '100000000',
+  inForce: '0',
+  inVote: '0',
+  undistributed: null,
+  voteWithdrawnAt: null,
+  vote: null,
+  draft: null,
+  ...more,
+})
+const openVote = (more: Partial<Vote> = {}): Vote => ({
+  openDays: 3,
+  waits: [],
+  tooFew: false,
+  turns: [],
+  ...more,
+})
+const list = (row: BudgetRow, limit: OverallLimit | null = null) => {
+  render(
+    createElement(BudgetsList, { budgets: [row], limit, precisions: { RUB: 2 }, mayCreate: false }),
+  )
   return screen.getAllByRole('row')[1]!
 }
+const rowOf = (state: BudgetRow['state'], more: Partial<BudgetRow> = {}) =>
+  list(budget(state, more))
 
-const plain = (element: HTMLElement) => element.textContent!.replace(/\s/g, ' ')
-const stateOf = (row: HTMLElement) => plain(within(row).getAllByRole('cell')[1]!)
+const plain = (element: Element) => element.textContent!.replace(/\s/g, ' ')
+const cellOf = (row: HTMLElement, at: number) => within(row).getAllByRole('cell').at(at)!
+const stateOf = (row: HTMLElement) => plain(cellOf(row, 1))
+/** The sum, and under it what has become of it. */
+const moneyOf = (row: HTMLElement) =>
+  [...cellOf(row, -1).querySelectorAll('div > span')].map((line) => plain(line))
 
 describe('the list of the budgets', () => {
   it('EARS-1021: after a vote cancelled with nothing in force it is a draft again, and says why', () => {
@@ -57,13 +84,147 @@ describe('the list of the budgets', () => {
     expect(stateOf(rowOf('closed'))).toBe('Закрыт')
   })
 
-  it('EARS-1035: money left out by a vote is «Не распределено» here as on the board', () => {
-    const last = (row: HTMLElement) => plain(within(row).getAllByRole('cell').at(-1)!)
-    expect(last(rowOf('partly_approved', { limit: '61000000', undistributed: '39000000' }))).toBe(
-      '390 000₽',
+  it('EARS-1045: an open vote says for how long it has been open', () => {
+    expect(stateOf(rowOf('in_approval', { vote: openVote() }))).toBe(
+      'На согласованииГолосование открыто 3 дня',
     )
     cleanup()
-    // Cancelled with nothing in force: the board has no such figure either.
-    expect(last(rowOf('draft', { voteWithdrawnAt: CANCELLED }))).toBe('—')
+    expect(stateOf(rowOf('in_approval', { vote: openVote({ openDays: 0 }) }))).toBe(
+      'На согласованииГолосование открыто сегодня',
+    )
+  })
+
+  it('EARS-1045: the full sum leads in every state, and its parts are named under it', () => {
+    const partly = { inForce: '55000000', inVote: '45000000', undistributed: '0' }
+    expect(moneyOf(rowOf('partly_approved', partly))).toEqual([
+      '1 000 000₽',
+      'в силе 550 000 ₽',
+      'на голосовании 450 000 ₽',
+    ])
+    cleanup()
+    // The first vote: the sum does not disappear when it opens.
+    expect(moneyOf(rowOf('in_approval', { inVote: '100000000' }))).toEqual([
+      '1 000 000₽',
+      'вся на голосовании',
+    ])
+    cleanup()
+    expect(moneyOf(rowOf('approved', { inForce: '100000000' }))).toEqual([
+      '1 000 000₽',
+      'вся в силе',
+    ])
+    cleanup()
+    expect(moneyOf(rowOf('draft', { undistributed: '100000000' }))).toEqual([
+      '1 000 000₽',
+      'не распределено 1 000 000 ₽',
+    ])
+    cleanup()
+    expect(moneyOf(rowOf('draft', { voteWithdrawnAt: CANCELLED }))).toEqual([
+      '1 000 000₽',
+      'ничего не в силе',
+    ])
+  })
+
+  it('EARS-1035: money left out by a vote is «Не распределено» here as on the board', () => {
+    const money = moneyOf(
+      rowOf('partly_approved', { inForce: '61000000', undistributed: '39000000' }),
+    )
+    expect(money).toEqual(['1 000 000₽', 'в силе 610 000 ₽', 'не распределено 390 000 ₽'])
+  })
+
+  it('EARS-1045: an open vote names whose word it waits for', () => {
+    const waits = [
+      { who: 'Вера Тестова, Глеб Макетов', what: 'нет ответа' },
+      { who: 'Срок', what: 'до конца 8 марта' },
+    ]
+    const row = rowOf('in_approval', { vote: openVote({ waits }) })
+    expect(plain(cellOf(row, 2))).toBe(
+      'Вера Тестова, Глеб Макетов: нет ответаСрок: до конца 8 марта',
+    )
+  })
+
+  it('EARS-1023: too few active voters, and an author who left, are told in words', () => {
+    const row = rowOf('in_approval', {
+      author: { id: 5, name: 'Игорь Набросков', left: true },
+      vote: openVote({ tooFew: true }),
+    })
+    expect(plain(cellOf(row, 2))).toBe('Голосов действующих участников не хватит')
+    expect(plain(cellOf(row, 0))).toContain('Игорь Набросков (больше не участник)')
+  })
+
+  it('EARS-1045: the overall limit stands with its state, and says so when there is none', () => {
+    list(budget('draft'), { amount: '500000000', currency: 'RUB', startsOn: '2026-12-08' })
+    const region = screen.getByRole('region', { name: 'Список бюджетов' })
+    expect(plain(region)).toMatch(/^Общий лимит BBMДействуетс 8 декабря 20265 000 000₽/)
+    cleanup()
+    list(budget('draft'))
+    expect(plain(screen.getByRole('region', { name: 'Список бюджетов' }))).toMatch(
+      /^Общий лимит BBMне задан/,
+    )
+  })
+})
+
+describe('what waits for whoever reads (EARS-1045)', () => {
+  const turn = (kind: TurnWire['kind'], more: Partial<TurnWire> = {}): TurnWire => ({
+    kind,
+    lineIds: [1],
+    articles: ['Контент'],
+    voteIds: [],
+    until: null,
+    newAmount: false,
+    ...more,
+  })
+  const waiting = (...turns: TurnWire[][]) => {
+    const budgets = turns.map((own, index) =>
+      budget('in_approval', {
+        id: index + 1,
+        name: `Бюджет ${index + 1}`,
+        vote: openVote({ turns: own }),
+      }),
+    )
+    render(createElement(WaitsForMe, { budgets }))
+  }
+  const entries = () =>
+    screen.getAllByRole('link').map((link) => [link.getAttribute('href'), plain(link)])
+
+  it('EARS-1045: each entry leads to the board of its budget, the nearest end first', () => {
+    waiting(
+      [turn('vote', { until: '2027-03-08T21:00:00.000Z', articles: ['Контент', 'Эксперты'] })],
+      [
+        turn('objection_since'),
+        turn('vote', { until: '2027-03-06T21:00:00.000Z', newAmount: true }),
+      ],
+      [turn('reconsider', { until: '2027-03-06T10:00:00.000Z' })],
+    )
+    expect(screen.getByRole('region', { name: 'Ждёт вас: 4' })).toBeTruthy()
+    expect(entries()).toEqual([
+      [
+        '/p/finance/budgets/3',
+        'Автор ответил на ваше возражениеБюджет 3, статья «Контент»Подумать можно до 13:00 6 марта',
+      ],
+      [
+        '/p/finance/budgets/2',
+        'Проголосуйте: сумма измениласьБюджет 2, статья «Контент»Срок до конца 6 марта',
+      ],
+      [
+        '/p/finance/budgets/1',
+        'ПроголосуйтеБюджет 1, статьи «Контент», «Эксперты»Срок до конца 8 марта',
+      ],
+      ['/p/finance/budgets/2', 'После вашего «за» появилось возражениеБюджет 2, статья «Контент»'],
+    ])
+  })
+
+  it('EARS-1045: the author and the administrator are told what is theirs to do', () => {
+    waiting([turn('reply'), turn('no_majority')], [turn('author_left')])
+    expect(entries().map(([, words]) => words)).toEqual([
+      'Ответьте на возражениеБюджет 1, статья «Контент»',
+      'Срок закончился, большинства нет: решите, что дальшеБюджет 1, статья «Контент»',
+      'Назначьте автора: прежний больше не участникБюджет 2, статья «Контент»',
+    ])
+  })
+
+  it('EARS-1045: nothing waits: one quiet line and no empty panel', () => {
+    waiting([])
+    expect(screen.queryByRole('region')).toBeNull()
+    expect(screen.getByText('Сейчас от вас ничего не ждут.')).toBeTruthy()
   })
 })

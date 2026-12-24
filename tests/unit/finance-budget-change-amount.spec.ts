@@ -80,6 +80,7 @@ const LOWERED: ItemWire = {
       voteId: 3,
       memberId: 13,
       name: 'Вера Тестова',
+      left: false,
       comment: 'Дорого',
       votedAt: OBJECTION.votedAt,
       replies: OBJECTION.replies,
@@ -874,7 +875,8 @@ describe('what the board says of a changed amount (EARS-1020, 1022)', () => {
     expect(said).toMatch(/120 000 ₽.*было 200 000 ₽/)
     expect(said).toContain('Новая сумма с 5 января, Игорь Набросков. Причина: Нашли дешевле')
     expect(said).toContain('Против прежней суммы 200 000 ₽: Вера Тестова')
-    expect(said).toContain('Срок этой статьи — 15 января.')
+    // The reason of the server names a term that still runs: it is not told twice.
+    expect(said).not.toContain('Срок этой статьи')
     // The earlier answers count no more: everybody is asked again.
     expect(said).toContain('0 из 3 за')
     expect(said).toContain('Вера Тестова: нет ответа')

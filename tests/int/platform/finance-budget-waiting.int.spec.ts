@@ -154,10 +154,11 @@ describe('voters who left (EARS-1023)', () => {
       ['Борис', true],
       ['Вера', true],
     ])
-    expect(board.items[0].reason).toBe(
-      'Не хватает голосов: 1. Нет ответа: Борис (больше не участник), Вера (больше не участник). ' +
-        'Срок — до конца 8 марта.',
-    )
+    expect(board.items[0].reason).toBe('Не хватает голосов: 1. Срок — до конца 8 марта.')
+    expect(board.items[0].waiting!.silent).toMatchObject([
+      { name: 'Борис', left: true },
+      { name: 'Вера', left: true },
+    ])
     expect(board.tooFew!.title).toContain('«Серверы»')
     expect(board.tooFew!.detail).toMatch(/Борис, Вера/)
     expect((await listed(ANNA)).vote!.tooFew).toBe(true)

@@ -55,6 +55,8 @@ export type BudgetVoteView = {
   id: number
   memberId: number
   name: string
+  /** Not an active member any more; the answer counts all the same (EARS-1023). */
+  left: boolean
   answer: FinanceVoteAnswer
   /** The wish, or the reason of the objection. */
   comment: string | null
@@ -95,7 +97,7 @@ export type EarlierAmount = {
 /** An objection that stood when the amount was changed; it counts no more (EARS-1022). */
 export type EarlierObjection = Pick<
   BudgetVoteView,
-  'memberId' | 'name' | 'comment' | 'votedAt' | 'replies'
+  'memberId' | 'name' | 'left' | 'comment' | 'votedAt' | 'replies'
 > & {
   voteId: number
   /** The amount it was said about. */
@@ -358,6 +360,7 @@ export async function viewOfRound(
           id: vote.id,
           memberId,
           name: name(memberId),
+          left: left(memberId),
           answer: vote.answer,
           comment: vote.comment,
           votedAt: vote.votedAt,
@@ -416,9 +419,6 @@ export async function viewOfRound(
       standing: item.standing.map(objectionOf),
       authorReads,
       withdrawn,
-      silent: (waits.items.get(item.lineId!)?.silent ?? []).map((waiter) =>
-        waiter.memberId === readerId ? 'вы' : markedName(waiter),
-      ),
       termRuns: waits.items.get(item.lineId!)?.term != null,
     })
 
@@ -486,10 +486,11 @@ export async function viewOfRound(
 const stoodAgainst = ({ amount, votes }: EarlierAmount): EarlierObjection[] =>
   votes
     .filter(({ current, answer, lifting }) => current && answer === 'objection' && lifting === null)
-    .map(({ id, memberId, name, comment, votedAt, replies }) => ({
+    .map(({ id, memberId, name, left, comment, votedAt, replies }) => ({
       voteId: id,
       memberId,
       name,
+      left,
       comment,
       votedAt,
       replies,

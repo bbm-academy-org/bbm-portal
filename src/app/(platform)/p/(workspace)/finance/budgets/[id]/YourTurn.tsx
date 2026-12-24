@@ -7,6 +7,8 @@ import { cn } from '@/ui/utils'
 
 import { turnsOf, unansweredBy, untilText, type Thread } from '../vote-view'
 
+import { AppointAuthor } from './BudgetActs'
+import { changeAmountId } from './ChangeAmount'
 import { useRound } from './round-context'
 import { WAITING } from './WholeVote'
 
@@ -14,17 +16,27 @@ const articles = (threads: Thread[]) =>
   [...new Set(threads.map(({ item }) => `«${item.articleName}»`))].join(', ')
 
 /**
- * What the vote waits for from this reader (EARS-1027): the author's reply, which has no
- * deadline, and the objector's second look once there is one. Its button is the primary one,
- * except beside a vote not given yet.
+ * What the vote waits for from this reader (EARS-1027, 1045): the author's reply, which has no
+ * deadline, the objector's second look once there is one, the author's choice after a term
+ * without a majority, and another author from an administrator. The first button is the
+ * primary one, except beside a vote not given yet.
  */
-export function YourTurn() {
+export function YourTurn({
+  appointees,
+}: {
+  /** The active members, for an administrator; null for everybody else. */
+  appointees: { id: number; name: string }[] | null
+}) {
   const { board, round, goTo } = useRound()
   const { rights } = board
-  const { reply, read } = turnsOf(round, rights)
+  const { reply, read, since } = turnsOf(round)
+  const stuck = round.turns.find(({ kind }) => kind === 'no_majority')
+  const authorLeft = round.turns.some(({ kind }) => kind === 'author_left')
   const votesFirst = rights.vote && unansweredBy(round, rights.memberId) > 0
   const [owed] = reply
   const [answered] = read
+  const [raised] = since
+  const { author } = board.budget
   return (
     <>
       {owed !== undefined && (
@@ -45,7 +57,56 @@ export function YourTurn() {
           onClick={() => goTo(answered.vote.id, false)}
         />
       )}
+      {stuck !== undefined && (
+        <Turn
+          title={`Срок закончился, большинства нет: ${stuck.articles.map((name) => `«${name}»`).join(', ')}`}
+          detail="Можно ждать: голосовать можно и после срока. Можно изменить сумму, тогда по статье проголосуют заново. А можно отменить голосование кнопкой вверху страницы."
+          action="Перейти к сумме"
+          secondary={votesFirst || owed !== undefined || answered !== undefined}
+          onClick={() => {
+            const act = document.getElementById(changeAmountId(stuck.lineIds[0]!))
+            act?.scrollIntoView({ block: 'center' })
+            act?.focus({ preventScroll: true })
+          }}
+        />
+      )}
+      {authorLeft && appointees !== null && (
+        <AppointAuthor
+          budget={board.budget}
+          members={appointees}
+          trigger={(open) => (
+            <Turn
+              title={`Автор бюджета больше не участник: ${author.name}`}
+              detail="Ответить на возражения и изменить суммы может только автор. Назначьте другого: голосование продолжится, ответы и суммы останутся."
+              action="Назначить автора"
+              secondary={votesFirst}
+              onClick={open}
+            />
+          )}
+        />
+      )}
+      {raised !== undefined && (
+        <Turn
+          title={`После вашего «за» появилось возражение: ${articles(since)}`}
+          detail="Прочитайте его. Пока статья открыта, свой ответ можно изменить."
+          action="Прочитать возражение"
+          secondary
+          onClick={() => goTo(raised.vote.id, false)}
+        />
+      )}
     </>
+  )
+}
+
+/** The active voters alone are too few (EARS-1023): said once, to everybody, with the way out. */
+export function TooFew() {
+  const { tooFew } = useRound().round
+  if (tooFew === null) return null
+  return (
+    <section className="border-t border-line pt-3.5">
+      <h2 className="text-14 font-semibold break-words text-warn">{tooFew.title}</h2>
+      <p className="text-13 text-ink-2">{tooFew.detail}</p>
+    </section>
   )
 }
 

@@ -4,7 +4,7 @@ import type {
 } from '@/app/(platform)/p/(workspace)/finance/api/budgets/budget-contract'
 import type { LineId } from '@/lib/finance/approval/moves'
 import { moscowDayEnd } from '@/lib/finance/approval/result'
-import { untilWords } from '@/lib/finance/approval/words'
+import { markedName, untilWords } from '@/lib/finance/approval/words'
 import { FINANCE_PARTICIPATION_LABELS } from '@/lib/finance/participation/kinds'
 
 import { plural } from '../operations/operations-view'
@@ -149,7 +149,7 @@ export const onVoteNote = (
  * It is the article this reader has something to do about, else the first one in trouble. The
  * whole is always the total, also when an amount was lowered or taken out (EARS-1014, 1022).
  */
-export function openRound(round: RoundWire, rights: RightsWire): BoardState {
+export function openRound(round: RoundWire): BoardState {
   const { items } = round
   const free = freeOf(round)
   const total = items.reduce((sum, { amount }) => sum + BigInt(amount), free)
@@ -166,7 +166,7 @@ export function openRound(round: RoundWire, rights: RightsWire): BoardState {
       archived: false,
     })),
   })
-  const { reply, read } = turnsOf(round, rights)
+  const { reply, read } = turnsOf(round)
   const [turn] = [...reply, ...read]
   const shown = turn?.item ?? items.find((item) => standingOf(item).tone === 'neg')
   return shown === undefined ? board : { ...board, selected: lineOf(shown) }
@@ -201,7 +201,14 @@ export const MARKS: Record<MarkKind, { sign: string; word: string; tone: Tone }>
   silent: { sign: '·', word: 'нет ответа', tone: 'quiet' },
 }
 
-export type VoterMark = { memberId: number; name: string; initials: string; kind: MarkKind }
+export type VoterMark = {
+  memberId: number
+  /** With the mark of whoever is no active member any more (EARS-1023). */
+  name: string
+  left: boolean
+  initials: string
+  kind: MarkKind
+}
 
 export function initialsOf(name: string): string {
   const words = name.split(/\s+/).filter(Boolean)
@@ -210,12 +217,24 @@ export function initialsOf(name: string): string {
 
 /** Who answered what, in the order of the voter list: the votes are named (EARS-1020). */
 export function voterMarks(item: ItemWire, voters: readonly VoterWire[]): VoterMark[] {
-  return voters.map(({ memberId, name }) => {
+  return voters.map(({ memberId, name, left }) => {
     const vote = currentVote(item, memberId)
     const kind = vote === null ? 'silent' : isLifted(vote) ? 'lifted' : vote.answer
-    return { memberId, name, initials: initialsOf(name), kind }
+    return { memberId, name: markedName({ name, left }), left, initials: initialsOf(name), kind }
   })
 }
+
+/** Who has not answered an open article that lacks votes, the reader first and as «вы» (EARS-1045). */
+export const silentNames = ({ waiting }: Pick<ItemWire, 'waiting'>, reader: number | null) => {
+  const silent = waiting?.silent ?? []
+  const others = silent.filter(({ memberId }) => memberId !== reader).map(markedName)
+  return others.length < silent.length ? ['вы', ...others] : others
+}
+
+/** So many names fit where there is little room; one more is shown rather than counted. */
+const NAMED = 3
+export const namedAtOnce = (names: readonly string[]): number =>
+  names.length > NAMED + 1 ? NAMED : names.length
 
 // ── objections, replies and wishes ───────────────────────────────────────────
 
@@ -243,33 +262,30 @@ export function threadsOf({ items }: RoundWire): Thread[] {
  * objections may wait for both.
  */
 export function awaitedOf(round: RoundWire): { author: ItemWire[]; objector: ItemWire[] } {
-  const heldBy = (status: 'no_reply' | 'replied') =>
-    openItems(round).filter(({ votes }) =>
-      votes.some(({ objection }) => objection?.status === status),
-    )
-  return { author: heldBy('no_reply'), objector: heldBy('replied') }
+  const heldBy = (whose: 'reply' | 'reconsider') =>
+    round.items.filter(({ waiting }) => waiting !== null && waiting[whose].length > 0)
+  return { author: heldBy('reply'), objector: heldBy('reconsider') }
 }
 
 /** How many of the articles that still take answers this reader has not answered. */
 export const unansweredBy = (round: RoundWire, memberId: number | null): number =>
   openItems(round).filter((item) => currentVote(item, memberId) === null).length
 
-export type Turns = Record<'reply' | 'read', Thread[]>
+export type TurnWire = RoundWire['turns'][number]
+export type Turns = Record<'reply' | 'read' | 'since', Thread[]>
 
 /**
- * What the vote waits for from this very reader (EARS-1027): a reply, which has no deadline, or
- * a second look at their own objection, the first to run out first.
+ * The objections the vote waits for this very reader about (EARS-1027, 1045): a reply, which has
+ * no deadline, a second look at their own, the first to run out first, and one raised after
+ * their yes. Whose turn it is comes with the read.
  */
-export function turnsOf(round: RoundWire, rights: RightsWire): Turns {
-  const waiting = (status: 'no_reply' | 'replied', allowed: readonly number[]) =>
-    threadsOf(round).filter(
-      ({ vote: { id, objection } }) => objection?.status === status && allowed.includes(id),
-    )
-  const until = ({ vote }: Thread) => vote.objection!.reconsiderUntil!
-  return {
-    reply: waiting('no_reply', rights.reply),
-    read: waiting('replied', rights.lift).sort((a, b) => until(a).localeCompare(until(b))),
-  }
+export function turnsOf(round: RoundWire): Turns {
+  const threads = new Map(threadsOf(round).map((thread) => [thread.vote.id, thread]))
+  const of = (kind: TurnWire['kind']) =>
+    round.turns
+      .filter((turn) => turn.kind === kind)
+      .flatMap(({ voteIds }) => voteIds.flatMap((id) => threads.get(id) ?? []))
+  return { reply: of('reply'), read: of('reconsider'), since: of('objection_since') }
 }
 
 /**

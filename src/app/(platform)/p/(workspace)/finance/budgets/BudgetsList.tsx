@@ -4,12 +4,14 @@ import { getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-
 import Link from 'next/link'
 import React from 'react'
 
+import { markedName } from '@/lib/finance/approval/words'
 import { Amount } from '@/ui/amount'
 import { KpiChip } from '@/ui/kpi-tile'
 import { DataTable } from '@/ui/refine-ui/data-table/data-table'
 import { cn } from '@/ui/utils'
 
 import { LEDGER_TABLE } from '../FinanceSheet'
+import { longDate } from '../reports/budget/budget-view'
 
 import {
   cancelledWord,
@@ -18,41 +20,137 @@ import {
   STATE_TONES,
   STATE_WORDS,
   type BudgetRow,
+  type Money,
 } from './board-view'
+import { daysText } from './vote-view'
 
-/** The state of the budget and, as at the head of its board, that its vote was cancelled. */
-function StateChips({ row: { state, voteWithdrawnAt } }: { row: BudgetRow }) {
+/** The state, that a vote was cancelled, and how long an open one has been open (EARS-1045). */
+function StateCell({ row: { state, voteWithdrawnAt, vote } }: { row: BudgetRow }) {
   const cancelled = cancelledWord(voteWithdrawnAt)
   return (
-    <span className="flex flex-wrap gap-1">
-      <KpiChip tone={STATE_TONES[state]}>{STATE_WORDS[state]}</KpiChip>
-      {cancelled !== undefined && <KpiChip tone="neutral">{cancelled}</KpiChip>}
-    </span>
+    <div className="flex flex-col items-start gap-1">
+      <span className="flex flex-wrap gap-1">
+        <KpiChip tone={STATE_TONES[state]}>{STATE_WORDS[state]}</KpiChip>
+        {cancelled !== undefined && <KpiChip tone="neutral">{cancelled}</KpiChip>}
+      </span>
+      {vote !== null && (
+        <span className="text-12 whitespace-normal text-ink-2">
+          {vote.openDays === 0
+            ? 'Голосование открыто сегодня'
+            : `Голосование открыто ${daysText(vote.openDays)}`}
+        </span>
+      )}
+    </div>
   )
 }
 
-/** The plain list of #767; what waits for the member comes with #770. */
+/** Whose word an open vote waits for, in short; the board has it by article (EARS-1045). */
+function Waits({ vote }: { vote: BudgetRow['vote'] }) {
+  if (vote === null) return null
+  return (
+    <ul
+      aria-label="Чего ждёт голосование"
+      className="flex flex-col gap-0.5 text-13 whitespace-normal"
+    >
+      {vote.waits.map(({ who, what }) => (
+        <li key={who + what} className="break-words text-ink-2">
+          <span className="font-medium text-ink-1">{who}</span>: {what}
+        </li>
+      ))}
+      {vote.tooFew && (
+        <li className="font-medium break-words text-warn">
+          Голосов действующих участников не хватит
+        </li>
+      )}
+    </ul>
+  )
+}
+
+/** The full sum leads, the same in every state; what has become of it stands under it, muted. */
+function Sum({ row, money }: { row: BudgetRow; money: Money }) {
+  const { total, inForce, inVote, undistributed, voteWithdrawnAt } = row
+  const parts = [
+    { label: 'в силе', whole: 'вся в силе', amount: inForce, tone: 'text-pos' },
+    { label: 'на голосовании', whole: 'вся на голосовании', amount: inVote, tone: 'text-ink-1' },
+    {
+      label: 'не распределено',
+      whole: null,
+      amount: undistributed ?? '0',
+      tone: 'text-ink-2',
+    },
+  ].filter(({ amount }) => BigInt(amount) > 0n)
+  return (
+    <div className="flex flex-col items-end gap-0.5 text-right">
+      <span className="font-semibold text-ink-1">
+        <Amount size="m" text={money.text(BigInt(total))} />
+      </span>
+      {parts.map(({ label, whole, amount, tone }) => (
+        <span key={label} className="text-12 whitespace-nowrap text-ink-2 tabular-nums">
+          {amount === total && whole !== null ? (
+            whole
+          ) : (
+            <>
+              {label} <span className={cn('font-medium', tone)}>{money.text(BigInt(amount))}</span>
+            </>
+          )}
+        </span>
+      ))}
+      {voteWithdrawnAt !== null && inForce === '0' && (
+        <span className="text-12 text-ink-2">ничего не в силе</span>
+      )}
+    </div>
+  )
+}
+
+/** The overall limit of BBM, read only: a vote on it comes with #774. */
+export type OverallLimit = { amount: string; currency: string; startsOn: string }
+
+function LimitLine({
+  limit,
+  precisions,
+}: {
+  limit: OverallLimit | null
+  precisions: Record<string, number>
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line py-2.5">
+      <h2 className="text-13 font-semibold text-ink-1">Общий лимит BBM</h2>
+      {limit === null ? (
+        <span className="text-13 text-ink-2">не задан</span>
+      ) : (
+        <>
+          <KpiChip tone="good">Действует</KpiChip>
+          <span className="text-12 text-ink-2">с {longDate(limit.startsOn)}</span>
+          <span className="ml-auto font-semibold text-ink-1">
+            <Amount
+              size="m"
+              text={moneyOf(limit.currency, precisions[limit.currency] ?? 2).text(
+                BigInt(limit.amount),
+              )}
+            />
+          </span>
+        </>
+      )}
+    </div>
+  )
+}
+
+/** Every budget with its state, its money and what its open vote waits for (EARS-1045). */
 export function BudgetsList({
   budgets,
+  limit,
   precisions,
   mayCreate,
 }: {
   budgets: BudgetRow[]
+  limit: OverallLimit | null
   precisions: Record<string, number>
   mayCreate: boolean
 }) {
   const columns = React.useMemo<ColumnDef<BudgetRow>[]>(() => {
-    const money = (row: BudgetRow) => moneyOf(row.currency, precisions[row.currency] ?? 2)
-    const totalOf = (row: BudgetRow) => {
-      const total = row.draft?.total ?? row.limit
-      return total === null ? '—' : <Amount size="s" text={money(row).text(BigInt(total))} />
-    }
-    const restOf = (row: BudgetRow) => {
-      const rest = row.draft?.undistributed ?? row.undistributed
-      return rest === null ? '—' : <Amount size="s" text={money(row).text(BigInt(rest))} />
-    }
-    const wide = { className: 'max-lg:hidden' }
-    const figure = 'text-right max-sm:hidden [&>div]:justify-end'
+    const sumOf = (row: BudgetRow) => (
+      <Sum row={row} money={moneyOf(row.currency, precisions[row.currency] ?? 2)} />
+    )
     return [
       {
         id: 'name',
@@ -66,58 +164,45 @@ export function BudgetsList({
             >
               {row.name}
             </Link>
-            <span className="truncate text-12 text-ink-3">
-              {row.project.isFund ? 'BBM в целом' : row.project.name}
-            </span>
-            <span className="truncate text-12 text-ink-3 lg:hidden">
+            <span className="text-12 break-words whitespace-normal text-ink-3">
+              {row.project.isFund ? 'BBM в целом' : row.project.name},{' '}
               {periodText(row.startsOn, row.endsOn)}
             </span>
-            <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 text-13 sm:hidden">
-              <dt className="text-ink-2">Сумма</dt>
-              <dd className="text-right">{totalOf(row)}</dd>
-              <dt className="text-ink-2">Не распределено</dt>
-              <dd className="text-right">{restOf(row)}</dd>
-            </dl>
-            <span className="mt-1 sm:hidden">
-              <StateChips row={row} />
+            <span className="text-12 break-words whitespace-normal text-ink-3">
+              Автор бюджета: {markedName(row.author)}
             </span>
+            <div className="mt-2 flex flex-col gap-2 sm:hidden">
+              <div className="flex items-start justify-between gap-3">
+                <StateCell row={row} />
+                {sumOf(row)}
+              </div>
+            </div>
+            <div className="mt-1 lg:hidden">
+              <Waits vote={row.vote} />
+            </div>
           </div>
         ),
       },
       {
         id: 'state',
         header: 'Состояние',
-        size: 130,
-        meta: { className: 'max-sm:hidden' },
-        cell: ({ row: { original: row } }) => <StateChips row={row} />,
-      },
-      {
-        id: 'period',
-        header: 'Период',
-        size: 230,
-        meta: wide,
-        cell: ({ row: { original: row } }) => periodText(row.startsOn, row.endsOn),
-      },
-      {
-        id: 'author',
-        header: 'Автор бюджета',
         size: 180,
-        meta: wide,
-        cell: ({ row: { original: row } }) => row.author.name,
+        meta: { className: 'max-sm:hidden' },
+        cell: ({ row: { original: row } }) => <StateCell row={row} />,
+      },
+      {
+        id: 'waits',
+        header: 'Чего ждёт',
+        size: 420,
+        meta: { className: 'max-lg:hidden' },
+        cell: ({ row: { original: row } }) => <Waits vote={row.vote} />,
       },
       {
         id: 'total',
         header: 'Сумма',
-        size: 150,
-        meta: { className: figure },
-        cell: ({ row: { original: row } }) => totalOf(row),
-      },
-      {
-        id: 'undistributed',
-        header: 'Не распределено',
-        size: 150,
-        meta: { className: figure },
-        cell: ({ row: { original: row } }) => restOf(row),
+        size: 200,
+        meta: { className: 'text-right max-sm:hidden [&>div]:justify-end' },
+        cell: ({ row: { original: row } }) => sumOf(row),
       },
     ]
   }, [precisions])
@@ -134,13 +219,14 @@ export function BudgetsList({
       className={cn(
         'rounded-lg border border-line bg-panel px-4 py-2',
         LEDGER_TABLE,
-        '[&_td>div]:overflow-visible',
+        '[&_td>div]:overflow-visible [&_td]:align-top',
         // The kit's widths add up to more than a laptop has: the money would scroll away.
-        '[&_table]:min-w-0! [&_:is(th,td)]:w-auto! lg:[&_table]:min-w-[44rem]!',
-        'sm:[&_:is(th,td):nth-child(1)]:w-[34%]! lg:[&_:is(th,td):nth-child(1)]:w-[26%]!',
-        'lg:[&_:is(th,td):nth-child(3)]:w-[21%]!',
+        '[&_table]:min-w-0! [&_:is(th,td)]:w-auto!',
+        'sm:[&_:is(th,td):nth-child(1)]:w-[44%]! lg:[&_:is(th,td):nth-child(1)]:w-[30%]!',
+        'lg:[&_:is(th,td):nth-child(2)]:w-[18%]! lg:[&_:is(th,td):nth-child(3)]:w-[34%]!',
       )}
     >
+      <LimitLine limit={limit} precisions={precisions} />
       <DataTable
         paginated={false}
         emptyTitle="Бюджетов пока нет"

@@ -1,0 +1,134 @@
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import type { RoundWire } from '@/app/(platform)/p/(workspace)/finance/budgets/vote-view'
+
+import { boardOfRound, itemOf, readBy, roundOf, voteOf, VOTERS } from '../helpers/budget-round'
+import { browserParts, plain, show } from '../helpers/budget-screen'
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }) }))
+
+/**
+ * What the board says of an open vote: whose word it waits for, people who left and the ways on
+ * — spec 746 EARS-1023, 1045 (issue #790). Every name and amount is invented.
+ */
+const AUTHOR = 5
+const ANNA = 11
+/** The board is read on 5 January, so this term is over. */
+const PAST = '2027-01-04T21:00:00.000Z'
+
+const open = (more: Parameters<typeof itemOf>[3] = {}) => itemOf(2, 'Платформа', '20000000', more)
+const row = () => screen.getByRole('row', { name: /Платформа/ })
+const says = (target: Element) => plain(target.textContent)
+const heading = (name: RegExp) => screen.getByRole('heading', { name })
+
+beforeAll(browserParts)
+beforeEach(() => {
+  vi.stubGlobal('fetch', vi.fn())
+})
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+describe('who has not answered (EARS-1045)', () => {
+  it('EARS-1045: they are named beside the state, the reader first', () => {
+    show(boardOfRound(roundOf([open({ votes: [voteOf(1, 13, 'yes')] })]), { memberId: 12 }))
+    expect(says(row())).toContain('Нет ответа: вы, Анна Примерова')
+  })
+
+  it('EARS-1045: a long list is cut, and every name is one press away', () => {
+    const voters = Array.from({ length: 9 }, (_, index) => ({
+      ...VOTERS[0]!,
+      memberId: 100 + index,
+      name: `Имя ${index + 1}`,
+    }))
+    show(boardOfRound(roundOf([open()], { voters })))
+    expect(says(row())).toContain('Нет ответа: Имя 1, Имя 2, Имя 3 и ещё 6')
+    const more = within(row()).getByRole('button', { name: /^Показать всех/ })
+    fireEvent.click(more)
+    expect(says(row())).toContain('Имя 3, Имя 4, Имя 5, Имя 6, Имя 7, Имя 8, Имя 9 свернуть')
+    expect(more.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.click(more)
+    expect(says(row())).toContain('Имя 3 и ещё 6')
+  })
+})
+
+describe('voters who left (EARS-1023)', () => {
+  const voters = VOTERS.map((voter) => ({ ...voter, left: voter.memberId === 13 }))
+  const MARKED = 'Вера Тестова (больше не участник)'
+
+  it('EARS-1023: they are marked in words wherever they are named, and nothing is struck through', () => {
+    show(boardOfRound(roundOf([open()], { voters })))
+    const panel = screen.getByRole('region', { name: /^Кто голосует: 3/ })
+    expect(says(panel)).toContain('Вера Тестовабольше не участник, голос остаётся')
+    expect(says(row())).toContain(`${MARKED}: нет ответа`)
+    expect(says(row())).toContain('ВТ: больше не участник')
+    expect(document.querySelector('.line-through')).toBeNull()
+  })
+
+  it('EARS-1023: too few active voters are told once, above the articles, with the way out', () => {
+    const tooFew = { title: 'Голосов не хватит: «Платформа»', detail: 'Отмените и откройте новое.' }
+    show(boardOfRound(roundOf([open()], { voters, tooFew })))
+    const told = heading(/^Голосов не хватит/)
+    expect(says(told.parentElement!)).toBe(`${tooFew.title}${tooFew.detail}`)
+    cleanup()
+    show(boardOfRound(roundOf([open()], { voters })))
+    expect(screen.queryByRole('heading', { name: /^Голосов не хватит/ })).toBeNull()
+  })
+})
+
+describe('what the board asks of its reader (EARS-1045)', () => {
+  it('EARS-1045: after a term without a majority the author has three ways on', () => {
+    const round = roundOf([open({ termEndsAt: PAST })])
+    show(boardOfRound(round, { memberId: AUTHOR, changeAmount: [102], withdraw: true }))
+    const told = says(heading(/^Срок закончился, большинства нет: «Платформа»/).parentElement!)
+    expect(told).toMatch(/ждать.*изменить сумму.*отменить голосование/)
+    fireEvent.click(screen.getByRole('button', { name: 'Перейти к сумме' }))
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Изменить сумму: Платформа')
+  })
+
+  it('EARS-1045: nobody else is told of them, nor the author before the term is over', () => {
+    const none = () => expect(screen.queryByRole('heading', { name: /большинства нет/ })).toBeNull()
+    show(boardOfRound(roundOf([open({ termEndsAt: PAST })]), { memberId: ANNA, vote: true }))
+    none()
+    cleanup()
+    show(boardOfRound(roundOf([open()]), { memberId: AUTHOR, changeAmount: [102] }))
+    none()
+  })
+
+  it('EARS-1045: whoever said yes is led to the objection raised since', async () => {
+    const against = voteOf(3, 13, 'objection', {
+      comment: 'Дорого',
+      votedAt: '2027-01-03T08:00:00.000Z',
+      objection: { status: 'no_reply', reconsiderUntil: null, next: 'Ждёт ответа автора' },
+    })
+    const round = roundOf([open({ state: 'objection', votes: [voteOf(1, ANNA, 'yes'), against] })])
+    show(boardOfRound(round, { memberId: ANNA, vote: true }))
+    expect(heading(/^После вашего «за» появилось возражение: «Платформа»/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Прочитать возражение' }))
+    await waitFor(() => expect(document.activeElement?.textContent).toContain('Дорого'))
+  })
+
+  it('EARS-1023: an administrator is asked for another author, in the form there already is', () => {
+    const round: RoundWire = {
+      ...readBy(roundOf([open()]), { memberId: null, isAdmin: true }),
+      turns: [
+        {
+          kind: 'author_left',
+          lineIds: [102],
+          articles: ['Платформа'],
+          voteIds: [],
+          until: null,
+          newAmount: false,
+        },
+      ],
+    }
+    show(boardOfRound(round, { appointAuthor: true }), {
+      appointees: [{ id: ANNA, name: 'Анна Примерова' }],
+    })
+    expect(heading(/^Автор бюджета больше не участник/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Назначить автора' }))
+    expect(screen.getByRole('dialog')).toBeTruthy()
+  })
+})

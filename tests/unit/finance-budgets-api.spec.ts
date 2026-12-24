@@ -68,7 +68,7 @@ const budget: VotedBudgetView = {
   startsOn: '2026-10-01',
   endsOn: '2026-12-31',
   currency: 'RUB',
-  author: { id: 3, name: 'Author Person' },
+  author: { id: 3, name: 'Author Person', left: false },
   state: 'draft',
   limit: null,
   draft: {

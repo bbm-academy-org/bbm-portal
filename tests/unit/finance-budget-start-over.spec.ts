@@ -198,6 +198,7 @@ describe('the draft of a budget that was voted on (EARS-1004, 1040)', () => {
           voteId: 3,
           memberId: 13,
           name: 'Вера Тестова',
+          left: false,
           comment: 'Дорого',
           votedAt: FORMER.votedAt,
           replies: [REPLY],
