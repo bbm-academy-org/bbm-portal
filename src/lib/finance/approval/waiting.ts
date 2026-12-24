@@ -59,8 +59,8 @@ export type Turn = {
   untilLast: Date | null
   /** `vote`: how many of its items are past their term. */
   over: number
-  /** `vote`: some of these amounts were changed inside the vote (EARS-1022). */
-  newAmount: boolean
+  /** `vote`: how many of these amounts were changed inside the vote (EARS-1022). */
+  newAmounts: number
 }
 
 export type Reader = {
@@ -165,7 +165,7 @@ function turnsOf(
             voteIds: about.flatMap(({ voteId }) => voteId ?? []),
             ...spanOf(about.flatMap(({ until }) => until ?? [])),
             over: kind === 'vote' ? about.filter(({ until }) => until === null).length : 0,
-            newAmount: kind === 'vote' && about.some(({ item }) => item.newAmount),
+            newAmounts: kind === 'vote' ? about.filter(({ item }) => item.newAmount).length : 0,
           },
         ]
   const objections = open.flatMap((item) => item.standing.map((objection) => ({ item, objection })))

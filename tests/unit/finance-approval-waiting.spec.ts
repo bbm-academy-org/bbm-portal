@@ -229,7 +229,7 @@ describe('what waits for the reader', () => {
       until: TERM,
       untilLast: new Date('2027-03-10T21:00:00Z'),
       over: 0,
-      newAmount: true,
+      newAmounts: 1,
     })
     expect(rest).toEqual([])
     // Whoever is not on the list, and whoever the registry does not know, has no vote.

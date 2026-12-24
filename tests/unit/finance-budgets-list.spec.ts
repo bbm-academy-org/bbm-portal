@@ -178,7 +178,7 @@ describe('what waits for whoever reads (EARS-1045)', () => {
     until: null,
     untilLast: more.until ?? null,
     over: 0,
-    newAmount: false,
+    newAmounts: 0,
     ...more,
   })
   const waiting = (...turns: TurnWire[][]) => {
@@ -199,7 +199,7 @@ describe('what waits for whoever reads (EARS-1045)', () => {
       [turn('vote', { until: '2027-03-08T21:00:00.000Z', articles: ['Контент', 'Эксперты'] })],
       [
         turn('objection_since', { voteIds: [1] }),
-        turn('vote', { until: '2027-03-06T21:00:00.000Z', newAmount: true }),
+        turn('vote', { until: '2027-03-06T21:00:00.000Z', newAmounts: 1 }),
       ],
       [turn('reconsider', { until: '2027-03-06T10:00:00.000Z' })],
     )
@@ -247,6 +247,26 @@ describe('what waits for whoever reads (EARS-1045)', () => {
     expect(presses(/^Срок до конца/)).toBe(false)
     expect(presses(/^Подумать можно/)).toBe(true)
     expect(presses(/^Срок закончился, но/)).toBe(true)
+  })
+
+  it('EARS-1045: several objections and several new amounts are told in the plural', () => {
+    const two = { lineIds: [1, 2], articles: ['Контент', 'Эксперты'] }
+    const titleOf = (kind: TurnWire['kind'], more: Partial<TurnWire>) => {
+      cleanup()
+      waiting([turn(kind, more)])
+      return entries()[0]![1]!.split('Бюджет 1')[0]
+    }
+    expect(titleOf('reply', { voteIds: [1] })).toBe('Ответьте на возражение')
+    expect(titleOf('reply', { voteIds: [1, 2] })).toBe('Ответьте на возражения')
+    expect(titleOf('reconsider', { voteIds: [1] })).toBe('Автор ответил на ваше возражение')
+    expect(titleOf('reconsider', { voteIds: [1, 2], ...two })).toBe(
+      'Автор ответил на ваши возражения',
+    )
+    expect(titleOf('vote', { newAmounts: 1 })).toBe('Проголосуйте: сумма изменилась')
+    expect(titleOf('vote', { newAmounts: 2, ...two })).toBe('Проголосуйте: суммы изменились')
+    expect(titleOf('vote', { newAmounts: 1, ...two })).toBe(
+      'Проголосуйте: у части статей новая сумма',
+    )
   })
 
   it('EARS-1045: articles with different times are not told to have one', () => {

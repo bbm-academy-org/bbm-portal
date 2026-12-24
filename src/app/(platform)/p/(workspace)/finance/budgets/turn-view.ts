@@ -30,14 +30,26 @@ export function waitingTurns(budgets: readonly BudgetRow[]): WaitingTurn[] {
 export const sinceTitle = (objections: number): string =>
   `После вашего «за» ${objections === 1 ? 'появилось возражение' : 'появились возражения'}`
 
-export function turnTitle({ kind, newAmount, voteIds }: TurnWire): string {
+/** A new amount on some of the articles alone is not said of them all. */
+function voteTitle({ newAmounts, lineIds }: TurnWire): string {
+  if (newAmounts === 0) return 'Проголосуйте'
+  if (newAmounts < lineIds.length) return 'Проголосуйте: у части статей новая сумма'
+  return `Проголосуйте: ${newAmounts === 1 ? 'сумма изменилась' : 'суммы изменились'}`
+}
+
+/** Replies of the author to the reader's own objections; the board says the same. */
+export const repliedTitle = (objections: number): string =>
+  `Автор ответил на ${objections > 1 ? 'ваши возражения' : 'ваше возражение'}`
+
+export function turnTitle(turn: TurnWire): string {
+  const { kind, voteIds } = turn
   switch (kind) {
     case 'reply':
-      return 'Ответьте на возражение'
+      return `Ответьте на ${voteIds.length > 1 ? 'возражения' : 'возражение'}`
     case 'reconsider':
-      return 'Автор ответил на ваше возражение'
+      return repliedTitle(voteIds.length)
     case 'vote':
-      return newAmount ? 'Проголосуйте: сумма изменилась' : 'Проголосуйте'
+      return voteTitle(turn)
     case 'no_majority':
       return 'Срок закончился, большинства нет: решите, что дальше'
     case 'author_left':

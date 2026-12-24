@@ -5,7 +5,7 @@ import type React from 'react'
 import { Button } from '@/ui/button'
 import { cn } from '@/ui/utils'
 
-import { sinceTitle } from '../turn-view'
+import { repliedTitle, sinceTitle } from '../turn-view'
 import { turnsOf, unansweredBy, untilText, whoCancels, type Thread } from '../vote-view'
 
 import { AppointAuthor } from './BudgetActs'
@@ -15,6 +15,37 @@ import { WAITING } from './WholeVote'
 
 const articles = (threads: Thread[]) =>
   [...new Set(threads.map(({ item }) => `«${item.articleName}»`))].join(', ')
+
+const articlesIn = (threads: Thread[]) => new Set(threads.map(({ item }) => item.lineId)).size
+
+/** What holds while the author is silent; several objections may be against one article. */
+function silenceHolds(reply: Thread[]): string {
+  const what =
+    reply.length === 1
+      ? 'Пока возражение без ответа, статья не пройдёт'
+      : articlesIn(reply) === 1
+        ? 'Пока хотя бы одно возражение без ответа, статья не пройдёт'
+        : 'Пока возражения без ответа, эти статьи не пройдут'
+  return `${what}, даже когда срок голосования закончится.`
+}
+
+/** Until when the objector may reconsider; the articles may have different times (EARS-1027). */
+function mayReconsider(read: Thread[]): string {
+  const one = read.length === 1
+  const timeOf = ({ vote }: Thread) => untilText(vote.objection!.reconsiderUntil!)
+  const [time, ...others] = new Set(read.map(timeOf))
+  const until =
+    others.length === 0
+      ? `Время подумать — ${time}, после этого`
+      : `Время подумать: ${read
+          .map((thread) => `«${thread.item.articleName}» ${timeOf(thread)}`)
+          .join(', ')}. После этого`
+  const act = one
+    ? 'Если ответ вас убедил, снимите возражение или измените свой ответ.'
+    : 'Если ответы вас убедили, снимите возражения или измените свои ответы.'
+  const stays = one ? 'возражение останется' : 'возражения останутся'
+  return `${act} ${until} ${stays}, но решать будет большинство.`
+}
 
 /**
  * What the vote waits for from this reader (EARS-1027, 1045): the author's reply, which has no
@@ -42,18 +73,18 @@ export function YourTurn({
     <>
       {owed !== undefined && (
         <Turn
-          title={`От вас ждут ответа на возражение: ${articles(reply)}`}
-          detail="Пока возражение без ответа, статья не пройдёт, даже когда срок голосования закончится."
-          action="Ответить на возражение"
+          title={`От вас ждут ответа на ${reply.length === 1 ? 'возражение' : 'возражения'}: ${articles(reply)}`}
+          detail={silenceHolds(reply)}
+          action={reply.length === 1 ? 'Ответить на возражение' : 'Ответить на возражения'}
           secondary={votesFirst}
           onClick={() => goTo(owed.vote.id, true)}
         />
       )}
       {answered !== undefined && (
         <Turn
-          title={`Автор ответил на ваше возражение: ${articles(read)}`}
-          detail={`Если ответ вас убедил, снимите возражение или измените свой ответ. Время подумать — ${untilText(answered.vote.objection!.reconsiderUntil!)}, после этого возражение останется, но решать будет большинство.`}
-          action="Прочитать ответ"
+          title={`${repliedTitle(read.length)}: ${articles(read)}`}
+          detail={mayReconsider(read)}
+          action={read.length === 1 ? 'Прочитать ответ' : 'Прочитать ответы'}
           secondary={votesFirst || owed !== undefined}
           onClick={() => goTo(answered.vote.id, false)}
         />
@@ -90,7 +121,7 @@ export function YourTurn({
         <Turn
           title={`${sinceTitle(since.length)}: ${articles(since)}`}
           detail={`Прочитайте ${since.length === 1 ? 'его' : 'их'}. ${
-            new Set(since.map(({ item }) => item.lineId)).size === 1
+            articlesIn(since) === 1
               ? 'Пока статья открыта, свой ответ можно изменить.'
               : 'Пока статьи открыты, свои ответы можно изменить.'
           }`}

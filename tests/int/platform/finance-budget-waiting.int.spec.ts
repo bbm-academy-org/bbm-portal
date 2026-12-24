@@ -122,7 +122,7 @@ describe('what waits for me (EARS-1045)', () => {
     const { lineId } = round.items[0]
     await changeOpenAmount(AUTHOR, round.id, { lineId, amount: 500n, reason: 'дешевле' })
     expect((await listed(ANNA)).vote!.turns).toMatchObject([
-      { kind: 'vote', newAmount: true, articles: ['Серверы'] },
+      { kind: 'vote', newAmounts: 1, articles: ['Серверы'] },
     ])
   })
 

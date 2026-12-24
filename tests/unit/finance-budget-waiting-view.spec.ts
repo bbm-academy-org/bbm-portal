@@ -193,6 +193,62 @@ describe('what the board asks of its reader (EARS-1045)', () => {
     expect(screen.getByRole('button', { name: 'Прочитать возражения' })).toBeTruthy()
   })
 
+  /** Вера and Борис against «Платформа», Вера against «Монтаж» too. */
+  const against = (id: number, memberId: number, reconsiderUntil: string | null) =>
+    voteOf(id, memberId, 'objection', {
+      comment: `Возражение ${id}`,
+      objection: {
+        status: reconsiderUntil === null ? 'no_reply' : 'replied',
+        reconsiderUntil,
+        next: 'Что дальше',
+      },
+    })
+  const montage = (vote: ReturnType<typeof voteOf>) =>
+    itemOf(3, 'Монтаж', '100', { state: 'objection', votes: [vote] })
+
+  it('EARS-1045: the author who owes several replies is asked for them in the plural', () => {
+    const asked = (items: Parameters<typeof roundOf>[0]) => {
+      cleanup()
+      show(boardOfRound(roundOf(items), { memberId: AUTHOR, reply: [3, 4, 5] }))
+      return says(heading(/^От вас ждут ответа/).closest('section')!)
+    }
+    const [one, two] = [against(3, 13, null), against(4, 12, null)]
+    expect(asked([open({ state: 'objection', votes: [one] })])).toMatch(
+      /^От вас ждут ответа на возражение: «Платформа»Пока возражение без ответа, статья не пройдёт.*Ответить на возражение$/,
+    )
+    expect(asked([open({ state: 'objection', votes: [one, two] })])).toMatch(
+      /^От вас ждут ответа на возражения: «Платформа»Пока хотя бы одно возражение без ответа, статья не пройдёт.*Ответить на возражения$/,
+    )
+    expect(
+      asked([open({ state: 'objection', votes: [one] }), montage(against(5, 13, null))]),
+    ).toMatch(
+      /^От вас ждут ответа на возражения: «Платформа», «Монтаж»Пока возражения без ответа, эти статьи не пройдут.*Ответить на возражения$/,
+    )
+  })
+
+  it('EARS-1027/1045: an objector with several replies has the time of each', () => {
+    const FIFTH = '2027-01-05T15:00:00.000Z'
+    const told = (last: string) => {
+      cleanup()
+      const items = [
+        open({ state: 'replied', votes: [against(3, 13, last)] }),
+        montage(against(5, 13, FIFTH)),
+      ]
+      show(boardOfRound(roundOf(items), { memberId: 13, lift: [3, 5] }))
+      return says(heading(/^Автор ответил на ваши возражения/).closest('section')!)
+    }
+    const same = told(FIFTH)
+    expect(same).toContain('снимите возражения или измените свои ответы')
+    expect(same).toContain(
+      'Время подумать — до 18:00 5 января, после этого возражения останутся, но решать будет большинство.',
+    )
+    expect(same).toMatch(/Прочитать ответы$/)
+    expect(told('2027-01-06T15:00:00.000Z')).toContain(
+      'Время подумать: «Монтаж» до 18:00 5 января, «Платформа» до 18:00 6 января. ' +
+        'После этого возражения останутся, но решать будет большинство.',
+    )
+  })
+
   it('EARS-1023: an administrator is asked for another author, in the form there already is', () => {
     const round: RoundWire = {
       ...readBy(roundOf([open()]), { memberId: null, isAdmin: true }),
@@ -205,7 +261,7 @@ describe('what the board asks of its reader (EARS-1045)', () => {
           until: null,
           untilLast: null,
           over: 0,
-          newAmount: false,
+          newAmounts: 0,
         },
       ],
     }
