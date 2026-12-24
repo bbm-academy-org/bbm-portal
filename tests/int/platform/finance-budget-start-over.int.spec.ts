@@ -170,7 +170,7 @@ describe('starting over (spec 746 §A)', () => {
     const [listed] = await listVotedBudgets(ANNA)
     expect(listed).toMatchObject({
       state: 'draft',
-      undistributed: null,
+      undistributed: 0n,
       voteWithdrawnAt: null,
       draft: { total: 1000n, undistributed: 0n },
     })
