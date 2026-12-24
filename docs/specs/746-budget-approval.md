@@ -1,7 +1,7 @@
 ---
 status: In dev
 issue: 746
-updated: 2026-12-22
+updated: 2026-12-24
 ---
 
 # Budget approval: drafting a budget and approving it by its holders — spec (issue #746)
@@ -797,6 +797,8 @@ is 12,000.
     For a voter who said yes: an objection raised since. For an author: an objection without a
     reply, and an item whose term is over without a majority. For a `platform-admin`: an open
     vote whose author is no longer an active member.
+  - **«Сумма»** of a budget in the list is its full sum, the same in every state. What of it
+    is in force, on the vote and in «Не распределено» stands beside it, each under its name.
 - **EARS-1046.** The budget dashboard (`/p/finance/reports/budget`) shall carry the rules
   of approval as readable Russian text, open to every signed-in member (owner,
   2026-12-15).
