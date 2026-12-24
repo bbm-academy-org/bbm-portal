@@ -164,14 +164,6 @@ describe('voters who left', () => {
     )
   })
 
-  it('EARS-1023: where everybody who left has said yes, only a new vote is offered', () => {
-    const wait = { ...waitOf(voteOf([item(1, {})])), tooFew: true, goneMayAgree: [] }
-    expect(tooFewWords([{ articleName: 'Статья 1', wait }])!.detail).toBe(
-      'Все, кто больше не участник, уже проголосовали «за». Выход один — отменить голосование ' +
-        'и открыть новое: список голосующих составят заново.',
-    )
-  })
-
   it('EARS-1023: by the count itself somebody who left can always still say yes then', () => {
     const answers = [undefined, 'yes', 'objection'] as const
     let short = 0

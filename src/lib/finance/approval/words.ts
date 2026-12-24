@@ -158,7 +158,9 @@ const TOO_FEW = 'Голосов действующих участников не
 
 /**
  * Said once for all the items it holds for (EARS-1023); null when it holds for none. Whoever left
- * may have said yes to one of them and not to another, so then each names its own people.
+ * may have said yes to one of them and not to another, so then each names its own people. There is
+ * always somebody to name: the yes votes and everybody without one are all the voters together, and
+ * no more yes votes are needed than there are voters.
  */
 export function tooFewWords(
   items: readonly { articleName: string; wait: ItemWait }[],
@@ -166,13 +168,6 @@ export function tooFewWords(
   const short = items.filter(({ wait }) => wait.tooFew)
   if (short.length === 0) return null
   const title = `${TOO_FEW}: ${quoted(short.map((item) => item.articleName))}`
-  const anew = 'отменить голосование и открыть новое: список голосующих составят заново.'
-  if (short.some(({ wait }) => wait.goneMayAgree.length === 0)) {
-    return {
-      title,
-      detail: `Все, кто больше не участник, уже проголосовали «за». Выход один — ${anew}`,
-    }
-  }
   const articlesOf = new Map<string, string[]>()
   for (const { articleName, wait } of short) {
     const names = wait.goneMayAgree.map(({ name }) => name).join(', ')
@@ -187,7 +182,8 @@ export function tooFewWords(
     title,
     detail:
       `${short.length === 1 ? 'Статья пройдёт' : 'Эти статьи пройдут'}, только если «за» ` +
-      `проголосует кто-то из тех, кто больше не участник${who} Другой выход — ${anew}`,
+      `проголосует кто-то из тех, кто больше не участник${who} Другой выход — отменить ` +
+      'голосование и открыть новое: список голосующих составят заново.',
   }
 }
 
