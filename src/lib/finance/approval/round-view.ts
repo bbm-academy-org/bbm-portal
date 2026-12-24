@@ -1,11 +1,11 @@
 /**
  * The vote of a proposal as people see it: what it votes on, the voter list, every answer
  * by name with its replies, and what the votes give at the moment of the read — spec 746
- * EARS-1016, 1020, 1041, 1044, 1048 (issues #768, #769, #788 and #770).
+ * EARS-1016, 1020, 1023, 1041, 1044, 1045, 1048 (issues #768, #769, #788, #770 and #790).
  *
  * The counts, the states, the answer that counts and the state of an objection come from
- * `./result`, and why an article stands as it does from `./words`; nothing here decides
- * them again.
+ * `./result`, whose word it waits for from `./waiting`, and why an article stands as it does
+ * from `./words`; nothing here decides them again.
  */
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm'
 
@@ -46,7 +46,8 @@ import {
 } from './result'
 import type { ApprovalSettings } from './settings'
 import { evaluateStored } from './views'
-import { itemReason, objectionStep } from './words'
+import { whatWaits, type ItemWait, type Reader, type Turn } from './waiting'
+import { itemReason, markedName, objectionStep, tooFewWords } from './words'
 
 type Named = { id: number; name: string }
 
@@ -54,6 +55,8 @@ export type BudgetVoteView = {
   id: number
   memberId: number
   name: string
+  /** Not an active member any more; the answer counts all the same (EARS-1023). */
+  left: boolean
   answer: FinanceVoteAnswer
   /** The wish, or the reason of the objection. */
   comment: string | null
@@ -94,7 +97,7 @@ export type EarlierAmount = {
 /** An objection that stood when the amount was changed; it counts no more (EARS-1022). */
 export type EarlierObjection = Pick<
   BudgetVoteView,
-  'memberId' | 'name' | 'comment' | 'votedAt' | 'replies'
+  'memberId' | 'name' | 'left' | 'comment' | 'votedAt' | 'replies'
 > & {
   voteId: number
   /** The amount it was said about. */
@@ -124,6 +127,8 @@ export type BudgetRoundItem = Omit<ItemResult, 'key' | 'standing' | 'answers' | 
   amountBefore: bigint | null
   /** Why it was or was not accepted or, while it is open, what it waits for (EARS-1031). */
   reason: string
+  /** Everything it still waits for; null once it is closed (EARS-1045). */
+  waiting: ItemWait | null
   /** Every answer given to this amount, in order, the replaced ones too. */
   votes: BudgetVoteView[]
   /** The amounts before this one, oldest first. */
@@ -159,14 +164,23 @@ export type BudgetRoundView = {
   author: Named
   /** The proposal's own settings (EARS-1048). */
   settings: ApprovalSettings
-  /** The list taken at the opening, with the roles of that day (EARS-1041). */
-  voters: { memberId: number; name: string; roles: FinanceVoterRole[] }[]
+  /**
+   * The list taken at the opening, with the roles of that day (EARS-1041). Whoever has `left` is
+   * no active member any more and stays on it (EARS-1023).
+   */
+  voters: { memberId: number; name: string; left: boolean; roles: FinanceVoterRole[] }[]
   /** The yes votes an item needs. */
   needed: number
   /** The money of this vote; null for a proposal that distributes none. */
   money: BudgetMoney | null
   items: BudgetRoundItem[]
+  /** Said when the active voters alone are too few; else null (EARS-1023). */
+  tooFew: { title: string; detail: string } | null
+  /** What of it waits for whoever reads (EARS-1045); empty where the read names no reader. */
+  turns: Turn[]
 }
+
+const NOBODY: Reader = { memberId: null, isAdmin: false }
 
 /** The latest vote of a budget; null while it has opened none. */
 export async function getBudgetRound(
@@ -255,14 +269,14 @@ function resultOf(budget: BudgetResult, roundId: number): ProposalResult {
 // ── the view ─────────────────────────────────────────────────────────────────
 
 /**
- * The vote at the moment and inside the transaction of the caller. `readerId` is the member
- * the words are for: they are addressed about their own acts.
+ * The vote at the moment and inside the transaction of the caller. `reader` is whoever the
+ * words are for: they are addressed about their own acts.
  */
 export async function viewOfRound(
   tx: PlatformTx,
   roundId: number,
   now: Date,
-  readerId: number | null = null,
+  reader: Reader = NOBODY,
 ): Promise<BudgetRoundView> {
   const found = await findRound(tx, roundId)
   if (found === null) throw new Error(`Round #${roundId} was written and cannot be read.`)
@@ -285,13 +299,44 @@ export async function viewOfRound(
     .where(eq(financeBudgetLine.roundId, round.id))
     .orderBy(asc(financeBudgetLine.id))
   const votes = await readVotes(tx, round.id)
-  const name = await namesOf(tx, [
+  const { name, left } = await membersOf(tx, [
     proposal.authorMemberId,
+    budget.authorMemberId!,
     ...voters.map((voter) => voter.memberId),
     ...votes.flatMap(({ replies }) => replies.map((reply) => reply.authorMemberId)),
     ...lines.flatMap(({ createdBy }) => (createdBy === null ? [] : [createdBy])),
   ])
   const memberOf = new Map(voters.map((voter) => [voter.id, voter.memberId]))
+
+  const { memberId: readerId } = reader
+  const waiters = voters.map(({ id, memberId }) => ({
+    voterId: id,
+    memberId,
+    name: name(memberId),
+    left: left(memberId),
+  }))
+  const lineAt = new Map(lines.map((line) => [line.id, line]))
+  const waits = whatWaits(
+    {
+      now,
+      author: { memberId: budget.authorMemberId!, left: left(budget.authorMemberId!) },
+      voters: waiters,
+      items: result.items.map((item) => {
+        const { articleName, changeReason } = lineAt.get(item.lineId!)!
+        return {
+          ...item,
+          lineId: item.lineId!,
+          articleName: articleName!,
+          newAmount: changeReason !== null,
+        }
+      }),
+      votedAt: new Map(votes.map(({ vote }) => [vote.id, vote.votedAt])),
+      repliedBy: new Map(
+        votes.map(({ vote, replies }) => [vote.id, replies.map((reply) => reply.authorMemberId)]),
+      ),
+    },
+    reader,
+  )
 
   const authorReads = readerId !== null && budget.authorMemberId === readerId
   const objectionOf = ({ status, reconsiderUntil, voterId }: StandingObjection) => {
@@ -299,7 +344,7 @@ export async function viewOfRound(
     return {
       status,
       reconsiderUntil,
-      objector: name(memberId),
+      objector: markedName({ name: name(memberId), left: left(memberId) }),
       byReader: memberId === readerId,
     }
   }
@@ -318,6 +363,7 @@ export async function viewOfRound(
           id: vote.id,
           memberId,
           name: name(memberId),
+          left: left(memberId),
           answer: vote.answer,
           comment: vote.comment,
           votedAt: vote.votedAt,
@@ -376,6 +422,7 @@ export async function viewOfRound(
       standing: item.standing.map(objectionOf),
       authorReads,
       withdrawn,
+      termRuns: waits.items.get(item.lineId!)?.term != null,
     })
 
   return {
@@ -397,7 +444,12 @@ export async function viewOfRound(
     currency: budget.currency,
     author: { id: proposal.authorMemberId, name: name(proposal.authorMemberId) },
     settings: keptSettings(proposal),
-    voters: voters.map(({ memberId, roles }) => ({ memberId, name: name(memberId), roles })),
+    voters: voters.map(({ memberId, roles }) => ({
+      memberId,
+      name: name(memberId),
+      left: left(memberId),
+      roles,
+    })),
     needed: votesNeeded(voters.length),
     money: moneyOf(proposal.totalAmount, result),
     items: result.items.map((item) => {
@@ -416,11 +468,19 @@ export async function viewOfRound(
         changedBy: changedBy(line),
         amountBefore: line.amountBefore,
         reason: reasonOf(item),
+        waiting: waits.items.get(line.id) ?? null,
         votes: voteViews(item),
         earlier,
         earlierObjections: earlier.flatMap(stoodAgainst),
       }
     }),
+    tooFew: tooFewWords(
+      [...waits.items].map(([lineId, wait]) => ({
+        articleName: lineAt.get(lineId)!.articleName!,
+        wait,
+      })),
+    ),
+    turns: waits.turns,
   }
 }
 
@@ -428,10 +488,11 @@ export async function viewOfRound(
 const stoodAgainst = ({ amount, votes }: EarlierAmount): EarlierObjection[] =>
   votes
     .filter(({ current, answer, lifting }) => current && answer === 'objection' && lifting === null)
-    .map(({ id, memberId, name, comment, votedAt, replies }) => ({
+    .map(({ id, memberId, name, left, comment, votedAt, replies }) => ({
       voteId: id,
       memberId,
       name,
+      left,
       comment,
       votedAt,
       replies,
@@ -476,10 +537,14 @@ async function readVotes(tx: PlatformTx, roundId: number) {
   })
 }
 
-async function namesOf(tx: PlatformTx, ids: number[]): Promise<(id: number) => string> {
+async function membersOf(tx: PlatformTx, ids: number[]) {
   const members = await getMembersByIds([...new Set(ids)], { db: tx })
-  const names = new Map(members.map((member) => [member.id, member.name]))
-  return (id) => names.get(id)!
+  const known = new Map(members.map((member) => [member.id, member]))
+  return {
+    name: (id: number): string => known.get(id)!.name,
+    /** Not an active member any more (EARS-1023). */
+    left: (id: number): boolean => known.get(id)!.status !== 'active',
+  }
 }
 
 /**

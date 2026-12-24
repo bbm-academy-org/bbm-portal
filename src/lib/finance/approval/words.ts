@@ -6,6 +6,7 @@
  * decided in `./result`; a moment is told in Moscow time.
  */
 import type { ItemResult, ResultCause, StandingObjection, VoteFacts } from './result'
+import type { ItemWait, Waiter } from './waiting'
 
 const MOSCOW_OFFSET_MS = 3 * 60 * 60 * 1000
 const MONTHS = [
@@ -36,6 +37,12 @@ export function untilWords(moment: Date): string {
   return `до конца ${dayWords(new Date(moscow.getTime() - 1))}`
 }
 
+const earlier = (a: Date, b: Date) => a.getTime() - b.getTime()
+/** These moments as they are told, each once, the first one first. */
+const distinct = (moments: readonly Date[]): string[] => [
+  ...new Set([...moments].sort(earlier).map(untilWords)),
+]
+
 const quoted = (names: readonly string[]) => names.map((name) => `«${name}»`).join(', ')
 
 // ── an article ───────────────────────────────────────────────────────────────
@@ -58,11 +65,14 @@ type Item = Passed &
     authorReads: boolean
     /** The vote was cancelled; an article left out otherwise was so by the end of the period. */
     withdrawn: boolean
+    /** Its term is not over yet. */
+    termRuns: boolean
   }
 
 /**
  * Why an article was accepted or left out or, while it is open, what it waits for. It stands under
- * the word of the state, so it never repeats it.
+ * the word of the state, so it never repeats it. Who has not answered is told beside it, from
+ * `ItemWait`: that list may be long.
  */
 export function itemReason(item: Item): string {
   switch (item.status) {
@@ -110,13 +120,16 @@ function waitingReason(item: Item): string {
         : `Ждёт ${whose} на ${what}: ${namesOf(unanswered)}.`,
     )
   } else if (replied.length > 0) {
-    const last = Math.max(...replied.map(({ reconsiderUntil }) => reconsiderUntil!.getTime()))
-    const until = untilWords(new Date(last))
-    told.push(
-      onlyReaders(replied)
-        ? `Вы можете подумать над ответом ${until}.`
-        : `Время подумать над ответом — ${until}: ${namesOf(replied)}.`,
-    )
+    const until = distinct(replied.map(({ reconsiderUntil }) => reconsiderUntil!))
+    if (onlyReaders(replied)) told.push(`Вы можете подумать над ответом ${until[0]}.`)
+    else if (until.length === 1) {
+      told.push(`Время подумать над ответом — ${until[0]}: ${namesOf(replied)}.`)
+    } else {
+      const each = [...replied]
+        .sort((a, b) => earlier(a.reconsiderUntil!, b.reconsiderUntil!))
+        .map((one) => `${namesOf([one])} ${untilWords(one.reconsiderUntil!)}`)
+      told.push(`Время подумать над ответом: ${each.join(', ')}.`)
+    }
   }
   if (yes < needed) {
     told.push(`Не хватает голосов: ${needed - yes}.`)
@@ -126,8 +139,192 @@ function waitingReason(item: Item): string {
     if (standing.length === 1) told.push('На возражение автор ответил.')
     if (standing.length > 1) told.push('На возражения автор ответил.')
     told.push(`Статья пройдёт в конце срока, ${untilWords(termEndsAt)}${sooner}.`)
+    return told.join(' ')
   }
+  // An item that passes when its term ends has just named it.
+  if (item.termRuns && termEndsAt !== null) told.push(`Срок — ${untilWords(termEndsAt)}.`)
   return told.join(' ')
+}
+
+// ── whose word the vote waits for ────────────────────────────────────────────
+
+/** The one mark of somebody who is not an active member any more (EARS-1023). */
+export const LEFT = 'больше не участник'
+export const LEFT_MANY = 'больше не участники'
+export const markedName = ({ name, left }: Pick<Waiter, 'name' | 'left'>): string =>
+  left ? `${name} (${LEFT})` : name
+
+const TOO_FEW = 'Голосов действующих участников не хватит'
+
+/**
+ * Said once for all the items it holds for (EARS-1023); null when it holds for none. Whoever left
+ * may have said yes to one of them and not to another, so then each names its own people. There is
+ * always somebody to name: the yes votes and everybody without one are all the voters together, and
+ * no more yes votes are needed than there are voters.
+ */
+export function tooFewWords(
+  items: readonly { articleName: string; wait: ItemWait }[],
+): Told | null {
+  const short = items.filter(({ wait }) => wait.tooFew)
+  if (short.length === 0) return null
+  const title = `${TOO_FEW}: ${quoted(short.map((item) => item.articleName))}`
+  const articlesOf = new Map<string, string[]>()
+  for (const { articleName, wait } of short) {
+    const names = wait.goneMayAgree.map(({ name }) => name).join(', ')
+    articlesOf.set(names, [...(articlesOf.get(names) ?? []), articleName])
+  }
+  const [[names], ...others] = [...articlesOf]
+  const who =
+    others.length === 0
+      ? `: ${names}.`
+      : `. ${[...articlesOf].map(([own, articles]) => `${quoted(articles)}: ${own}.`).join(' ')}`
+  return {
+    title,
+    detail:
+      `${short.length === 1 ? 'Статья пройдёт' : 'Эти статьи пройдут'}, только если «за» ` +
+      `проголосует кто-то из тех, кто больше не участник${who} Другой выход — отменить ` +
+      'голосование и открыть новое: список голосующих составят заново.',
+  }
+}
+
+const RUSSIAN = new Intl.PluralRules('ru')
+/** «одна статья из 3», «2 статьи из 3»: what is said of some of the open articles alone. */
+function someOf(count: number, open: number): string {
+  const forms = { one: 'статья', few: 'статьи' } as Partial<Record<Intl.LDMLPluralRule, string>>
+  const counted =
+    count === 1 ? 'одна статья' : `${count} ${forms[RUSSIAN.select(count)] ?? 'статей'}`
+  return `${counted} из ${open}`
+}
+/** «у одной статьи из 3», «у 2 статей из 3» */
+function atSomeOf(count: number, open: number): string {
+  const word = RUSSIAN.select(count) === 'one' ? 'статьи' : 'статей'
+  return `у ${count === 1 ? 'одной' : count} ${word} из ${open}`
+}
+/** Added to a text that holds for `count` of the open articles; nothing where it is all of them. */
+const ofArticles = (count: number, open: number) =>
+  count === open ? '' : `: ${someOf(count, open)}`
+
+/** The same in short, for the list of the budgets. */
+export function tooFewLine(waits: readonly ItemWait[]): string | null {
+  const { length } = waits.filter(({ tooFew }) => tooFew)
+  return length === 0 ? null : `${TOO_FEW}${ofArticles(length, waits.length)}`
+}
+
+/** One line of the list: who, and what is waited for from them; null is about nobody. */
+export type WaitLine = { who: string | null; what: string }
+
+const NAMED = 3
+const someNames = (waiters: readonly Waiter[], nameOf = markedName) => {
+  const shown = waiters.slice(0, waiters.length > NAMED + 1 ? NAMED : waiters.length)
+  const rest = waiters.length - shown.length
+  return shown.map(nameOf).join(', ') + (rest > 0 ? ` и ещё ${rest}` : '')
+}
+
+/** Everybody once, in the order of their first item. */
+function once<T extends Waiter>(waiters: readonly T[]): T[] {
+  const seen = new Set<number>()
+  return waiters.filter(({ memberId }) => !seen.has(memberId) && seen.add(memberId))
+}
+
+/**
+ * The number may differ by article; which lacks how many is on the board. Where some of the `open`
+ * articles have their majority, it says how many have not.
+ */
+function lackingWords(lacking: readonly ItemWait[], open: number): string {
+  const counts = lacking.map(({ missing }) => missing)
+  const least = Math.min(...counts)
+  const most = Math.max(...counts)
+  const { length } = lacking
+  if (length === open) {
+    if (open === 1) return `${most}`
+    return least === most ? `${most} на каждую статью` : `от ${least} до ${most} на статью`
+  }
+  if (length === 1) return `${most} в одной статье из ${open}`
+  const each = least === most ? `по ${most}` : `от ${least} до ${most}`
+  const ofOne = length % 10 === 1 && length % 100 !== 11
+  return `${each} в ${length} ${ofOne ? 'статье' : 'статьях'} из ${open}`
+}
+
+/** The same for all the open articles in short, as the list of the budgets says it (EARS-1045). */
+export function waitLines(
+  waits: readonly ItemWait[],
+  author: Pick<Waiter, 'name' | 'left'>,
+): WaitLine[] {
+  const lines: WaitLine[] = []
+  const unanswered = waits.flatMap(({ reply }) => reply).length
+  if (unanswered > 0) {
+    lines.push({
+      who: markedName(author),
+      what: unanswered === 1 ? 'ответ на возражение' : `ответ на возражения: ${unanswered}`,
+    })
+  }
+  lines.push(...thinkingLines(waits.flatMap(({ reconsider }) => reconsider)))
+  const lacking = waits.filter(({ missing }) => missing > 0)
+  if (lacking.length > 0) {
+    const silent = once(lacking.flatMap((wait) => wait.silent))
+    const answered = new Set(waits.flatMap((wait) => wait.answered))
+    for (const left of [false, true]) {
+      for (const inPart of [false, true]) {
+        const some = silent.filter(
+          (one) => one.left === left && answered.has(one.memberId) === inPart,
+        )
+        if (some.length === 0) continue
+        const what = inPart ? 'нет ответа по части статей' : 'нет ответа'
+        lines.push({
+          who: someNames(some, ({ name }) => name),
+          what: left ? `${what}, ${some.length === 1 ? LEFT : LEFT_MANY}` : what,
+        })
+      }
+    }
+    lines.push({ who: null, what: `Не хватает голосов: ${lackingWords(lacking, waits.length)}` })
+  }
+  const stuck = lacking.filter(({ term }) => term === null).length
+  if (stuck > 0) {
+    const what = `Срок закончился, большинства нет${ofArticles(stuck, waits.length)}`
+    lines.push({ who: null, what })
+  }
+  const terms = waits.flatMap(({ term }) => term ?? [])
+  if (terms.length > 0) lines.push({ who: null, what: termsWords(terms, waits.length) })
+  return lines
+}
+
+/** One moment, or of several the nearest and the last. */
+function spanWords(moments: readonly Date[], nearest: string, last: string): string {
+  const [first, ...later] = distinct(moments)
+  return later.length === 0 ? first : `${nearest} ${first}, ${last} ${later.at(-1)}`
+}
+
+/** The terms that still run, of so many `open` articles: one with a new amount has its own. */
+function termsWords(terms: readonly Date[], open: number): string {
+  const [first, second, ...more] = distinct(terms)
+  if (terms.length === open && second !== undefined && more.length === 0) {
+    const later = terms.filter((term) => untilWords(term) === second).length
+    return `Срок: ${first}, ${atSomeOf(later, open)} ${second}`
+  }
+  const span = spanWords(terms, 'ближайший', 'последний')
+  return terms.length === open
+    ? `Срок: ${span}`
+    : `Срок ещё идёт ${atSomeOf(terms.length, open)}: ${span}`
+}
+
+/** The objectors who may still reconsider, with the time of each while a row has room for it. */
+function thinkingLines(thinking: ItemWait['reconsider']): WaitLine[] {
+  if (thinking.length === 0) return []
+  const line = (waiters: ItemWait['reconsider'], until: string): WaitLine => ({
+    who: someNames(waiters),
+    what: `время подумать над ответом, ${until}`,
+  })
+  const span = (moments: Date[]) => spanWords(moments, 'ближайшее', 'последнее')
+  const people = once([...thinking].sort((a, b) => earlier(a.until, b.until)))
+  const byTime = new Map<string, ItemWait['reconsider']>()
+  for (const person of people) {
+    const own = thinking.filter(({ memberId }) => memberId === person.memberId)
+    const until = span(own.map((one) => one.until))
+    byTime.set(until, [...(byTime.get(until) ?? []), person])
+  }
+  return byTime.size <= 2
+    ? [...byTime].map(([until, waiters]) => line(waiters, until))
+    : [line(people, span(thinking.map(({ until }) => until)))]
 }
 
 /** Then the reader is spoken to: a list of names with «вы» alone in it reads as a mistake. */
@@ -166,7 +363,7 @@ type Told = { title: string; detail: string }
 type PassingAct = Extract<ResultCause, { cause: 'act' }>['act']
 
 const PASSED_BY: Record<PassingAct, string> = {
-  vote: 'Ответ',
+  vote: 'Последний ответ',
   reply: 'Ответ на возражение',
   lifting: 'Возражение снято',
 }

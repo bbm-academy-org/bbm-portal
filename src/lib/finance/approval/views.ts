@@ -20,7 +20,7 @@ import { platformReadTransaction, type PlatformTx } from '@/lib/platform/db/tran
 
 import { assertVotedBudgetReadAccess, type FinanceActor } from '../core/actor'
 import { loadBudgetFacts } from './facts'
-import { cancelledVoteOf, evaluateBudget, type BudgetResult } from './result'
+import { evaluateBudget, type BudgetResult } from './result'
 
 export type BudgetDraftLine = {
   /** Null: «Резерв», which names no article (EARS-1008). */
@@ -53,24 +53,13 @@ export type VotedBudgetView = {
   startsOn: string
   endsOn: string
   currency: string
-  author: { id: number; name: string }
+  /** `left`: not an active member any more (EARS-1023). */
+  author: { id: number; name: string; left: boolean }
   state: BudgetResult['state']
   /** The sum in force; null until something is. */
   limit: bigint | null
   /** Null once the lines were put to the vote. */
   draft: BudgetDraftView | null
-}
-
-export type VotedBudgetSummary = Omit<VotedBudgetView, 'draft'> & {
-  /**
-   * «Не распределено» as the board of the vote has it (EARS-1035). Null for a budget not put to
-   * the vote yet, whose draft has its own, and after a vote cancelled with nothing in force:
-   * that money goes back to the lines of a new proposal.
-   */
-  undistributed: bigint | null
-  /** When the vote its board shows was cancelled; null where it was not. */
-  voteWithdrawnAt: Date | null
-  draft: Omit<BudgetDraftView, 'lines' | 'version'> | null
 }
 
 /** One budget with its draft; null when no budget of this kind has the id. */
@@ -80,24 +69,6 @@ export async function getVotedBudget(
 ): Promise<VotedBudgetView | null> {
   assertVotedBudgetReadAccess(actor)
   return platformReadTransaction((tx) => readVotedBudget(tx, id, new Date()))
-}
-
-/** Every budget, the latest period first. */
-export async function listVotedBudgets(actor: FinanceActor): Promise<VotedBudgetSummary[]> {
-  assertVotedBudgetReadAccess(actor)
-  return platformReadTransaction(async (tx) => {
-    const views = await readViews(tx, new Date())
-    return views.map(({ view: { draft, ...budget }, result: { money, proposals } }) => ({
-      ...budget,
-      undistributed:
-        money === null || proposals.at(-1)?.state === 'withdrawn' ? null : money.undistributed,
-      voteWithdrawnAt: cancelledVoteOf(proposals),
-      draft:
-        draft === null
-          ? null
-          : { state: draft.state, total: draft.total, undistributed: draft.undistributed },
-    }))
-  })
 }
 
 /** The same view inside the caller's transaction and at their moment. */
@@ -110,7 +81,8 @@ export async function readVotedBudget(
   return read?.view ?? null
 }
 
-async function readViews(
+/** Every budget, the latest period first, or the one with this id. */
+export async function readViews(
   tx: PlatformTx,
   now: Date,
   id?: number,
@@ -125,9 +97,9 @@ async function readViews(
     .orderBy(desc(financeBudget.startsOn), desc(financeBudget.id))
   const authorIds = rows.map(({ budget }) => budget.authorMemberId!)
   const authors = new Map(
-    (await getMembersByIds([...new Set(authorIds)], { db: tx })).map(({ id, name }) => [
+    (await getMembersByIds([...new Set(authorIds)], { db: tx })).map(({ id, name, status }) => [
       id,
-      { id, name },
+      { id, name, left: status !== 'active' },
     ]),
   )
   const views: { view: VotedBudgetView; result: BudgetResult }[] = []

@@ -849,7 +849,11 @@ describe('who votes (spec 746 §E)', () => {
     await vote(ANNA, round, YES)
     const read = await vote(BORIS, round, YES)
     expect(read.voters.map((voter) => voter.name)).toEqual(['Анна', 'Борис', 'Вера'])
-    expect(read.voters).toEqual(round.voters)
+    expect(round.voters.map(({ left }) => left)).toEqual([false, false, false])
+    // The same people, roles and order: only Борис, who is not a member any more, is marked.
+    expect(read.voters).toEqual(
+      round.voters.map((voter) => ({ ...voter, left: voter.name === 'Борис' })),
+    )
     expect(read).toMatchObject({ needed: 2, items: [{ yes: 2, voters: 3, silent: 1 }] })
   })
 

@@ -15,13 +15,16 @@ import { PLATFORM_USER_ROLE, resolveClaimGate } from '@/lib/platform/authGate'
 import { toWire } from '../api/budgets/budget-contract'
 import { PageBody, PageHead } from '../PageHead'
 
+import { overallLimitOf } from './board-view'
 import { BudgetsList } from './BudgetsList'
 import { CreateBudget } from './CreateBudget'
+import { WaitsForMe } from './WaitsForMe'
 
 /**
- * `/p/finance/budgets` «Бюджеты» — spec 746 EARS-1042, 1044 (issue #767): every budget
- * approved by a vote. Hidden in production until the vote is released (#775): the prefix is
- * on the unreleased list of `@/lib/platform/hostAllowlist`, and nothing released links here.
+ * `/p/finance/budgets` «Бюджеты» — spec 746 EARS-1042, 1044, 1045 (issues #767 and #790):
+ * what waits for whoever reads, the overall limit and every budget approved by a vote. Hidden in
+ * production until the vote is released (#775): the prefix is on the unreleased list of
+ * `@/lib/platform/hostAllowlist`, and nothing released links here.
  */
 export const dynamic = 'force-dynamic'
 
@@ -42,11 +45,13 @@ export default async function BudgetsPage() {
   // The server refuses everyone else on its own (EARS-1042); this only hides the button.
   const mayCreate =
     actor.roles.includes(FINANCE_APPROVE_ROLE) || actor.roles.includes(PLATFORM_ADMIN_ROLE)
-  const [budgets, currencies] = await Promise.all([
+  const [voted, currencies, limit] = await Promise.all([
     listVotedBudgets(actor),
     listCurrencies({ includeRetired: true }),
+    getLiveBudget(actor),
   ])
-  const create = mayCreate ? await createOptions(actor) : null
+  const budgets = toWire(voted)
+  const create = mayCreate ? await createOptions(actor, limit?.currency ?? null) : null
 
   return (
     <section aria-labelledby="budgets-heading">
@@ -57,8 +62,10 @@ export default async function BudgetsPage() {
         actions={create === null ? undefined : <CreateBudget {...create} />}
       />
       <PageBody>
+        <WaitsForMe budgets={budgets} />
         <BudgetsList
-          budgets={toWire(budgets)}
+          budgets={budgets}
+          limit={overallLimitOf(limit, new Date())}
           precisions={Object.fromEntries(currencies.map((row) => [row.code, row.precision]))}
           mayCreate={mayCreate}
         />
@@ -67,12 +74,11 @@ export default async function BudgetsPage() {
   )
 }
 
-async function createOptions(actor: FinanceActor) {
-  const [projects, members, own, limit] = await Promise.all([
+async function createOptions(actor: FinanceActor, currency: string | null) {
+  const [projects, members, own] = await Promise.all([
     listProjects(),
     listMembers(),
     findMemberByEmail(actor.email),
-    getLiveBudget(actor),
   ])
   const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, 'ru')
   return {
@@ -86,6 +92,6 @@ async function createOptions(actor: FinanceActor) {
       .map((member) => ({ id: member.id, name: member.name }))
       .sort(byName),
     ownId: own?.id ?? null,
-    currency: limit?.currency ?? null,
+    currency,
   }
 }

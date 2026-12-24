@@ -24,7 +24,9 @@ import { previewOf, readSettings, type RoundPreview } from './rounds'
 import { viewOfRound, type BudgetRoundItem, type BudgetRoundView } from './round-view'
 import { APPROVAL_SETTINGS, type ApprovalSettingName, type ApprovalSettings } from './settings'
 import { spendingOf, type BudgetSpending } from './spending'
+import { newAmountTermAt } from './term'
 import { evaluateStored, readVotedBudget, type VotedBudgetView } from './views'
+import type { Reader } from './waiting'
 import {
   amountChangedWords,
   cancelledWords,
@@ -71,6 +73,8 @@ export type BudgetRights = {
   withdraw: boolean
   /** The open articles whose amount they may change, by the line (EARS-1022). */
   changeAmount: number[]
+  /** Enough days are left in the period for an amount other than zero (EARS-1022). */
+  newAmount: boolean
   /** Those of them that may be set to zero: not the last one while nothing is in force. */
   takeOut: number[]
   /** Draw up a new proposal after a vote cancelled with nothing in force (EARS-1004). */
@@ -122,8 +126,9 @@ export async function getBudgetBoard(
       .where(eq(financeBudgetProposal.budgetId, budgetId))
       .orderBy(asc(financeBudgetRound.versionNumber))
     const member = await findMemberByEmail(actor.email, { db: tx })
+    const reader = readerOf(actor, member)
     const rounds: BudgetRoundView[] = []
-    for (const { id } of opened) rounds.push(await viewOfRound(tx, id, now, member?.id ?? null))
+    for (const { id } of opened) rounds.push(await viewOfRound(tx, id, now, reader))
     const round = rounds.at(-1) ?? null
 
     return {
@@ -141,6 +146,12 @@ export async function getBudgetBoard(
     }
   })
 }
+
+/** Whoever is signed in, as what waits for them is asked about (EARS-1045). */
+export const readerOf = (actor: FinanceActor, member: { id: number } | null): Reader => ({
+  memberId: member?.id ?? null,
+  isAdmin: actor.roles.includes(PLATFORM_ADMIN_ROLE),
+})
 
 const differing = (today: ApprovalSettings, kept: ApprovalSettings) =>
   (Object.keys(APPROVAL_SETTINGS) as ApprovalSettingName[]).filter(
@@ -176,6 +187,7 @@ function rightsOf(
       lift: [],
       withdraw: false,
       changeAmount: [],
+      newAmount: false,
       takeOut: [],
     }
   }
@@ -194,6 +206,7 @@ function rightsOf(
     reply: isAuthor ? objections.map(({ id }) => id) : [],
     lift: own.map(({ id }) => id),
     changeAmount,
+    newAmount: changeAmount.length > 0 && newAmountTermAt(asOf, round) !== null,
     takeOut: open.length > 1 || budget.limit !== null ? changeAmount : [],
     withdraw: isAuthor || (isAdmin && memberId !== null && asOf >= round.usualTermEndsAt),
   }

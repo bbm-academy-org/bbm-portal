@@ -47,7 +47,7 @@ const BUDGET: BudgetWire = {
   startsOn: '2027-03-01',
   endsOn: '2027-05-31',
   currency: 'RUB',
-  author: { id: 5, name: 'Игорь Набросков' },
+  author: { id: 5, name: 'Игорь Набросков', left: false },
   state: 'draft',
   limit: null,
   draft: {
