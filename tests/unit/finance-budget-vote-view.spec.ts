@@ -31,7 +31,6 @@ import {
   readBy,
   itemOf,
   moneyOf,
-  NO_RIGHTS,
   roundOf,
   SETTINGS,
   voteOf,
