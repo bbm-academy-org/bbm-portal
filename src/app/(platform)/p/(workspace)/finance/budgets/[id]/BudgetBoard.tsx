@@ -36,12 +36,15 @@ import {
 import { AppointAuthor, DeleteDraft } from './BudgetActs'
 import { BudgetHead, focusHeading } from './BudgetHead'
 import { DaySheet } from './DaySheet'
+import { EarlierVotes } from './EarlierVotes'
+import { EditDetails } from './EditDetails'
 import { KeyFigures } from './KeyFigures'
 import { MoveForm } from './MoveForm'
 import { MoveSideText } from './MoveLine'
 import { OutsideSpending } from './OutsideSpending'
 import { ask, BUDGETS_API, readBoard } from './requests'
 import { Ribbon } from './Ribbon'
+import { HistoryPanel } from './RoundPanels'
 import { RoundScreen } from './RoundScreen'
 import { Treemap } from './Treemap'
 
@@ -51,6 +54,8 @@ type BudgetBoardProps = {
   /** The articles of the directory that a line may name. */
   articles: { id: number; name: string }[]
   precision: number
+  /** Whose money a budget can be, for the form of its details. */
+  places: { projects: { id: number; name: string }[]; wholeId: number | null }
   /** The active members, for whoever may appoint another author; null for everyone else. */
   appointees: { id: number; name: string }[] | null
 }
@@ -62,7 +67,8 @@ export function BudgetBoard({ board: read, ...props }: BudgetBoardProps) {
   if (shown.read !== read) setShown({ read, board: read })
   const { board } = shown
   const onFresh = React.useCallback(
-    (fresh: BudgetBoardBody) => setShown((now) => ({ ...now, board: fresh })),
+    (fresh: Partial<BudgetBoardBody>) =>
+      setShown((now) => ({ ...now, board: { ...now.board, ...fresh } })),
     [],
   )
   const { budget, round } = board
@@ -185,15 +191,17 @@ function RibbonHint() {
 }
 
 function DraftBoardScreen({
-  board: { budget, spending, preview, rights },
+  board: { budget, spending, preview, rights, round, earlierRounds, history },
   draft,
   articles,
   precision,
+  places,
   appointees,
   onFresh,
 }: BudgetBoardProps & {
   draft: NonNullable<BudgetWire['draft']>
-  onFresh: (board: BudgetBoardBody) => void
+  /** What was read again, or the part of it that an act has answered. */
+  onFresh: (board: Partial<BudgetBoardBody>) => void
 }) {
   const mayEdit = rights.editDraft
   const [store] = React.useState(() => createBoardStore(openBoard(draft)))
@@ -252,13 +260,13 @@ function DraftBoardScreen({
   }
 
   /** The saved draft instead of what is on the screen: only on the author's word (EARS-1011). */
-  async function reload() {
+  async function reload(): Promise<BudgetWire | null> {
     setBusy('reload')
     const answer = await readBoard(budget.id)
     setBusy(null)
     if (!answer.ok) {
       toast.error('Сохранённый черновик не загрузился. Повторите попытку.')
-      return
+      return null
     }
     const next = answer.body.budget.draft
     if (next !== null) {
@@ -268,11 +276,10 @@ function DraftBoardScreen({
       setVersion(next.version)
       setSaved(JSON.stringify(draftBody(fresh)))
       setRefusal(null)
-      // The button that was pressed goes away with the refusal.
-      saveButton.current?.focus()
     }
     // Without a draft it was put to the vote meanwhile, and the page shows that.
     onFresh(answer.body)
+    return answer.body.budget
   }
 
   async function openVote(deadlineOn: string): Promise<string | null> {
@@ -328,7 +335,25 @@ function DraftBoardScreen({
           budget={budget}
           actions={
             <>
-              {mayEdit && budget.state === 'draft' && <DeleteDraft budget={budget} />}
+              {/* A budget that was voted on stays (EARS-1040). */}
+              {mayEdit && round === null && <DeleteDraft budget={budget} />}
+              {mayEdit && (
+                <EditDetails
+                  budget={budget}
+                  version={version}
+                  places={places}
+                  unsaved={dirty || refusedEntry}
+                  onReload={reload}
+                  onSaved={async (next) => {
+                    // Together, whether or not the board can be read again: old values under
+                    // the new version would be saved back unnoticed (EARS-1011).
+                    if (next.draft !== null) setVersion(next.draft.version)
+                    onFresh({ budget: next })
+                    const fresh = await readBoard(budget.id)
+                    if (fresh.ok) onFresh(fresh.body)
+                  }}
+                />
+              )}
               {appointees !== null && (
                 <AppointAuthor budget={budget} members={appointees} unsaved={mayEdit && dirty} />
               )}
@@ -403,7 +428,10 @@ function DraftBoardScreen({
                       size="sm"
                       className="text-ink-1 max-md:h-11"
                       disabled={busy !== null}
-                      onClick={() => void reload()}
+                      onClick={async () => {
+                        // The button that was pressed goes away with the refusal.
+                        if ((await reload()) !== null) saveButton.current?.focus()
+                      }}
                     >
                       {busy === 'reload' ? 'Загружаем…' : 'Загрузить сохранённый черновик'}
                     </Button>
@@ -417,6 +445,13 @@ function DraftBoardScreen({
             aria-labelledby="budget-ribbon"
             className="flex flex-col gap-3.5 rounded-lg border border-line bg-panel px-3.5 pt-3.5 pb-4 md:px-5 md:pt-4 md:pb-5"
           >
+            {round !== null && (
+              <p className="text-13 text-ink-2">
+                {mayEdit
+                  ? 'Прошлое голосование отменено. Статьи и суммы взяты из него, всё можно изменить.'
+                  : 'Прошлое голосование отменено. Автор готовит бюджет к новому.'}
+              </p>
+            )}
             <KeyFigures key={`figures-${opened.count}`} overallRest={spending.overallRest} />
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
               <h2 id="budget-ribbon" className="text-14 font-semibold text-ink-1">
@@ -443,6 +478,12 @@ function DraftBoardScreen({
               unsaved={dirty || refusedEntry}
             />
           )}
+          {round !== null && (
+            <div className="grid items-start gap-3 min-[90rem]:grid-cols-2">
+              <HistoryPanel history={history} />
+              <EarlierVotes rounds={[...earlierRounds, round]} reader={rights.memberId} />
+            </div>
+          )}
         </PageBody>
         {preview !== null && preview.deadline !== null && (
           <DaySheet
@@ -467,8 +508,9 @@ function DraftBoardScreen({
                 каждое возражение.
               </li>
               <li>
-                Суммы больше нельзя будет менять. Пока голосование идёт, его можно отменить, но
-                открыть по этому бюджету новое голосование после этого пока нельзя.
+                Сумму статьи, которая ещё не прошла, можно изменить: тогда по ней голосуют заново.
+                Пока ничего не вступило в силу, голосование можно отменить, исправить бюджет и
+                предложить его снова.
               </li>
               <li>Статьи без суммы на голосование не выносятся.</li>
             </ul>

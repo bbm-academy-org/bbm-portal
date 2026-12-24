@@ -1,42 +1,37 @@
 'use client'
 
-import { ChevronDownIcon } from 'lucide-react'
 import React from 'react'
 
 import { Alert, AlertDescription } from '@/ui/alert'
 import { Button } from '@/ui/button'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/ui/collapsible'
 import { KpiChip } from '@/ui/kpi-tile'
 import { Panel } from '@/ui/panel'
 
 import {
-  ANSWER_WORDS,
+  formerObjectionsOf,
   isLifted,
-  momentText,
   objectionState,
   replacedOf,
-  saidAfter,
   threadsOf,
   wishesOf,
-  type ItemWire,
-  type Said,
   type Thread,
   type VoteWire,
 } from '../vote-view'
 
 import { threadId, useRound, type Outcome } from './round-context'
+import { Former, Replaced, SaidAfter, TEXT, Who, Words } from './Said'
 import { TONE_CHIP } from './vote-cells'
 import { WAITING } from './WholeVote'
 import { WordsForm } from './WordsForm'
 
-const TEXT = 'text-13 break-words whitespace-pre-line text-ink-1'
-
 /** Objections with what was said after them, the wishes, and the answers since replaced. */
 export function Objections() {
-  const { round } = useRound()
+  const { board, round } = useRound()
+  const reader = board.rights.memberId
   const threads = threadsOf(round)
   const wishes = wishesOf(round)
   const replaced = replacedOf(round)
+  const former = formerObjectionsOf(round)
   const over = !round.open
   return (
     <Panel
@@ -51,9 +46,11 @@ export function Objections() {
     >
       {threads.length === 0 ? (
         <p className="px-4 pb-4 text-13 text-ink-2">
-          {over
-            ? 'Возражений не было.'
-            : 'Возражений пока нет. Когда кто-то возразит, здесь будут причина и ответ автора.'}
+          {former.length > 0
+            ? 'Против нынешних сумм возражений нет.'
+            : over
+              ? 'Возражений не было.'
+              : 'Возражений пока нет. Когда кто-то возразит, здесь будут причина и ответ автора.'}
         </p>
       ) : (
         <ul className="flex flex-col">
@@ -62,61 +59,21 @@ export function Objections() {
           ))}
         </ul>
       )}
+      {former.length > 0 && (
+        <Former of={former} reader={reader} className="border-t border-line px-4 pt-3 pb-4" />
+      )}
       {wishes.length > 0 && (
         <section aria-labelledby="budget-wishes" className="border-t border-line px-4 pt-3 pb-4">
           <h3 id="budget-wishes" className="mb-2 text-13 font-semibold text-ink-1">
             Пожелания
           </h3>
-          <Words of={wishes} />
+          <Words of={wishes} reader={reader} />
         </section>
       )}
       {replaced.length > 0 && (
-        <Collapsible className="border-t border-line px-4 py-2">
-          <CollapsibleTrigger asChild>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="group/earlier -ml-2.5 text-ink-2 max-md:h-11"
-            >
-              Прежние ответы: {replaced.length}
-              <ChevronDownIcon
-                aria-hidden
-                className="transition-transform duration-200 group-data-[state=open]/earlier:rotate-180 motion-reduce:transition-none"
-              />
-            </Button>
-          </CollapsibleTrigger>
-          <CollapsibleContent className="pt-1 pb-2">
-            <Words of={replaced} answered />
-          </CollapsibleContent>
-        </Collapsible>
+        <Replaced of={replaced} reader={reader} className="border-t border-line px-4 py-2" />
       )}
     </Panel>
-  )
-}
-
-function Words({
-  of,
-  answered = false,
-}: {
-  of: { item: ItemWire; vote: VoteWire }[]
-  answered?: boolean
-}) {
-  return (
-    <ul className="flex flex-col gap-3">
-      {of.map(({ item, vote }) => (
-        <li key={vote.id}>
-          <p className="flex flex-wrap justify-between gap-x-3 text-12 text-ink-3">
-            <span>
-              {vote.name}
-              {answered && `, ${ANSWER_WORDS[vote.answer].toLowerCase()}`}
-            </span>
-            <span className="text-ink-2">{item.articleName}</span>
-          </p>
-          <p className={TEXT}>{vote.comment}</p>
-          {answered && <SaidAfter vote={vote} />}
-        </li>
-      ))}
-    </ul>
   )
 }
 
@@ -208,7 +165,7 @@ function ObjectionThread(thread: Thread) {
         />
         <p className={TEXT}>{vote.comment}</p>
       </div>
-      <SaidAfter vote={vote} />
+      <SaidAfter vote={vote} reader={memberId} />
       {missing !== null && <p className="text-12 text-ink-2">{missing}</p>}
       {line !== null && <p className="text-12 text-ink-2">{line}</p>}
       {(canReply || canLift) && (
@@ -251,49 +208,6 @@ function ObjectionThread(thread: Thread) {
           onCancel={closeForm}
         />
       )}
-    </li>
-  )
-}
-
-/** The replies to an objection and its lifting, in their order. */
-function SaidAfter({ vote }: Pick<Thread, 'vote'>) {
-  const said = saidAfter(vote)
-  if (said.length === 0) return null
-  return (
-    <ol className="mt-1 flex flex-col gap-2 border-l border-line-strong pl-3">
-      {said.map((one) => (
-        <SaidLine key={`${one.kind}-${one.id}`} {...one} />
-      ))}
-    </ol>
-  )
-}
-
-function Who({ name, at }: { name: string; at: string }) {
-  return (
-    <p className="flex flex-wrap justify-between gap-x-3 text-12 text-ink-3">
-      <span>{name}</span>
-      <time dateTime={at} className="tabular-nums">
-        {momentText(at)}
-      </time>
-    </p>
-  )
-}
-
-function SaidLine(one: Said) {
-  const own = one.memberId === useRound().board.rights.memberId
-  return (
-    <li>
-      <Who
-        name={
-          one.kind === 'reply'
-            ? own
-              ? 'Ваш ответ'
-              : `${one.name}, ответ автора`
-            : `${own ? 'Вы' : one.name}: возражение снято`
-        }
-        at={one.at}
-      />
-      {one.kind === 'reply' && <p className={TEXT}>{one.body}</p>}
     </li>
   )
 }

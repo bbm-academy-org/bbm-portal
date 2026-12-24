@@ -13,9 +13,12 @@ import { refusalText } from '../board-view'
 import {
   ANSWER_WORDS,
   ANSWERS,
+  askedAgain,
   changeText,
   currentVote,
   dayText,
+  daysLeftText,
+  freeOf,
   isLifted,
   lineOf,
   MARKS,
@@ -30,6 +33,7 @@ import {
 
 import { ArticleCell, isUnspent, SpendingCell } from './article-cells'
 import { useBoard } from './board-context'
+import { ChangeAmount } from './ChangeAmount'
 import { WORDS } from './ExceptSheet'
 import { useRound } from './round-context'
 import { WAITING } from './WholeVote'
@@ -59,16 +63,42 @@ function CardLabel({ children }: { children: string }) {
   )
 }
 
+/** When, by whom and why the amount changed (EARS-1022). */
+export function ChangeNote({ item }: Cell) {
+  const change = changeText(item)
+  return change === null ? null : <p className="text-12 break-words text-ink-2">{change}</p>
+}
+
+/** The change, and who had held an objection against the former amount. */
+function ChangeNotes({ item }: Cell) {
+  const { money } = useBoard()
+  const former = new Map<string, string[]>()
+  for (const { amount, name } of item.earlierObjections) {
+    former.set(amount, [...(former.get(amount) ?? []), name])
+  }
+  return (
+    <>
+      <ChangeNote item={item} />
+      {[...former].map(([amount, names]) => (
+        <p key={amount} className="mt-1 text-12 break-words text-ink-3">
+          Против прежней суммы {money.text(BigInt(amount))}: {names.join(', ')}
+        </p>
+      ))}
+    </>
+  )
+}
+
 export function VoteArticleCell({ item }: Cell) {
   const { spendingOf } = useBoard()
   const line = lineOf(item)
-  const change = changeText(item)
   return (
     <>
       <ArticleCell line={line} />
-      {change !== null && <p className="pl-7 text-12 break-words text-ink-2">{change}</p>}
+      <div className="pl-8">
+        <ChangeNotes item={item} />
+      </div>
       {!isUnspent(spendingOf(line)) && (
-        <div className="pl-7">
+        <div className="pl-8">
           <SpendingCell line={line} />
         </div>
       )}
@@ -85,6 +115,7 @@ export function AmountCell({ item, project = false }: Cell & { project?: boolean
       <div className="leading-8 text-ink-2 tabular-nums @max-[71.875rem]/votes:py-1.5 @max-[71.875rem]/votes:leading-5">
         <CardLabel>Было в проекте</CardLabel>
         {money.text(amount)}
+        <AmountBefore item={item} />
       </div>
     )
   }
@@ -96,9 +127,28 @@ export function AmountCell({ item, project = false }: Cell & { project?: boolean
       {open && item.status === 'accepted' && (
         <span className="block text-12 font-medium text-pos">в силе</span>
       )}
+      <AmountBefore item={item} />
+      <ChangeAmount item={item} />
     </div>
   )
 }
+
+/** What was voted on before the author changed it: muted, beside the amount that counts. */
+export function AmountBefore({ item: { amountBefore } }: Cell) {
+  const { money } = useBoard()
+  return amountBefore === null ? null : (
+    <span className="block text-12 leading-5 whitespace-nowrap text-ink-3">
+      было {money.text(BigInt(amountBefore))}
+    </span>
+  )
+}
+
+/** Nobody votes on an article that was taken out. A card leaves such a cell out (`VoteTable`). */
+const NO_VOTES = (
+  <span data-no-votes className="block py-1.5 text-ink-3">
+    –
+  </span>
+)
 
 export function InForceCell({ item }: Cell) {
   const { money } = useBoard()
@@ -111,12 +161,14 @@ export function InForceCell({ item }: Cell) {
 }
 
 export function TotalCell({ of }: { of: 'total' | 'inForce' }) {
-  const { money } = useBoard()
-  const { board } = useRound()
+  const { money, total } = useBoard()
+  const { board, round } = useRound()
+  // The sum of its column: money of no article has a figure of its own above.
+  const sum = of === 'total' ? total - freeOf(round) : BigInt(board.money?.inForce ?? '0')
   return (
     <span className="font-semibold text-ink-1 tabular-nums">
       {of === 'inForce' && <CardLabel>В силе</CardLabel>}
-      {money.text(BigInt(board.money?.[of] ?? '0'))}
+      {money.text(sum)}
     </span>
   )
 }
@@ -153,6 +205,7 @@ const RING = {
 /** Every voter by initials, with the sign of the answer under them (EARS-1020). */
 export function WhoCell({ item }: Cell) {
   const { round } = useRound()
+  if (item.status === 'removed') return NO_VOTES
   return (
     <ul aria-label="Кто как ответил" className="flex flex-wrap gap-x-1.5 gap-y-1 pt-[3px]">
       {voterMarks(item, round.voters).map(({ memberId, name, initials, kind }) => {
@@ -185,6 +238,7 @@ export function WhoCell({ item }: Cell) {
 
 /** The votes for, on a bar with the mark of how many are needed (EARS-1025). */
 export function CountCell({ item: { yes, voters, needed, status } }: Cell) {
+  if (status === 'removed') return NO_VOTES
   const share = (votes: number) => `${voters === 0 ? 0 : (100 * votes) / voters}%`
   return (
     <div className="max-w-40 pt-1.5 pb-1 tabular-nums">
@@ -212,14 +266,18 @@ export function CountCell({ item: { yes, voters, needed, status } }: Cell) {
 
 export function StateCell({ item }: Cell) {
   const { word, tone } = standingOf(item)
-  const term = ownTerm(item, useRound().round)
+  const { board, round } = useRound()
+  const term = ownTerm(item, round)
   return (
     <div className="pt-1.5 pb-1">
       <KpiChip tone={TONE_CHIP[tone]}>{word}</KpiChip>
       <p className="mt-1 text-12 break-words text-ink-2">{refusalText(item.reason)}</p>
       {/* The reason of a majority names the end of the term itself. */}
       {term !== null && item.state !== 'majority' && (
-        <p className="mt-1 text-12 text-ink-2">Срок этой статьи — {dayText(term)}.</p>
+        <p className="mt-1 text-12 text-ink-2">
+          Срок этой статьи {daysLeftText(board.asOf, term) === null ? 'был до' : '—'}{' '}
+          {dayText(term)}.
+        </p>
       )}
     </div>
   )
@@ -231,13 +289,16 @@ const SHORT: Partial<Record<Answer, string>> = { yes_with_wish: 'Есть пож
 /** The voter's own answer: one of four, two of them with words (EARS-1018, 1020). */
 export function OwnAnswerCell({ item }: Cell) {
   const { board, busy, vote, typed, keepTyped, writing, setWriting } = useRound()
+  const { money } = useBoard()
   const [refusal, setRefusal] = React.useState<string | null>(null)
   const group = React.useRef<HTMLDivElement>(null)
   const noteId = React.useId()
   const { lineId, articleName } = item
   const mine = currentVote(item, board.rights.memberId)
   const lifted = mine !== null && isLifted(mine)
-  const form = writing.find((one) => one.lineId === lineId)?.answer ?? null
+  const opened = writing.find(({ line }) => line === lineOf(item))
+  const form = opened?.answer ?? null
+  const before = askedAgain(item, board.rights.memberId)
   const buttonOf = (answer: Answer) =>
     group.current?.querySelector<HTMLButtonElement>(`[data-answer=${answer}]`)
   const send = (answer: Answer, comment?: string) =>
@@ -247,8 +308,8 @@ export function OwnAnswerCell({ item }: Cell) {
     )
   const choose = async (answer: Answer) => {
     setRefusal(null)
-    if (needsWords(answer)) return setWriting(lineId, answer)
-    setWriting(lineId, null)
+    if (needsWords(answer)) return setWriting(item, answer)
+    setWriting(item, null)
     if (mine?.answer !== answer) setRefusal((await send(answer)) ?? null)
   }
   const mayAnswer = board.rights.vote && item.status === 'open'
@@ -257,17 +318,23 @@ export function OwnAnswerCell({ item }: Cell) {
     return (
       <div className="py-1.5 text-13 text-ink-2">
         <CardLabel>Ваш ответ</CardLabel>
-        {mine === null ? 'Вы не ответили' : lifted ? 'Возражение снято' : ANSWER_WORDS[mine.answer]}
+        {item.status === 'removed'
+          ? 'Ответ не нужен'
+          : mine === null
+            ? 'Вы не ответили'
+            : lifted
+              ? 'Возражение снято'
+              : ANSWER_WORDS[mine.answer]}
       </div>
     )
   }
   const close = (answer: Answer) => {
-    setWriting(lineId, null)
+    setWriting(item, null)
     // Without the vote there is no such button any more: the name of the article is next to it.
     const name = group.current?.closest('tr')?.querySelector<HTMLButtonElement>('button')
     ;(buttonOf(answer) ?? name)?.focus()
   }
-  const field = `${lineId}-${form}`
+  const field = `${lineOf(item)}-${form}`
   const submit = form === 'objection' ? 'Возразить' : 'Отправить'
   return (
     <div className="@container/own flex flex-col gap-2 pt-0.5">
@@ -312,6 +379,13 @@ export function OwnAnswerCell({ item }: Cell) {
             )
           })}
       </div>
+      {before !== null && (
+        <p className="text-12 text-warn">
+          Сумма изменилась, и ваш прежний ответ «
+          {isLifted(before) ? 'Возражение снято' : ANSWER_WORDS[before.answer]}» больше не
+          считается. Ответьте ещё раз.
+        </p>
+      )}
       {form === null && lifted && (
         <p className="text-12 text-ink-2">Возражение снято и считается как «Воздерживаюсь».</p>
       )}
@@ -330,9 +404,11 @@ export function OwnAnswerCell({ item }: Cell) {
           missing={WORDS[form].missing}
           note={
             <span id={noteId}>
-              {mine === null || lifted
-                ? `Ответ ещё не записан. Он запишется, когда вы нажмёте «${submit}».`
-                : `Новый ответ ещё не записан. Он заменит прежний, когда вы нажмёте «${submit}».`}
+              {opened !== undefined && opened.lineId !== lineId
+                ? `Пока вы писали, сумма изменилась. Ответ запишется к новой сумме, ${money.text(BigInt(item.amount))}, когда вы нажмёте «${submit}».`
+                : mine === null || lifted
+                  ? `Ответ ещё не записан. Он запишется, когда вы нажмёте «${submit}».`
+                  : `Новый ответ ещё не записан. Он заменит прежний, когда вы нажмёте «${submit}».`}
             </span>
           }
           submit={submit}

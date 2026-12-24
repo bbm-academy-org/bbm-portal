@@ -419,12 +419,24 @@ export {
 export type { ApprovalSettingName, ApprovalSettings } from './approval/settings'
 export {
   appointBudgetAuthor,
+  changeBudgetDetails,
   createVotedBudget,
   deleteBudgetDraft,
   FinanceStaleDraftRefusal,
   saveBudgetDraft,
+  startBudgetOver,
 } from './approval/drafts'
-export type { CreateVotedBudgetInput, SaveBudgetDraftInput } from './approval/drafts'
+export type {
+  BudgetDetailsInput,
+  CreateVotedBudgetInput,
+  SaveBudgetDraftInput,
+} from './approval/drafts'
+export { changeOpenAmount, checkOpenAmount } from './approval/amounts'
+export type {
+  ChangeOpenAmountInput,
+  CheckOpenAmountInput,
+  OpenAmountCheck,
+} from './approval/amounts'
 export { getVotedBudget, listVotedBudgets } from './approval/views'
 export { getBudgetBoard } from './approval/board'
 export type { BudgetBoard, BudgetHistoryEntry, BudgetRights } from './approval/board'
@@ -448,7 +460,13 @@ export type {
   BudgetVotesCheck,
 } from './approval/votes'
 export { getBudgetRound } from './approval/round-view'
-export type { BudgetRoundItem, BudgetRoundView, BudgetVoteView } from './approval/round-view'
+export type {
+  BudgetRoundItem,
+  BudgetRoundView,
+  BudgetVoteView,
+  EarlierAmount,
+  EarlierObjection,
+} from './approval/round-view'
 // The moves and the warnings are pure: a client component imports
 // `@/lib/finance/approval/moves` and `@/lib/finance/approval/warnings`.
 export { getBudgetSpending } from './approval/spending'

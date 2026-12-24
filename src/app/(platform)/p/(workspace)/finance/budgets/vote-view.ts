@@ -9,7 +9,7 @@ import { FINANCE_PARTICIPATION_LABELS } from '@/lib/finance/participation/kinds'
 
 import { plural } from '../operations/operations-view'
 import { longDate } from '../reports/budget/budget-view'
-import { openBoard, type BoardState } from './board-view'
+import { openBoard, UNDISTRIBUTED, type BoardState } from './board-view'
 
 /**
  * The vote and its result without their markup — spec 746 §B, §C (issue #769): the words and
@@ -83,6 +83,9 @@ export function standingOf({ status, state }: Pick<ItemWire, 'status' | 'state'>
   }
 }
 
+/** Over with something decided; a vote cancelled before that reads as it stood. */
+export const hasResult = ({ open, state }: RoundWire) => !open && state !== 'withdrawn'
+
 /** The articles that still take answers: every act of the vote is about these alone. */
 export const openItems = ({ items }: Pick<RoundWire, 'items'>): ItemWire[] =>
   items.filter(({ status }) => status === 'open')
@@ -98,17 +101,57 @@ export function sumsByStanding({ items }: RoundWire): (Standing & { amount: bigi
 }
 
 /**
- * The frozen version as the ribbon and the treemap read it: fixed amounts, one selection. It
- * is the article this reader has something to do about, else the first one in trouble.
+ * «Не распределено» as the ribbon draws it, in a vote and in its result: the money of no article
+ * at all. That of the articles left out is undistributed too, and they have their own segments.
  */
-export function openRound(
-  round: RoundWire,
-  rights: RightsWire,
-  money: BudgetBoardBody['money'] = null,
-): BoardState {
+export const freeOf = ({ money }: Pick<RoundWire, 'money'>): bigint =>
+  money === null ? 0n : BigInt(money.undistributed) - BigInt(money.leftOut)
+
+/**
+ * The result has the figure «Не распределено», which is all of that money (EARS-1035). Where it
+ * has both parts, the free one goes by a name of its own, so that two sums never carry one name.
+ */
+export const freeName = (round: Pick<RoundWire, 'money' | 'open' | 'state'>): string =>
+  !round.open &&
+  round.state !== 'withdrawn' &&
+  round.money !== null &&
+  BigInt(round.money.leftOut) > 0n &&
+  freeOf(round) > 0n
+    ? 'Без статьи'
+    : UNDISTRIBUTED
+
+/**
+ * The money a vote is about, or was when it ended: that of the articles still voted on, and after
+ * the end that of the articles left out. `whole` is the total to name beside it, where that is
+ * another sum and nothing of it is in force. Every place that tells what a vote is or was on
+ * takes it from here (EARS-1014, 1035).
+ */
+export function onVote({ items, money }: Pick<RoundWire, 'items' | 'money'>): {
+  sum: bigint
+  count: number
+  whole: bigint | null
+} {
+  const count = items.filter(({ status }) => status === 'open' || status === 'not_accepted').length
+  if (money === null) return { sum: 0n, count, whole: null }
+  const sum = BigInt(money.inVote) + BigInt(money.leftOut)
+  const total = BigInt(money.total)
+  return { sum, count, whole: sum === total || BigInt(money.inForce) > 0n ? null : total }
+}
+
+/** «Статей: 7, весь бюджет 1 200 000 ₽»: what stands under that sum. */
+export const onVoteNote = (
+  { count, whole }: Pick<ReturnType<typeof onVote>, 'count' | 'whole'>,
+  text: (amount: bigint) => string,
+): string => `Статей: ${count}${whole === null ? '' : `, весь бюджет ${text(whole)}`}`
+
+/**
+ * One version of the vote as the ribbon and the treemap read it: fixed amounts, one selection.
+ * It is the article this reader has something to do about, else the first one in trouble. The
+ * whole is always the total, also when an amount was lowered or taken out (EARS-1014, 1022).
+ */
+export function openRound(round: RoundWire, rights: RightsWire): BoardState {
   const { items } = round
-  // Once the vote is over this is the money of the articles left out, which have their own place.
-  const free = round.open ? BigInt(money?.undistributed ?? '0') : 0n
+  const free = freeOf(round)
   const total = items.reduce((sum, { amount }) => sum + BigInt(amount), free)
   const board = openBoard({
     state: 'draft',
@@ -257,6 +300,34 @@ export function objectionState(
     : { word: 'Решило большинство', tone: 'quiet', line: null }
 }
 
+/** An objection to a former amount: it is told by name and counts no more (EARS-1022). */
+export type FormerObjection = { item: ItemWire; objection: ItemWire['earlierObjections'][number] }
+
+export const formerObjectionsOf = ({ items }: RoundWire): FormerObjection[] =>
+  items.flatMap((item) => item.earlierObjections.map((objection) => ({ item, objection })))
+
+/** The last answer this reader gave to a former amount, while the present one has none. */
+export function askedAgain(item: ItemWire, memberId: number | null): VoteWire | null {
+  if (item.status !== 'open' || currentVote(item, memberId) !== null) return null
+  for (const { votes } of [...item.earlier].reverse()) {
+    const vote = votes.find((one) => one.current && one.memberId === memberId)
+    if (vote !== undefined) return vote
+  }
+  return null
+}
+
+/**
+ * Whoever answered in the vote at all: `now` where an answer to an amount of today counted, else
+ * `former`, for answers given only to amounts changed since (EARS-1022).
+ */
+export function answeredIn({ items }: Pick<RoundWire, 'items'>): Map<number, 'now' | 'former'> {
+  const answered = new Map<number, 'now' | 'former'>()
+  for (const { memberId } of items.flatMap(({ earlier }) => earlier.flatMap(({ votes }) => votes)))
+    answered.set(memberId, 'former')
+  for (const { memberId } of items.flatMap(({ votes }) => votes)) answered.set(memberId, 'now')
+  return answered
+}
+
 export const wishesOf = ({ items }: RoundWire) =>
   items.flatMap((item) =>
     withWords(
@@ -265,16 +336,31 @@ export const wishesOf = ({ items }: RoundWire) =>
     ),
   )
 
-/** What was said before the voter answered anew: it no longer counts, and it stays in view. */
-export const replacedOf = ({ items }: RoundWire) =>
-  items.flatMap((item) =>
-    withWords(
-      item,
-      item.votes.filter(({ current, comment }) => !current && comment !== null),
-    ),
-  )
+/**
+ * What no longer counts and stays in view: what was said before the voter answered anew, and
+ * every other answer to a former amount, which `amount` names (EARS-1020, 1022).
+ */
+export const replacedOf = ({ items }: RoundWire): (Thread & { amount: string | null })[] =>
+  items.flatMap((item) => {
+    const shown = new Set(item.earlierObjections.map(({ voteId }) => voteId))
+    return [
+      ...item.earlier.flatMap(({ amount, votes }) =>
+        votes
+          .filter(({ id, current, comment }) => !shown.has(id) && (current || comment !== null))
+          .map((vote) => ({ item, vote, amount })),
+      ),
+      ...item.votes
+        .filter(({ current, comment }) => !current && comment !== null)
+        .map((vote) => ({ item, vote, amount: null })),
+    ]
+  })
 
-export function saidAfter({ memberId, name, replies, lifting }: VoteWire): Said[] {
+export function saidAfter({
+  memberId,
+  name,
+  replies,
+  lifting,
+}: Pick<VoteWire, 'memberId' | 'name' | 'replies' | 'lifting'>): Said[] {
   return [
     ...replies.map(({ id, author, body, repliedAt }) => ({
       kind: 'reply' as const,
@@ -308,14 +394,19 @@ export function ownTerm(
   return day === deadlineOn ? null : day
 }
 
-/** «Новая сумма с 24 декабря: …», where the author changed it inside the vote (EARS-1022). */
-export const changeText = ({
+/** Who changed the amount inside the vote, when and why (EARS-1022). */
+export function changeText({
   putAt,
   changeReason,
-}: Pick<ItemWire, 'putAt' | 'changeReason'>): string | null =>
-  changeReason === null
-    ? null
-    : `Новая сумма с ${dayText(moscow(putAt).slice(0, 10))}: ${changeReason}`
+  changedBy,
+  status,
+}: Pick<ItemWire, 'putAt' | 'changeReason' | 'changedBy' | 'status'>): string | null {
+  if (changeReason === null) return null
+  const day = dayText(moscow(putAt).slice(0, 10))
+  const what = status === 'removed' ? 'Снята с голосования' : 'Новая сумма с'
+  const who = changedBy === null ? '' : `, ${changedBy}`
+  return `${what} ${day}${who}. Причина: ${changeReason}`
+}
 
 /** «21 декабря» */
 export const dayText = (day: string): string => longDate(day).slice(0, -5)
@@ -334,6 +425,45 @@ export function daysLeftText(asOf: string, deadlineOn: string): string | null {
   return days === 0
     ? 'Сегодня последний день'
     : `${plural(days, 'Остался', 'Осталось', 'Осталось')} ${daysText(days)}`
+}
+
+/** The days the open articles with a new amount have as their own terms, each once, in order. */
+const ownTermDays = (round: Pick<RoundWire, 'items' | 'deadlineOn'>): string[] =>
+  [...new Set(round.items.flatMap((item) => ownTerm(item, round) ?? []))].sort()
+
+/**
+ * The term to name above the vote: the one that still runs for an article people answer now.
+ * That of the vote comes first; it is not moved (EARS-1017), so the term of an article with a
+ * new amount (EARS-1022) is said to be that article's.
+ */
+export function termOf(
+  round: Pick<RoundWire, 'items' | 'deadlineOn'>,
+  asOf: string,
+): { runs: boolean; day: string; note: string } {
+  const { deadlineOn } = round
+  const own = ownTermDays(round)
+  const ofVote = openItems(round).some((item) => ownTerm(item, round) === null)
+  const left = daysLeftText(asOf, deadlineOn)
+  if (own.length === 0 || (ofVote && left !== null)) {
+    return { runs: left !== null, day: deadlineOn, note: left ?? 'Голосование идёт дальше' }
+  }
+  const whose = (days: readonly string[]) => {
+    const { length } = round.items.filter((item) => days.includes(ownTerm(item, round) ?? ''))
+    return length === 1 ? 'статье' : 'статьям'
+  }
+  const running = own.filter((day) => daysLeftText(asOf, day) !== null)
+  const [day] = running
+  if (day !== undefined) {
+    const words = running.length === 1 ? 'По' : 'Ближайший по'
+    const rest = daysLeftText(asOf, day)!.toLowerCase()
+    return { runs: true, day, note: `${words} ${whose(running)} с новой суммой, ${rest}` }
+  }
+  if (ofVote) return { runs: false, day: deadlineOn, note: 'Голосование идёт дальше' }
+  return {
+    runs: false,
+    day: own.at(-1)!,
+    note: `По ${whose(own)} с новой суммой, голосование идёт дальше`,
+  }
 }
 
 // ── who votes, and the times of the proposal ─────────────────────────────────
@@ -360,22 +490,24 @@ const SETTINGS: Record<SettingName, { label: string; text: (value: number) => st
 export type SettingLine = { name: SettingName; label: string; value: string; today: string | null }
 
 /** The days of this very vote: they come before the settings it keeps. */
-export function ownDays(
-  { openedAt, deadlineOn, usualTermEndsAt, endsOn, open, overAt }: RoundWire,
-  asOf: string,
-) {
+export function ownDays(round: RoundWire, asOf: string) {
+  const { openedAt, deadlineOn, usualTermEndsAt, endsOn, open, overAt } = round
   const termEnd = moscowDayEnd(deadlineOn).getTime()
   const wentOn = open
     ? Date.parse(asOf) >= termEnd
     : overAt !== null && Date.parse(overAt) > termEnd
   // With the budget's last day the vote is over (EARS-1023), so from then on nobody cancels it.
   const cancellable = open && Date.parse(usualTermEndsAt) < moscowDayEnd(endsOn).getTime()
+  const own = ownTermDays(round)
   return [
     { label: 'Первый день голосования', value: dayText(moscow(openedAt).slice(0, 10)) },
     {
       label: 'Срок голосования до',
       value: `${dayText(deadlineOn)}${wentOn ? `, голосование ${open ? 'идёт' : 'шло'} и после срока` : ''}`,
     },
+    ...(own.length > 0
+      ? [{ label: 'По статьям с новой суммой до', value: own.map(dayText).join(', ') }]
+      : []),
     ...(cancellable
       ? [
           {

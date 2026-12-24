@@ -6,8 +6,9 @@ import { plural } from '../../operations/operations-view'
 import {
   awaitedOf,
   dayText,
-  daysLeftText,
-  openItems,
+  onVote,
+  onVoteNote,
+  termOf,
   turnsOf,
   unansweredBy,
   type ItemWire,
@@ -36,7 +37,8 @@ function ResultFigures(): React.ReactNode {
   const { board, round } = useRound()
   const inForce = BigInt(board.money?.inForce ?? '0')
   const left = round.items.filter(({ status }) => status === 'not_accepted')
-  const refused = left.reduce((sum, { amount }) => sum + BigInt(amount), 0n)
+  const refused = BigInt(board.money?.leftOut ?? '0')
+  const removed = round.items.filter(({ status }) => status === 'removed').length
   const undistributed = BigInt(board.money?.undistributed ?? '0')
   const accepted = round.items.filter(({ status }) => status === 'accepted').length
   return (
@@ -56,7 +58,7 @@ function ResultFigures(): React.ReactNode {
             refused === 0n
               ? 'Не относится ни к одной статье'
               : refused < undistributed
-                ? `Из них ${money.text(refused)} — несогласованные статьи`
+                ? `Из них ${money.text(refused)} — несогласованные статьи, ${money.text(undistributed - refused)} — без статьи`
                 : left.length === 1
                   ? 'Это сумма несогласованной статьи'
                   : 'Это суммы несогласованных статей'
@@ -67,35 +69,47 @@ function ResultFigures(): React.ReactNode {
         words
         label="Статей согласовано"
         text={`${accepted} из ${accepted + left.length}`}
-        note={left.length === 0 ? 'Прошли все' : `Не прошли: ${left.length}`}
+        note={[
+          left.length > 0 ? `Не прошли: ${left.length}` : removed === 0 ? 'Прошли все' : null,
+          removed > 0 ? `Снято автором: ${removed}` : null,
+        ]
+          .filter(Boolean)
+          .join(', ')}
       />
     </>
   )
 }
 
 function WithdrawnFigures(): React.ReactNode {
-  const { money, total } = useBoard()
+  const { money } = useBoard()
+  const asked = onVote(useRound().round)
   return (
     <>
       <Figure
         big
         label="Было на согласовании"
-        text={money.text(total)}
-        note="Ничего не вступило в силу"
+        text={money.text(asked.sum)}
+        note={onVoteNote(asked, money.text)}
       />
-      <Figure words label="Итог" text="Голосование отменено" note="Ответы сохранены" />
+      <Figure
+        words
+        label="Итог"
+        text="Голосование отменено"
+        note="Ничего не вступило в силу, ответы сохранены"
+      />
     </>
   )
 }
 
 function RunningFigures(): React.ReactNode {
-  const { money, total } = useBoard()
+  const { money } = useBoard()
   const { board, round } = useRound()
-  const count = openItems(round).length
+  const asked = onVote(round)
+  const { count } = asked
   const answered = count - unansweredBy(round, board.rights.memberId)
   const inForce = BigInt(board.money?.inForce ?? '0')
   const undistributed = BigInt(board.money?.undistributed ?? '0')
-  const daysLeft = daysLeftText(board.asOf, round.deadlineOn)
+  const term = termOf(round, board.asOf)
   return (
     <>
       {inForce > 0n && (
@@ -109,9 +123,9 @@ function RunningFigures(): React.ReactNode {
       )}
       <Figure
         big={inForce === 0n}
-        label={inForce === 0n ? 'Бюджет на согласовании' : 'На голосовании'}
-        text={money.text(inForce === 0n ? total : BigInt(board.money?.inVote ?? '0'))}
-        note={`Статей: ${count}`}
+        label={inForce === 0n && asked.whole === null ? 'Бюджет на согласовании' : 'На голосовании'}
+        text={money.text(asked.sum)}
+        note={onVoteNote(asked, money.text)}
       />
       {undistributed > 0n && (
         <Figure
@@ -122,9 +136,9 @@ function RunningFigures(): React.ReactNode {
       )}
       <Figure
         words
-        label={daysLeft === null ? 'Срок был до' : 'Срок до'}
-        text={dayText(round.deadlineOn)}
-        note={daysLeft ?? 'Голосование идёт дальше'}
+        label={term.runs ? 'Срок до' : 'Срок был до'}
+        text={dayText(term.day)}
+        note={<span className="block max-w-64 text-balance">{term.note}</span>}
       />
       <AwaitedFigures />
       {board.rights.vote && (

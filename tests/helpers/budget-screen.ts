@@ -9,7 +9,17 @@ import { BudgetBoard } from '@/app/(platform)/p/(workspace)/finance/budgets/[id]
 export const show = (
   board: BudgetBoardBody,
   props: Partial<Omit<Parameters<typeof BudgetBoard>[0], 'board'>> = {},
-) => render(h(BudgetBoard, { board, articles: [], precision: 2, appointees: null, ...props }))
+) =>
+  render(
+    h(BudgetBoard, {
+      board,
+      articles: [],
+      precision: 2,
+      places: { projects: [], wholeId: null },
+      appointees: null,
+      ...props,
+    }),
+  )
 
 export const plain = (text: string | null | undefined) => (text ?? '').replace(/\s+/g, ' ').trim()
 
@@ -33,6 +43,29 @@ export function serve(
       body: init?.body === undefined ? undefined : JSON.parse(String(init.body)),
     })
     const answer = answers.shift() ?? {}
+    return 'status' in answer && 'text' in answer
+      ? new Response(String(answer.text), { status: Number(answer.status) })
+      : Response.json(answer)
+  })
+  return sent
+}
+
+/**
+ * The same by address, for a sheet that asks its check any number of times: whatever has no
+ * answer here is done. `fresh` is read at the moment of each reading.
+ */
+export function serveAt(
+  fresh: () => BudgetBoardBody,
+  answers: Record<string, (body: never) => { status: number; text: string } | object>,
+): Sent[] {
+  const sent: Sent[] = []
+  vi.mocked(fetch).mockImplementation(async (url, init) => {
+    const method = init?.method ?? 'GET'
+    if (method === 'GET') return Response.json(fresh())
+    const path = String(url).replace('/p/finance/api/budgets', '')
+    const body = init?.body === undefined ? undefined : JSON.parse(String(init.body))
+    sent.push({ method, path, body })
+    const answer = answers[path]?.(body as never) ?? {}
     return 'status' in answer && 'text' in answer
       ? new Response(String(answer.text), { status: Number(answer.status) })
       : Response.json(answer)

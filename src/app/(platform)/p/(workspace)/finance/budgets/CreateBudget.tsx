@@ -17,13 +17,13 @@ import {
   FormLabel,
   FormMessage,
 } from '@/ui/form'
-import { Input } from '@/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/select'
 import { SheetClose } from '@/ui/sheet'
 
 import { FinanceSheet, FinanceSheetBody, FinanceSheetFoot, FinanceSheetHead } from '../FinanceSheet'
 
 import { refusalText, type BudgetWire } from './board-view'
+import { DAYS_IN_ORDER, DETAILS, DetailsFields } from './DetailsFields'
 
 type Option = { id: number; name: string }
 
@@ -38,17 +38,8 @@ type CreateBudgetProps = {
 }
 
 const schema = z
-  .object({
-    name: z.string().trim().min(1, 'Укажите название бюджета.'),
-    projectId: z.string().min(1, 'Выберите проект или BBM в целом.'),
-    startsOn: z.iso.date({ error: 'Укажите первый день.' }),
-    endsOn: z.iso.date({ error: 'Укажите последний день.' }),
-    authorId: z.string().min(1, 'Выберите автора бюджета.'),
-  })
-  .refine((value) => value.endsOn >= value.startsOn, {
-    path: ['endsOn'],
-    message: 'Последний день раньше первого.',
-  })
+  .object({ ...DETAILS, authorId: z.string().min(1, 'Выберите автора бюджета.') })
+  .refine(...DAYS_IN_ORDER)
 type Values = z.infer<typeof schema>
 
 /** «Создать» — spec 746 EARS-1042: the name, whose money, the period and the author. */
@@ -112,10 +103,6 @@ function CreateForm({ projects, wholeId, members, ownId, currency }: CreateBudge
     }
   }
 
-  const days = [
-    ['startsOn', 'Первый день'],
-    ['endsOn', 'Последний день'],
-  ] as const
   return (
     <Form {...form}>
       <form onSubmit={form.handleSubmit(submit)} className="flex min-h-0 flex-1 flex-col">
@@ -129,64 +116,7 @@ function CreateForm({ projects, wholeId, members, ownId, currency }: CreateBudge
               <AlertDescription>{refusal}</AlertDescription>
             </Alert>
           )}
-          <FormField
-            control={form.control}
-            name="name"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Название</FormLabel>
-                <FormControl>
-                  <Input {...field} placeholder="Весенний цикл" autoComplete="off" />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-          <FormField
-            control={form.control}
-            name="projectId"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>На что бюджет</FormLabel>
-                <Select value={field.value} onValueChange={field.onChange}>
-                  <FormControl>
-                    <SelectTrigger className="w-full">
-                      <SelectValue placeholder="Проект или BBM в целом" />
-                    </SelectTrigger>
-                  </FormControl>
-                  <SelectContent position="popper">
-                    {wholeId !== null && (
-                      <SelectItem value={String(wholeId)}>BBM в целом</SelectItem>
-                    )}
-                    {projects.map((project) => (
-                      <SelectItem key={project.id} value={String(project.id)}>
-                        {project.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-          <div className="grid items-start gap-x-3 gap-y-5 sm:grid-cols-2">
-            {days.map(([name, label]) => (
-              <FormField
-                key={name}
-                control={form.control}
-                name={name}
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>{label}</FormLabel>
-                    <FormControl>
-                      <Input {...field} type="date" />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-            ))}
-          </div>
+          <DetailsFields projects={projects} wholeId={wholeId} />
           <FormField
             control={form.control}
             name="authorId"

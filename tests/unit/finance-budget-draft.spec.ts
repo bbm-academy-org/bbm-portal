@@ -27,6 +27,10 @@ const FUNCTIONS = [
   'checkObjectionLift',
   'checkObjectionReply',
   'getBudgetBoard',
+  'changeOpenAmount',
+  'checkOpenAmount',
+  'startBudgetOver',
+  'changeBudgetDetails',
 ] as const
 
 /** Parts of the board that no page may read on their own, at another moment than the rest. */

@@ -6,7 +6,7 @@ import React from 'react'
 import { DataTable } from '@/ui/refine-ui/data-table/data-table'
 import { cn } from '@/ui/utils'
 
-import { isLifted, lineOf, MARKS, type ItemWire, type MarkKind, type RoundWire } from '../vote-view'
+import { hasResult, isLifted, lineOf, MARKS, type ItemWire, type MarkKind } from '../vote-view'
 
 import { ROW } from './ArticleTable'
 import { useBoard } from './board-context'
@@ -51,7 +51,7 @@ const RUNNING: ColumnDef<ItemWire>[] = [
   {
     id: 'amount',
     header: 'Сумма',
-    size: 102,
+    size: 132,
     meta: { className: RIGHT },
     cell: ({ row }) => <AmountCell item={row.original} />,
   },
@@ -65,7 +65,7 @@ const RUNNING: ColumnDef<ItemWire>[] = [
   {
     id: 'state',
     header: 'Состояние',
-    size: 212,
+    size: 182,
     cell: ({ row }) => <StateCell item={row.original} />,
   },
 ]
@@ -126,6 +126,7 @@ const TABLE = cn(
   // or two abreast where a tablet has the room.
   '@max-[71.875rem]/votes:[&_tbody_td:nth-child(n+3)]:col-span-full',
   '@min-[42rem]/votes:@max-[71.875rem]/votes:[&_tbody_tr]:grid-cols-2! @min-[42rem]/votes:@max-[71.875rem]/votes:[&_tbody_td:nth-child(n+3)]:col-span-1!',
+  '@max-[71.875rem]/votes:[&_td:has([data-no-votes])]:hidden',
   '@max-[71.875rem]/votes:[&_tfoot_td:nth-child(3)]:col-span-full @max-[71.875rem]/votes:[&_tfoot_td:nth-child(3)]:empty:hidden @max-[71.875rem]/votes:[&_tfoot_td:nth-child(n+4)]:hidden',
 )
 
@@ -134,9 +135,6 @@ const CARD_ROW = cn(
   ROW,
   '@max-[71.875rem]/votes:has-[button[data-article][aria-pressed=true]]:shadow-[inset_3px_0_0_var(--brand)] @max-[71.875rem]/votes:has-[button[data-article][aria-pressed=true]]:[&>td]:first:shadow-none',
 )
-
-/** Over with something decided; a vote cancelled before that reads as it stood. */
-const hasResult = ({ open, state }: RoundWire) => !open && state !== 'withdrawn'
 
 /** Every article with the named answers, the count, the state and its reason (EARS-1020, 1025). */
 export function VoteTable() {
@@ -151,7 +149,8 @@ export function VoteTable() {
     data: rows,
     columns: TABLES[`${over ? 'result' : partly ? 'partly' : 'running'}${own ? 'Own' : ''}`],
     getCoreRowModel: getCoreRowModel(),
-    getRowId: ({ lineId }) => String(lineId),
+    // A new amount is a new line of the vote and the same article: what is typed in it stays.
+    getRowId: (item) => String(lineOf(item)),
   })
   return (
     <section

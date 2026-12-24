@@ -35,11 +35,27 @@ import { evaluateStored } from './views'
  * excludes itself and an archiving of the project, and lets postings to it through.
  */
 export async function lockNode(tx: PlatformTx, projectId: number): Promise<FinanceProjectRow> {
-  const [project] = await tx
+  const [project] = await lockNodes(tx, [projectId])
+  return requireLiveNode(project, projectId)
+}
+
+/** Several nodes in the order of their ids, archived ones too: a budget may be moved off one. */
+export async function lockNodes(
+  tx: PlatformTx,
+  projectIds: readonly number[],
+): Promise<FinanceProjectRow[]> {
+  return tx
     .select()
     .from(financeProject)
-    .where(eq(financeProject.id, projectId))
+    .where(inArray(financeProject.id, [...projectIds]))
+    .orderBy(asc(financeProject.id))
     .for('no key update')
+}
+
+export function requireLiveNode(
+  project: FinanceProjectRow | undefined,
+  projectId: number,
+): FinanceProjectRow {
   if (project === undefined) {
     throw new FinanceRefusal(`Проекта #${projectId} нет в справочнике (EARS-1001).`)
   }

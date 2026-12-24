@@ -433,9 +433,13 @@ describe('unreleased paths — the release switch of the budget vote (#765, lift
     for (const path of [
       '/7',
       '/7/round',
+      '/7/draft',
+      '/7/details',
       '/rounds/5/withdraw',
       '/rounds/5/votes',
       '/rounds/5/votes/check',
+      '/rounds/5/amounts',
+      '/rounds/5/amounts/check',
       '/objections/9/replies',
       '/objections/9/replies/check',
       '/objections/9/lift',

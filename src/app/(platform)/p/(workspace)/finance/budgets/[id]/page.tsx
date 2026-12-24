@@ -1,7 +1,13 @@
 import { forbidden, notFound, redirect } from 'next/navigation'
 
 import { auth } from '@/auth'
-import { getBudgetBoard, listCategories, listCurrencies, type FinanceActor } from '@/lib/finance'
+import {
+  getBudgetBoard,
+  listCategories,
+  listCurrencies,
+  listProjects,
+  type FinanceActor,
+} from '@/lib/finance'
 import { listMembers } from '@/lib/member'
 import { PLATFORM_USER_ROLE, resolveClaimGate } from '@/lib/platform/authGate'
 
@@ -31,10 +37,11 @@ export default async function BudgetPage({ params }: { params: Promise<{ id: str
     email: session?.user?.email?.trim().toLowerCase() ?? '',
     roles: (session?.user as { roles?: string[] } | undefined)?.roles ?? [],
   }
-  const [board, categories, currencies] = await Promise.all([
+  const [board, categories, currencies, projects] = await Promise.all([
     getBudgetBoard(actor, id),
     listCategories(),
     listCurrencies({ includeRetired: true }),
+    listProjects(),
   ])
   if (board === null) notFound()
   const appointees = board.rights.appointAuthor
@@ -50,6 +57,13 @@ export default async function BudgetPage({ params }: { params: Promise<{ id: str
         .map((category) => ({ id: category.id, name: category.name }))
         .sort((a, b) => a.name.localeCompare(b.name, 'ru'))}
       precision={currencies.find((row) => row.code === board.budget.currency)?.precision ?? 2}
+      places={{
+        projects: projects
+          .filter((project) => !project.isFund)
+          .map(({ id: projectId, name }) => ({ id: projectId, name }))
+          .sort((a, b) => a.name.localeCompare(b.name, 'ru')),
+        wholeId: projects.find((project) => project.isFund)?.id ?? null,
+      }}
       appointees={appointees}
     />
   )

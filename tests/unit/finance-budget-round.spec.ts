@@ -8,6 +8,7 @@ import {
   boardOfRound,
   closed,
   itemOf,
+  moneyOf,
   roundOf,
   SETTINGS,
   voteOf,
@@ -97,6 +98,71 @@ describe('the money of a vote', () => {
     expect(button('Согласен со всем бюджетом')).toBeTruthy()
   })
 
+  describe('the term that still runs (EARS-1017, 1022)', () => {
+    /** An article voted on anew until the end of that day in January. */
+    const until = (item: ItemWire, day: number): ItemWire => ({
+      ...item,
+      termEndsAt: `2027-01-${day}T21:00:00.000Z`,
+    })
+    const term = (items: ItemWire[], day: number) => {
+      cleanup()
+      show(boardOfRound(roundOf(items), VOTER, { asOf: `2027-01-${day}T09:00:00.000Z` }))
+      return /(Срок (?:был )?до.*?)Вы ответили/.exec(text())![1]
+    }
+
+    it('EARS-1017: while that of the vote runs for some article, it is the one named', () => {
+      expect(term([CONTENT, until(PLATFORM, 15)], 10)).toBe('Срок до12 январяОсталось 2 дня')
+    })
+
+    it('EARS-1022: once it is over, the term of the article with a new amount is named', () => {
+      const one = [CONTENT, until(PLATFORM, 15)]
+      expect(term(one, 13)).toBe('Срок до15 январяПо статье с новой суммой, осталось 2 дня')
+      expect(term(one, 15)).toBe('Срок до15 январяПо статье с новой суммой, сегодня последний день')
+      expect(term([CONTENT, until(PLATFORM, 15), until(RESERVE, 15)], 14)).toBe(
+        'Срок до15 январяПо статьям с новой суммой, остался 1 день',
+      )
+      expect(term([CONTENT, until(RESERVE, 18), until(PLATFORM, 15)], 13)).toBe(
+        'Срок до15 январяБлижайший по статьям с новой суммой, осталось 2 дня',
+      )
+      expect(term([CONTENT, until(RESERVE, 18), until(PLATFORM, 15)], 16)).toBe(
+        'Срок до18 январяПо статье с новой суммой, осталось 2 дня',
+      )
+    })
+
+    it('EARS-1022: a term no open article has is not named, though it still runs', () => {
+      expect(term([closed(CONTENT, 'accepted'), until(PLATFORM, 15)], 10)).toBe(
+        'Срок до15 январяПо статье с новой суммой, осталось 5 дней',
+      )
+    })
+
+    it('EARS-1017: with every term over the vote goes on', () => {
+      expect(term([CONTENT, until(PLATFORM, 15)], 16)).toBe(
+        'Срок был до12 январяГолосование идёт дальше',
+      )
+      expect(term([until(PLATFORM, 15)], 16)).toBe(
+        'Срок был до15 январяПо статье с новой суммой, голосование идёт дальше',
+      )
+      expect(term([until(PLATFORM, 15), until(RESERVE, 18)], 20)).toBe(
+        'Срок был до18 январяПо статьям с новой суммой, голосование идёт дальше',
+      )
+    })
+
+    it('EARS-1022: the rules of the vote name the terms of the open articles beside its own', () => {
+      const own = (items: ItemWire[]) => {
+        cleanup()
+        show(boardOfRound(roundOf(items)))
+        const times = screen.getByRole('region', { name: 'Правила этого голосования' })
+        return /По стать.*?(?=Администратор)/.exec(plain(times.textContent))?.[0]
+      }
+      expect(own([CONTENT, PLATFORM])).toBeUndefined()
+      expect(own([CONTENT, until(PLATFORM, 15)])).toBe('По статьям с новой суммой до15 января')
+      expect(own([until(RESERVE, 18), until(PLATFORM, 15), until(CONTENT, 15)])).toBe(
+        'По статьям с новой суммой до15 января, 18 января',
+      )
+      expect(own([CONTENT, closed(until(PLATFORM, 15), 'accepted')])).toBeUndefined()
+    })
+  })
+
   it('EARS-1035: an article in force is told beside the money still voted on', () => {
     show(boardOfRound(roundOf([closed(CONTENT, 'accepted'), PLATFORM, RESERVE]), VOTER))
     expect(text()).toMatch(/Уже в силе420 000 ?₽Это лимит бюджета сейчас/)
@@ -122,8 +188,8 @@ describe('the money of a vote', () => {
   })
 
   it('EARS-1035: money an open vote left without an article has its place', () => {
-    const board = boardOfRound(roundOf([closed(CONTENT, 'accepted'), PLATFORM]))
-    show({ ...board, money: { ...board.money!, undistributed: '8000000' } })
+    const items = [closed(CONTENT, 'accepted'), PLATFORM]
+    show(boardOfRound(roundOf(items, { money: moneyOf(items, 8_000_000n) })))
     expect(text()).toMatch(/Не распределено80 000 ?₽/)
     // In the ribbon and in the treemap.
     expect(screen.getAllByRole('button', { name: /^Не распределено: 80\s000/ })).toHaveLength(2)
@@ -167,29 +233,55 @@ describe('the money of a vote', () => {
 
   it('EARS-1035: of undistributed money it is told how much the articles left out make', () => {
     const over = { state: 'partly_accepted', open: false } as const
-    const shown = (undistributed: string, ...items: ItemWire[]) => {
+    const shown = (free: bigint, ...others: ItemWire[]) => {
       cleanup()
-      const board = boardOfRound(roundOf([closed(CONTENT, 'accepted'), ...items], over))
-      show({ ...board, money: { ...board.money!, undistributed } })
+      const items = [closed(CONTENT, 'accepted'), ...others]
+      show(boardOfRound(roundOf(items, { ...over, money: moneyOf(items, free) })))
       return text()
     }
     const left = closed(PLATFORM, 'not_accepted')
-    expect(shown('28000000', left)).toMatch(
-      /Не распределено280 000 ?₽Из них 200 000 ?₽ — несогласованные статьи/,
+    expect(shown(8_000_000n, left)).toMatch(
+      /Не распределено280 000 ?₽Из них 200 000 ?₽ — несогласованные статьи, 80 000 ?₽ — без статьи/,
     )
-    expect(shown('24000000', left, closed(RESERVE, 'not_accepted'))).toMatch(
+    expect(shown(0n, left, closed(RESERVE, 'not_accepted'))).toMatch(
       /Не распределено240 000 ?₽Это суммы несогласованных статей/,
     )
-    expect(shown('8000000')).toMatch(/Не распределено80 000 ?₽Не относится ни к одной статье/)
+    expect(shown(8_000_000n)).toMatch(/Не распределено80 000 ?₽Не относится ни к одной статье/)
   })
 
-  it('EARS-1021: a cancelled vote with nothing in force keeps its answers and says what cannot be done yet', () => {
+  it('EARS-1021: a cancelled vote with nothing in force keeps its answers and says who can put it forward again', () => {
     const left = closed(CONTENT, 'not_accepted', { votes: [voteOf(1, 12, 'yes')] })
     show(boardOfRound(roundOf([left], CANCELLED), { memberId: 11 }))
     expect(text()).toContain('Голосование отменено')
     expect(text()).toContain('Ни одна статья не вступила в силу')
-    expect(text()).toContain('Открыть по этому бюджету новое голосование пока нельзя')
+    // EARS-1004: the author may, so nobody is told any more that it cannot be done.
+    expect(text()).toContain(
+      'Исправить бюджет и предложить его снова может его автор, Игорь Набросков.',
+    )
+    expect(text()).not.toContain('пока нельзя')
     expect(text()).toContain('Борис Образцов: согласен')
+  })
+
+  it('EARS-1014/1021: the vote on a lowered budget names one and the same sum, before and after it was cancelled', () => {
+    const removed = { ...closed(RESERVE, 'removed'), amount: '0' }
+    const figure = (items: ItemWire[], free: bigint, rest: Partial<RoundWire> = {}) => {
+      cleanup()
+      show(boardOfRound(roundOf(items, { money: moneyOf(items, free), ...rest })))
+      return text()
+    }
+    const left = [closed(CONTENT, 'not_accepted'), closed(PLATFORM, 'not_accepted')]
+    // 40 000 of the reserve and 80 000 of a lowered article belong to nobody any more.
+    const said = /620 000 ?₽Статей: 2, весь бюджет 740 000 ?₽/
+    expect(figure([CONTENT, PLATFORM, removed], 12_000_000n)).toMatch(said)
+    const over = figure([...left, removed], 12_000_000n, CANCELLED)
+    expect(over).toMatch(said)
+    expect(over).toMatch(/Было на согласовании620 000/)
+    // The legend under the ribbon has the same sum.
+    expect(over).toMatch(/Не согласовано 620 000/)
+    expect(over).toContain('Ничего не вступило в силу')
+    // Nothing was given up: one sum, said once.
+    const whole = figure(left, 0n, CANCELLED)
+    expect(whole).toMatch(/Было на согласовании620 000 ?₽Статей: 2Итог/)
   })
 
   it('a vote ended by the end of the period says so', () => {
@@ -471,6 +563,32 @@ describe('what stands beside the vote', () => {
     const voters = screen.getByRole('region', { name: /^Кто голосовал: 2 из 3/ })
     expect(plain(voters.textContent)).toContain('Вера Тестоваавтор, нет ответа')
     expect(plain(voters.textContent)).toContain('Чтобы статья прошла, нужно было 2 из 3')
+  })
+
+  it('EARS-1022/1041: whoever answered only a former amount did vote, and that is said', () => {
+    const earlier = (...votes: ItemWire['votes']): ItemWire['earlier'] => [
+      {
+        lineId: 90,
+        version: 1,
+        amount: '30000000',
+        putAt: PLATFORM.putAt,
+        termEndsAt: PLATFORM.termEndsAt!,
+        changeReason: null,
+        changedBy: null,
+        votes,
+      },
+    ]
+    const changed = {
+      ...PLATFORM,
+      earlier: earlier(voteOf(1, 11, 'yes'), voteOf(2, 12, 'yes')),
+      votes: [voteOf(3, 11, 'yes')],
+    }
+    show(boardOfRound(roundOf([closed(changed, 'accepted')], { state: 'accepted', open: false })))
+    const voters = screen.getByRole('region', { name: /^Кто голосовал: 2 из 3/ })
+    const said = plain(voters.textContent)
+    expect(said).toContain('Борис Образцовинвестор, ответ только на прежнюю сумму')
+    expect(said).toContain('Вера Тестоваавтор, нет ответа')
+    expect(said).not.toMatch(/соавтор, /)
   })
 
   it('EARS-1031: the history is told from its end, and what passed by time names nobody', () => {

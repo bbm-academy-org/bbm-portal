@@ -136,9 +136,12 @@ describe('opening the vote', () => {
     const { sheet, field, submit } = await open()
     expect(field.value).toBe('2027-01-12')
     expect(plain(sheet.textContent)).toContain('нужно 2 из 3')
-    // EARS-1021: what can be undone is told with what cannot be done after it (until #770).
+    // EARS-1004, 1021, 1022: what the author can still change after it.
     expect(plain(sheet.textContent)).toContain(
-      'Пока голосование идёт, его можно отменить, но открыть по этому бюджету новое голосование после этого пока нельзя.',
+      'Сумму статьи, которая ещё не прошла, можно изменить: тогда по ней голосуют заново.',
+    )
+    expect(plain(sheet.textContent)).toContain(
+      'Пока ничего не вступило в силу, голосование можно отменить, исправить бюджет и предложить его снова.',
     )
     // EARS-1017: the term closes nothing.
     expect(plain(sheet.textContent)).toContain('голосование по ней продолжится')

@@ -399,7 +399,8 @@ unnecessary. Not taken: share-weighted votes, tolerance thresholds, silence as c
   same article numbers in each, and an article selected in one shall be selected in
   all:
   1. the **ribbon**, the main view: the total as one bar whose widths are amounts,
-     with «Не распределено» as its last, hatched segment. In a draft, dragging an
+     with «Не распределено» as its last, hatched segment; in a result where money left out and
+     money of no article stand side by side, that segment is called «Без статьи» (EARS-1035). In a draft, dragging an
      edge moves money between the two neighbours. In a vote and in its result the
      edges are fixed and the colour shows the state of each article, with the sum of
      money in each state beside it;
@@ -503,6 +504,9 @@ unnecessary. Not taken: share-weighted votes, tolerance thresholds, silence as c
      latest. So the author cannot shake off an objection by changing the amount a little: the
      objector gets at least as long to object again. IF fewer days are left in the period than the
      longer of the shortest term and the time to reconsider, THEN the change shall be refused.
+     The term of the vote itself is not moved (EARS-1017). The board names above the vote a term that
+     still runs for an open article, that of the vote first, and says so where it is the term of an
+     article with a new amount (`agent-proposed`).
   3. **Going back to an earlier amount** is a change like any other: no earlier answer comes
      back.
   4. **The money** moves only between this article and «Не распределено». An increase may take
@@ -512,7 +516,9 @@ unnecessary. Not taken: share-weighted votes, tolerance thresholds, silence as c
      days are left. It makes a new version like any other changed amount, with no term. The article
      is out at once, and free for a change proposal as soon as something is in force (EARS-1036,
      1037). IF it is the last open article and nothing is in force, THEN zero shall be refused and
-     cancelling offered instead (EARS-1021).
+     cancelling offered instead (EARS-1021). The board shall send zero only on a press of its own,
+     begun on the act that names taking the article out, with the warning that this is for good
+     already in view (`agent-proposed`).
 
   A change proposal and a limit proposal are one item, so a new amount there would drop every
   answer anyway. They are not edited: the author cancels and puts forward a new one, which the
@@ -670,9 +676,14 @@ is 12,000.
   «Не распределено», or the starting amount of its line if nothing is in force and a new
   initial proposal is begun (EARS-1004) (`agent-proposed`). The figures of the result show that
   money once, as «Не распределено», and say how much of it the articles left out make, so that
-  it and the money in force add up to the total. After a vote cancelled with nothing in force they
-  show one sum instead, the total as «Было на согласовании»: that money goes back to the lines of
-  a new proposal (`agent-proposed`). The budget reads «Утверждён»
+  it and the money in force add up to the total. Where that sum holds both the money of articles
+  left out and money that belonged to no article, the ribbon and the treemap show the articles
+  left out as areas of their own and call the rest «Без статьи», and the figure names both parts,
+  so that two different sums never carry one name (`agent-proposed`). After a vote cancelled with nothing in force they
+  show one sum instead, the last amounts of the articles that were on the vote as «Было на
+  согласовании», the same sum the running vote showed, and name the total under it where
+  money given up inside the vote makes it larger: all of it goes back to a new proposal
+  (`agent-proposed`). The budget reads «Утверждён»
   when every line still in the proposal has passed, and «Утверждён
   частично» when some have.
 - **EARS-1036.** The author of the budget, or any member who may vote on that budget that

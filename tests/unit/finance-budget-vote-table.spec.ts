@@ -89,12 +89,19 @@ describe('what the table says about an article', () => {
       ...PLATFORM,
       putAt: '2027-01-04T09:00:00.000Z',
       changeReason: 'Нашли дешевле',
+      changedBy: 'Игорь Набросков',
       termEndsAt: '2027-01-15T21:00:00.000Z',
     }
     show(boardOfRound(roundOf([CONTENT, changed])))
     expect(plain(row('Платформа').textContent)).toContain('Срок этой статьи — 15 января.')
-    expect(plain(row('Платформа').textContent)).toContain('Новая сумма с 4 января: Нашли дешевле')
+    expect(plain(row('Платформа').textContent)).toContain(
+      'Новая сумма с 4 января, Игорь Набросков. Причина: Нашли дешевле',
+    )
     expect(plain(row('Контент').textContent)).not.toMatch(/Срок этой статьи|Новая сумма/)
+    cleanup()
+    const later = { asOf: '2027-01-16T09:00:00.000Z' }
+    show(boardOfRound(roundOf([CONTENT, changed]), {}, later))
+    expect(plain(row('Платформа').textContent)).toContain('Срок этой статьи был до 15 января.')
   })
 
   it('EARS-1012: money already spent and promised stands under the name, with its warning', () => {

@@ -10,12 +10,11 @@
  * confirmed that very article (EARS-1029). The question before it writes nothing; the act
  * asks again under its lock.
  */
-import { and, asc, eq, inArray } from 'drizzle-orm'
+import { and, eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
 
 import {
   FINANCE_VOTE_ANSWERS,
-  financeBudgetLine,
   financeBudgetReaction,
   financeBudgetReply,
   financeBudgetVote,
@@ -31,11 +30,11 @@ import {
 
 import { assertVotedBudgetReadAccess, financeAuditContext, type FinanceActor } from '../core/actor'
 import { FinanceAccessRefusal, FinanceRefusal } from '../core/errors'
-import { formatMinorUnits } from '../intake/account-placement'
 import { lineKey, loadBudgetFacts } from './facts'
 import { id, parseOrRefuse } from './input'
 import { requireBudgetAuthor, requireMember } from './locks'
-import { itemsPassingWith, type GivenAct, type ItemResult } from './result'
+import { changedAmount, itemOf, linesOf, requireOpenLine } from './open-lines'
+import { itemsPassingWith, type GivenAct } from './result'
 import {
   assertOpen,
   lockRound,
@@ -498,56 +497,6 @@ async function requireOpenObjection(
     )
   }
   return lines
-}
-
-/** Every version of every article of the vote. */
-const linesOf = (tx: PlatformTx, { round }: RoundAtMoment) =>
-  tx
-    .select()
-    .from(financeBudgetLine)
-    .where(eq(financeBudgetLine.roundId, round.id))
-    .orderBy(asc(financeBudgetLine.id))
-
-const itemOf = ({ result }: RoundAtMoment, { categoryId }: FinanceBudgetLineRow) =>
-  result.items.find(({ key }) => key === lineKey(categoryId))
-
-/** The article of a line, if it is open and the line is the amount voted on (EARS-1020, 1029). */
-function requireOpenLine(
-  held: RoundAtMoment,
-  lines: readonly FinanceBudgetLineRow[],
-  lineId: number,
-  refused: string,
-): ItemResult {
-  const line = lines.find(({ id }) => id === lineId)
-  const item = line && itemOf(held, line)
-  if (line === undefined || item === undefined) {
-    throw new FinanceRefusal(`${refused}: строки #${lineId} в этом голосовании нет (EARS-1018).`)
-  }
-  if (item.status === 'removed') {
-    throw new FinanceRefusal(
-      `${refused}: статью «${line.articleName}» автор снял с голосования (EARS-1022).`,
-    )
-  }
-  if (item.status !== 'open') {
-    throw new FinanceRefusal(
-      `${refused}: статья «${line.articleName}» уже согласована, и по ней ничего не изменится ` +
-        '(EARS-1020, EARS-1029).',
-    )
-  }
-  if (item.lineId !== line.id) throw changedAmount(held, line, refused)
-  return item
-}
-
-function changedAmount(
-  held: RoundAtMoment,
-  line: FinanceBudgetLineRow,
-  refused: string,
-): FinanceRefusal {
-  const amount = formatMinorUnits(itemOf(held, line)!.amount!, held.budget.currency)
-  return new FinanceRefusal(
-    `${refused}: сумму статьи «${line.articleName}» изменили после того, как вы открыли ` +
-      `страницу. Теперь это ${amount}: посмотрите её и ответьте заново (EARS-1020).`,
-  )
 }
 
 async function roundOfVote(tx: PlatformTx, voteId: number): Promise<number> {

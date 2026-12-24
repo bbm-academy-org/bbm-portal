@@ -99,13 +99,22 @@ const read = ({
   earlierSettings: [],
   preview: null,
   round,
+  earlierRounds: [],
   history: [],
   rights: { ...NO_RIGHTS, editDraft: mayEdit },
 })
 const element = (
   shown: Partial<Shown> = {},
   props: Partial<Omit<Parameters<typeof BudgetBoard>[0], 'board'>> = {},
-) => h(BudgetBoard, { board: read(shown), articles: [], precision: 2, appointees: null, ...props })
+) =>
+  h(BudgetBoard, {
+    board: read(shown),
+    articles: [],
+    precision: 2,
+    places: { projects: [], wholeId: null },
+    appointees: null,
+    ...props,
+  })
 
 const board = ({
   appointees = null,

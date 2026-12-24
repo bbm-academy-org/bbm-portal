@@ -1,6 +1,6 @@
 /**
- * Everything the page of one budget shows, in one read — spec 746 §B, §C, §E (issues #769 and
- * #788).
+ * Everything the page of one budget shows, in one read — spec 746 §B, §C, §E (issues #769,
+ * #788 and #770).
  *
  * One transaction and one moment, so around the end of a term the parts never contradict each
  * other. What the reader may do is answered here too, by the conditions the acts check
@@ -18,6 +18,7 @@ import {
 import { platformReadTransaction } from '@/lib/platform/db/transaction'
 
 import { assertVotedBudgetReadAccess, type FinanceActor } from '../core/actor'
+import { formatMinorUnits } from '../intake/account-placement'
 import type { BudgetMoney } from './result'
 import { previewOf, readSettings, type RoundPreview } from './rounds'
 import { viewOfRound, type BudgetRoundItem, type BudgetRoundView } from './round-view'
@@ -25,24 +26,29 @@ import { APPROVAL_SETTINGS, type ApprovalSettingName, type ApprovalSettings } fr
 import { spendingOf, type BudgetSpending } from './spending'
 import { evaluateStored, readVotedBudget, type VotedBudgetView } from './views'
 import {
+  amountChangedWords,
   cancelledWords,
   NO_VOTE,
   openedWords,
   passedWords,
   passTitle,
   periodEndedWords,
+  takenOutWords,
 } from './words'
 
 /** What happened to the votes. Single answers and replies are in the vote itself. */
 export type BudgetHistoryEntry = {
-  /** `passed`: articles accepted at one moment. `period_ended`: the budget's last day did. */
-  kind: 'opened' | 'passed' | 'withdrawn' | 'period_ended'
+  /**
+   * `passed`: articles accepted at one moment. `amount_changed` and `taken_out`: a new amount
+   * inside the vote, and one of zero (EARS-1022). `period_ended`: the budget's last day did.
+   */
+  kind: 'opened' | 'passed' | 'amount_changed' | 'taken_out' | 'withdrawn' | 'period_ended'
   at: Date
   /** The number of the budget's version it is about. */
   version: number
   /** Null for what came by time, and for whoever the registry does not know. */
   person: string | null
-  /** The articles that passed, or that the vote ended without; none for an opening. */
+  /** The articles it is about; none for an opening. */
   articles: string[]
   title: string
   detail: string
@@ -63,6 +69,12 @@ export type BudgetRights = {
   lift: number[]
   /** Cancel the vote: its author, and an administrator once the usual term has run. */
   withdraw: boolean
+  /** The open articles whose amount they may change, by the line (EARS-1022). */
+  changeAmount: number[]
+  /** Those of them that may be set to zero: not the last one while nothing is in force. */
+  takeOut: number[]
+  /** Draw up a new proposal after a vote cancelled with nothing in force (EARS-1004). */
+  startOver: boolean
   appointAuthor: boolean
 }
 
@@ -81,6 +93,8 @@ export type BudgetBoard = {
   preview: RoundPreview | null
   /** The latest vote; null while none was opened. */
   round: BudgetRoundView | null
+  /** The votes before it, cancelled with nothing in force (EARS-1004); oldest first. */
+  earlierRounds: BudgetRoundView[]
   /** Oldest first. */
   history: BudgetHistoryEntry[]
   rights: BudgetRights
@@ -121,7 +135,8 @@ export async function getBudgetBoard(
       earlierSettings: round === null ? [] : differing(settings, round.settings),
       preview,
       round,
-      history: rounds.flatMap(historyOf),
+      earlierRounds: rounds.slice(0, -1),
+      history: rounds.flatMap((one, index) => historyOf(one, index > 0)),
       rights: rightsOf(actor, member?.id ?? null, { asOf: now, budget, preview, round }),
     }
   })
@@ -148,16 +163,29 @@ function rightsOf(
     memberId,
     editDraft: drafting,
     openRound: drafting && preview !== null && preview.obstacles.length === 0,
+    startOver:
+      isAuthor && budget.draft === null && round !== null && !round.open && budget.limit === null,
     appointAuthor: changeable && isAdmin,
   }
   if (!changeable || round === null || !round.open) {
-    return { ...base, vote: false, noVote: null, reply: [], lift: [], withdraw: false }
+    return {
+      ...base,
+      vote: false,
+      noVote: null,
+      reply: [],
+      lift: [],
+      withdraw: false,
+      changeAmount: [],
+      takeOut: [],
+    }
   }
 
   const noVote = noVoteReason(memberId, round)
   const objections = round.items.flatMap(({ status, votes }) =>
     status === 'open' ? votes.filter(({ objection }) => objection !== null) : [],
   )
+  const open = round.items.filter(({ status }) => status === 'open').map(({ lineId }) => lineId)
+  const changeAmount = isAuthor ? open : []
   const own = objections.filter((vote) => vote.memberId === memberId)
   return {
     ...base,
@@ -165,6 +193,8 @@ function rightsOf(
     noVote,
     reply: isAuthor ? objections.map(({ id }) => id) : [],
     lift: own.map(({ id }) => id),
+    changeAmount,
+    takeOut: open.length > 1 || budget.limit !== null ? changeAmount : [],
     withdraw: isAuthor || (isAdmin && memberId !== null && asOf >= round.usualTermEndsAt),
   }
 }
@@ -178,7 +208,7 @@ function noVoteReason(memberId: number | null, round: BudgetRoundView): string |
 // ── the history ──────────────────────────────────────────────────────────────
 
 /** The events of one vote in their order; those of one moment in the order written here. */
-function historyOf(round: BudgetRoundView): BudgetHistoryEntry[] {
+function historyOf(round: BudgetRoundView, again: boolean): BudgetHistoryEntry[] {
   const entries: BudgetHistoryEntry[] = [
     {
       kind: 'opened',
@@ -186,9 +216,10 @@ function historyOf(round: BudgetRoundView): BudgetHistoryEntry[] {
       version: round.openedVersion,
       person: round.author.name,
       articles: [],
-      ...openedWords(round.deadlineOn),
+      ...openedWords(round.deadlineOn, again),
     },
     ...passedTogether(round.items),
+    ...round.items.flatMap((item) => changesOf(item, round.currency)),
   ]
   const left = round.items.filter(({ status }) => status === 'not_accepted')
   if (left.length > 0) {
@@ -212,6 +243,24 @@ function historyOf(round: BudgetRoundView): BudgetHistoryEntry[] {
     )
   }
   return entries.sort((a, b) => a.at.getTime() - b.at.getTime())
+}
+
+/** The new amounts of one article, each with the one before it. */
+function changesOf(item: BudgetRoundItem, currency: string): BudgetHistoryEntry[] {
+  const amounts = [...item.earlier, item]
+  return amounts.slice(1).map((changed, index): BudgetHistoryEntry => {
+    const words = {
+      article: item.articleName,
+      before: formatMinorUnits(amounts[index].amount, currency),
+      after: formatMinorUnits(changed.amount, currency),
+      reason: changed.changeReason!,
+    }
+    const { putAt: at, version, changedBy: person } = changed
+    const told = { at, version, person, articles: [item.articleName] }
+    return changed.termEndsAt === null
+      ? { kind: 'taken_out', ...told, ...takenOutWords(words) }
+      : { kind: 'amount_changed', ...told, ...amountChangedWords(words, changed.termEndsAt) }
+  })
 }
 
 /**

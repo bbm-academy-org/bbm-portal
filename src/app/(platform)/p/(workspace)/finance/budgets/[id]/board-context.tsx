@@ -180,6 +180,7 @@ export function boardOf({
   archived = [],
   spending,
   standingOf,
+  freeName = UNDISTRIBUTED,
 }: Pick<Board, 'store' | 'lines' | 'total' | 'mayEdit' | 'standingOf'> & {
   currency: string
   precision: number
@@ -187,6 +188,8 @@ export function boardOf({
   named: readonly { id: number; name: string }[]
   archived?: readonly number[]
   spending: SpendingWire
+  /** What the ribbon and the treemap call the money of no article. */
+  freeName?: string
 }): Board {
   const names = new Map<LineId, string>([
     ...named.map(({ id, name }) => [id, name] as const),
@@ -212,7 +215,7 @@ export function boardOf({
     step: sliderStep(total, unit),
     pointerStep: (pixels) => pointerStep(total, pixels, unit),
     nameOf: (place) =>
-      place === 'undistributed' ? UNDISTRIBUTED : (names.get(place) ?? `Статья ${place}`),
+      place === 'undistributed' ? freeName : (names.get(place) ?? `Статья ${place}`),
     numberOf: (place) => lines.indexOf(place as LineId) + 1 || null,
     colourOf: (line) => {
       const its = colours.get(line)

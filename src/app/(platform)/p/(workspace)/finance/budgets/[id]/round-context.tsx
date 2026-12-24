@@ -3,13 +3,23 @@
 import React from 'react'
 import { toast } from 'sonner'
 
+import type { LineId } from '@/lib/finance/approval/moves'
+
 import type {
   BudgetBoardBody,
   BudgetPassCheckBody,
   BudgetVotesCheckBody,
 } from '../../api/budgets/budget-contract'
 import { refusalText } from '../board-view'
-import { ANSWER_WORDS, lineOf, openItems, type Answer, type RoundWire } from '../vote-view'
+import {
+  ANSWER_WORDS,
+  lineOf,
+  openItems,
+  threadsOf,
+  type Answer,
+  type ItemWire,
+  type RoundWire,
+} from '../vote-view'
 
 import { ConfirmDialog } from './ConfirmDialog'
 import { ask, BUDGETS_API, readBoard } from './requests'
@@ -22,13 +32,28 @@ export type Ballot = {
 /** The refusal in words, null when it was done, undefined when the person turned back. */
 export type Outcome = string | null | undefined
 
+/** Whether the place where a refusal would stand is still there on the board read after it. */
+type HasPlace = (after: RoundWire, rights: BudgetBoardBody['rights']) => boolean
+
 type RoundActs = {
   board: BudgetBoardBody
   round: RoundWire
   /** An act is on its way: another one waits for it. */
   busy: boolean
-  /** One act at an address of the budgets; `said` is what the screen announces after it. */
-  act: (path: string, said: string) => Promise<Outcome>
+  /**
+   * One act at an address of the budgets; `said` is what the screen announces after it, and
+   * `hasPlace` tells whether the control that shows its refusal is still there.
+   */
+  act: (path: string, said: string, body?: object, hasPlace?: HasPlace) => Promise<Outcome>
+  /**
+   * The server refused even a question about an act. When the act itself is gone on the board
+   * read now, that board is shown, and the refusal with it where its place is gone too.
+   */
+  refused: (
+    message: string,
+    isGone: (after: BudgetBoardBody) => boolean,
+    hasPlace: HasPlace,
+  ) => Promise<void>
   /** An answer: checked first, confirmed when it replaces others or makes an article pass. */
   vote: (ballot: Ballot, said: string) => Promise<Outcome>
   /** «Снимаю возражение», checked and confirmed the same way. */
@@ -43,9 +68,12 @@ type RoundActs = {
   /** What was typed and not sent, by the name of its field: it outlives a closed form. */
   typed: ReadonlyMap<string, string>
   keepTyped: (field: string, text: string | null) => void
-  /** The articles with an open form of words: their column stays while there is one. */
-  writing: readonly { lineId: number; answer: Answer }[]
-  setWriting: (lineId: number, answer: Answer | null) => void
+  /**
+   * The articles with an open form of words: their column stays while there is one. `lineId` is
+   * the amount the form was opened at: the article outlives it (EARS-1020, 1022).
+   */
+  writing: readonly { line: LineId; lineId: number; answer: Answer }[]
+  setWriting: (item: ItemWire, answer: Answer | null) => void
 }
 
 const RoundContext = React.createContext<RoundActs | null>(null)
@@ -111,11 +139,19 @@ export function RoundActsProvider({
       setAsking(true)
     })
 
+  /** A refusal is a toast where the control that would show it is no longer on the screen. */
+  const tell = (refusal: string, fresh: BudgetBoardBody, hasPlace: HasPlace) => {
+    const { budget, round: after, rights } = fresh
+    // A draft or another vote is another screen, and nothing of this one is left on it.
+    const sameScreen = budget.draft === null && after?.id === round.id
+    if (!sameScreen || !hasPlace(after, rights)) toast.error(refusal, { duration: 10_000 })
+  }
+
   /** One act at a time, and the board read after it whatever came of it: rights go with time. */
   async function run(
     said: string,
     send: () => Promise<Outcome>,
-    oneClick: number | null = null,
+    hasPlace: HasPlace = () => true,
   ): Promise<Outcome> {
     if (running.current) return WAIT
     running.current = true
@@ -125,12 +161,8 @@ export function RoundActsProvider({
     if (outcome === null) {
       toast.success(`${said}${fresh.ok ? cameOf(round, fresh.body.round) : ''}`)
       if (!fresh.ok) toast.error('Записано, но экран не обновился. Обновите страницу.')
-    } else if (outcome !== undefined && oneClick !== null && fresh.ok) {
-      // The buttons leave an article that has passed, and the place of this refusal with them.
-      const open = fresh.body.round === null ? [] : openItems(fresh.body.round)
-      if (!open.some(({ lineId }) => lineId === oneClick)) {
-        toast.error(outcome, { duration: 10_000 })
-      }
+    } else if (outcome !== undefined && fresh.ok) {
+      tell(outcome, fresh.body, hasPlace)
     }
     if (fresh.ok) onFresh(fresh.body)
     running.current = false
@@ -138,11 +170,23 @@ export function RoundActsProvider({
     return outcome
   }
 
-  const act: RoundActs['act'] = (path, said) =>
-    run(said, async () => {
-      const answer = await ask(`${BUDGETS_API}/${path}`, 'POST')
-      return answer.ok ? null : answer.message
-    })
+  const refused: RoundActs['refused'] = async (message, isGone, hasPlace) => {
+    const fresh = await readBoard(board.budget.id)
+    // An act under way reads the board itself and tells its own refusal.
+    if (running.current || !fresh.ok || !isGone(fresh.body)) return
+    tell(message, fresh.body, hasPlace)
+    onFresh(fresh.body)
+  }
+
+  const act: RoundActs['act'] = (path, said, body, hasPlace) =>
+    run(
+      said,
+      async () => {
+        const answer = await ask(`${BUDGETS_API}/${path}`, 'POST', body)
+        return answer.ok ? null : answer.message
+      },
+      hasPlace,
+    )
 
   /** Ask what the act would do, let the person confirm that, and only then do it. */
   async function confirmed(
@@ -192,31 +236,39 @@ export function RoundActsProvider({
     return second.ok ? null : second.message
   }
 
+  // With a new amount of its article an objection leaves the threads.
+  const hasThread = (voteId: number) => (after: RoundWire) =>
+    threadsOf(after).some(({ vote }) => vote.id === voteId)
   const lift: RoundActs['lift'] = (voteId, said) =>
-    run(said, () => confirmed('lift', `objections/${voteId}/lift`, undefined))
+    run(said, () => confirmed('lift', `objections/${voteId}/lift`, undefined), hasThread(voteId))
   const reply: RoundActs['reply'] = (voteId, body, said) =>
-    run(said, () => confirmed('reply', `objections/${voteId}/replies`, { body }))
+    run(said, () => confirmed('reply', `objections/${voteId}/replies`, { body }), hasThread(voteId))
 
   const vote: RoundActs['vote'] = ({ whole, answers }, said) => {
     const [only] = answers ?? []
-    const oneClick =
-      whole === undefined && only?.comment === undefined ? (only?.lineId ?? null) : null
+    // The buttons leave an article that has passed, and the place of a refusal with them.
+    const clicked =
+      whole === undefined && only !== undefined && only.comment === undefined
+        ? round.items.find(({ lineId }) => lineId === only.lineId)
+        : undefined
+    const hasButtons = (after: RoundWire) =>
+      clicked === undefined || openItems(after).some((item) => lineOf(item) === lineOf(clicked))
     // An answer to the whole budget names the version it was read at (EARS-1020).
     const ballot = {
       ...(whole !== undefined && { whole: { ...whole, version: round.version } }),
       ...(answers !== undefined && { answers }),
     }
-    return run(said, () => confirmed('vote', `rounds/${round.id}/votes`, ballot), oneClick)
+    return run(said, () => confirmed('vote', `rounds/${round.id}/votes`, ballot), hasButtons)
   }
 
   const keepTyped = (field: string, text: string | null) => {
     if (text === null) typed.delete(field)
     else typed.set(field, text)
   }
-  const setWriting: RoundActs['setWriting'] = (lineId, answer) =>
+  const setWriting: RoundActs['setWriting'] = (item, answer) =>
     setForms((forms) => [
-      ...forms.filter((form) => form.lineId !== lineId),
-      ...(answer === null ? [] : [{ lineId, answer }]),
+      ...forms.filter(({ line }) => line !== lineOf(item)),
+      ...(answer === null ? [] : [{ line: lineOf(item), lineId: item.lineId, answer }]),
     ])
   const setReplying: RoundActs['setReplying'] = (voteId, open) =>
     setReplies((all) => [...all.filter((id) => id !== voteId), ...(open ? [voteId] : [])])
@@ -236,6 +288,7 @@ export function RoundActsProvider({
         round,
         busy,
         act,
+        refused,
         vote,
         lift,
         reply,

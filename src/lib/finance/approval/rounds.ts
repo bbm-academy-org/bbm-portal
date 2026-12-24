@@ -6,8 +6,8 @@
  * copies the settings, all in one transaction. The board reads the same obstacles
  * beforehand (`getRoundPreview`), so it never offers what the opening would refuse.
  *
- * Not here: a new amount inside the vote and starting over (#770), a change proposal (#772),
- * a limit proposal (#774).
+ * Not here: a new amount inside the vote (`./amounts`), starting over (`./drafts`), a change
+ * proposal (#772), a limit proposal (#774).
  */
 import { and, asc, eq, isNull, max } from 'drizzle-orm'
 import { z } from 'zod'
@@ -275,7 +275,8 @@ async function readOpening(
   if (distributed === 0n) {
     refuse('В бюджете нет ни одной строки с суммой больше нуля', ' (EARS-1015).')
   }
-  for (const { articleName } of lines.filter(({ archived }) => archived)) {
+  // A line of zero is left out of the proposal, so its article is not voted on.
+  for (const { articleName } of lines.filter(({ archived, amount }) => archived && amount > 0n)) {
     refuse(
       `Статья «${articleName}» в архиве`,
       '. Уберите её строку или верните статью в справочник (EARS-1015).',
@@ -339,7 +340,7 @@ async function freezeLines(
 }
 
 /** An amount changed inside a vote takes a number too, and has a line of its own (EARS-1016). */
-async function nextVersion(tx: PlatformTx, budgetId: number): Promise<number> {
+export async function nextVersion(tx: PlatformTx, budgetId: number): Promise<number> {
   const ofBudget = eq(financeBudgetProposal.budgetId, budgetId)
   const [opened] = await tx
     .select({ last: max(financeBudgetRound.versionNumber) })

@@ -5,7 +5,7 @@ import React from 'react'
 import { Alert, AlertDescription } from '@/ui/alert'
 import { Button } from '@/ui/button'
 
-import { openItems, unansweredBy } from '../vote-view'
+import { askedAgain, openItems, unansweredBy } from '../vote-view'
 
 import { focusHeading } from './BudgetHead'
 import { ExceptSheet } from './ExceptSheet'
@@ -34,6 +34,7 @@ export function WholeVote({ line }: { line: string | null }) {
   const left = unansweredBy(round, rights.memberId)
   // What has passed is not touched by an answer to the whole budget (EARS-1019).
   const some = openItems(round).length < round.items.length
+  const again = round.items.filter((item) => askedAgain(item, rights.memberId) !== null)
   const agree = async () => {
     setRefusal(null)
     setRefusal(
@@ -60,9 +61,11 @@ export function WholeVote({ line }: { line: string | null }) {
               ? (line ?? 'Ответы больше не принимаются')
               : left === 0
                 ? 'Вы ответили по всем открытым статьям. Ответ можно изменить, пока статья не прошла'
-                : some
-                  ? 'Ответ на весь бюджет относится к статьям, голосование по которым ещё идёт'
-                  : 'Можно согласиться сразу со всем, а можно ответить по каждой статье'}
+                : again.length > 0
+                  ? `Сумма изменилась, ответьте заново: ${again.map(({ articleName }) => `«${articleName}»`).join(', ')}`
+                  : some
+                    ? 'Ответ на весь бюджет относится к статьям, голосование по которым ещё идёт'
+                    : 'Можно согласиться сразу со всем, а можно ответить по каждой статье'}
           </p>
         </div>
         {rights.vote && (
