@@ -21,8 +21,9 @@ import { WaitsForMe } from './WaitsForMe'
 
 /**
  * `/p/finance/budgets` «Бюджеты» — spec 746 EARS-1042, 1044, 1045 (issues #767 and #790):
- * what waits for whoever reads, the overall limit and every budget approved by a vote. Hidden in production until the vote is released (#775): the prefix is
- * on the unreleased list of `@/lib/platform/hostAllowlist`, and nothing released links here.
+ * what waits for whoever reads, the overall limit and every budget approved by a vote. Hidden in
+ * production until the vote is released (#775): the prefix is on the unreleased list of
+ * `@/lib/platform/hostAllowlist`, and nothing released links here.
  */
 export const dynamic = 'force-dynamic'
 

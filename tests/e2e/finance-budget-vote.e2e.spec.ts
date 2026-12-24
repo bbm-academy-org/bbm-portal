@@ -663,7 +663,10 @@ test.describe('the vote on a budget and its result (spec 746 §B, §C, #769)', (
     await expectToast(page, `Ответ на возражение по статье «${article('experts')}» отправлен`)
     await expectSays(row(page, 'experts'), 'Автор ответил')
     await tabTo(button(thread(page, 'experts'), 'Снимаю возражение'))
+    // This is the first call of its address, and a cold stand compiles it then.
+    const lifted = page.waitForResponse(/\/lift$/)
     await keyboard.press('Enter')
+    await lifted
     await expectToast(page, `Возражение по статье «${article('experts')}» снято`)
     await expectSays(thread(page, 'experts'), 'возражение снято')
 
