@@ -471,6 +471,28 @@ describe('the same in short, for the list', () => {
     ])
   })
 
+  it('EARS-1045: whoever runs out of time first is named first, with a later time of their own too', () => {
+    const [EIGHTH, NINTH] = [8, 9].map((day) => new Date(Date.UTC(2027, 2, day, 10)))
+    expect(
+      times(
+        thinking(1, { 1: SEVENTH, 3: SEVENTH, 4: EIGHTH, 5: SIXTH }),
+        thinking(2, { 5: NINTH }),
+      ),
+    ).toEqual([
+      'Дина, Анна, Вера, Глеб: время подумать над ответом, ближайшее до 13:00 6 марта, ' +
+        'последнее до 13:00 9 марта',
+    ])
+    const voters = [...votersOf(), { voterId: 6, memberId: 16, name: 'Егор', left: false }]
+    const five = [
+      thinking(1, { 1: SEVENTH, 2: SEVENTH, 3: SEVENTH, 4: EIGHTH, 6: SIXTH }),
+      thinking(2, { 6: NINTH }),
+    ]
+    expect(lines(voteOf(five, { voters }))).toContain(
+      'Егор, Анна, Борис и ещё 2: время подумать над ответом, ближайшее до 13:00 6 марта, ' +
+        'последнее до 13:00 9 марта',
+    )
+  })
+
   it('EARS-1045: one objector with two times has both', () => {
     expect(times(thinking(1, { 2: SEVENTH }), thinking(2, { 2: SIXTH }))).toEqual([
       'Борис: время подумать над ответом, ближайшее до 13:00 6 марта, последнее до 13:00 7 марта',

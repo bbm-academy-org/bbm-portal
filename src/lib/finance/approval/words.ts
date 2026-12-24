@@ -221,8 +221,10 @@ const someNames = (waiters: readonly Waiter[], nameOf = markedName) => {
 }
 
 /** Everybody once, in the order of their first item. */
-const once = <T extends Waiter>(waiters: readonly T[]): T[] =>
-  [...new Map([...waiters].reverse().map((waiter) => [waiter.memberId, waiter])).values()].reverse()
+function once<T extends Waiter>(waiters: readonly T[]): T[] {
+  const seen = new Set<number>()
+  return waiters.filter(({ memberId }) => !seen.has(memberId) && seen.add(memberId))
+}
 
 /**
  * The number may differ by article; which lacks how many is on the board. Where some of the `open`
