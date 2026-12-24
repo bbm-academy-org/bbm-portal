@@ -5,7 +5,7 @@
  * The board and the list of the budgets both read it from here. The counts, the standing
  * objections and the terms are those of `./result`; nothing here decides them again.
  */
-import type { ItemResult } from './result'
+import type { ItemResult, StandingObjection } from './result'
 
 /** A voter as the list of the vote names them, whether or not they are still a member. */
 export type Waiter = {
@@ -38,7 +38,7 @@ export type ItemWait = {
  * `reply`: an objection without a reply, for the author. `reconsider`: a reply to an objection
  * of the reader's own. `vote`: no answer yet. `no_majority`: the term is over without one, for
  * the author. `author_left`: for an administrator. `objection_since`: raised after the reader
- * said yes.
+ * said yes, unless they owe the reply to it or gave one.
  */
 export type TurnKind =
   'reply' | 'reconsider' | 'vote' | 'no_majority' | 'author_left' | 'objection_since'
@@ -83,6 +83,8 @@ export type WaitingVote = {
   items: readonly WaitingItem[]
   /** When an answer was given, by its id. */
   votedAt: ReadonlyMap<number, Date>
+  /** The members who replied to an objection, by the id of its answer. */
+  repliedBy: ReadonlyMap<number, readonly number[]>
 }
 
 const isYes = (answer: string) => answer === 'yes' || answer === 'yes_with_wish'
@@ -133,7 +135,7 @@ function waitOf(
 function turnsOf(
   open: readonly WaitingItem[],
   waits: ReadonlyMap<number, ItemWait>,
-  { author, voters, votedAt }: WaitingVote,
+  { author, voters, votedAt, repliedBy }: WaitingVote,
   { memberId, isAdmin }: Reader,
 ): Turn[] {
   const isAuthor = memberId !== null && memberId === author.memberId
@@ -157,12 +159,16 @@ function turnsOf(
         ]
   const objections = open.flatMap((item) => item.standing.map((objection) => ({ item, objection })))
   const mine = (item: WaitingItem) => item.answers.find((answer) => answer.voterId === voterId)
+  const owesReply = ({ status }: StandingObjection) => isAuthor && status === 'no_reply'
+  const knows = (objection: StandingObjection) =>
+    owesReply(objection) ||
+    (memberId !== null && (repliedBy.get(objection.voteId)?.includes(memberId) ?? false))
 
   return [
     ...turn(
       'reply',
       objections
-        .filter(({ objection }) => isAuthor && objection.status === 'no_reply')
+        .filter(({ objection }) => owesReply(objection))
         .map(({ item, objection }) => ({ item, voteId: objection.voteId })),
     ),
     ...turn(
@@ -199,6 +205,7 @@ function turnsOf(
           return (
             own !== undefined &&
             isYes(own.answer) &&
+            !knows(objection) &&
             votedAt.get(objection.voteId)! > votedAt.get(own.voteId)!
           )
         })

@@ -5,7 +5,8 @@ import type React from 'react'
 import { Button } from '@/ui/button'
 import { cn } from '@/ui/utils'
 
-import { turnsOf, unansweredBy, untilText, type Thread } from '../vote-view'
+import { sinceTitle } from '../turn-view'
+import { turnsOf, unansweredBy, untilText, whoCancels, type Thread } from '../vote-view'
 
 import { AppointAuthor } from './BudgetActs'
 import { changeAmountId } from './ChangeAmount'
@@ -87,9 +88,13 @@ export function YourTurn({
       )}
       {raised !== undefined && (
         <Turn
-          title={`После вашего «за» появилось возражение: ${articles(since)}`}
-          detail="Прочитайте его. Пока статья открыта, свой ответ можно изменить."
-          action="Прочитать возражение"
+          title={`${sinceTitle(since.length)}: ${articles(since)}`}
+          detail={`Прочитайте ${since.length === 1 ? 'его' : 'их'}. ${
+            new Set(since.map(({ item }) => item.lineId)).size === 1
+              ? 'Пока статья открыта, свой ответ можно изменить.'
+              : 'Пока статьи открыты, свои ответы можно изменить.'
+          }`}
+          action={since.length === 1 ? 'Прочитать возражение' : 'Прочитать возражения'}
           secondary
           onClick={() => goTo(raised.vote.id, false)}
         />
@@ -100,13 +105,28 @@ export function YourTurn({
 
 /** The active voters alone are too few (EARS-1023): said once, to everybody, with the way out. */
 export function TooFew() {
-  const { tooFew } = useRound().round
+  const { board, round } = useRound()
+  const { tooFew } = round
   if (tooFew === null) return null
   return (
     <section className="border-t border-line pt-3.5">
       <h2 className="text-14 font-semibold break-words text-warn">{tooFew.title}</h2>
-      <p className="text-13 text-ink-2">{tooFew.detail}</p>
+      <p className="text-13 text-ink-2">
+        {tooFew.detail}
+        {!board.rights.withdraw && ` ${whoCancels(round, board.asOf)}`}
+      </p>
     </section>
+  )
+}
+
+/** The author left (EARS-1023): an administrator is asked for another, everybody else is told. */
+export function AuthorLeft() {
+  const { board, round } = useRound()
+  if (!round.open || !board.budget.author.left || board.rights.appointAuthor) return null
+  return (
+    <p className="border-t border-line pt-3.5 text-14 font-semibold text-ink-1">
+      Автор бюджета больше не участник, нового назначает администратор.
+    </p>
   )
 }
 

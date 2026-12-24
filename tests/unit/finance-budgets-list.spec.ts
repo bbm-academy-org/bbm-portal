@@ -193,7 +193,7 @@ describe('what waits for whoever reads (EARS-1045)', () => {
     waiting(
       [turn('vote', { until: '2027-03-08T21:00:00.000Z', articles: ['Контент', 'Эксперты'] })],
       [
-        turn('objection_since'),
+        turn('objection_since', { voteIds: [1] }),
         turn('vote', { until: '2027-03-06T21:00:00.000Z', newAmount: true }),
       ],
       [turn('reconsider', { until: '2027-03-06T10:00:00.000Z' })],
@@ -213,6 +213,13 @@ describe('what waits for whoever reads (EARS-1045)', () => {
         'ПроголосуйтеБюджет 1, статьи «Контент», «Эксперты»Срок до конца 8 марта',
       ],
       ['/p/finance/budgets/2', 'После вашего «за» появилось возражениеБюджет 2, статья «Контент»'],
+    ])
+  })
+
+  it('EARS-1045: several objections raised since are told in the plural', () => {
+    waiting([turn('objection_since', { voteIds: [1, 2], articles: ['Контент', 'Эксперты'] })])
+    expect(entries().map(([, words]) => words)).toEqual([
+      'После вашего «за» появились возраженияБюджет 1, статьи «Контент», «Эксперты»',
     ])
   })
 

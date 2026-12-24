@@ -79,12 +79,66 @@ describe('voters who left (EARS-1023)', () => {
 
   it('EARS-1023: too few active voters are told once, above the articles, with the way out', () => {
     const tooFew = { title: 'Голосов не хватит: «Платформа»', detail: 'Отмените и откройте новое.' }
-    show(boardOfRound(roundOf([open()], { voters, tooFew })))
+    show(boardOfRound(roundOf([open()], { voters, tooFew }), { withdraw: true }))
     const told = heading(/^Голосов не хватит/)
     expect(says(told.parentElement!)).toBe(`${tooFew.title}${tooFew.detail}`)
     cleanup()
     show(boardOfRound(roundOf([open()], { voters })))
     expect(screen.queryByRole('heading', { name: /^Голосов не хватит/ })).toBeNull()
+  })
+
+  it('EARS-1021/1023: whoever cannot cancel is told who can, and from which day', () => {
+    const tooFew = { title: 'Голосов не хватит: «Платформа»', detail: 'Отмените голосование.' }
+    const told = (
+      more: Partial<RoundWire> = {},
+      rights: Parameters<typeof boardOfRound>[1] = {},
+      asOf = '2027-01-05T09:00:00.000Z',
+    ) => {
+      cleanup()
+      show(boardOfRound(roundOf([open()], { tooFew, ...more }), rights, { asOf }))
+      return says(heading(/^Голосов не хватит/).parentElement!)
+    }
+    expect(told()).toContain(
+      'Отменить голосование может автор бюджета, а с 9 января и администратор.',
+    )
+    // The usual term ends with 8 January.
+    expect(told({}, {}, '2027-01-08T21:00:00.000Z')).toContain(
+      'Отменить голосование может автор бюджета или администратор.',
+    )
+    // The period ends the vote before an administrator could.
+    expect(told({ endsOn: '2027-01-08' })).toContain('Отменить голосование может автор бюджета.')
+    expect(told({}, { memberId: AUTHOR, withdraw: true })).toBe(`${tooFew.title}${tooFew.detail}`)
+  })
+})
+
+describe('an author who left (EARS-1023, 1042)', () => {
+  const objected = voteOf(3, 13, 'objection', {
+    objection: { status: 'no_reply', reconsiderUntil: null, next: 'Ждёт ответа автора' },
+  })
+  const APPOINTS = 'Автор бюджета больше не участник, нового назначает администратор.'
+  const read = (left: boolean, rights: Parameters<typeof boardOfRound>[1] = {}) => {
+    const board = boardOfRound(roundOf([open({ state: 'objection', votes: [objected] })]), {
+      memberId: ANNA,
+      ...rights,
+    })
+    const { budget } = board
+    show({ ...board, budget: { ...budget, author: { ...budget.author, left } } })
+    return says(document.body)
+  }
+
+  it('EARS-1023: whoever is no administrator is told who appoints another', () => {
+    const told = read(true)
+    expect(told).toContain(APPOINTS)
+    expect(told).toContain('Ждём нового автора1 статья')
+    expect(told).not.toContain('Ждём ответа автора')
+  })
+
+  it('EARS-1023: an administrator is asked instead, and with an author there is nothing to say', () => {
+    expect(read(true, { appointAuthor: true })).not.toContain(APPOINTS)
+    cleanup()
+    const told = read(false)
+    expect(told).not.toContain(APPOINTS)
+    expect(told).toContain('Ждём ответа автора1 статья')
   })
 })
 
@@ -118,6 +172,25 @@ describe('what the board asks of its reader (EARS-1045)', () => {
     expect(heading(/^После вашего «за» появилось возражение: «Платформа»/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Прочитать возражение' }))
     await waitFor(() => expect(document.activeElement?.textContent).toContain('Дорого'))
+  })
+
+  it('EARS-1045: several objections raised since are told in the plural', () => {
+    const against = (id: number) =>
+      voteOf(id, 13, 'objection', {
+        votedAt: '2027-01-03T08:00:00.000Z',
+        objection: { status: 'no_reply', reconsiderUntil: null, next: 'Ждёт ответа автора' },
+      })
+    const other = itemOf(3, 'Монтаж', '100', {
+      state: 'objection',
+      votes: [voteOf(5, ANNA, 'yes'), against(6)],
+    })
+    const one = open({ state: 'objection', votes: [voteOf(1, ANNA, 'yes'), against(3)] })
+    show(boardOfRound(roundOf([one, other]), { memberId: ANNA, vote: true }))
+    const told = says(
+      heading(/^После вашего «за» появились возражения: «Платформа», «Монтаж»/).parentElement!,
+    )
+    expect(told).toContain('Прочитайте их. Пока статьи открыты, свои ответы можно изменить.')
+    expect(screen.getByRole('button', { name: 'Прочитать возражения' })).toBeTruthy()
   })
 
   it('EARS-1023: an administrator is asked for another author, in the form there already is', () => {

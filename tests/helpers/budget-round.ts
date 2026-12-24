@@ -162,6 +162,11 @@ export function readBy(round: RoundWire, reader: Reader, authorId = round.author
           votes.map(({ id, votedAt }) => [id, new Date(votedAt)] as const),
         ),
       ),
+      repliedBy: new Map(
+        round.items.flatMap(({ votes }) =>
+          votes.map(({ id, replies }) => [id, replies.map(({ author }) => author.id)] as const),
+        ),
+      ),
     },
     reader,
   )

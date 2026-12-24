@@ -171,7 +171,7 @@ const articles = ({ length }: ItemWire[]) =>
 
 /** Whose word the articles with an objection wait for. */
 function AwaitedFigures(): React.ReactNode {
-  const { round } = useRound()
+  const { board, round } = useRound()
   const owed = turnsOf(round).reply.length > 0
   const { author, objector } = awaitedOf(round)
   return (
@@ -179,7 +179,13 @@ function AwaitedFigures(): React.ReactNode {
       {author.length > 0 && (
         <Figure
           words
-          label={owed ? 'Ждём вашего ответа' : 'Ждём ответа автора'}
+          label={
+            owed
+              ? 'Ждём вашего ответа'
+              : board.budget.author.left
+                ? 'Ждём нового автора'
+                : 'Ждём ответа автора'
+          }
           text={articles(author)}
           note={names(author)}
         />

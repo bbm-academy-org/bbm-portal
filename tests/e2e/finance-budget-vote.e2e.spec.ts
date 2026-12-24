@@ -371,7 +371,7 @@ test.describe('the vote on a budget and its result (spec 746 §B, §C, #769)', (
       const told = await textOf(byTime)
       for (const name of Object.values(PEOPLE)) expect(told).not.toContain(name)
     }
-    await expectSays(history.nth(2), `«${article('services')}». Ответ: ${PEOPLE.zhanna}.`)
+    await expectSays(history.nth(2), `«${article('services')}». Последний ответ: ${PEOPLE.zhanna}.`)
   })
 
   test('scenario 4: EARS-1029/1035 — the seventh answer passes an article, and the term passes more', async ({

@@ -248,7 +248,7 @@ describe('the history (spec 746 §C)', () => {
       )
     expect(by('vote')).toEqual({
       title: 'Принято досрочно: ответили все',
-      detail: '«Серверы». Ответ: Борис.',
+      detail: '«Серверы». Последний ответ: Борис.',
     })
     expect(by('reply').detail).toBe('«Серверы». Ответ на возражение: Борис.')
     expect(by('lifting').detail).toBe('«Серверы». Возражение снято: Борис.')

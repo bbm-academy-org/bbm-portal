@@ -513,15 +513,33 @@ const SETTINGS: Record<SettingName, { label: string; text: (value: number) => st
 
 export type SettingLine = { name: SettingName; label: string; value: string; today: string | null }
 
+/**
+ * The first day an administrator may cancel an open vote too (EARS-1021). Null where there is
+ * none: with the budget's last day the vote is over (EARS-1023), so from then on nobody cancels it.
+ */
+function administratorCancelsFrom({ open, usualTermEndsAt, endsOn }: RoundWire): string | null {
+  const cancellable = open && Date.parse(usualTermEndsAt) < moscowDayEnd(endsOn).getTime()
+  return cancellable ? dayText(moscow(usualTermEndsAt).slice(0, 10)) : null
+}
+
+/** Who may cancel an open vote, for a reader who may not (EARS-1021). */
+export function whoCancels(round: RoundWire, asOf: string): string {
+  const from = administratorCancelsFrom(round)
+  const may = 'Отменить голосование может автор бюджета'
+  if (from === null) return `${may}.`
+  return Date.parse(asOf) < Date.parse(round.usualTermEndsAt)
+    ? `${may}, а с ${from} и администратор.`
+    : `${may} или администратор.`
+}
+
 /** The days of this very vote: they come before the settings it keeps. */
 export function ownDays(round: RoundWire, asOf: string) {
-  const { openedAt, deadlineOn, usualTermEndsAt, endsOn, open, overAt } = round
+  const { openedAt, deadlineOn, open, overAt } = round
   const termEnd = moscowDayEnd(deadlineOn).getTime()
   const wentOn = open
     ? Date.parse(asOf) >= termEnd
     : overAt !== null && Date.parse(overAt) > termEnd
-  // With the budget's last day the vote is over (EARS-1023), so from then on nobody cancels it.
-  const cancellable = open && Date.parse(usualTermEndsAt) < moscowDayEnd(endsOn).getTime()
+  const cancelsFrom = administratorCancelsFrom(round)
   const own = ownTermDays(round)
   return [
     { label: 'Первый день голосования', value: dayText(moscow(openedAt).slice(0, 10)) },
@@ -532,14 +550,9 @@ export function ownDays(round: RoundWire, asOf: string) {
     ...(own.length > 0
       ? [{ label: 'По статьям с новой суммой до', value: own.map(dayText).join(', ') }]
       : []),
-    ...(cancellable
-      ? [
-          {
-            label: 'Администратор может отменить с',
-            value: dayText(moscow(usualTermEndsAt).slice(0, 10)),
-          },
-        ]
-      : []),
+    ...(cancelsFrom === null
+      ? []
+      : [{ label: 'Администратор может отменить с', value: cancelsFrom }]),
   ]
 }
 

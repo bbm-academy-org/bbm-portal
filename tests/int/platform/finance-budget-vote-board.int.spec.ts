@@ -472,7 +472,7 @@ describe('what has passed and the history (spec 746 §C, §D)', () => {
         person: 'Вера',
         articles: ['Серверы'],
         title: 'Принято досрочно: ответили все',
-        detail: '«Серверы». Ответ: Вера.',
+        detail: '«Серверы». Последний ответ: Вера.',
       },
     ])
   })
@@ -522,7 +522,7 @@ describe('what has passed and the history (spec 746 §C, §D)', () => {
       {
         person: 'Борис',
         articles: ['Серверы', 'Дизайн'],
-        detail: '«Серверы», «Дизайн». Ответ: Борис.',
+        detail: '«Серверы», «Дизайн». Последний ответ: Борис.',
       },
     ])
   })

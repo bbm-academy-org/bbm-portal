@@ -61,6 +61,7 @@ const voteOf = (items: WaitingItem[], more: Partial<WaitingVote> = {}): WaitingV
   votedAt: new Map(
     items.flatMap((one) => one.answers.map(({ voteId }) => [voteId, at(voteId % 10)])),
   ),
+  repliedBy: new Map(),
   ...more,
 })
 const replied = (one: WaitingItem, until: Date): WaitingItem => ({
@@ -185,6 +186,24 @@ describe('what waits for the reader', () => {
     expect(turnsOf(lifted, member(11))).toEqual([])
   })
 
+  it('EARS-1045: an objection the reader owes a reply to, or gave one, is no news to them', () => {
+    // Voter 1 said yes first and is the author; voters 2 and 3 object after that.
+    const author = { memberId: 11, left: false }
+    const owed = item(1, { 1: 'yes', 2: 'objection' })
+    const answered = replied(item(2, { 1: 'yes', 3: 'objection' }), TERM)
+    const vote = voteOf([owed, answered], { author, repliedBy: new Map([[23, [11]]]) })
+    expect(turnsOf(vote, member(11))).toEqual([['reply', 'Статья 1']])
+    // A reply of the author before them is still news.
+    const before = { ...vote, repliedBy: new Map([[23, [AUTHOR]]]) }
+    expect(turnsOf(before, member(11))).toEqual([
+      ['reply', 'Статья 1'],
+      ['objection_since', 'Статья 2'],
+    ])
+    // To another voter who said yes first both are news.
+    const other = { ...vote, author: { memberId: AUTHOR, left: false }, repliedBy: new Map() }
+    expect(turnsOf(other, member(11))).toEqual([['objection_since', 'Статья 1', 'Статья 2']])
+  })
+
   it('EARS-1045: the author: an objection without a reply, and no majority once the term is over', () => {
     const vote = voteOf([
       item(1, { 2: 'objection' }),
@@ -231,6 +250,25 @@ describe('the same in short, for the list', () => {
     })
     expect(lines(same)).toContain('Не хватает голосов: 2 на каждую статью')
     expect(lines(same)).toContain('Глеб, Дина: нет ответа, больше не участники')
+  })
+
+  it('EARS-1045: where only some of the open articles lack votes it says how many of them do', () => {
+    const passing = (lineId: number) => item(lineId, { 1: 'yes', 2: 'yes', 3: 'yes' })
+    const lacking = (lineId: number, yes = 1) =>
+      item(lineId, yes === 1 ? { 1: 'yes' } : { 1: 'yes', 2: 'yes' })
+    const said = (items: WaitingItem[]) =>
+      lines(voteOf(items)).find((line) => line.startsWith('Не хватает голосов'))
+    expect(said([lacking(1), passing(2), passing(3), passing(4)])).toBe(
+      'Не хватает голосов: 2 в одной статье из 4',
+    )
+    expect(said([lacking(1), lacking(2), lacking(3), passing(4)])).toBe(
+      'Не хватает голосов: по 2 в 3 статьях из 4',
+    )
+    expect(said([lacking(1), lacking(2, 2), passing(3)])).toBe(
+      'Не хватает голосов: от 1 до 2 в 2 статьях из 3',
+    )
+    const many = Array.from({ length: 21 }, (_, index) => lacking(index + 1))
+    expect(said([...many, passing(22)])).toBe('Не хватает голосов: по 2 в 21 статье из 22')
   })
 
   it('EARS-1045: what is about nobody has no name to lead it', () => {

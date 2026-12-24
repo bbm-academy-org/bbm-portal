@@ -177,16 +177,26 @@ const someNames = (waiters: readonly Waiter[], nameOf = markedName) => {
 const once = <T extends Waiter>(waiters: readonly T[]): T[] =>
   [...new Map([...waiters].reverse().map((waiter) => [waiter.memberId, waiter])).values()].reverse()
 
-/** The number may differ by article; which lacks how many is on the board. */
-function lackingWords(lacking: readonly ItemWait[]): string {
+/**
+ * The number may differ by article; which lacks how many is on the board. Where some of the `open`
+ * articles have their majority, it says how many have not.
+ */
+function lackingWords(lacking: readonly ItemWait[], open: number): string {
   const counts = lacking.map(({ missing }) => missing)
   const least = Math.min(...counts)
   const most = Math.max(...counts)
-  if (lacking.length === 1) return `${most}`
-  return least === most ? `${most} на каждую статью` : `от ${least} до ${most} на статью`
+  const { length } = lacking
+  if (length === open) {
+    if (open === 1) return `${most}`
+    return least === most ? `${most} на каждую статью` : `от ${least} до ${most} на статью`
+  }
+  if (length === 1) return `${most} в одной статье из ${open}`
+  const each = least === most ? `по ${most}` : `от ${least} до ${most}`
+  const ofOne = length % 10 === 1 && length % 100 !== 11
+  return `${each} в ${length} ${ofOne ? 'статье' : 'статьях'} из ${open}`
 }
 
-/** The same for the whole vote and in short, as the list of the budgets says it (EARS-1045). */
+/** The same for all the open articles in short, as the list of the budgets says it (EARS-1045). */
 export function waitLines(
   waits: readonly ItemWait[],
   author: Pick<Waiter, 'name' | 'left'>,
@@ -220,7 +230,7 @@ export function waitLines(
         what: `нет ответа, ${gone.length === 1 ? LEFT : LEFT_MANY}`,
       })
     }
-    lines.push({ who: null, what: `Не хватает голосов: ${lackingWords(lacking)}` })
+    lines.push({ who: null, what: `Не хватает голосов: ${lackingWords(lacking, waits.length)}` })
   }
   const terms = waits.flatMap(({ term }) => term ?? []).map((term) => term.getTime())
   if (terms.length > 0) {
@@ -267,7 +277,7 @@ type Told = { title: string; detail: string }
 type PassingAct = Extract<ResultCause, { cause: 'act' }>['act']
 
 const PASSED_BY: Record<PassingAct, string> = {
-  vote: 'Ответ',
+  vote: 'Последний ответ',
   reply: 'Ответ на возражение',
   lifting: 'Возражение снято',
 }

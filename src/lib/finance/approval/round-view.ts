@@ -331,6 +331,9 @@ export async function viewOfRound(
         }
       }),
       votedAt: new Map(votes.map(({ vote }) => [vote.id, vote.votedAt])),
+      repliedBy: new Map(
+        votes.map(({ vote, replies }) => [vote.id, replies.map((reply) => reply.authorMemberId)]),
+      ),
     },
     reader,
   )

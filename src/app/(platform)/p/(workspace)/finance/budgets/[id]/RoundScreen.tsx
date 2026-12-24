@@ -41,7 +41,7 @@ import { HistoryPanel, TimesPanel, VotersPanel } from './RoundPanels'
 import { Treemap } from './Treemap'
 import { VoteTable } from './VoteTable'
 import { WholeVote } from './WholeVote'
-import { TooFew, YourTurn } from './YourTurn'
+import { AuthorLeft, TooFew, YourTurn } from './YourTurn'
 
 /** The vote on a budget and its result (spec 746 §B, §C), as the read gives them. */
 export function RoundScreen({
@@ -124,6 +124,7 @@ export function RoundScreen({
                 <StandingSums />
               </div>
               <TooFew />
+              <AuthorLeft />
               {!votesFirst && <YourTurn appointees={appointees} />}
               {board.rights.startOver ? <StartOver /> : <WholeVote line={lineInstead(board)} />}
               {votesFirst && <YourTurn appointees={appointees} />}
@@ -198,7 +199,12 @@ function StandingSums() {
           )}
           <span
             aria-hidden
-            className={cn(FILL, 'size-3.5 rounded-sm shadow-[inset_0_0_0_1px_var(--article-mark)]')}
+            className={cn(
+              FILL,
+              'size-3.5 rounded-sm shadow-[inset_0_0_0_1px_var(--article-mark)]',
+              // So small a square of the pale grey fill reads as an empty checkbox.
+              standing.tone === 'quiet' && 'bg-(--article-line)',
+            )}
           />
           <span className="text-ink-2">{legend}</span>{' '}
           <span className="font-semibold text-ink-1 tabular-nums">{money.text(amount)}</span>

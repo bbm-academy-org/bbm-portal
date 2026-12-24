@@ -82,6 +82,16 @@ describe('the money of a vote', () => {
     expect(new Set(within(legend).getAllByRole('listitem').map(painted))).toEqual(new Set(segments))
   })
 
+  it('EARS-1014: the grey swatch of the legend is filled, so it does not read as an empty checkbox', () => {
+    show(boardOfRound(VOTING, VOTER))
+    const legend = screen.getByRole('list', { name: 'Суммы по состояниям' })
+    const filled = within(legend)
+      .getAllByRole('listitem')
+      .map((one) => one.querySelector('[aria-hidden]')!.classList.contains('bg-(--article-line)'))
+    // «Большинство есть», «Есть возражение», «Нет большинства».
+    expect(filled).toEqual([false, false, true])
+  })
+
   it('says until when, how much is answered and how many votes an article needs', () => {
     const answered = { ...CONTENT, votes: [voteOf(1, 11, 'yes')] }
     show(boardOfRound(roundOf([answered, PLATFORM, RESERVE]), VOTER))
@@ -616,13 +626,13 @@ describe('what stands beside the vote', () => {
         person: 'Анна Примерова',
         articles: ['Платформа'],
         title: 'Принято досрочно: ответили все',
-        detail: '«Платформа». Ответ: Анна Примерова.',
+        detail: '«Платформа». Последний ответ: Анна Примерова.',
       },
     ]
     show(boardOfRound(VOTING, {}, { history }))
     const items = within(screen.getByRole('region', { name: 'История' })).getAllByRole('listitem')
     expect(items.map((item) => plain(item.textContent))).toEqual([
-      'Принято досрочно: ответили все2 января 2027, 12:00«Платформа». Ответ: Анна Примерова.',
+      'Принято досрочно: ответили все2 января 2027, 12:00«Платформа». Последний ответ: Анна Примерова.',
       'Принято по сроку2 января 2027, 12:00«Контент». Закончился срок голосования.',
       'Голосование открыто1 января 2027, 12:00Срок — до конца 12 января. Игорь Набросков.',
     ])

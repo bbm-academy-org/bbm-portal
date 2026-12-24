@@ -26,7 +26,11 @@ export function waitingTurns(budgets: readonly BudgetRow[]): WaitingTurn[] {
     )
 }
 
-export function turnTitle({ kind, newAmount }: TurnWire): string {
+/** Objections raised after the reader said yes; the board says the same. */
+export const sinceTitle = (objections: number): string =>
+  `После вашего «за» ${objections === 1 ? 'появилось возражение' : 'появились возражения'}`
+
+export function turnTitle({ kind, newAmount, voteIds }: TurnWire): string {
   switch (kind) {
     case 'reply':
       return 'Ответьте на возражение'
@@ -39,7 +43,7 @@ export function turnTitle({ kind, newAmount }: TurnWire): string {
     case 'author_left':
       return 'Назначьте автора: прежний больше не участник'
     case 'objection_since':
-      return 'После вашего «за» появилось возражение'
+      return sinceTitle(voteIds.length)
   }
 }
 

@@ -100,6 +100,21 @@ describe('what waits for me (EARS-1045)', () => {
     expect((await roundOf(ANNA, round.budgetId)).turns).toEqual(turns)
   })
 
+  it('EARS-1045: an objection the author replied to is no news to an author who said yes', async () => {
+    const round = await objected()
+    await appointBudgetAuthor(ADMIN, round.budgetId, ids.boris)
+    await vote(BORIS, round, YES)
+    const again = await vote(VERA, round, objection('дорого'))
+    expect(await turnsOf(BORIS)).toEqual(['reply'])
+    for (const who of ['anna', 'vera'] as const) {
+      await replyToObjection(BORIS, answerOf(again, who).id, { body: 'обоснование' })
+    }
+    expect(await turnsOf(BORIS)).toEqual([])
+    // No longer the author, they have still read what they replied to.
+    await appointBudgetAuthor(ADMIN, round.budgetId, ids.dina)
+    expect(await turnsOf(BORIS)).toEqual([])
+  })
+
   it('EARS-1045: a changed amount waits for whoever had answered', async () => {
     const round = await openedTwo()
     await vote(ANNA, round, YES, YES)
