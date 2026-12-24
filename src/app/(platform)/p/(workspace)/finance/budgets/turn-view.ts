@@ -60,5 +60,5 @@ const NAMED = 2
 export function articlesText(articles: readonly string[]): string {
   const rest = articles.length - NAMED
   const shown = articles.slice(0, rest > 1 ? NAMED : articles.length)
-  return shown.map((name) => `«${name}»`).join(', ') + (rest > 1 ? ` и ещё ${rest}` : '')
+  return shown.map((name) => `«${name}»`).join(', ') + (rest > 1 ? ` и\u00a0ещё\u00a0${rest}` : '')
 }

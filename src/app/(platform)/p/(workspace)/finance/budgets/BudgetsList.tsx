@@ -85,7 +85,8 @@ function Sum({ row, money }: { row: BudgetRow; money: Money }) {
     },
   ].filter(({ amount }) => BigInt(amount) > 0n)
   return (
-    <div className="flex flex-col items-end gap-0.5 text-right">
+    // Its line is taller than the name's: raised, both stand on one line.
+    <div className="-mt-1 flex flex-col items-end gap-0.5 text-right">
       <Amount
         size="l"
         text={money.text(BigInt(total))}

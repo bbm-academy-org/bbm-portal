@@ -26,7 +26,7 @@ export function WaitsForMe({ budgets }: { budgets: readonly BudgetRow[] }) {
             <li key={`${budget.id}-${turn.kind}`} className="border-t border-line first:border-t-0">
               <Link
                 href={`/p/finance/budgets/${budget.id}`}
-                className="group/turn grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-0.5 rounded-md px-2 py-2.5 hover:bg-raised focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:bg-sunken lg:grid-cols-[minmax(0,25rem)_minmax(0,1fr)_auto_auto]"
+                className="group/turn grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-0.5 rounded-md px-2 py-2.5 hover:bg-raised focus-visible:relative focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:bg-sunken lg:grid-cols-[minmax(0,25rem)_minmax(0,1fr)_auto_auto] min-[106.25rem]:grid-cols-[25rem_40rem_minmax(0,1fr)_auto]"
               >
                 <span
                   className={cn(
@@ -43,7 +43,7 @@ export function WaitsForMe({ budgets }: { budgets: readonly BudgetRow[] }) {
                 </span>
                 <span
                   className={cn(
-                    'text-13 tabular-nums max-lg:col-start-1 max-lg:empty:hidden lg:text-right',
+                    'text-13 tabular-nums max-lg:col-start-1 max-lg:empty:hidden lg:text-right min-[106.25rem]:text-left',
                     time?.presses ? 'text-warn' : 'text-ink-1',
                   )}
                 >
