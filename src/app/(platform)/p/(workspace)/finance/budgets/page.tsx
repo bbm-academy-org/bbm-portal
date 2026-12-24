@@ -15,6 +15,7 @@ import { PLATFORM_USER_ROLE, resolveClaimGate } from '@/lib/platform/authGate'
 import { toWire } from '../api/budgets/budget-contract'
 import { PageBody, PageHead } from '../PageHead'
 
+import { overallLimitOf } from './board-view'
 import { BudgetsList } from './BudgetsList'
 import { CreateBudget } from './CreateBudget'
 import { WaitsForMe } from './WaitsForMe'
@@ -64,15 +65,7 @@ export default async function BudgetsPage() {
         <WaitsForMe budgets={budgets} />
         <BudgetsList
           budgets={budgets}
-          limit={
-            limit === null
-              ? null
-              : {
-                  amount: limit.limitAmount.toString(),
-                  currency: limit.currency,
-                  startsOn: limit.startsOn,
-                }
-          }
+          limit={overallLimitOf(limit, new Date())}
           precisions={Object.fromEntries(currencies.map((row) => [row.code, row.precision]))}
           mayCreate={mayCreate}
         />

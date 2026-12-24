@@ -2,11 +2,12 @@ import { cleanup, render, screen, within } from '@testing-library/react'
 import { createElement } from 'react'
 import { afterEach, describe, expect, it } from 'vitest'
 
-import type { BudgetRow } from '@/app/(platform)/p/(workspace)/finance/budgets/board-view'
 import {
-  BudgetsList,
+  overallLimitOf,
+  type BudgetRow,
   type OverallLimit,
-} from '@/app/(platform)/p/(workspace)/finance/budgets/BudgetsList'
+} from '@/app/(platform)/p/(workspace)/finance/budgets/board-view'
+import { BudgetsList } from '@/app/(platform)/p/(workspace)/finance/budgets/BudgetsList'
 import type { TurnWire } from '@/app/(platform)/p/(workspace)/finance/budgets/vote-view'
 import { WaitsForMe } from '@/app/(platform)/p/(workspace)/finance/budgets/WaitsForMe'
 
@@ -157,8 +158,28 @@ describe('the list of the budgets', () => {
     expect(plain(cellOf(row, 0))).toContain('Игорь Набросков (больше не участник)')
   })
 
+  it('EARS-1045: a limit whose first day is ahead is not said to be in force', () => {
+    const at = (moment: string) => {
+      cleanup()
+      const live = { limitAmount: 500000000n, currency: 'RUB', startsOn: '2027-01-01' }
+      list(budget('draft'), overallLimitOf(live, new Date(moment)))
+      return plain(screen.getByRole('region', { name: 'Список бюджетов' }))
+    }
+    expect(at('2026-12-31T20:59:59Z')).toMatch(
+      /^Общий лимит BBMначнёт действовать 1 января 20275 000 000₽/,
+    )
+    // In Moscow the day has begun.
+    expect(at('2026-12-31T21:00:00Z')).toMatch(/^Общий лимит BBMДействуетс 1 января 2027/)
+    expect(overallLimitOf(null, new Date())).toBeNull()
+  })
+
   it('EARS-1045: the overall limit stands with its state, and says so when there is none', () => {
-    list(budget('draft'), { amount: '500000000', currency: 'RUB', startsOn: '2026-12-08' })
+    list(budget('draft'), {
+      amount: '500000000',
+      currency: 'RUB',
+      startsOn: '2026-12-08',
+      inForce: true,
+    })
     const region = screen.getByRole('region', { name: 'Список бюджетов' })
     expect(plain(region)).toMatch(/^Общий лимит BBMДействуетс 8 декабря 20265 000 000₽/)
     cleanup()

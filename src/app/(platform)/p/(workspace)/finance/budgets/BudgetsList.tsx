@@ -21,6 +21,7 @@ import {
   STATE_WORDS,
   type BudgetRow,
   type Money,
+  type OverallLimit,
 } from './board-view'
 import { daysText } from './vote-view'
 
@@ -107,8 +108,6 @@ function Sum({ row, money }: { row: BudgetRow; money: Money }) {
 }
 
 /** The overall limit of BBM, read only: a vote on it comes with #774. */
-export type OverallLimit = { amount: string; currency: string; startsOn: string }
-
 function LimitLine({
   limit,
   precisions,
@@ -123,8 +122,10 @@ function LimitLine({
         <span className="text-13 text-ink-2">не задан</span>
       ) : (
         <>
-          <KpiChip tone="good">Действует</KpiChip>
-          <span className="text-12 text-ink-2">с {longDate(limit.startsOn)}</span>
+          {limit.inForce && <KpiChip tone="good">Действует</KpiChip>}
+          <span className="text-12 text-ink-2">
+            {limit.inForce ? 'с' : 'начнёт действовать'} {longDate(limit.startsOn)}
+          </span>
           <Amount
             size="l"
             text={moneyOf(limit.currency, precisions[limit.currency] ?? 2).text(
