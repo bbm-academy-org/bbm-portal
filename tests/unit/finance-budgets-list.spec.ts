@@ -176,6 +176,8 @@ describe('what waits for whoever reads (EARS-1045)', () => {
     articles: ['Контент'],
     voteIds: [],
     until: null,
+    untilLast: more.until ?? null,
+    over: 0,
     newAmount: false,
     ...more,
   })
@@ -245,6 +247,30 @@ describe('what waits for whoever reads (EARS-1045)', () => {
     expect(presses(/^Срок до конца/)).toBe(false)
     expect(presses(/^Подумать можно/)).toBe(true)
     expect(presses(/^Срок закончился, но/)).toBe(true)
+  })
+
+  it('EARS-1045: articles with different times are not told to have one', () => {
+    const until = '2027-03-08T21:00:00.000Z'
+    const untilLast = '2027-03-12T21:00:00.000Z'
+    const two = { lineIds: [1, 2], articles: ['Контент', 'Эксперты'] }
+    const timeOf = (kind: TurnWire['kind'], more: Partial<TurnWire>) => {
+      cleanup()
+      waiting([turn(kind, { ...two, ...more })])
+      const [[, words]] = entries() as [[string, string]]
+      return words.split('«Эксперты»')[1]
+    }
+    expect(timeOf('vote', { until })).toBe('Срок до конца 8 марта')
+    expect(timeOf('vote', { until, untilLast })).toBe('Срок до конца 8 марта, у части статей позже')
+    expect(timeOf('vote', { until, over: 1 })).toBe(
+      'У части статей срок закончился, у других до конца 8 марта',
+    )
+    expect(timeOf('vote', { until, untilLast, over: 1 })).toBe(
+      'У части статей срок закончился, у других до конца 8 марта или позже',
+    )
+    expect(timeOf('vote', { over: 2 })).toBe('Срок закончился, но ответ ещё нужен')
+    expect(timeOf('reconsider', { until, untilLast })).toBe(
+      'Подумать можно до конца 8 марта, у части статей дольше',
+    )
   })
 
   it('EARS-1045: nothing waits: one quiet line and no empty panel', () => {

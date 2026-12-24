@@ -158,7 +158,7 @@ test.describe('what waits for whom, and people who left (spec 746 EARS-1023, 104
     await expectSays(line, 'Голосование открыто 9 дней')
     await expectSays(line, `${PEOPLE.igor}: ответ на возражение`)
     await expectSays(line, `${PEOPLE.boris}: время подумать над ответом, до`)
-    await expectSays(line, 'Срок: закончился, большинства нет')
+    await expectSays(line, 'Срок закончился, большинства нет')
 
     // An entry leads to the board, where the same thing can be done.
     await turns(author, id).first().click()

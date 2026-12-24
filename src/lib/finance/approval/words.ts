@@ -37,6 +37,12 @@ export function untilWords(moment: Date): string {
   return `до конца ${dayWords(new Date(moscow.getTime() - 1))}`
 }
 
+const earlier = (a: Date, b: Date) => a.getTime() - b.getTime()
+/** These moments as they are told, each once, the first one first. */
+const distinct = (moments: readonly Date[]): string[] => [
+  ...new Set([...moments].sort(earlier).map(untilWords)),
+]
+
 const quoted = (names: readonly string[]) => names.map((name) => `«${name}»`).join(', ')
 
 // ── an article ───────────────────────────────────────────────────────────────
@@ -114,13 +120,16 @@ function waitingReason(item: Item): string {
         : `Ждёт ${whose} на ${what}: ${namesOf(unanswered)}.`,
     )
   } else if (replied.length > 0) {
-    const last = Math.max(...replied.map(({ reconsiderUntil }) => reconsiderUntil!.getTime()))
-    const until = untilWords(new Date(last))
-    told.push(
-      onlyReaders(replied)
-        ? `Вы можете подумать над ответом ${until}.`
-        : `Время подумать над ответом — ${until}: ${namesOf(replied)}.`,
-    )
+    const until = distinct(replied.map(({ reconsiderUntil }) => reconsiderUntil!))
+    if (onlyReaders(replied)) told.push(`Вы можете подумать над ответом ${until[0]}.`)
+    else if (until.length === 1) {
+      told.push(`Время подумать над ответом — ${until[0]}: ${namesOf(replied)}.`)
+    } else {
+      const each = [...replied]
+        .sort((a, b) => earlier(a.reconsiderUntil!, b.reconsiderUntil!))
+        .map((one) => `${namesOf([one])} ${untilWords(one.reconsiderUntil!)}`)
+      told.push(`Время подумать над ответом: ${each.join(', ')}.`)
+    }
   }
   if (yes < needed) {
     told.push(`Не хватает голосов: ${needed - yes}.`)
@@ -190,6 +199,11 @@ function someOf(count: number, open: number): string {
     count === 1 ? 'одна статья' : `${count} ${forms[RUSSIAN.select(count)] ?? 'статей'}`
   return `${counted} из ${open}`
 }
+/** «у одной статьи из 3», «у 2 статей из 3» */
+function atSomeOf(count: number, open: number): string {
+  const word = RUSSIAN.select(count) === 'one' ? 'статьи' : 'статей'
+  return `у ${count === 1 ? 'одной' : count} ${word} из ${open}`
+}
 /** Added to a text that holds for `count` of the open articles; nothing where it is all of them. */
 const ofArticles = (count: number, open: number) =>
   count === open ? '' : `: ${someOf(count, open)}`
@@ -246,36 +260,72 @@ export function waitLines(
       what: unanswered === 1 ? 'ответ на возражение' : `ответ на возражения: ${unanswered}`,
     })
   }
-  const thinking = waits
-    .flatMap(({ reconsider }) => reconsider)
-    .sort((a, b) => b.until.getTime() - a.until.getTime())
-  if (thinking.length > 0) {
-    lines.push({
-      who: someNames(once(thinking)),
-      what: `время подумать над ответом, ${untilWords(thinking[0].until)}`,
-    })
-  }
+  lines.push(...thinkingLines(waits.flatMap(({ reconsider }) => reconsider)))
   const lacking = waits.filter(({ missing }) => missing > 0)
   if (lacking.length > 0) {
     const silent = once(lacking.flatMap((wait) => wait.silent))
-    const active = silent.filter(({ left }) => !left)
-    const gone = silent.filter(({ left }) => left)
-    if (active.length > 0) lines.push({ who: someNames(active), what: 'нет ответа' })
-    if (gone.length > 0) {
-      lines.push({
-        who: someNames(gone, ({ name }) => name),
-        what: `нет ответа, ${gone.length === 1 ? LEFT : LEFT_MANY}`,
-      })
+    const onAll = ({ memberId }: Waiter) =>
+      waits.every((wait) => wait.silent.some((one) => one.memberId === memberId))
+    for (const left of [false, true]) {
+      for (const all of [true, false]) {
+        const some = silent.filter((one) => one.left === left && onAll(one) === all)
+        if (some.length === 0) continue
+        const what = all ? 'нет ответа' : 'нет ответа по части статей'
+        lines.push({
+          who: someNames(some, ({ name }) => name),
+          what: left ? `${what}, ${some.length === 1 ? LEFT : LEFT_MANY}` : what,
+        })
+      }
     }
     lines.push({ who: null, what: `Не хватает голосов: ${lackingWords(lacking, waits.length)}` })
   }
-  const terms = waits.flatMap(({ term }) => term ?? []).map((term) => term.getTime())
-  if (terms.length > 0) {
-    lines.push({ who: null, what: `Срок: ${untilWords(new Date(Math.max(...terms)))}` })
-  } else if (lacking.length > 0) {
-    lines.push({ who: null, what: 'Срок: закончился, большинства нет' })
+  const stuck = lacking.filter(({ term }) => term === null).length
+  if (stuck > 0) {
+    const what = `Срок закончился, большинства нет${ofArticles(stuck, waits.length)}`
+    lines.push({ who: null, what })
   }
+  const terms = waits.flatMap(({ term }) => term ?? [])
+  if (terms.length > 0) lines.push({ who: null, what: termsWords(terms, waits.length) })
   return lines
+}
+
+/** One moment, or of several the nearest and the last. */
+function spanWords(moments: readonly Date[], nearest: string, last: string): string {
+  const [first, ...later] = distinct(moments)
+  return later.length === 0 ? first : `${nearest} ${first}, ${last} ${later.at(-1)}`
+}
+
+/** The terms that still run, of so many `open` articles: one with a new amount has its own. */
+function termsWords(terms: readonly Date[], open: number): string {
+  const [first, second, ...more] = distinct(terms)
+  if (terms.length === open && second !== undefined && more.length === 0) {
+    const later = terms.filter((term) => untilWords(term) === second).length
+    return `Срок: ${first}, ${atSomeOf(later, open)} ${second}`
+  }
+  const span = spanWords(terms, 'ближайший', 'последний')
+  return terms.length === open
+    ? `Срок: ${span}`
+    : `Срок ещё идёт ${atSomeOf(terms.length, open)}: ${span}`
+}
+
+/** The objectors who may still reconsider, with the time of each while a row has room for it. */
+function thinkingLines(thinking: ItemWait['reconsider']): WaitLine[] {
+  if (thinking.length === 0) return []
+  const line = (waiters: ItemWait['reconsider'], until: string): WaitLine => ({
+    who: someNames(waiters),
+    what: `время подумать над ответом, ${until}`,
+  })
+  const span = (moments: Date[]) => spanWords(moments, 'ближайшее', 'последнее')
+  const people = once([...thinking].sort((a, b) => earlier(a.until, b.until)))
+  const byTime = new Map<string, ItemWait['reconsider']>()
+  for (const person of people) {
+    const own = thinking.filter(({ memberId }) => memberId === person.memberId)
+    const until = span(own.map((one) => one.until))
+    byTime.set(until, [...(byTime.get(until) ?? []), person])
+  }
+  return byTime.size <= 2
+    ? [...byTime].map(([until, waiters]) => line(waiters, until))
+    : [line(people, span(thinking.map(({ until }) => until)))]
 }
 
 /** Then the reader is spoken to: a list of names with «вы» alone in it reads as a mistake. */

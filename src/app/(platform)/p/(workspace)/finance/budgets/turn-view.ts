@@ -47,12 +47,28 @@ export function turnTitle({ kind, newAmount, voteIds }: TurnWire): string {
   }
 }
 
-/** Until when, and whether it presses; null where nothing runs out. */
-export function turnTime({ kind, until }: TurnWire): { text: string; presses: boolean } | null {
+/**
+ * Until when, and whether it presses; null where nothing runs out. Its articles may have
+ * different times: then it is the first one, and that the others have another.
+ */
+export function turnTime({
+  kind,
+  until,
+  untilLast,
+  over,
+}: TurnWire): { text: string; presses: boolean } | null {
   if (until !== null) {
-    return kind === 'reconsider'
-      ? { text: `Подумать можно ${untilText(until)}`, presses: true }
-      : { text: `Срок ${untilText(until)}`, presses: false }
+    const first = untilText(until)
+    const later = untilLast !== until
+    if (kind === 'reconsider') {
+      const text = `Подумать можно ${first}${later ? ', у части статей дольше' : ''}`
+      return { text, presses: true }
+    }
+    if (over > 0) {
+      const text = `У части статей срок закончился, у других ${first}${later ? ' или позже' : ''}`
+      return { text, presses: true }
+    }
+    return { text: `Срок ${first}${later ? ', у части статей позже' : ''}`, presses: false }
   }
   return kind === 'vote' ? { text: 'Срок закончился, но ответ ещё нужен', presses: true } : null
 }

@@ -84,7 +84,7 @@ describe('what an open article waits for (spec 746 §C, «States»)', () => {
       byReader: true,
     })
     expect(itemReason({ ...waits, standing: [replied, later] })).toBe(
-      'Время подумать над ответом — до 12:00 11 марта: Дина, вы.',
+      'Время подумать над ответом: Дина до 15:40 10 марта, вы до 12:00 11 марта.',
     )
   })
 

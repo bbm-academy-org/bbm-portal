@@ -126,6 +126,39 @@ describe('what waits for me (EARS-1045)', () => {
     ])
   })
 
+  it('EARS-1022/1045: with a new amount on one article the list and the entry name the same terms', async () => {
+    const round = await openedTwo()
+    clockAt(after(OPENED, 24 * HOUR))
+    const { lineId } = round.items[0]
+    await changeOpenAmount(AUTHOR, round.id, { lineId, amount: 500n, reason: 'дешевле' })
+    const own = after(DEADLINE, 24 * HOUR)
+    const termsOf = async () => {
+      const { waits, turns } = (await listed(ANNA)).vote!
+      const said = waits.map(({ what }) => what).filter((what) => what.startsWith('Срок'))
+      return [said, turns.find(({ kind }) => kind === 'vote')]
+    }
+    expect(await termsOf()).toMatchObject([
+      ['Срок: до конца 8 марта, у одной статьи из 2 до конца 9 марта'],
+      { until: DEADLINE, untilLast: own, over: 0 },
+    ])
+    clockAt(DEADLINE)
+    expect(await termsOf()).toMatchObject([
+      [
+        'Срок закончился, большинства нет: одна статья из 2',
+        'Срок ещё идёт у одной статьи из 2: до конца 9 марта',
+      ],
+      { until: own, untilLast: own, over: 1 },
+    ])
+    expect((await listed(AUTHOR)).vote!.turns).toMatchObject([
+      { kind: 'no_majority', articles: ['Дизайн'] },
+    ])
+    clockAt(own)
+    expect(await termsOf()).toMatchObject([
+      ['Срок закончился, большинства нет'],
+      { until: null, untilLast: null, over: 2 },
+    ])
+  })
+
   it('EARS-1045: after the term without a majority the word is the author’s too', async () => {
     const round = await openedOne()
     await vote(BORIS, round, YES)

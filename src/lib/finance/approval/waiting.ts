@@ -55,6 +55,10 @@ export type Turn = {
   voteIds: number[]
   /** The first moment something of it runs out; null where nothing does. */
   until: Date | null
+  /** The last such moment: another one than `until` where its items have different times. */
+  untilLast: Date | null
+  /** `vote`: how many of its items are past their term. */
+  over: number
   /** `vote`: some of these amounts were changed inside the vote (EARS-1022). */
   newAmount: boolean
 }
@@ -90,8 +94,12 @@ export type WaitingVote = {
 }
 
 const isYes = (answer: string) => answer === 'yes' || answer === 'yes_with_wish'
-const first = (moments: readonly Date[]): Date | null =>
-  moments.length === 0 ? null : new Date(Math.min(...moments.map((moment) => moment.getTime())))
+/** The first and the last of these moments. */
+function spanOf(moments: readonly Date[]): Pick<Turn, 'until' | 'untilLast'> {
+  if (moments.length === 0) return { until: null, untilLast: null }
+  const times = moments.map((moment) => moment.getTime())
+  return { until: new Date(Math.min(...times)), untilLast: new Date(Math.max(...times)) }
+}
 
 /** Both answers of one moment: by the line for the items, in the order of urgency for the reader. */
 export function whatWaits(
@@ -155,7 +163,8 @@ function turnsOf(
             lineIds: [...new Set(about.map(({ item }) => item.lineId))],
             articles: [...new Set(about.map(({ item }) => item.articleName))],
             voteIds: about.flatMap(({ voteId }) => voteId ?? []),
-            until: first(about.flatMap(({ until }) => until ?? [])),
+            ...spanOf(about.flatMap(({ until }) => until ?? [])),
+            over: kind === 'vote' ? about.filter(({ until }) => until === null).length : 0,
             newAmount: kind === 'vote' && about.some(({ item }) => item.newAmount),
           },
         ]

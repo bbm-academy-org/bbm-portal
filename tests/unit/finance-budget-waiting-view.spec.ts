@@ -203,6 +203,8 @@ describe('what the board asks of its reader (EARS-1045)', () => {
           articles: ['Платформа'],
           voteIds: [],
           until: null,
+          untilLast: null,
+          over: 0,
           newAmount: false,
         },
       ],

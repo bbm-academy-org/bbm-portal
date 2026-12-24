@@ -227,6 +227,8 @@ describe('what waits for the reader', () => {
       articles: ['Статья 2', 'Статья 3'],
       voteIds: [],
       until: TERM,
+      untilLast: new Date('2027-03-10T21:00:00Z'),
+      over: 0,
       newAmount: true,
     })
     expect(rest).toEqual([])
@@ -375,7 +377,125 @@ describe('the same in short, for the list', () => {
     expect(lines(voteOf([item(1, { 1: 'yes', 2: 'abstention' }, { termEndsAt: PAST })]))).toEqual([
       'Вера, Глеб, Дина: нет ответа',
       'Не хватает голосов: 2',
-      'Срок: закончился, большинства нет',
+      'Срок закончился, большинства нет',
     ])
+  })
+
+  /** Анна alone said yes, so every article lacks two, unless it has its majority. */
+  const ending = (lineId: number, termEndsAt: Date, answers: Answers = { 1: 'yes' }) =>
+    item(lineId, answers, { termEndsAt })
+  const MAJORITY: Answers = { 1: 'yes', 2: 'yes', 3: 'yes' }
+  const OBJECTED: Answers = { ...MAJORITY, 4: 'objection' }
+  const ON_12 = new Date('2027-03-12T21:00:00Z')
+  const ON_15 = new Date('2027-03-15T21:00:00Z')
+  const OVER = 'Срок закончился, большинства нет'
+  const terms = (...items: WaitingItem[]) =>
+    lines(voteOf(items)).filter((line) => line.startsWith('Срок'))
+
+  it('EARS-1045: one term for all the articles is named once', () => {
+    expect(terms(ending(1, TERM), ending(2, TERM, MAJORITY))).toEqual(['Срок: до конца 8 марта'])
+  })
+
+  it('EARS-1022/1045: of two terms that run the first is named, and how many articles have the later one', () => {
+    const first = [ending(1, TERM), ending(2, TERM)]
+    expect(terms(ending(3, ON_12), ...first)).toEqual([
+      'Срок: до конца 8 марта, у одной статьи из 3 до конца 12 марта',
+    ])
+    expect(terms(ending(3, ON_12), ending(4, ON_12, MAJORITY), ...first)).toEqual([
+      'Срок: до конца 8 марта, у 2 статей из 4 до конца 12 марта',
+    ])
+    // The same moment «Ждёт вас» gives whoever has not answered.
+    const { turns } = whatWaits(voteOf([ending(3, ON_12), ...first]), member(12))
+    expect(turns).toMatchObject([{ kind: 'vote', until: TERM, untilLast: ON_12, over: 0 }])
+  })
+
+  it('EARS-1045: of more terms than two the nearest and the last are named', () => {
+    expect(terms(ending(1, ON_12), ending(2, ON_15), ending(3, TERM))).toEqual([
+      'Срок: ближайший до конца 8 марта, последний до конца 15 марта',
+    ])
+  })
+
+  it('EARS-1045: one term over and another running are both told', () => {
+    expect(terms(ending(1, PAST), ending(2, ON_12))).toEqual([
+      `${OVER}: одна статья из 2`,
+      'Срок ещё идёт у одной статьи из 2: до конца 12 марта',
+    ])
+    expect(terms(ending(1, PAST), ending(2, PAST), ending(3, ON_12), ending(4, ON_15))).toEqual([
+      `${OVER}: 2 статьи из 4`,
+      'Срок ещё идёт у 2 статей из 4: ближайший до конца 12 марта, последний до конца 15 марта',
+    ])
+  })
+
+  it('EARS-1045: an article past its term with a majority is not among those without one', () => {
+    expect(terms(ending(1, PAST), ending(2, PAST, OBJECTED))).toEqual([`${OVER}: одна статья из 2`])
+    expect(terms(ending(1, PAST, OBJECTED), ending(2, ON_12))).toEqual([
+      'Срок ещё идёт у одной статьи из 2: до конца 12 марта',
+    ])
+    expect(terms(ending(1, PAST, OBJECTED))).toEqual([])
+  })
+
+  it('EARS-1045: all the terms over, however different they were', () => {
+    const earlier = new Date('2027-03-02T21:00:00Z')
+    expect(terms(ending(1, PAST), ending(2, earlier))).toEqual([OVER])
+  })
+
+  const SIXTH = new Date('2027-03-06T10:00:00Z')
+  const SEVENTH = new Date('2027-03-07T10:00:00Z')
+  /** Each named voter objects and got a reply; their time to reconsider ends then. */
+  const thinking = (lineId: number, until: Partial<Record<number, Date>>) => {
+    const objected = item(
+      lineId,
+      Object.fromEntries(Object.keys(until).map((voterId) => [voterId, 'objection' as const])),
+    )
+    return {
+      ...objected,
+      standing: objected.standing.map((objection) => ({
+        ...objection,
+        status: 'replied' as const,
+        reconsiderUntil: until[objection.voterId]!,
+      })),
+    }
+  }
+  const times = (...items: WaitingItem[]) =>
+    lines(voteOf(items)).filter((line) => line.includes('время подумать'))
+
+  it('EARS-1045: two objectors have each their own time to reconsider', () => {
+    expect(times(thinking(1, { 3: SEVENTH, 2: SIXTH }))).toEqual([
+      'Борис: время подумать над ответом, до 13:00 6 марта',
+      'Вера: время подумать над ответом, до 13:00 7 марта',
+    ])
+    expect(times(thinking(1, { 3: SEVENTH }), thinking(2, { 2: SIXTH }))).toHaveLength(2)
+    expect(times(thinking(1, { 3: SIXTH, 2: SIXTH }))).toEqual([
+      'Борис, Вера: время подумать над ответом, до 13:00 6 марта',
+    ])
+  })
+
+  it('EARS-1045: more times than two are told by the nearest and the last', () => {
+    expect(times(thinking(1, { 2: SEVENTH, 3: SIXTH, 4: TERM }))).toEqual([
+      'Вера, Борис, Глеб: время подумать над ответом, ближайшее до 13:00 6 марта, ' +
+        'последнее до конца 8 марта',
+    ])
+  })
+
+  it('EARS-1045: one objector with two times has both', () => {
+    expect(times(thinking(1, { 2: SEVENTH }), thinking(2, { 2: SIXTH }))).toEqual([
+      'Борис: время подумать над ответом, ближайшее до 13:00 6 марта, последнее до 13:00 7 марта',
+    ])
+    const { turns } = whatWaits(
+      voteOf([thinking(1, { 2: SEVENTH }), thinking(2, { 2: SIXTH })]),
+      member(12),
+    )
+    expect(turns[0]).toMatchObject({ kind: 'reconsider', until: SIXTH, untilLast: SEVENTH })
+  })
+
+  it('EARS-1045: whoever answered some of the articles is not told to have answered none', () => {
+    const said = lines(voteOf([item(1, { 1: 'yes', 2: 'yes' }), item(2, { 1: 'yes' })]))
+    expect(said).toContain('Вера, Глеб, Дина: нет ответа')
+    expect(said).toContain('Борис: нет ответа по части статей')
+    const gone = voteOf([item(1, { 1: 'yes', 2: 'yes' }), item(2, { 1: 'yes' })], {
+      voters: votersOf([2, 5]),
+    })
+    expect(lines(gone)).toContain('Дина: нет ответа, больше не участник')
+    expect(lines(gone)).toContain('Борис: нет ответа по части статей, больше не участник')
   })
 })
