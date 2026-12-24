@@ -142,7 +142,7 @@ function waitOf(
       missing === 0
         ? []
         : voters.flatMap(({ voterId }) => (answerBy.has(voterId) ? [] : [waiter(voterId)])),
-    answered: answers.map(({ voterId }) => waiter(voterId).memberId),
+    answered: voters.flatMap(({ voterId, memberId }) => (answerBy.has(voterId) ? [memberId] : [])),
     tooFew: yes + mayStillAgree.length - goneMayAgree.length < needed,
     goneMayAgree: goneMayAgree.map(({ voterId }) => waiter(voterId)),
   }
