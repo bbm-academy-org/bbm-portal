@@ -28,6 +28,11 @@ export type ItemWait = {
   /** Whoever has not answered, while votes are missing. */
   silent: Waiter[]
   /**
+   * The members whose answer to its present amount counts, with a majority too: `silent` is empty
+   * then, so it cannot tell who has answered nothing at all.
+   */
+  answered: number[]
+  /**
    * Even if every active voter said yes there would be no majority: it passes only with a yes
    * of somebody who left (EARS-1023).
    */
@@ -137,6 +142,7 @@ function waitOf(
       missing === 0
         ? []
         : voters.flatMap(({ voterId }) => (answerBy.has(voterId) ? [] : [waiter(voterId)])),
+    answered: answers.map(({ voterId }) => waiter(voterId).memberId),
     tooFew: yes + mayStillAgree.length - goneMayAgree.length < needed,
     goneMayAgree: goneMayAgree.map(({ voterId }) => waiter(voterId)),
   }

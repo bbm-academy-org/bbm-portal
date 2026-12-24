@@ -42,6 +42,7 @@ import {
   saveSettings,
   seedVote,
   servers,
+  tick,
   VERA,
   vote,
   YES,
@@ -156,6 +157,56 @@ describe('what waits for me (EARS-1045)', () => {
     expect(await termsOf()).toMatchObject([
       ['Срок закончился, большинства нет'],
       { until: null, untilLast: null, over: 2 },
+    ])
+  })
+
+  it('EARS-1022/1023/1045: with a majority on one article the list, the entry and the board agree on who has not answered', async () => {
+    const round = await openedTwo()
+    const [first, second] = round.items.map(({ lineId }) => lineId)
+    const yesTo = (actor: FinanceActor, ...lineIds: number[]) =>
+      castBudgetVotes(actor, round.id, {
+        answers: lineIds.map((lineId) => ({ lineId, answer: 'yes' as const })),
+        passAccepted: everyLine(round),
+      })
+    /** What the list says of the silent, whom the board names on each article, and the entry. */
+    const seenBy = async (actor: FinanceActor) => {
+      const { waits, turns } = (await listed(actor)).vote!
+      const { items, turns: onBoard } = await roundOf(actor, round.budgetId)
+      expect(onBoard).toEqual(turns)
+      return {
+        list: waits
+          .filter(({ what }) => what.startsWith('нет ответа'))
+          .map(({ who, what }) => `${who}: ${what}`),
+        board: items.map(({ waiting }) => waiting!.silent.map(({ name }) => name)),
+        entry: turns.find(({ kind }) => kind === 'vote')?.articles ?? [],
+      }
+    }
+
+    await yesTo(ANNA, first, second)
+    await yesTo(BORIS, first)
+    const list = ['Вера: нет ответа', 'Борис: нет ответа по части статей']
+    const board = [[], ['Борис', 'Вера']]
+    expect(await seenBy(VERA)).toEqual({ list, board, entry: ['Серверы', 'Дизайн'] })
+    expect(await seenBy(BORIS)).toEqual({ list, board, entry: ['Дизайн'] })
+
+    // Now the second article has its majority, and a new amount takes the answers to the first.
+    await yesTo(VERA, second)
+    tick()
+    await changeOpenAmount(AUTHOR, round.id, { lineId: first, amount: 500n, reason: 'дешевле' })
+    const changed = ['Борис: нет ответа', 'Анна, Вера: нет ответа по части статей']
+    const everybody = [['Анна', 'Борис', 'Вера'], []]
+    expect(await seenBy(BORIS)).toEqual({
+      list: changed,
+      board: everybody,
+      entry: ['Серверы', 'Дизайн'],
+    })
+    expect(await seenBy(VERA)).toEqual({ list: changed, board: everybody, entry: ['Серверы'] })
+
+    await leave('boris', 'vera')
+    expect((await seenBy(BORIS)).list).toEqual([
+      'Анна: нет ответа по части статей',
+      'Борис: нет ответа, больше не участник',
+      'Вера: нет ответа по части статей, больше не участник',
     ])
   })
 

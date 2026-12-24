@@ -260,13 +260,14 @@ export function waitLines(
   const lacking = waits.filter(({ missing }) => missing > 0)
   if (lacking.length > 0) {
     const silent = once(lacking.flatMap((wait) => wait.silent))
-    const onAll = ({ memberId }: Waiter) =>
-      waits.every((wait) => wait.silent.some((one) => one.memberId === memberId))
+    const answered = new Set(waits.flatMap((wait) => wait.answered))
     for (const left of [false, true]) {
-      for (const all of [true, false]) {
-        const some = silent.filter((one) => one.left === left && onAll(one) === all)
+      for (const inPart of [false, true]) {
+        const some = silent.filter(
+          (one) => one.left === left && answered.has(one.memberId) === inPart,
+        )
         if (some.length === 0) continue
-        const what = all ? 'нет ответа' : 'нет ответа по части статей'
+        const what = inPart ? 'нет ответа по части статей' : 'нет ответа'
         lines.push({
           who: someNames(some, ({ name }) => name),
           what: left ? `${what}, ${some.length === 1 ? LEFT : LEFT_MANY}` : what,

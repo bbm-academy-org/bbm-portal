@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
+import { evaluateProposal, type VoteFacts } from '@/lib/finance/approval/result'
+import { DEFAULT_APPROVAL_SETTINGS } from '@/lib/finance/approval/settings'
 import {
   whatWaits,
   type Reader,
@@ -489,5 +491,113 @@ describe('the same in short, for the list', () => {
     })
     expect(lines(gone)).toContain('Дина: нет ответа, больше не участник')
     expect(lines(gone)).toContain('Борис: нет ответа по части статей, больше не участник')
+  })
+
+  describe('with an article that has its majority while another still lacks votes', () => {
+    const NONE = 'нет ответа'
+    const PART = 'нет ответа по части статей'
+    const unanswered = (vote: WaitingVote) =>
+      lines(vote).filter((line) => line.includes('нет ответа'))
+    /** What the entry of voter N in «Ждёт вас» asks to answer. */
+    const asked = (vote: WaitingVote, voterId: number) =>
+      whatWaits(vote, member(voterId + 10)).turns.find(({ kind }) => kind === 'vote')?.articles
+    /** Whom the board names as silent on the article. */
+    const silentOn = (vote: WaitingVote, lineId: number) => names(waitOf(vote, lineId).silent)
+
+    it('EARS-1045: whoever is silent on every article has no answer at all', () => {
+      const vote = voteOf([
+        item(1, { 1: 'yes', 2: 'yes', 4: 'yes', 5: 'yes' }),
+        item(2, { 1: 'yes', 2: 'yes', 4: 'abstention', 5: 'abstention' }),
+      ])
+      expect(unanswered(vote)).toEqual([`Вера: ${NONE}`])
+      expect(asked(vote, 3)).toEqual(['Статья 1', 'Статья 2'])
+      expect(silentOn(vote, 2)).toEqual(['Вера'])
+    })
+
+    it('EARS-1045: whoever answered only the article with the majority is awaited on a part', () => {
+      const vote = voteOf([item(1, MAJORITY), item(2, { 1: 'yes' })])
+      expect(unanswered(vote)).toEqual([`Глеб, Дина: ${NONE}`, `Борис, Вера: ${PART}`])
+      expect(asked(vote, 2)).toEqual(['Статья 2'])
+      expect(asked(vote, 4)).toEqual(['Статья 1', 'Статья 2'])
+      expect(silentOn(vote, 2)).toEqual(['Борис', 'Вера', 'Глеб', 'Дина'])
+    })
+
+    it('EARS-1045: so is whoever answered one of the articles that lack votes and not the other', () => {
+      const vote = voteOf([
+        item(1, { 1: 'yes', 2: 'yes', 3: 'yes' }),
+        item(2, { 1: 'yes', 4: 'objection' }),
+        item(3, { 1: 'yes' }),
+      ])
+      expect(unanswered(vote)).toEqual([`Дина: ${NONE}`, `Борис, Вера, Глеб: ${PART}`])
+      expect(asked(vote, 4)).toEqual(['Статья 1', 'Статья 3'])
+      expect(asked(vote, 5)).toEqual(['Статья 1', 'Статья 2', 'Статья 3'])
+      expect(silentOn(vote, 2)).toEqual(['Борис', 'Вера', 'Дина'])
+      expect(silentOn(vote, 3)).toEqual(['Борис', 'Вера', 'Глеб', 'Дина'])
+    })
+
+    it('EARS-1023/1045: the same holds for whoever left', () => {
+      const vote = voteOf([item(1, MAJORITY), item(2, { 1: 'yes', 4: 'yes' })], {
+        voters: votersOf([2, 5]),
+      })
+      expect(unanswered(vote)).toEqual([
+        `Вера: ${PART}`,
+        `Дина: ${NONE}, больше не участник`,
+        `Борис: ${PART}, больше не участник`,
+      ])
+      expect(asked(vote, 2)).toEqual(['Статья 2'])
+      expect(asked(vote, 5)).toEqual(['Статья 1', 'Статья 2'])
+      expect(silentOn(vote, 2)).toEqual(['Борис', 'Вера', 'Дина'])
+    })
+
+    it('EARS-1022/1045: an answer to a former amount is no answer', () => {
+      const yes = (id: number, voterId: number): VoteFacts => ({
+        id,
+        voterId,
+        answer: 'yes',
+        votedAt: at(voterId),
+        replies: [],
+        liftings: [],
+      })
+      const version = (lineId: number, votes: VoteFacts[], number = 1) => ({
+        lineId,
+        version: number,
+        amount: 100n,
+        putAt: number === 1 ? at(0) : at(12),
+        termEndsOn: '2027-03-08',
+        votes,
+      })
+      // Борис answered the first article alone, and then its amount changed.
+      const { items } = evaluateProposal(
+        {
+          kind: 'initial',
+          total: 200n,
+          lastDay: '2027-12-31',
+          settings: DEFAULT_APPROVAL_SETTINGS,
+          voterIds: [1, 2, 3, 4, 5],
+          round: {
+            id: 1,
+            openedAt: at(0),
+            withdrawnAt: null,
+            items: [
+              { key: 'one', versions: [version(1, [yes(1, 1), yes(2, 2)]), version(2, [], 2)] },
+              { key: 'two', versions: [version(3, [yes(3, 1), yes(4, 3), yes(5, 4)])] },
+            ],
+          },
+        },
+        NOW,
+      )
+      const vote = voteOf(
+        items.map((one) => ({
+          ...one,
+          lineId: one.lineId!,
+          articleName: `Статья ${one.key}`,
+          newAmount: one.version > 1,
+        })),
+      )
+      expect(unanswered(vote)).toEqual([`Борис, Дина: ${NONE}`, `Анна, Вера, Глеб: ${PART}`])
+      expect(asked(vote, 2)).toEqual(['Статья one', 'Статья two'])
+      expect(asked(vote, 1)).toEqual(['Статья one'])
+      expect(silentOn(vote, 2)).toEqual(NAMES)
+    })
   })
 })
