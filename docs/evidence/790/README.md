@@ -3,7 +3,8 @@
 The task's own stand (`next dev`, database `platform_790`), signed in through the dev IdP as its two test users: `bbm-test`, who is an
 administrator, votes and is the author of some budgets, and `bbm-member`, who only votes. Every budget, amount and person is invented,
 the names of the two users in the registry too. The frames were taken by a one-off Playwright script; the dev server's own badge is
-hidden. The code the frames show: `856214b8`; `list-controls-*` were taken on `17b37a96`.
+hidden. The code the frames show: `c4c5b917` for the two states of the list, `856214b8` for
+the board; `list-controls-*` were taken on `17b37a96`.
 
 The files are `<state>-<width>-<theme>.png`, at 2560x1440, 1440x900 and 390x844. Pages are shot whole.
 
