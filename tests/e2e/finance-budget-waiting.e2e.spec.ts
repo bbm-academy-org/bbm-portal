@@ -138,7 +138,7 @@ test.describe('what waits for whom, and people who left (spec 746 EARS-1023, 104
     // Whoever said yes before the objections came
     const agreed = await as(browser, baseURL, 'anna')
     await expect(turns(agreed, id)).toHaveCount(1)
-    await expectSays(turns(agreed, id), 'После вашего «за» появилось возражение')
+    await expectSays(turns(agreed, id), 'После вашего «за» появились возражения')
 
     const author = await as(browser, baseURL, 'igor')
     await expect(turns(author, id)).toHaveCount(2)
