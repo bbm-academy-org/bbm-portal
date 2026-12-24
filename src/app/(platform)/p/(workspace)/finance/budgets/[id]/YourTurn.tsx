@@ -48,6 +48,25 @@ function mayReconsider(read: Thread[]): string {
 }
 
 /**
+ * What the author may do with an amount once the term is over: the server takes a new one only
+ * while enough days are left in the period, and zero not always either (EARS-1022).
+ */
+function amountWays(articles: number, { newAmount, takesOut }: Ways): string {
+  const one = articles === 1
+  if (newAmount) {
+    return one
+      ? 'Можно изменить сумму, тогда по статье проголосуют заново.'
+      : 'Можно изменить сумму любой из этих статей, тогда по ней проголосуют заново.'
+  }
+  const late = 'Менять сумму уже поздно: до конца периода бюджета слишком мало дней.'
+  if (!takesOut) return late
+  return `${late} Можно снять ${
+    one ? 'статью с голосования' : 'с голосования любую из этих статей'
+  }.`
+}
+type Ways = { newAmount: boolean; takesOut: boolean }
+
+/**
  * What the vote waits for from this reader (EARS-1027, 1045): the author's reply, which has no
  * deadline, the objector's second look once there is one, the author's choice after a term
  * without a majority, and another author from an administrator. The first button is the
@@ -63,6 +82,8 @@ export function YourTurn({
   const { rights } = board
   const { reply, read, since } = turnsOf(round)
   const stuck = round.turns.find(({ kind }) => kind === 'no_majority')
+  const { newAmount } = rights
+  const takesOut = stuck?.lineIds.some((id) => rights.takeOut.includes(id)) ?? false
   const authorLeft = round.turns.some(({ kind }) => kind === 'author_left')
   const votesFirst = rights.vote && unansweredBy(round, rights.memberId) > 0
   const [owed] = reply
@@ -92,8 +113,11 @@ export function YourTurn({
       {stuck !== undefined && (
         <Turn
           title={`Срок закончился, большинства нет: ${stuck.articles.map((name) => `«${name}»`).join(', ')}`}
-          detail="Можно ждать: голосовать можно и после срока. Можно изменить сумму, тогда по статье проголосуют заново. А можно отменить голосование кнопкой вверху страницы."
-          action="Перейти к сумме"
+          detail={`Можно ждать: голосовать можно и после срока. ${amountWays(
+            stuck.articles.length,
+            { newAmount, takesOut },
+          )} А можно отменить голосование кнопкой вверху страницы.`}
+          action={newAmount ? 'Перейти к сумме' : takesOut ? 'Перейти к статье' : undefined}
           secondary={votesFirst || owed !== undefined || answered !== undefined}
           onClick={() => {
             const act = document.getElementById(changeAmountId(stuck.lineIds[0]!))
@@ -161,7 +185,7 @@ export function AuthorLeft() {
   )
 }
 
-/** One thing the budget waits for from this reader, with the button that does it. */
+/** One thing the budget waits for from this reader, with the button that does it if there is one. */
 export function Turn({
   title,
   detail,
@@ -173,7 +197,7 @@ export function Turn({
 }: {
   title: string
   detail: React.ReactNode
-  action: string
+  action?: string
   secondary?: boolean
   busy?: boolean
   onClick: () => void
@@ -185,16 +209,18 @@ export function Turn({
         <h2 className="text-14 font-semibold break-words text-ink-1">{title}</h2>
         <p className="text-13 text-ink-2">{detail}</p>
       </div>
-      <Button
-        variant={secondary ? 'outline' : 'default'}
-        aria-disabled={busy || undefined}
-        className={cn(WAITING, 'max-md:h-11 max-md:w-full')}
-        onClick={() => {
-          if (!busy) onClick()
-        }}
-      >
-        {action}
-      </Button>
+      {action !== undefined && (
+        <Button
+          variant={secondary ? 'outline' : 'default'}
+          aria-disabled={busy || undefined}
+          className={cn(WAITING, 'max-md:h-11 max-md:w-full')}
+          onClick={() => {
+            if (!busy) onClick()
+          }}
+        >
+          {action}
+        </Button>
+      )}
       {children}
     </section>
   )

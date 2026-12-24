@@ -221,6 +221,7 @@ export const NO_RIGHTS: BudgetBoardBody['rights'] = {
   lift: [],
   withdraw: false,
   changeAmount: [],
+  newAmount: false,
   takeOut: [],
   startOver: false,
   appointAuthor: false,

@@ -143,13 +143,48 @@ describe('an author who left (EARS-1023, 1042)', () => {
 })
 
 describe('what the board asks of its reader (EARS-1045)', () => {
-  it('EARS-1045: after a term without a majority the author has three ways on', () => {
-    const round = roundOf([open({ termEndsAt: PAST })])
-    show(boardOfRound(round, { memberId: AUTHOR, changeAmount: [102], withdraw: true }))
-    const told = says(heading(/^Срок закончился, большинства нет: «Платформа»/).parentElement!)
-    expect(told).toMatch(/ждать.*изменить сумму.*отменить голосование/)
-    fireEvent.click(screen.getByRole('button', { name: 'Перейти к сумме' }))
-    expect(document.activeElement?.getAttribute('aria-label')).toBe('Изменить сумму: Платформа')
+  describe('after a term without a majority', () => {
+    const PLATFORM = open({ termEndsAt: PAST })
+    const EXPERTS = itemOf(3, 'Эксперты', '100', { termEndsAt: PAST })
+    const LINES = [PLATFORM.lineId, EXPERTS.lineId]
+    const read = (items: RoundWire['items'], rights: Parameters<typeof boardOfRound>[1]) => {
+      cleanup()
+      const own = { memberId: AUTHOR, changeAmount: LINES, withdraw: true }
+      show(boardOfRound(roundOf(items), { ...own, ...rights }))
+      return heading(/^Срок закончился, большинства нет: «Платформа»/).closest('section')!
+    }
+    const WAIT = 'Можно ждать: голосовать можно и после срока.'
+    const CANCEL = 'А можно отменить голосование кнопкой вверху страницы.'
+
+    it('EARS-1045: the author has three ways on', () => {
+      const told = read([PLATFORM], { newAmount: true, takeOut: LINES })
+      expect(says(told)).toContain(
+        `${WAIT} Можно изменить сумму, тогда по статье проголосуют заново. ${CANCEL}`,
+      )
+      fireEvent.click(within(told).getByRole('button', { name: 'Перейти к сумме' }))
+      expect(document.activeElement?.getAttribute('aria-label')).toBe('Изменить сумму: Платформа')
+      expect(says(read([PLATFORM, EXPERTS], { newAmount: true, takeOut: LINES }))).toContain(
+        `${WAIT} Можно изменить сумму любой из этих статей, тогда по ней проголосуют заново. ${CANCEL}`,
+      )
+    })
+
+    it('EARS-1022/1045: with too few days left a new amount is not offered, taking out is', () => {
+      const LATE = 'Менять сумму уже поздно: до конца периода бюджета слишком мало дней.'
+      const told = read([PLATFORM], { newAmount: false, takeOut: LINES })
+      expect(says(told)).toContain(`${WAIT} ${LATE} Можно снять статью с голосования. ${CANCEL}`)
+      expect(says(told)).not.toContain('Можно изменить')
+      fireEvent.click(within(told).getByRole('button', { name: 'Перейти к статье' }))
+      expect(document.activeElement?.getAttribute('aria-label')).toBe('Изменить сумму: Платформа')
+      expect(says(read([PLATFORM, EXPERTS], { newAmount: false, takeOut: LINES }))).toContain(
+        `${LATE} Можно снять с голосования любую из этих статей. ${CANCEL}`,
+      )
+    })
+
+    it('EARS-1022/1045: the last article with nothing in force can only wait or be cancelled', () => {
+      const told = read([PLATFORM], { newAmount: false, takeOut: [] })
+      expect(says(told)).toMatch(/слишком мало дней\. А можно отменить голосование/)
+      expect(within(told).queryByRole('button')).toBeNull()
+    })
   })
 
   it('EARS-1045: nobody else is told of them, nor the author before the term is over', () => {
