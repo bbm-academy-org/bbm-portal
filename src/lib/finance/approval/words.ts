@@ -145,22 +145,59 @@ export const LEFT_MANY = 'больше не участники'
 export const markedName = ({ name, left }: Pick<Waiter, 'name' | 'left'>): string =>
   left ? `${name} (${LEFT})` : name
 
-/** Said once for all the items it holds for (EARS-1023); null when it holds for none. */
+const TOO_FEW = 'Голосов действующих участников не хватит'
+
+/**
+ * Said once for all the items it holds for (EARS-1023); null when it holds for none. Whoever left
+ * may have said yes to one of them and not to another, so then each names its own people.
+ */
 export function tooFewWords(
   items: readonly { articleName: string; wait: ItemWait }[],
-  voters: readonly Waiter[],
 ): Told | null {
   const short = items.filter(({ wait }) => wait.tooFew)
   if (short.length === 0) return null
-  const one = short.length === 1
-  const gone = voters.filter(({ left }) => left).map(({ name }) => name)
-  return {
-    title: `Голосов действующих участников не хватит: ${quoted(short.map((item) => item.articleName))}`,
-    detail:
-      `${one ? 'Статья пройдёт' : 'Эти статьи пройдут'}, только если «за» проголосует кто-то из ` +
-      `тех, кто больше не участник: ${gone.join(', ')}. Другой выход — отменить голосование и ` +
-      'открыть новое: список голосующих составят заново.',
+  const title = `${TOO_FEW}: ${quoted(short.map((item) => item.articleName))}`
+  const anew = 'отменить голосование и открыть новое: список голосующих составят заново.'
+  if (short.some(({ wait }) => wait.goneMayAgree.length === 0)) {
+    return {
+      title,
+      detail: `Все, кто больше не участник, уже проголосовали «за». Выход один — ${anew}`,
+    }
   }
+  const articlesOf = new Map<string, string[]>()
+  for (const { articleName, wait } of short) {
+    const names = wait.goneMayAgree.map(({ name }) => name).join(', ')
+    articlesOf.set(names, [...(articlesOf.get(names) ?? []), articleName])
+  }
+  const [[names], ...others] = [...articlesOf]
+  const who =
+    others.length === 0
+      ? `: ${names}.`
+      : `. ${[...articlesOf].map(([own, articles]) => `${quoted(articles)}: ${own}.`).join(' ')}`
+  return {
+    title,
+    detail:
+      `${short.length === 1 ? 'Статья пройдёт' : 'Эти статьи пройдут'}, только если «за» ` +
+      `проголосует кто-то из тех, кто больше не участник${who} Другой выход — ${anew}`,
+  }
+}
+
+const RUSSIAN = new Intl.PluralRules('ru')
+/** «одна статья из 3», «2 статьи из 3»: what is said of some of the open articles alone. */
+function someOf(count: number, open: number): string {
+  const forms = { one: 'статья', few: 'статьи' } as Partial<Record<Intl.LDMLPluralRule, string>>
+  const counted =
+    count === 1 ? 'одна статья' : `${count} ${forms[RUSSIAN.select(count)] ?? 'статей'}`
+  return `${counted} из ${open}`
+}
+/** Added to a text that holds for `count` of the open articles; nothing where it is all of them. */
+const ofArticles = (count: number, open: number) =>
+  count === open ? '' : `: ${someOf(count, open)}`
+
+/** The same in short, for the list of the budgets. */
+export function tooFewLine(waits: readonly ItemWait[]): string | null {
+  const { length } = waits.filter(({ tooFew }) => tooFew)
+  return length === 0 ? null : `${TOO_FEW}${ofArticles(length, waits.length)}`
 }
 
 /** One line of the list: who, and what is waited for from them; null is about nobody. */

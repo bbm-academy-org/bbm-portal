@@ -12,7 +12,7 @@ import { cancelledVoteOf, daysBetween, moscowDayOf, type BudgetResult } from './
 import { viewOfRound } from './round-view'
 import { readViews, type BudgetDraftView, type VotedBudgetView } from './views'
 import type { Reader, Turn } from './waiting'
-import { waitLines, type WaitLine } from './words'
+import { tooFewLine, waitLines, type WaitLine } from './words'
 
 /** A vote that is open now. */
 export type OpenVoteSummary = {
@@ -20,8 +20,8 @@ export type OpenVoteSummary = {
   openDays: number
   /** Whose word it waits for, in short. */
   waits: WaitLine[]
-  /** Some article cannot pass with the active voters alone (EARS-1023). */
-  tooFew: boolean
+  /** That some articles cannot pass with the active voters alone, and how many (EARS-1023). */
+  tooFew: string | null
   /** What of it waits for whoever reads. */
   turns: Turn[]
 }
@@ -88,13 +88,11 @@ async function openVoteOf(
   const roundId = proposals.find(({ open }) => open)?.roundId
   if (roundId == null) return null
   const round = await viewOfRound(tx, roundId, now, reader)
+  const waits = round.items.flatMap(({ waiting }) => waiting ?? [])
   return {
     openDays: daysBetween(moscowDayOf(round.openedAt), moscowDayOf(now)),
-    waits: waitLines(
-      round.items.flatMap(({ waiting }) => waiting ?? []),
-      author,
-    ),
-    tooFew: round.tooFew !== null,
+    waits: waitLines(waits, author),
+    tooFew: tooFewLine(waits),
     turns: round.turns,
   }
 }

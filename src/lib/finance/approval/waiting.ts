@@ -32,6 +32,8 @@ export type ItemWait = {
    * of somebody who left (EARS-1023).
    */
   tooFew: boolean
+  /** Whoever left and has not said yes, so only they can still bring such an item through. */
+  goneMayAgree: Waiter[]
 }
 
 /**
@@ -111,9 +113,8 @@ function waitOf(
   }
   const answerBy = new Map(answers.map(({ voterId, answer }) => [voterId, answer]))
   const missing = Math.max(0, needed - yes)
-  const mayStillAgree = voters.filter(
-    ({ voterId, left }) => !left && !isYes(answerBy.get(voterId) ?? ''),
-  ).length
+  const mayStillAgree = voters.filter(({ voterId }) => !isYes(answerBy.get(voterId) ?? ''))
+  const goneMayAgree = mayStillAgree.filter(({ left }) => left)
   return {
     reply: standing
       .filter(({ status }) => status === 'no_reply')
@@ -128,7 +129,8 @@ function waitOf(
       missing === 0
         ? []
         : voters.flatMap(({ voterId }) => (answerBy.has(voterId) ? [] : [waiter(voterId)])),
-    tooFew: yes + mayStillAgree < needed,
+    tooFew: yes + mayStillAgree.length - goneMayAgree.length < needed,
+    goneMayAgree: goneMayAgree.map(({ voterId }) => waiter(voterId)),
   }
 }
 

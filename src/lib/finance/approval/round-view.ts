@@ -479,7 +479,6 @@ export async function viewOfRound(
         articleName: lineAt.get(lineId)!.articleName!,
         wait,
       })),
-      waiters,
     ),
     turns: waits.turns,
   }

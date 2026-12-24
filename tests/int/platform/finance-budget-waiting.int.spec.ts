@@ -176,7 +176,7 @@ describe('voters who left (EARS-1023)', () => {
     ])
     expect(board.tooFew!.title).toContain('«Серверы»')
     expect(board.tooFew!.detail).toMatch(/Борис, Вера/)
-    expect((await listed(ANNA)).vote!.tooFew).toBe(true)
+    expect((await listed(ANNA)).vote!.tooFew).toBe('Голосов действующих участников не хватит')
 
     // Whoever left may vote while able to sign in.
     await castBudgetVotes(BORIS, round.id, {
@@ -197,6 +197,18 @@ describe('voters who left (EARS-1023)', () => {
     const { tooFew } = await roundOf(ANNA, round.budgetId)
     expect(tooFew!.title).toContain('«Дизайн»')
     expect(tooFew!.title).not.toContain('«Серверы»')
+    expect((await listed(ANNA)).vote!.tooFew).toMatch(/не хватит: одна статья из 2$/)
+  })
+
+  it('EARS-1023: whoever left after a yes is not named as the one who could still bring it through', async () => {
+    const round = await openedOne()
+    await vote(BORIS, round, YES)
+    await leave('boris', 'vera')
+    // Анна alone can still say yes, and that makes two of two.
+    expect((await roundOf(ANNA, round.budgetId)).tooFew).toBeNull()
+    await leave('anna')
+    const { tooFew } = await roundOf(DINA, round.budgetId)
+    expect(tooFew!.detail).toContain('больше не участник: Анна, Вера.')
   })
 })
 
@@ -223,7 +235,7 @@ describe('the money and the vote in the list (EARS-1045)', () => {
     const round = await openedTwo()
     const total = 1000n
     expect(await money()).toMatchObject({ total, inForce: 0n, inVote: 1000n, undistributed: 0n })
-    expect((await listed(ANNA)).vote).toMatchObject({ openDays: 0, tooFew: false })
+    expect((await listed(ANNA)).vote).toMatchObject({ openDays: 0, tooFew: null })
     await vote(ANNA, round, YES)
     await vote(BORIS, round, YES)
     clockAt(after(DEADLINE, HOUR))

@@ -41,7 +41,7 @@ const budget = (state: BudgetRow['state'], more: Partial<BudgetRow> = {}): Budge
 const openVote = (more: Partial<Vote> = {}): Vote => ({
   openDays: 3,
   waits: [],
-  tooFew: false,
+  tooFew: null,
   turns: [],
   ...more,
 })
@@ -145,11 +145,14 @@ describe('the list of the budgets', () => {
   it('EARS-1023: too few active voters, and an author who left, are told in words', () => {
     const row = rowOf('in_approval', {
       author: { id: 5, name: 'Игорь Набросков', left: true },
-      vote: openVote({ tooFew: true, waits: [{ who: 'Вера Тестова', what: 'нет ответа' }] }),
+      vote: openVote({
+        tooFew: 'Голосов действующих участников не хватит: одна статья из 2',
+        waits: [{ who: 'Вера Тестова', what: 'нет ответа' }],
+      }),
     })
     // The warning first: it says that waiting alone will not do.
     expect(plain(cellOf(row, 2))).toBe(
-      'Голосов действующих участников не хватитВера Тестова: нет ответа',
+      'Голосов действующих участников не хватит: одна статья из 2Вера Тестова: нет ответа',
     )
     expect(plain(cellOf(row, 0))).toContain('Игорь Набросков (больше не участник)')
   })

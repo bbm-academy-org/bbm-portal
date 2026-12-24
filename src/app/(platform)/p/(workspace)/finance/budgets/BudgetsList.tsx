@@ -52,11 +52,7 @@ function Waits({ vote }: { vote: BudgetRow['vote'] }) {
       aria-label="Чего ждёт голосование"
       className="flex flex-col gap-0.5 text-13 whitespace-normal"
     >
-      {vote.tooFew && (
-        <li className="font-medium break-words text-warn">
-          Голосов действующих участников не хватит
-        </li>
-      )}
+      {vote.tooFew !== null && <li className="font-medium break-words text-warn">{vote.tooFew}</li>}
       {vote.waits.map(({ who, what }) => (
         <li key={`${who}${what}`} className="break-words text-ink-2">
           {who !== null && (

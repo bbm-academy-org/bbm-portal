@@ -6,7 +6,7 @@ import {
   type WaitingItem,
   type WaitingVote,
 } from '@/lib/finance/approval/waiting'
-import { tooFewWords, waitLines } from '@/lib/finance/approval/words'
+import { tooFewLine, tooFewWords, waitLines } from '@/lib/finance/approval/words'
 
 /** What an open vote waits for, and from whom (spec 746 EARS-1023, 1045, issue #790). Invented people. */
 const NOW = new Date('2027-03-05T09:00:00Z')
@@ -116,6 +116,15 @@ describe('whose word an open item waits for', () => {
 describe('voters who left', () => {
   const few = (answers: Answers, left: number[]) =>
     waitOf(voteOf([item(1, answers)], { voters: votersOf(left) })).tooFew
+  const told = (items: WaitingItem[], left: number[]) => {
+    const vote = voteOf(items, { voters: votersOf(left) })
+    return tooFewWords(
+      [...whatWaits(vote, member(null)).items].map(([lineId, wait]) => ({
+        articleName: `Статья ${lineId}`,
+        wait,
+      })),
+    )
+  }
 
   it('EARS-1023: too few when the yes votes and the active voters without one are under the majority', () => {
     // Two yes and nobody else active, of five with three needed.
@@ -133,15 +142,74 @@ describe('voters who left', () => {
   })
 
   it('EARS-1023: it is said once for all the articles, with who left and the way out', () => {
-    const voters = votersOf([3, 4, 5])
-    const { items } = whatWaits(voteOf([item(1, {}), item(2, {})], { voters }), member(null))
-    const said = tooFewWords(
-      [...items].map(([lineId, wait]) => ({ articleName: `Статья ${lineId}`, wait })),
-      voters,
-    )!
+    const said = told([item(1, {}), item(2, {})], [3, 4, 5])!
     expect(said.title).toBe('Голосов действующих участников не хватит: «Статья 1», «Статья 2»')
     expect(said.detail).toMatch(/только если .*Вера, Глеб, Дина.*отменить голосование.*новое/)
-    expect(tooFewWords([], voters)).toBeNull()
+    expect(tooFewWords([])).toBeNull()
+  })
+
+  it('EARS-1023: whoever left and has said yes is not among those who could still bring it through', () => {
+    // Анна said yes and left: 1 + 1 active of the 3 needed.
+    const said = told([item(1, { 1: 'yes', 2: 'objection' })], [1, 2, 3, 4])!
+    expect(said.detail).toContain('тех, кто больше не участник: Борис, Вера, Глеб. Другой выход')
+    expect(said.detail).not.toContain('Анна')
+  })
+
+  it('EARS-1023: articles that wait for different people each name their own', () => {
+    const two = [item(1, { 3: 'yes' }), item(2, { 4: 'yes_with_wish' }), item(3, { 3: 'yes' })]
+    expect(told(two, [2, 3, 4, 5])!.detail).toBe(
+      'Эти статьи пройдут, только если «за» проголосует кто-то из тех, кто больше не участник. ' +
+        '«Статья 1», «Статья 3»: Борис, Глеб, Дина. «Статья 2»: Борис, Вера, Дина. ' +
+        'Другой выход — отменить голосование и открыть новое: список голосующих составят заново.',
+    )
+  })
+
+  it('EARS-1023: where everybody who left has said yes, only a new vote is offered', () => {
+    const wait = { ...waitOf(voteOf([item(1, {})])), tooFew: true, goneMayAgree: [] }
+    expect(tooFewWords([{ articleName: 'Статья 1', wait }])!.detail).toBe(
+      'Все, кто больше не участник, уже проголосовали «за». Выход один — отменить голосование ' +
+        'и открыть новое: список голосующих составят заново.',
+    )
+  })
+
+  it('EARS-1023: by the count itself somebody who left can always still say yes then', () => {
+    const answers = [undefined, 'yes', 'objection'] as const
+    let short = 0
+    for (let count = 2; count <= 5; count += 1) {
+      for (let code = 0; code < 6 ** count; code += 1) {
+        const states = Array.from({ length: count }, (_, at) => Math.floor(code / 6 ** at) % 6)
+        const given = Object.fromEntries(
+          states.flatMap((state, at) => {
+            const answer = answers[state % 3]
+            return answer === undefined ? [] : [[at + 1, answer]]
+          }),
+        )
+        const left = states.flatMap((state, at) => (state >= 3 ? [at + 1] : []))
+        const wait = waitOf(
+          voteOf([item(1, given, { needed: Math.floor(count / 2) + 1 })], {
+            voters: votersOf(left, count),
+          }),
+        )
+        if (wait.tooFew) {
+          short += 1
+          expect(wait.goneMayAgree.length).toBeGreaterThan(0)
+        }
+      }
+    }
+    expect(short).toBeGreaterThan(0)
+  })
+
+  it('EARS-1023: the list says how many of the open articles it holds for', () => {
+    const line = (items: WaitingItem[], left: number[]) =>
+      tooFewLine([
+        ...whatWaits(voteOf(items, { voters: votersOf(left) }), member(null)).items.values(),
+      ])
+    const passing = item(3, { 1: 'yes', 2: 'yes', 3: 'yes' })
+    const FEW = 'Голосов действующих участников не хватит'
+    expect(line([item(1, {}), item(2, {})], [3, 4, 5])).toBe(FEW)
+    expect(line([item(1, {}), passing], [3, 4, 5])).toBe(`${FEW}: одна статья из 2`)
+    expect(line([item(1, {}), item(2, {}), passing], [3, 4, 5])).toBe(`${FEW}: 2 статьи из 3`)
+    expect(line([passing], [3, 4, 5])).toBeNull()
   })
 })
 
