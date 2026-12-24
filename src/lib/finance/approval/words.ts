@@ -6,6 +6,7 @@
  * decided in `./result`; a moment is told in Moscow time.
  */
 import type { ItemResult, ResultCause, StandingObjection, VoteFacts } from './result'
+import type { ItemWait, Waiter } from './waiting'
 
 const MOSCOW_OFFSET_MS = 3 * 60 * 60 * 1000
 const MONTHS = [
@@ -58,6 +59,10 @@ type Item = Passed &
     authorReads: boolean
     /** The vote was cancelled; an article left out otherwise was so by the end of the period. */
     withdrawn: boolean
+    /** Whoever has not answered, by name, the reader as «вы»; read while votes are missing. */
+    silent: readonly string[]
+    /** Its term is not over yet. */
+    termRuns: boolean
   }
 
 /**
@@ -121,13 +126,98 @@ function waitingReason(item: Item): string {
   if (yes < needed) {
     told.push(`Не хватает голосов: ${needed - yes}.`)
     if (yes * 2 === voters) told.push('Ровно половина — не большинство.')
+    if (item.silent.length > 0) told.push(`Нет ответа: ${item.silent.join(', ')}.`)
   } else if (state === 'majority' && termEndsAt !== null) {
     const sooner = standing.length === 0 ? ', или раньше, если ответят все' : ''
     if (standing.length === 1) told.push('На возражение автор ответил.')
     if (standing.length > 1) told.push('На возражения автор ответил.')
     told.push(`Статья пройдёт в конце срока, ${untilWords(termEndsAt)}${sooner}.`)
+    return told.join(' ')
   }
+  // An item that passes when its term ends has just named it.
+  if (item.termRuns && termEndsAt !== null) told.push(`Срок — ${untilWords(termEndsAt)}.`)
   return told.join(' ')
+}
+
+// ── whose word the vote waits for ────────────────────────────────────────────
+
+/** The one mark of somebody who is not an active member any more (EARS-1023). */
+export const LEFT = 'больше не участник'
+export const markedName = ({ name, left }: Pick<Waiter, 'name' | 'left'>): string =>
+  left ? `${name} (${LEFT})` : name
+
+/** Said once for all the items it holds for (EARS-1023); null when it holds for none. */
+export function tooFewWords(
+  items: readonly { articleName: string; wait: ItemWait }[],
+  voters: readonly Waiter[],
+): Told | null {
+  const short = items.filter(({ wait }) => wait.tooFew)
+  if (short.length === 0) return null
+  const one = short.length === 1
+  const gone = voters.filter(({ left }) => left).map(({ name }) => name)
+  return {
+    title: `Голосов действующих участников не хватит: ${quoted(short.map((item) => item.articleName))}`,
+    detail:
+      `${one ? 'Статья пройдёт' : 'Эти статьи пройдут'}, только если «за» проголосует кто-то из ` +
+      `тех, кто больше не участник: ${gone.join(', ')}. Другой выход — отменить голосование и ` +
+      'открыть новое: список голосующих составят заново.',
+  }
+}
+
+/** One line of the list: who, and what is waited for from them. */
+export type WaitLine = { who: string; what: string }
+
+const NAMED = 3
+const someNames = (waiters: readonly Waiter[]) => {
+  const shown = waiters.slice(0, waiters.length > NAMED + 1 ? NAMED : waiters.length)
+  const rest = waiters.length - shown.length
+  return shown.map(markedName).join(', ') + (rest > 0 ? ` и ещё ${rest}` : '')
+}
+
+/** Everybody once, in the order of their first item. */
+const once = <T extends Waiter>(waiters: readonly T[]): T[] =>
+  [...new Map([...waiters].reverse().map((waiter) => [waiter.memberId, waiter])).values()].reverse()
+
+/** The same for the whole vote and in short, as the list of the budgets says it (EARS-1045). */
+export function waitLines(
+  waits: readonly ItemWait[],
+  author: Pick<Waiter, 'name' | 'left'>,
+): WaitLine[] {
+  const lines: WaitLine[] = []
+  const unanswered = waits.flatMap(({ reply }) => reply).length
+  if (unanswered > 0) {
+    lines.push({
+      who: markedName(author),
+      what: unanswered === 1 ? 'ответ на возражение' : `ответ на возражения: ${unanswered}`,
+    })
+  }
+  const thinking = waits
+    .flatMap(({ reconsider }) => reconsider)
+    .sort((a, b) => b.until.getTime() - a.until.getTime())
+  if (thinking.length > 0) {
+    lines.push({
+      who: someNames(once(thinking)),
+      what: `время подумать над ответом, ${untilWords(thinking[0].until)}`,
+    })
+  }
+  const lacking = waits.filter(({ missing }) => missing > 0)
+  if (lacking.length > 0) {
+    const silent = once(lacking.flatMap((wait) => wait.silent))
+    const most = Math.max(...lacking.map(({ missing }) => missing))
+    const short = lacking.length === 1 ? `не хватает голосов: ${most}` : 'голосов пока не хватает'
+    lines.push(
+      silent.length > 0
+        ? { who: someNames(silent), what: `нет ответа, ${short}` }
+        : { who: 'Голоса', what: short },
+    )
+  }
+  const terms = waits.flatMap(({ term }) => term ?? []).map((term) => term.getTime())
+  if (terms.length > 0) {
+    lines.push({ who: 'Срок', what: untilWords(new Date(Math.max(...terms))) })
+  } else if (lacking.length > 0) {
+    lines.push({ who: 'Срок', what: 'закончился, большинства нет' })
+  }
+  return lines
 }
 
 /** Then the reader is spoken to: a list of names with «вы» alone in it reads as a mistake. */

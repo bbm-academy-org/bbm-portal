@@ -1,0 +1,240 @@
+import { describe, expect, it } from 'vitest'
+
+import {
+  whatWaits,
+  type Reader,
+  type WaitingItem,
+  type WaitingVote,
+} from '@/lib/finance/approval/waiting'
+import { tooFewWords, waitLines } from '@/lib/finance/approval/words'
+
+/** What an open vote waits for, and from whom (spec 746 EARS-1023, 1045, issue #790). Invented people. */
+const NOW = new Date('2027-03-05T09:00:00Z')
+const TERM = new Date('2027-03-08T21:00:00Z')
+const PAST = new Date('2027-03-04T21:00:00Z')
+const at = (hour: number) => new Date(Date.UTC(2027, 2, 2, hour))
+
+const AUTHOR = 50
+/** Voter 1 is member 11, and so on. */
+const NAMES = ['Анна', 'Борис', 'Вера', 'Глеб', 'Дина']
+const votersOf = (left: number[] = [], count = 5) =>
+  NAMES.slice(0, count).map((name, index) => ({
+    voterId: index + 1,
+    memberId: index + 11,
+    name,
+    left: left.includes(index + 1),
+  }))
+
+type Answers = Partial<Record<number, 'yes' | 'yes_with_wish' | 'objection' | 'abstention'>>
+/** The vote of voter N on line L has the id L * 10 + N and was given at N o'clock. */
+const item = (lineId: number, answers: Answers, more: Partial<WaitingItem> = {}): WaitingItem => {
+  const given = Object.entries(answers).map(([voterId, answer]) => ({
+    voterId: Number(voterId),
+    voteId: lineId * 10 + Number(voterId),
+    answer: answer!,
+  }))
+  return {
+    lineId,
+    articleName: `Статья ${lineId}`,
+    newAmount: false,
+    status: 'open',
+    termEndsAt: TERM,
+    needed: 3,
+    yes: given.filter(({ answer }) => answer.startsWith('yes')).length,
+    answers: given,
+    standing: given
+      .filter(({ answer }) => answer === 'objection')
+      .map(({ voterId, voteId }) => ({
+        voterId,
+        voteId,
+        status: 'no_reply' as const,
+        reconsiderUntil: null,
+      })),
+    ...more,
+  }
+}
+const voteOf = (items: WaitingItem[], more: Partial<WaitingVote> = {}): WaitingVote => ({
+  now: NOW,
+  author: { memberId: AUTHOR, left: false },
+  voters: votersOf(),
+  items,
+  votedAt: new Map(
+    items.flatMap((one) => one.answers.map(({ voteId }) => [voteId, at(voteId % 10)])),
+  ),
+  ...more,
+})
+const replied = (one: WaitingItem, until: Date): WaitingItem => ({
+  ...one,
+  standing: one.standing.map((objection) => ({
+    ...objection,
+    status: 'replied',
+    reconsiderUntil: until,
+  })),
+})
+
+const member = (memberId: number | null, isAdmin = false): Reader => ({ memberId, isAdmin })
+const waitOf = (vote: WaitingVote, lineId = 1) => whatWaits(vote, member(null)).items.get(lineId)!
+const turnsOf = (vote: WaitingVote, reader: Reader) =>
+  whatWaits(vote, reader).turns.map(({ kind, articles }) => [kind, ...articles])
+const names = (waiters: { name: string }[]) => waiters.map(({ name }) => name)
+
+describe('whose word an open item waits for', () => {
+  it('EARS-1045: the author, the missing votes, who has not answered and the term, all at once', () => {
+    const wait = waitOf(voteOf([item(1, { 1: 'yes', 2: 'objection' })]))
+    expect(names(wait.reply)).toEqual(['Борис'])
+    expect(wait).toMatchObject({ reconsider: [], term: TERM, missing: 2 })
+    expect(names(wait.silent)).toEqual(['Вера', 'Глеб', 'Дина'])
+  })
+
+  it('EARS-1045: the objector until the time to reconsider is over, and nobody after it', () => {
+    const objected = item(1, { 1: 'yes', 2: 'objection', 3: 'yes', 4: 'yes' })
+    const until = new Date('2027-03-06T10:00:00Z')
+    const wait = waitOf(voteOf([replied(objected, until)]))
+    expect(wait).toMatchObject({ reply: [], missing: 0, silent: [] })
+    expect(wait.reconsider).toMatchObject([{ name: 'Борис', until }])
+    const over = { ...objected.standing[0], status: 'answered' as const, reconsiderUntil: PAST }
+    expect(waitOf(voteOf([{ ...objected, standing: [over] }]))).toMatchObject({
+      reply: [],
+      reconsider: [],
+    })
+  })
+
+  it('EARS-1045: a term that is over is waited for no more, at its very end too', () => {
+    expect(waitOf(voteOf([item(1, {}, { termEndsAt: PAST })])).term).toBeNull()
+    expect(waitOf(voteOf([item(1, {}, { termEndsAt: NOW })])).term).toBeNull()
+  })
+
+  it('EARS-1045: a closed item waits for nobody', () => {
+    const vote = voteOf([item(1, { 2: 'objection' }, { status: 'accepted' }), item(2, {})])
+    expect([...whatWaits(vote, member(12)).items.keys()]).toEqual([2])
+    expect(turnsOf(vote, member(AUTHOR))).toEqual([])
+    expect(turnsOf(vote, member(12))).toEqual([['vote', 'Статья 2']])
+  })
+})
+
+describe('voters who left', () => {
+  const few = (answers: Answers, left: number[]) =>
+    waitOf(voteOf([item(1, answers)], { voters: votersOf(left) })).tooFew
+
+  it('EARS-1023: too few when the yes votes and the active voters without one are under the majority', () => {
+    // Two yes and nobody else active, of five with three needed.
+    expect(few({ 1: 'yes', 2: 'yes' }, [3, 4, 5])).toBe(true)
+    expect(few({ 1: 'yes', 2: 'yes' }, [4, 5])).toBe(false)
+  })
+
+  it('EARS-1023: a yes of a voter who left counts', () => {
+    expect(few({ 1: 'yes', 3: 'yes_with_wish' }, [3, 4, 5])).toBe(false)
+  })
+
+  it('EARS-1023: an active voter who objects or abstains may still say yes', () => {
+    expect(few({ 1: 'objection', 2: 'abstention' }, [4, 5])).toBe(false)
+    expect(few({ 1: 'objection', 2: 'abstention' }, [3, 4, 5])).toBe(true)
+  })
+
+  it('EARS-1023: it is said once for all the articles, with who left and the way out', () => {
+    const voters = votersOf([3, 4, 5])
+    const { items } = whatWaits(voteOf([item(1, {}), item(2, {})], { voters }), member(null))
+    const said = tooFewWords(
+      [...items].map(([lineId, wait]) => ({ articleName: `Статья ${lineId}`, wait })),
+      voters,
+    )!
+    expect(said.title).toBe('Голосов действующих участников не хватит: «Статья 1», «Статья 2»')
+    expect(said.detail).toMatch(/только если .*Вера, Глеб, Дина.*отменить голосование.*новое/)
+    expect(tooFewWords([], voters)).toBeNull()
+  })
+})
+
+describe('what waits for the reader', () => {
+  it('EARS-1045: a voter: an article without their answer, until its term', () => {
+    const vote = voteOf([
+      item(1, { 1: 'yes' }),
+      item(2, {}, { newAmount: true, termEndsAt: new Date('2027-03-10T21:00:00Z') }),
+      item(3, {}),
+    ])
+    const [turn, ...rest] = whatWaits(vote, member(11)).turns
+    expect(turn).toEqual({
+      kind: 'vote',
+      articles: ['Статья 2', 'Статья 3'],
+      voteIds: [],
+      until: TERM,
+      newAmount: true,
+    })
+    expect(rest).toEqual([])
+    // Whoever is not on the list, and whoever the registry does not know, has no vote.
+    expect(turnsOf(vote, member(99))).toEqual([])
+    expect(turnsOf(vote, member(null))).toEqual([])
+  })
+
+  it('EARS-1045: an objector: a reply to their objection, with the time left', () => {
+    const until = new Date('2027-03-06T10:00:00Z')
+    const vote = voteOf([replied(item(1, { 2: 'objection' }), until)])
+    expect(whatWaits(vote, member(12)).turns).toMatchObject([
+      { kind: 'reconsider', voteIds: [12], until },
+    ])
+    expect(turnsOf(voteOf([item(1, { 2: 'objection' })]), member(12))).toEqual([])
+  })
+
+  it('EARS-1045: a voter who said yes: an objection raised since, and none raised before', () => {
+    const vote = voteOf([item(1, { 1: 'yes', 2: 'objection', 3: 'yes_with_wish' })])
+    expect(whatWaits(vote, member(11)).turns).toMatchObject([
+      { kind: 'objection_since', voteIds: [12] },
+    ])
+    expect(turnsOf(vote, member(13))).toEqual([])
+    const lifted = { ...vote, items: [{ ...vote.items[0], standing: [] }] }
+    expect(turnsOf(lifted, member(11))).toEqual([])
+  })
+
+  it('EARS-1045: the author: an objection without a reply, and no majority once the term is over', () => {
+    const vote = voteOf([
+      item(1, { 2: 'objection' }),
+      item(2, { 1: 'yes' }, { termEndsAt: PAST }),
+      item(3, { 1: 'yes', 2: 'yes', 3: 'yes' }, { termEndsAt: PAST }),
+    ])
+    expect(turnsOf(vote, member(AUTHOR))).toEqual([
+      ['reply', 'Статья 1'],
+      ['no_majority', 'Статья 2'],
+    ])
+    expect(turnsOf(vote, member(99, true))).toEqual([])
+  })
+
+  it('EARS-1045: an administrator: an open vote whose author left', () => {
+    const vote = voteOf([item(1, {})], { author: { memberId: AUTHOR, left: true } })
+    expect(turnsOf(vote, member(null, true))).toEqual([['author_left', 'Статья 1']])
+    expect(turnsOf(vote, member(99))).toEqual([])
+  })
+})
+
+describe('the same in short, for the list', () => {
+  const lines = (vote: WaitingVote) =>
+    waitLines([...whatWaits(vote, member(null)).items.values()], {
+      name: 'Игорь',
+      left: false,
+    }).map(({ who, what }) => `${who}: ${what}`)
+
+  it('EARS-1045: everybody it waits for is named once, whoever left with the mark', () => {
+    const one = item(1, { 1: 'yes', 2: 'objection' })
+    expect(
+      lines(voteOf([one, item(2, { 1: 'yes', 2: 'yes' })], { voters: votersOf([3]) })),
+    ).toEqual([
+      'Игорь: ответ на возражение',
+      'Вера (больше не участник), Глеб, Дина: нет ответа, голосов пока не хватает',
+      'Срок: до конца 8 марта',
+    ])
+  })
+
+  it('EARS-1045: the time to reconsider, and only the term when nothing else is missing', () => {
+    const until = new Date('2027-03-06T10:00:00Z')
+    const objected = item(1, { 1: 'yes', 2: 'objection', 3: 'yes', 4: 'yes' })
+    expect(lines(voteOf([replied(objected, until)]))).toEqual([
+      'Борис: время подумать над ответом, до 13:00 6 марта',
+      'Срок: до конца 8 марта',
+    ])
+  })
+
+  it('EARS-1045: after the term without a majority it says so', () => {
+    expect(lines(voteOf([item(1, { 1: 'yes', 2: 'abstention' }, { termEndsAt: PAST })]))).toEqual([
+      'Вера, Глеб, Дина: нет ответа, не хватает голосов: 2',
+      'Срок: закончился, большинства нет',
+    ])
+  })
+})

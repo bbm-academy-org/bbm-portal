@@ -30,6 +30,8 @@ const item = (more: Partial<Item> = {}): Item => ({
   standing: [],
   authorReads: false,
   withdrawn: false,
+  silent: [],
+  termRuns: false,
   ...more,
 })
 const standing = (more: Partial<Item['standing'][number]> = {}): Item['standing'][number] => ({
@@ -102,6 +104,17 @@ describe('what an open article waits for (spec 746 §C, «States»)', () => {
   it('EARS-1031: a missing reply and missing votes are both named', () => {
     const both = item({ state: 'objection', yes: 2, standing: [standing(), replied] })
     expect(itemReason(both)).toBe('Ждёт ответа автора на возражение: Дина. Не хватает голосов: 2.')
+  })
+
+  it('EARS-1045: whoever has not answered and a term that still runs are named too', () => {
+    const waits = item({ state: 'no_majority', yes: 2, silent: ['вы', 'Глеб'], termRuns: true })
+    expect(itemReason(waits)).toBe(
+      'Не хватает голосов: 2. Нет ответа: вы, Глеб. Срок — до конца 8 марта.',
+    )
+    const objected = item({ state: 'objection', standing: [standing()], termRuns: true })
+    expect(itemReason(objected)).toBe(
+      'Ждёт ответа автора на возражение: Дина. Срок — до конца 8 марта.',
+    )
   })
 })
 

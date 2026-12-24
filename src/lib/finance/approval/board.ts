@@ -25,6 +25,7 @@ import { viewOfRound, type BudgetRoundItem, type BudgetRoundView } from './round
 import { APPROVAL_SETTINGS, type ApprovalSettingName, type ApprovalSettings } from './settings'
 import { spendingOf, type BudgetSpending } from './spending'
 import { evaluateStored, readVotedBudget, type VotedBudgetView } from './views'
+import type { Reader } from './waiting'
 import {
   amountChangedWords,
   cancelledWords,
@@ -122,8 +123,9 @@ export async function getBudgetBoard(
       .where(eq(financeBudgetProposal.budgetId, budgetId))
       .orderBy(asc(financeBudgetRound.versionNumber))
     const member = await findMemberByEmail(actor.email, { db: tx })
+    const reader = readerOf(actor, member)
     const rounds: BudgetRoundView[] = []
-    for (const { id } of opened) rounds.push(await viewOfRound(tx, id, now, member?.id ?? null))
+    for (const { id } of opened) rounds.push(await viewOfRound(tx, id, now, reader))
     const round = rounds.at(-1) ?? null
 
     return {
@@ -141,6 +143,12 @@ export async function getBudgetBoard(
     }
   })
 }
+
+/** Whoever is signed in, as what waits for them is asked about (EARS-1045). */
+export const readerOf = (actor: FinanceActor, member: { id: number } | null): Reader => ({
+  memberId: member?.id ?? null,
+  isAdmin: actor.roles.includes(PLATFORM_ADMIN_ROLE),
+})
 
 const differing = (today: ApprovalSettings, kept: ApprovalSettings) =>
   (Object.keys(APPROVAL_SETTINGS) as ApprovalSettingName[]).filter(

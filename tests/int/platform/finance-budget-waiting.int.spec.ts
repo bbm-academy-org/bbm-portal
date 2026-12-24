@@ -1,0 +1,241 @@
+// @vitest-environment node
+import { sql } from 'drizzle-orm'
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import {
+  appointBudgetAuthor,
+  castBudgetVotes,
+  changeOpenAmount,
+  DEFAULT_APPROVAL_SETTINGS,
+  getBudgetBoard,
+  listVotedBudgets,
+  replyToObjection,
+  withdrawBudgetRound,
+  type FinanceActor,
+} from '@/lib/finance'
+import { closePlatformDb } from '@/lib/platform/db/client'
+
+import { ADMIN, fixtureWrite } from './finance-helpers'
+import {
+  after,
+  ANNA,
+  answerOf,
+  AUTHOR,
+  BORIS,
+  clockAt,
+  DEADLINE,
+  design,
+  DINA,
+  drafted,
+  everyLine,
+  GLEB,
+  HOUR,
+  ids,
+  MINUTE,
+  objected,
+  objection,
+  open,
+  openedOne,
+  openedTwo,
+  OPENED,
+  reply,
+  saveSettings,
+  seedVote,
+  servers,
+  VERA,
+  vote,
+  YES,
+  type Person,
+} from './finance-vote-fixture'
+
+/**
+ * What waits for whom, people who left, and the list of the budgets — spec 746 EARS-1023,
+ * 1045 (issue #790), against the really migrated database. Invented people and figures.
+ */
+beforeEach(seedVote)
+afterEach(() => {
+  vi.useRealTimers()
+})
+afterAll(async () => {
+  await saveSettings(DEFAULT_APPROVAL_SETTINGS)
+  await closePlatformDb()
+})
+
+const leave = (...who: Person[]) =>
+  fixtureWrite((tx) =>
+    tx.execute(
+      sql`update core.member set status = 'inactive' where id in (${sql.join(
+        who.map((one) => sql`${ids[one]}`),
+        sql`, `,
+      )})`,
+    ),
+  )
+const listed = async (actor: FinanceActor) => (await listVotedBudgets(actor))[0]!
+const turnsOf = async (actor: FinanceActor) =>
+  ((await listed(actor)).vote?.turns ?? []).map(({ kind }) => kind)
+const roundOf = async (actor: FinanceActor, budgetId: number) =>
+  (await getBudgetBoard(actor, budgetId))!.round!
+
+describe('what waits for me (EARS-1045)', () => {
+  it('EARS-1045: the list tells the voter, the objector and the author each their own', async () => {
+    const round = await openedOne()
+    expect(await turnsOf(ANNA)).toEqual(['vote'])
+    expect(await turnsOf(AUTHOR)).toEqual([])
+    // A contractor of the project has no vote (EARS-1041).
+    expect(await turnsOf(GLEB)).toEqual([])
+
+    await vote(BORIS, round, YES)
+    const against = await vote(ANNA, round, objection('дорого'))
+    expect(await turnsOf(ANNA)).toEqual([])
+    expect(await turnsOf(AUTHOR)).toEqual(['reply'])
+    expect(await turnsOf(BORIS)).toEqual(['objection_since'])
+    expect(await turnsOf(VERA)).toEqual(['vote'])
+
+    const answered = await reply(against)
+    expect(await turnsOf(AUTHOR)).toEqual([])
+    const { turns } = (await listed(ANNA)).vote!
+    const until = answerOf(answered, 'anna').objection!.reconsiderUntil
+    expect(turns).toMatchObject([{ kind: 'reconsider', until, articles: ['Серверы'] }])
+    // The board tells the same reader the same.
+    expect((await roundOf(ANNA, round.budgetId)).turns).toEqual(turns)
+  })
+
+  it('EARS-1045: a changed amount waits for whoever had answered', async () => {
+    const round = await openedTwo()
+    await vote(ANNA, round, YES, YES)
+    expect(await turnsOf(ANNA)).toEqual([])
+    const { lineId } = round.items[0]
+    await changeOpenAmount(AUTHOR, round.id, { lineId, amount: 500n, reason: 'дешевле' })
+    expect((await listed(ANNA)).vote!.turns).toMatchObject([
+      { kind: 'vote', newAmount: true, articles: ['Серверы'] },
+    ])
+  })
+
+  it('EARS-1045: after the term without a majority the word is the author’s too', async () => {
+    const round = await openedOne()
+    await vote(BORIS, round, YES)
+    clockAt(after(DEADLINE, -MINUTE))
+    expect(await turnsOf(AUTHOR)).toEqual([])
+    clockAt(DEADLINE)
+    expect(await turnsOf(AUTHOR)).toEqual(['no_majority'])
+    // The answers go on, now without a time.
+    expect((await listed(VERA)).vote!.turns).toMatchObject([{ kind: 'vote', until: null }])
+  })
+
+  it('EARS-1023/1045: an administrator sees an open vote whose author left, and appoints another', async () => {
+    const round = await objected()
+    expect(await turnsOf(ADMIN)).toEqual([])
+    await leave('author')
+    expect(await listed(ADMIN)).toMatchObject({ author: { left: true } })
+    expect(await turnsOf(ADMIN)).toEqual(['author_left'])
+    expect(await turnsOf(DINA)).toEqual([])
+
+    await appointBudgetAuthor(ADMIN, round.budgetId, ids.dina)
+    expect(await turnsOf(ADMIN)).toEqual([])
+    expect(await turnsOf(DINA)).toEqual(['reply'])
+    const replied = await replyToObjection(DINA, answerOf(round, 'anna').id, {
+      body: 'обоснование',
+    })
+    expect(answerOf(replied, 'anna').objection!.status).toBe('replied')
+    await withdrawBudgetRound(DINA, round.id)
+    expect((await listed(DINA)).vote).toBeNull()
+  })
+})
+
+describe('voters who left (EARS-1023)', () => {
+  it('EARS-1023: they stay on the list and in the count, marked, and their yes still passes the article', async () => {
+    const round = await openedOne()
+    await vote(ANNA, round, YES)
+    await leave('boris', 'vera')
+    const board = await roundOf(ANNA, round.budgetId)
+    expect(board.needed).toBe(2)
+    expect(board.voters.map(({ name, left }) => [name, left])).toEqual([
+      ['Анна', false],
+      ['Борис', true],
+      ['Вера', true],
+    ])
+    expect(board.items[0].reason).toBe(
+      'Не хватает голосов: 1. Нет ответа: Борис (больше не участник), Вера (больше не участник). ' +
+        'Срок — до конца 8 марта.',
+    )
+    expect(board.tooFew!.title).toContain('«Серверы»')
+    expect(board.tooFew!.detail).toMatch(/Борис, Вера/)
+    expect((await listed(ANNA)).vote!.tooFew).toBe(true)
+
+    // Whoever left may vote while able to sign in.
+    await castBudgetVotes(BORIS, round.id, {
+      answers: [{ lineId: round.items[0].lineId, answer: 'yes' }],
+      passAccepted: everyLine(round),
+    })
+    expect((await roundOf(ANNA, round.budgetId)).tooFew).toBeNull()
+    clockAt(DEADLINE)
+    const passed = await roundOf(ANNA, round.budgetId)
+    expect(passed.items[0]).toMatchObject({ status: 'accepted', yes: 2, voters: 3, waiting: null })
+  })
+
+  it('EARS-1023: it is said for the articles it holds for alone', async () => {
+    const round = await openedTwo()
+    await vote(ANNA, round, YES, YES)
+    await vote(BORIS, round, YES)
+    await leave('boris', 'vera')
+    const { tooFew } = await roundOf(ANNA, round.budgetId)
+    expect(tooFew!.title).toContain('«Дизайн»')
+    expect(tooFew!.title).not.toContain('«Серверы»')
+  })
+})
+
+describe('the money and the vote in the list (EARS-1045)', () => {
+  const money = async () => {
+    const { total, inForce, inVote, undistributed, state } = await listed(ANNA)
+    return { total, inForce, inVote, undistributed, state }
+  }
+
+  it('EARS-1045: «Сумма» is the full sum in every state, with its parts beside it', async () => {
+    const draft = await drafted(
+      [
+        { categoryId: servers, amount: 600n },
+        { categoryId: design, amount: 300n },
+      ],
+      { total: 1000n },
+    )
+    const nothing = { total: 1000n, inForce: 0n, inVote: 0n }
+    expect(await money()).toEqual({ ...nothing, undistributed: 100n, state: 'draft' })
+    await expect(open(draft)).rejects.toThrow()
+  })
+
+  it('EARS-1045: on the vote, partly in force, cancelled and closed it stays the same', async () => {
+    const round = await openedTwo()
+    const total = 1000n
+    expect(await money()).toMatchObject({ total, inForce: 0n, inVote: 1000n, undistributed: 0n })
+    expect((await listed(ANNA)).vote).toMatchObject({ openDays: 0, tooFew: false })
+    await vote(ANNA, round, YES)
+    await vote(BORIS, round, YES)
+    clockAt(after(DEADLINE, HOUR))
+    expect(await money()).toMatchObject({
+      total,
+      inForce: 600n,
+      inVote: 400n,
+      state: 'partly_approved',
+    })
+    const { vote: summary } = await listed(ANNA)
+    // From 1 to 9 March, Moscow days.
+    expect(summary!.openDays).toBe(8)
+    await withdrawBudgetRound(AUTHOR, round.id)
+    expect(await money()).toMatchObject({ total, inForce: 600n, inVote: 0n, undistributed: 400n })
+    clockAt(new Date('2028-01-02T09:00:00Z'))
+    expect(await money()).toMatchObject({ total, inForce: 600n, state: 'closed' })
+  })
+
+  it('EARS-1045: a vote cancelled with nothing in force keeps the sum that was proposed', async () => {
+    const round = await openedTwo()
+    clockAt(after(OPENED, HOUR))
+    await withdrawBudgetRound(AUTHOR, round.id)
+    expect(await money()).toEqual({
+      total: 1000n,
+      inForce: 0n,
+      inVote: 0n,
+      undistributed: null,
+      state: 'draft',
+    })
+  })
+})
