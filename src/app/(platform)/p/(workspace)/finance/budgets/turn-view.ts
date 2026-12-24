@@ -43,12 +43,18 @@ export function turnTitle({ kind, newAmount }: TurnWire): string {
   }
 }
 
-/** Until when; null where nothing runs out. */
-export function turnTime({ kind, until }: TurnWire): string | null {
-  if (until !== null)
-    return `${kind === 'reconsider' ? 'Подумать можно' : 'Срок'} ${untilText(until)}`
-  return kind === 'vote' ? 'Срок закончился, но ответ ещё нужен' : null
+/** Until when, and whether it presses; null where nothing runs out. */
+export function turnTime({ kind, until }: TurnWire): { text: string; presses: boolean } | null {
+  if (until !== null) {
+    return kind === 'reconsider'
+      ? { text: `Подумать можно ${untilText(until)}`, presses: true }
+      : { text: `Срок ${untilText(until)}`, presses: false }
+  }
+  return kind === 'vote' ? { text: 'Срок закончился, но ответ ещё нужен', presses: true } : null
 }
+
+/** What happened since, with nothing asked of the reader: quieter than the acts above it. */
+export const isNews = ({ kind }: TurnWire): boolean => kind === 'objection_since'
 
 const NAMED = 2
 export function articlesText(articles: readonly string[]): string {

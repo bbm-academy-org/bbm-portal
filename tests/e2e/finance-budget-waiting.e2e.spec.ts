@@ -212,8 +212,9 @@ test.describe('what waits for whom, and people who left (spec 746 EARS-1023, 104
         'Другой выход — отменить голосование и открыть новое',
     )
     await expectSays(row(seen, 'content'), 'БО, ВТ, ГМ: больше не участники')
-    await expectSays(voters, `${PEOPLE.vera} больше не участник, голос остаётся инвестор`)
-    await expect(voters.getByText('больше не участник, голос остаётся')).toHaveCount(3)
+    await expectSays(voters, `${PEOPLE.vera} больше не участник инвестор`)
+    await expect(voters.getByText('больше не участник', { exact: true })).toHaveCount(3)
+    await expectSays(voters, 'Голоса тех, кто больше не участник, всё равно считаются.')
     await expectSays(row(seen, 'content'), 'нужно 4')
     const everyone = await as(browser, baseURL, 'anna')
     await expectSays(listed(everyone, id), TOO_FEW)

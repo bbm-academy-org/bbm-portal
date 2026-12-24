@@ -56,15 +56,25 @@ describe('who has not answered (EARS-1045)', () => {
 
 describe('voters who left (EARS-1023)', () => {
   const voters = VOTERS.map((voter) => ({ ...voter, left: voter.memberId === 13 }))
-  const MARKED = 'Вера Тестова (больше не участник)'
 
   it('EARS-1023: they are marked in words wherever they are named, and nothing is struck through', () => {
     show(boardOfRound(roundOf([open()], { voters })))
     const panel = screen.getByRole('region', { name: /^Кто голосует: 3/ })
-    expect(says(panel)).toContain('Вера Тестовабольше не участник, голос остаётся')
-    expect(says(row())).toContain(`${MARKED}: нет ответа`)
-    expect(says(row())).toContain('ВТ: больше не участник')
+    expect(says(panel)).toContain('Вера Тестовабольше не участник')
+    expect(says(panel)).toContain('Голос того, кто больше не участник, всё равно считается.')
+    expect(says(row())).toContain('Вера Тестова (больше не участник): нет ответа')
     expect(document.querySelector('.line-through')).toBeNull()
+  })
+
+  it('EARS-1023: whoever left is marked once in a row: by the answer, or among the silent', () => {
+    show(boardOfRound(roundOf([open()], { voters }), { memberId: 12 }))
+    expect(says(row())).toContain('Нет ответа: вы, Анна Примерова')
+    expect(says(row())).toContain('Нет ответа, больше не участник: Вера Тестова')
+    expect(says(row())).not.toContain('ВТ: больше не участник')
+    cleanup()
+    show(boardOfRound(roundOf([open({ votes: [voteOf(1, 13, 'yes')] })], { voters })))
+    expect(says(row())).toContain('ВТ: больше не участник')
+    expect(says(row())).not.toContain('Нет ответа, больше не участник')
   })
 
   it('EARS-1023: too few active voters are told once, above the articles, with the way out', () => {

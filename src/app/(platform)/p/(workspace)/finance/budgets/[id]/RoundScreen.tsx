@@ -188,8 +188,14 @@ function StandingSums() {
   return (
     <ul aria-label="Суммы по состояниям" className="mt-1 flex flex-wrap gap-x-6 gap-y-1.5 text-13">
       {sums.map(({ legend, amount, ...standing }) => (
-        <li key={legend} style={stateFill(standing)} className="flex items-center gap-2">
-          {legend === firstOnVote && <span className="text-ink-2">На голосовании:</span>}
+        <li
+          key={legend}
+          style={stateFill(standing)}
+          className="flex items-center gap-x-2 gap-y-1.5 max-md:flex-wrap"
+        >
+          {legend === firstOnVote && (
+            <span className="text-ink-2 max-md:basis-full">На голосовании:</span>
+          )}
           <span
             aria-hidden
             className={cn(FILL, 'size-3.5 rounded-sm shadow-[inset_0_0_0_1px_var(--article-mark)]')}

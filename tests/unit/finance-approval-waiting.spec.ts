@@ -210,18 +210,33 @@ describe('the same in short, for the list', () => {
     waitLines([...whatWaits(vote, member(null)).items.values()], {
       name: 'Игорь',
       left: false,
-    }).map(({ who, what }) => `${who}: ${what}`)
+    }).map(({ who, what }) => (who === null ? what : `${who}: ${what}`))
 
-  it('EARS-1045: everybody it waits for is named once, whoever left with the mark', () => {
+  it('EARS-1045: everybody it waits for is named once, whoever left apart from the rest', () => {
     const one = item(1, { 1: 'yes', 2: 'objection' })
     expect(
       lines(voteOf([one, item(2, { 1: 'yes', 2: 'yes' })], { voters: votersOf([3]) })),
     ).toEqual([
       'Игорь: ответ на возражение',
-      'Вера (больше не участник), Глеб, Дина: нет ответа',
-      'Не хватает голосов: до 2 на статью',
+      'Глеб, Дина: нет ответа',
+      'Вера: нет ответа, больше не участник',
+      'Не хватает голосов: от 1 до 2 на статью',
       'Срок: до конца 8 марта',
     ])
+  })
+
+  it('EARS-1045: articles that lack the same number of votes say it once for each', () => {
+    const same = voteOf([item(1, { 1: 'yes' }), item(2, { 2: 'yes' })], {
+      voters: votersOf([4, 5]),
+    })
+    expect(lines(same)).toContain('Не хватает голосов: 2 на каждую статью')
+    expect(lines(same)).toContain('Глеб, Дина: нет ответа, больше не участники')
+  })
+
+  it('EARS-1045: what is about nobody has no name to lead it', () => {
+    const waits = [...whatWaits(voteOf([item(1, {})]), member(null)).items.values()]
+    const said = waitLines(waits, { name: 'Игорь', left: false })
+    expect(said.map(({ who }) => who === null)).toEqual([false, true, true])
   })
 
   it('EARS-1045: the time to reconsider, and only the term when nothing else is missing', () => {

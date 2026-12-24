@@ -31,6 +31,7 @@ export function VotersPanel({
   sub: string
   children?: React.ReactNode
 }) {
+  const gone = voters.filter(({ left }) => left).length
   return (
     <Panel
       title={
@@ -58,11 +59,7 @@ export function VotersPanel({
               </span>
               <span className="min-w-0">
                 <span className="block text-13 break-words text-ink-1">{name}</span>
-                {left && (
-                  <span className="block text-12 font-medium text-warn">
-                    {answered === null ? `${LEFT}, голос остаётся` : LEFT}
-                  </span>
-                )}
+                {left && <span className="block text-12 text-ink-2">{LEFT}</span>}
                 <span className="block text-12 break-words text-ink-3">
                   {rolesText(roles, ofOneProject)}
                   {answered?.has(memberId) === false && ', нет ответа'}
@@ -73,7 +70,16 @@ export function VotersPanel({
           ))}
         </ul>
       )}
-      <div className="mt-3 flex flex-col gap-1 text-12 text-ink-2 first:mt-0">{children}</div>
+      <div className="mt-3 flex flex-col gap-1 text-12 text-ink-2 first:mt-0">
+        {answered === null && gone > 0 && (
+          <p>
+            {gone === 1
+              ? `Голос того, кто ${LEFT}, всё равно считается.`
+              : `Голоса тех, кто ${LEFT}, всё равно считаются.`}
+          </p>
+        )}
+        {children}
+      </div>
     </Panel>
   )
 }

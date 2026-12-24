@@ -210,7 +210,9 @@ export function WhoCell({ item }: Cell) {
   const { round } = useRound()
   if (item.status === 'removed') return NO_VOTES
   const marks = voterMarks(item, round.voters)
-  const gone = marks.filter(({ left }) => left)
+  // Whoever left without an answer is named among the silent, in the state (EARS-1045).
+  const silent = new Set(item.waiting?.silent.map(({ memberId }) => memberId))
+  const gone = marks.filter(({ left, memberId }) => left && !silent.has(memberId))
   return (
     <>
       <ul aria-label="Кто как ответил" className="flex flex-wrap gap-x-1.5 gap-y-1 pt-[3px]">
@@ -253,10 +255,9 @@ export function WhoCell({ item }: Cell) {
 function Silent({ item }: Cell) {
   const { memberId } = useRound().board.rights
   const [all, setAll] = React.useState(false)
-  const names = silentNames(item, memberId)
+  const { active: names, gone } = silentNames(item, memberId)
   const few = namedAtOnce(names)
-  if (names.length === 0) return null
-  return (
+  const waited = names.length > 0 && (
     <p className="mt-1 text-12 break-words text-ink-2">
       Нет ответа: {names.slice(0, all ? names.length : few).join(', ')}
       {few < names.length && (
@@ -275,6 +276,16 @@ function Silent({ item }: Cell) {
         </>
       )}
     </p>
+  )
+  return (
+    <>
+      {waited}
+      {gone.length > 0 && (
+        <p className="mt-1 text-12 break-words text-ink-2">
+          Нет ответа, {gone.length === 1 ? LEFT : LEFT_MANY}: {gone.join(', ')}
+        </p>
+      )}
+    </>
   )
 }
 

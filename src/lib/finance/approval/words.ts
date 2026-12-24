@@ -163,19 +163,28 @@ export function tooFewWords(
   }
 }
 
-/** One line of the list: who, and what is waited for from them. */
-export type WaitLine = { who: string; what: string }
+/** One line of the list: who, and what is waited for from them; null is about nobody. */
+export type WaitLine = { who: string | null; what: string }
 
 const NAMED = 3
-const someNames = (waiters: readonly Waiter[]) => {
+const someNames = (waiters: readonly Waiter[], nameOf = markedName) => {
   const shown = waiters.slice(0, waiters.length > NAMED + 1 ? NAMED : waiters.length)
   const rest = waiters.length - shown.length
-  return shown.map(markedName).join(', ') + (rest > 0 ? ` и ещё ${rest}` : '')
+  return shown.map(nameOf).join(', ') + (rest > 0 ? ` и ещё ${rest}` : '')
 }
 
 /** Everybody once, in the order of their first item. */
 const once = <T extends Waiter>(waiters: readonly T[]): T[] =>
   [...new Map([...waiters].reverse().map((waiter) => [waiter.memberId, waiter])).values()].reverse()
+
+/** The number may differ by article; which lacks how many is on the board. */
+function lackingWords(lacking: readonly ItemWait[]): string {
+  const counts = lacking.map(({ missing }) => missing)
+  const least = Math.min(...counts)
+  const most = Math.max(...counts)
+  if (lacking.length === 1) return `${most}`
+  return least === most ? `${most} на каждую статью` : `от ${least} до ${most} на статью`
+}
 
 /** The same for the whole vote and in short, as the list of the budgets says it (EARS-1045). */
 export function waitLines(
@@ -202,17 +211,22 @@ export function waitLines(
   const lacking = waits.filter(({ missing }) => missing > 0)
   if (lacking.length > 0) {
     const silent = once(lacking.flatMap((wait) => wait.silent))
-    const most = Math.max(...lacking.map(({ missing }) => missing))
-    // The numbers differ by article, and the board has them; here it is the largest.
-    const short = lacking.length === 1 ? `${most}` : `до ${most} на статью`
-    if (silent.length > 0) lines.push({ who: someNames(silent), what: 'нет ответа' })
-    lines.push({ who: 'Не хватает голосов', what: short })
+    const active = silent.filter(({ left }) => !left)
+    const gone = silent.filter(({ left }) => left)
+    if (active.length > 0) lines.push({ who: someNames(active), what: 'нет ответа' })
+    if (gone.length > 0) {
+      lines.push({
+        who: someNames(gone, ({ name }) => name),
+        what: `нет ответа, ${gone.length === 1 ? LEFT : LEFT_MANY}`,
+      })
+    }
+    lines.push({ who: null, what: `Не хватает голосов: ${lackingWords(lacking)}` })
   }
   const terms = waits.flatMap(({ term }) => term ?? []).map((term) => term.getTime())
   if (terms.length > 0) {
-    lines.push({ who: 'Срок', what: untilWords(new Date(Math.max(...terms))) })
+    lines.push({ who: null, what: `Срок: ${untilWords(new Date(Math.max(...terms)))}` })
   } else if (lacking.length > 0) {
-    lines.push({ who: 'Срок', what: 'закончился, большинства нет' })
+    lines.push({ who: null, what: 'Срок: закончился, большинства нет' })
   }
   return lines
 }

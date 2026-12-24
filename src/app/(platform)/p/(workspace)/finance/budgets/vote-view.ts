@@ -224,11 +224,19 @@ export function voterMarks(item: ItemWire, voters: readonly VoterWire[]): VoterM
   })
 }
 
-/** Who has not answered an open article that lacks votes, the reader first and as «вы» (EARS-1045). */
+/**
+ * Who has not answered an open article that lacks votes (EARS-1045): the reader first and as
+ * «вы», and apart from them whoever left (EARS-1023).
+ */
 export const silentNames = ({ waiting }: Pick<ItemWire, 'waiting'>, reader: number | null) => {
   const silent = waiting?.silent ?? []
-  const others = silent.filter(({ memberId }) => memberId !== reader).map(markedName)
-  return others.length < silent.length ? ['вы', ...others] : others
+  const others = silent.filter(({ memberId }) => memberId !== reader)
+  const names = (left: boolean) =>
+    others.filter((voter) => voter.left === left).map(({ name }) => name)
+  return {
+    active: others.length < silent.length ? ['вы', ...names(false)] : names(false),
+    gone: names(true),
+  }
 }
 
 /** So many names fit where there is little room; one more is shown rather than counted. */

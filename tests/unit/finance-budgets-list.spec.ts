@@ -134,7 +134,7 @@ describe('the list of the budgets', () => {
   it('EARS-1045: an open vote names whose word it waits for', () => {
     const waits = [
       { who: 'Вера Тестова, Глеб Макетов', what: 'нет ответа' },
-      { who: 'Срок', what: 'до конца 8 марта' },
+      { who: null, what: 'Срок: до конца 8 марта' },
     ]
     const row = rowOf('in_approval', { vote: openVote({ waits }) })
     expect(plain(cellOf(row, 2))).toBe(
@@ -145,9 +145,12 @@ describe('the list of the budgets', () => {
   it('EARS-1023: too few active voters, and an author who left, are told in words', () => {
     const row = rowOf('in_approval', {
       author: { id: 5, name: 'Игорь Набросков', left: true },
-      vote: openVote({ tooFew: true }),
+      vote: openVote({ tooFew: true, waits: [{ who: 'Вера Тестова', what: 'нет ответа' }] }),
     })
-    expect(plain(cellOf(row, 2))).toBe('Голосов действующих участников не хватит')
+    // The warning first: it says that waiting alone will not do.
+    expect(plain(cellOf(row, 2))).toBe(
+      'Голосов действующих участников не хватитВера Тестова: нет ответа',
+    )
     expect(plain(cellOf(row, 0))).toContain('Игорь Набросков (больше не участник)')
   })
 
@@ -218,8 +221,20 @@ describe('what waits for whoever reads (EARS-1045)', () => {
     expect(entries().map(([, words]) => words)).toEqual([
       'Ответьте на возражениеБюджет 1, статья «Контент»',
       'Срок закончился, большинства нет: решите, что дальшеБюджет 1, статья «Контент»',
-      'Назначьте автора: прежний больше не участникБюджет 2, статья «Контент»',
+      'Назначьте автора: прежний больше не участникБюджет 2',
     ])
+  })
+
+  it('EARS-1045: only a time that presses is told as a warning', () => {
+    waiting(
+      [turn('vote', { until: '2027-03-08T21:00:00.000Z' })],
+      [turn('reconsider', { until: '2027-03-06T10:00:00.000Z' })],
+      [turn('vote')],
+    )
+    const presses = (words: RegExp) => screen.getByText(words).className.includes('text-warn')
+    expect(presses(/^Срок до конца/)).toBe(false)
+    expect(presses(/^Подумать можно/)).toBe(true)
+    expect(presses(/^Срок закончился, но/)).toBe(true)
   })
 
   it('EARS-1045: nothing waits: one quiet line and no empty panel', () => {

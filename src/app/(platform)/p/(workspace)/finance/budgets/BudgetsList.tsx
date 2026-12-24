@@ -52,16 +52,21 @@ function Waits({ vote }: { vote: BudgetRow['vote'] }) {
       aria-label="Чего ждёт голосование"
       className="flex flex-col gap-0.5 text-13 whitespace-normal"
     >
-      {vote.waits.map(({ who, what }) => (
-        <li key={who + what} className="break-words text-ink-2">
-          <span className="font-medium text-ink-1">{who}</span>: {what}
-        </li>
-      ))}
       {vote.tooFew && (
         <li className="font-medium break-words text-warn">
           Голосов действующих участников не хватит
         </li>
       )}
+      {vote.waits.map(({ who, what }) => (
+        <li key={`${who}${what}`} className="break-words text-ink-2">
+          {who !== null && (
+            <>
+              <span className="font-medium text-ink-1">{who}</span>:{' '}
+            </>
+          )}
+          {what}
+        </li>
+      ))}
     </ul>
   )
 }
@@ -81,9 +86,11 @@ function Sum({ row, money }: { row: BudgetRow; money: Money }) {
   ].filter(({ amount }) => BigInt(amount) > 0n)
   return (
     <div className="flex flex-col items-end gap-0.5 text-right">
-      <span className="font-semibold text-ink-1">
-        <Amount size="m" text={money.text(BigInt(total))} />
-      </span>
+      <Amount
+        size="l"
+        text={money.text(BigInt(total))}
+        className={row.state === 'closed' ? 'text-ink-2' : 'text-ink-1'}
+      />
       {parts.map(({ label, whole, amount, tone }) => (
         <span key={label} className="text-12 whitespace-nowrap text-ink-2 tabular-nums">
           {amount === total && whole !== null ? (
@@ -121,14 +128,13 @@ function LimitLine({
         <>
           <KpiChip tone="good">Действует</KpiChip>
           <span className="text-12 text-ink-2">с {longDate(limit.startsOn)}</span>
-          <span className="ml-auto font-semibold text-ink-1">
-            <Amount
-              size="m"
-              text={moneyOf(limit.currency, precisions[limit.currency] ?? 2).text(
-                BigInt(limit.amount),
-              )}
-            />
-          </span>
+          <Amount
+            size="l"
+            text={moneyOf(limit.currency, precisions[limit.currency] ?? 2).text(
+              BigInt(limit.amount),
+            )}
+            className="ml-auto text-ink-1"
+          />
         </>
       )}
     </div>
@@ -160,7 +166,10 @@ export function BudgetsList({
           <div className="flex flex-col gap-0.5">
             <Link
               href={`/p/finance/budgets/${row.id}`}
-              className="rounded-sm sm:line-clamp-2 font-medium break-words whitespace-normal text-ink-1 underline-offset-2 group-hover/row:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:text-brand"
+              className={cn(
+                'rounded-sm sm:line-clamp-2 text-14 font-medium break-words whitespace-normal underline-offset-2 group-hover/row:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:text-brand',
+                row.state === 'closed' ? 'text-ink-2' : 'text-ink-1',
+              )}
             >
               {row.name}
             </Link>
@@ -220,6 +229,8 @@ export function BudgetsList({
         'rounded-lg border border-line bg-panel px-4 py-2',
         LEDGER_TABLE,
         '[&_td>div]:overflow-visible [&_td]:align-top',
+        // Below sm a row is a card: no heads over it, and its sum ends where the limit does.
+        'max-sm:[&_thead]:hidden max-sm:[&_td:first-child]:pr-0!',
         // The kit's widths add up to more than a laptop has: the money would scroll away.
         '[&_table]:min-w-0! [&_:is(th,td)]:w-auto!',
         'sm:[&_:is(th,td):nth-child(1)]:w-[44%]! lg:[&_:is(th,td):nth-child(1)]:w-[30%]!',
