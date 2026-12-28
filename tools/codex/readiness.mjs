@@ -187,7 +187,7 @@ export function formatReadiness(result) {
     lines.push(
       `Codex hook coverage OK: ${result.coverageEntries} Claude registration classification(s).`,
     )
-    lines.push('Git pre-commit OK: lint-staged and staged TDD-order are installed.')
+    lines.push('Git pre-commit OK: lint-staged is installed.')
   } else {
     for (const finding of result.findings) {
       const entryDetail = finding.entry
