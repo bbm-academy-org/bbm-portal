@@ -3,7 +3,6 @@
 import { ChevronDownIcon, PlusIcon } from 'lucide-react'
 import React from 'react'
 
-import { FINANCE_PARTICIPATION_LABELS } from '@/lib/finance/participation/kinds'
 import type {
   ParticipationPage,
   ParticipationProject,
@@ -15,20 +14,13 @@ import { Button } from '@/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/ui/card'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/ui/collapsible'
 import { Skeleton } from '@/ui/skeleton'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/table'
 
 import { refusalOf } from '../refusal'
 import { AddDialog } from './AddDialog'
 import { CancelDialog, EndDialog } from './ChangeDialogs'
 import { readPage } from './client'
-import {
-  historyLines,
-  periodText,
-  splitRecords,
-  stateOf,
-  votes,
-  voteText,
-} from './participation-view'
+import { splitRecords } from './participation-view'
+import { Records } from './Records'
 import { Voters } from './Voters'
 
 type Open =
@@ -176,7 +168,9 @@ function ProjectCard({
       <CardContent className="grid gap-3">
         {live.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            Ролей пока нет. Нажмите «Добавить», чтобы назначить первую.
+            {past.length === 0
+              ? 'Ролей пока нет. Нажмите «Добавить», чтобы назначить первую.'
+              : 'Действующих ролей нет. Нажмите «Добавить», чтобы назначить новую.'}
           </p>
         ) : (
           <Records
@@ -209,109 +203,5 @@ function ProjectCard({
         )}
       </CardContent>
     </Card>
-  )
-}
-
-/** A table where its card is wide enough; below that each record is a block of its own. */
-const CELL = 'block p-0 align-top whitespace-normal @3xl/project:table-cell @3xl/project:p-2'
-
-function Records({
-  label,
-  records,
-  day,
-  onOpen,
-}: {
-  label: string
-  records: readonly ParticipationRecord[]
-  day: string
-  onOpen: (act: 'end' | 'cancel', record: ParticipationRecord) => void
-}) {
-  return (
-    <Table aria-label={label} className="block table-fixed @3xl/project:table">
-      <TableHeader className="hidden @3xl/project:table-header-group">
-        <TableRow>
-          <TableHead className="w-[19%]">Участник</TableHead>
-          <TableHead className="w-[16%]">Роль</TableHead>
-          <TableHead className="w-[19%]">Период</TableHead>
-          <TableHead>Основание и запись</TableHead>
-          <TableHead className="w-48">
-            <span className="sr-only">Действия</span>
-          </TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody className="block @3xl/project:table-row-group">
-        {records.map((record) => {
-          const state = stateOf(record, day)
-          const { from, to } = periodText(record)
-          const role = FINANCE_PARTICIPATION_LABELS[record.kind]
-          const whose = `${record.member.name}, ${role.toLowerCase()}`
-          return (
-            <TableRow
-              key={record.id}
-              data-state-of-record={state}
-              className="grid gap-2 py-3 @3xl/project:table-row"
-            >
-              <TableCell className={`${CELL} font-medium`}>
-                {record.member.name}
-                {!record.member.active && (
-                  <span className="block text-xs font-normal text-muted-foreground">
-                    больше не участник BBM
-                  </span>
-                )}
-              </TableCell>
-              <TableCell className={CELL}>
-                <Badge variant={votes(record.kind) ? 'secondary' : 'outline'}>{role}</Badge>
-                <span className="mt-1 block text-xs text-muted-foreground">
-                  {voteText(record, day)}
-                </span>
-              </TableCell>
-              <TableCell className={CELL}>
-                <span className="block">{from}</span>
-                <span className="block text-muted-foreground">{to}</span>
-              </TableCell>
-              <TableCell className={`${CELL} break-words`}>
-                {record.cancelled !== null && (
-                  <span className="mb-1 block">
-                    <Badge variant="destructive">Отменена</Badge> Причина: {record.cancelled}
-                  </span>
-                )}
-                <span className="block">{record.basis}</span>
-                {historyLines(record).map((line) => (
-                  <span key={line} className="block text-xs text-muted-foreground">
-                    {line}
-                  </span>
-                ))}
-              </TableCell>
-              <TableCell className={CELL}>
-                <span className="flex flex-wrap gap-1 @3xl/project:justify-end">
-                  {record.cancelled === null && record.endsOn === null && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      aria-label={`Завершить роль: ${whose}`}
-                      onClick={() => onOpen('end', record)}
-                    >
-                      Завершить
-                    </Button>
-                  )}
-                  {record.cancelled === null && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      aria-label={`Отменить запись: ${whose}`}
-                      onClick={() => onOpen('cancel', record)}
-                    >
-                      Отменить
-                    </Button>
-                  )}
-                </span>
-              </TableCell>
-            </TableRow>
-          )
-        })}
-      </TableBody>
-    </Table>
   )
 }

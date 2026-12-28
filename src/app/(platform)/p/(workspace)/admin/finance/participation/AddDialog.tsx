@@ -2,7 +2,7 @@
 
 import { CheckIcon } from 'lucide-react'
 import React from 'react'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 
 import { FINANCE_PARTICIPATION_LABELS } from '@/lib/finance/participation/kinds'
 import {
@@ -71,7 +71,7 @@ export function AddDialog({
     defaultValues: { member: '', role: '', from: day, basis: DEFAULT_BASIS },
   })
   const { isSubmitting } = form.formState
-  const unsaved = form.watch('member') !== ''
+  const unsaved = useWatch({ control: form.control, name: 'member' }) !== ''
 
   async function save({ member, role, from, basis }: Entry) {
     if (role === '') return
@@ -88,8 +88,8 @@ export function AddDialog({
       onPage(page)
       const name = members.find(({ email }) => email === member)?.name ?? member
       setAdded((list) => [
-        ...list,
         { key: list.length, text: addedText(name, role, from), repeated },
+        ...list,
       ])
       // The next person usually comes with the same role, day and basis (EARS-1144).
       form.reset({ member: '', role, from, basis })
@@ -116,19 +116,6 @@ export function AddDialog({
                 отдельно.
               </DialogDescription>
             </DialogHeader>
-            <div role="status" className="grid gap-1">
-              {added.map(({ key, text, repeated }) => (
-                <p key={key} className="flex items-start gap-1.5">
-                  <CheckIcon aria-hidden className="mt-0.5 size-4 shrink-0" />
-                  <span>
-                    Добавлено: {text}.
-                    {repeated &&
-                      ' Точно такая же запись уже была. Голос останется один, лишнюю можно отменить.'}
-                  </span>
-                </p>
-              ))}
-              <Voters voters={project.voters} minVoters={minVoters} />
-            </div>
             <FormField
               control={form.control}
               name="member"
@@ -212,6 +199,24 @@ export function AddDialog({
                 </FormItem>
               )}
             />
+            {/* Next to the button, so that a phone shows the answer to pressing it. */}
+            <div role="status" className="grid gap-2">
+              {added.length > 0 && (
+                <div className="grid max-h-28 gap-1 overflow-y-auto">
+                  {added.map(({ key, text, repeated }) => (
+                    <p key={key} className="flex items-start gap-1.5">
+                      <CheckIcon aria-hidden className="mt-0.5 size-4 shrink-0" />
+                      <span>
+                        Добавлено: {text}
+                        {repeated &&
+                          ' Точно такая же запись уже была. Голос останется один, лишнюю можно отменить.'}
+                      </span>
+                    </p>
+                  ))}
+                </div>
+              )}
+              <Voters voters={project.voters} minVoters={minVoters} />
+            </div>
             <RefusalAlert text={refusal} />
             <DialogFooter>
               <Button type="button" variant="outline" disabled={isSubmitting} onClick={onClose}>

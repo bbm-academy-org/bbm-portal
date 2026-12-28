@@ -118,7 +118,11 @@ describe('states and words (spec 748 EARS-1142, 1143)', () => {
     expect(dayProblem('0227-01-01')).toContain('Проверьте год')
     expect(dayProblem('2101-01-01')).toContain('Проверьте год')
     expect(dayProblem(DAY)).toBeNull()
-    expect(lastDayProblem('2026-12-31', '2027-01-01')).toContain('раньше первого')
+    // «г.» brings its own full stop.
+    expect(plain(lastDayProblem('2026-12-31', '2027-01-01'))).toMatch(
+      /раньше первого, 1 января 2027 г\.$/,
+    )
+    expect(plain(dayProblem('2101-01-01'))).toMatch(/[^.]\.$/)
     expect(lastDayProblem('2027-01-01', '2027-01-01')).toBeNull()
   })
 })
@@ -238,6 +242,13 @@ describe('the page (spec 748 §F)', () => {
     expect(screen.getAllByRole('button', { name: /^Отменить запись/ })).toHaveLength(2)
   })
 
+  it('EARS-1143: a project whose roles are all over does not say that it never had any', async () => {
+    serve([{ ...PAGE, projects: [{ ...PAGE.projects[0], records: [ENDED] }, PAGE.projects[1]] }])
+    await shown()
+    expect(card('Проект X').getByText(/^Действующих ролей нет/)).toBeTruthy()
+    expect(card('Проект Y').getByText(/^Ролей пока нет/)).toBeTruthy()
+  })
+
   it('EARS-1144: adds people one after another, keeping the role, the day and the basis', async () => {
     const sent = serve(
       [PAGE],
@@ -269,13 +280,17 @@ describe('the page (spec 748 §F)', () => {
     pickRole('investor')
     press('Добавить роль')
     const said = await screen.findByText(/Добавлено: Борис Меняев — инвестор с 10 марта 2027/)
-    expect(plain(said.textContent)).not.toContain('уже была')
+    expect(plain(said.textContent)).toMatch(/2027 г\.$/)
     expect(form().getByText(/могут голосовать 2 человека/)).toBeTruthy()
     expect(form().queryByText(/не откроется/)).toBeNull()
 
     fireEvent.click(screen.getByText('anna@example.test'))
     press('Добавить роль')
     expect(await screen.findByText(/Точно такая же запись уже была/)).toBeTruthy()
+    // The last one stands first, and one full stop is enough.
+    const lines = screen.getAllByText(/^Добавлено:/).map((line) => plain(line.textContent))
+    expect(lines[0]).toMatch(/^Добавлено: Анна.* 2027 г\. Точно/)
+    expect(lines[1]).toContain('Борис Меняев')
     const same = {
       act: 'add',
       project: 'Проект X',

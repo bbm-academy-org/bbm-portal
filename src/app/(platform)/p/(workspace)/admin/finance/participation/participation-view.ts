@@ -25,6 +25,8 @@ const DAY = new Intl.DateTimeFormat('ru-RU', {
 })
 /** A calendar day, whatever the time zone of the browser. */
 export const dayText = (day: string) => DAY.format(new Date(`${day}T00:00:00Z`))
+/** The same at the end of a sentence: «г.» brings its own full stop. */
+const dayAtEnd = (day: string) => `${dayText(day).replace(/\.$/, '')}.`
 
 const MOMENT = new Intl.DateTimeFormat('ru-RU', {
   day: 'numeric',
@@ -131,13 +133,13 @@ export function memberMatches(
 export function dayProblem(day: string): string | null {
   if (day === '') return 'Укажите день.'
   return day < EARLIEST_DAY || day > LATEST_DAY
-    ? `Проверьте год: день — с ${dayText(EARLIEST_DAY)} по ${dayText(LATEST_DAY)}.`
+    ? `Проверьте год: день — с ${dayText(EARLIEST_DAY)} по ${dayAtEnd(LATEST_DAY)}`
     : null
 }
 
 export function lastDayProblem(day: string, startsOn: string): string | null {
   return (
     dayProblem(day) ??
-    (day < startsOn ? `Последний день не может быть раньше первого, ${dayText(startsOn)}.` : null)
+    (day < startsOn ? `Последний день не может быть раньше первого, ${dayAtEnd(startsOn)}` : null)
   )
 }
