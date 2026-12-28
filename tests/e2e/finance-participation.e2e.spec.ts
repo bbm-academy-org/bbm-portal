@@ -85,7 +85,7 @@ test.describe('roles in projects (spec 748 §F, #760)', () => {
       .getByRole('button', { name: /^Добавить роль/ })
       .click()
     await dialog(page).getByLabel('Роль', { exact: true }).click()
-    await page.getByRole('option', { name: 'Автор, голосует' }).click()
+    await page.getByRole('option', { name: 'Автор, голосует', exact: true }).click()
     for (const { name, email } of [VERA, GLEB]) {
       await dialog(page).getByRole('combobox', { name: 'Участник' }).fill(name.toLowerCase())
       await dialog(page).getByText(email).click()

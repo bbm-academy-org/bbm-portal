@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * `pnpm platform:finance:participation` — assign, end and cancel participation
- * roles from a file until the screen of #760 exists (spec 748 §D).
+ * roles from a file; the screen of #760 does the same one by one (spec 748 §D).
  *
  *   pnpm platform:finance:participation <name>.participation.jsonl           # dry run
  *   pnpm platform:finance:participation <name>.participation.jsonl --apply   # writes

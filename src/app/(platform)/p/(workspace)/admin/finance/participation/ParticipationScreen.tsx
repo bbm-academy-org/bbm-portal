@@ -95,8 +95,8 @@ export function ParticipationScreen() {
         </div>
       )}
       {page !== null && (
-        <div className="mt-6 grid items-start gap-4 min-[1900px]:grid-cols-2">
-          <Card role="region" aria-label="BBM в целом" className="min-[1900px]:col-span-2">
+        <div className="mt-6 grid gap-4">
+          <Card role="region" aria-label="BBM в целом">
             <CardHeader>
               <CardTitle role="heading" aria-level={2}>
                 BBM в целом
