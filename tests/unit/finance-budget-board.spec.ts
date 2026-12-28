@@ -1088,6 +1088,8 @@ describe('the rules from a budget page', () => {
       const link = screen.getByRole('link', { name: /^Правила согласования/ })
       expect(link.getAttribute('href')).toBe('/p/finance/reports/budget#approval-rules')
       expect(link.getAttribute('target')).toBe('_blank')
+      // Beside the title, which stands still; the actions slide as their notes change.
+      expect(link.closest('header > div')!.querySelector('h1')).not.toBeNull()
       cleanup()
     }
   })

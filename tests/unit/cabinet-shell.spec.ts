@@ -13,6 +13,8 @@ import {
   cabinetResources,
   cabinetSchemas,
 } from '@/app/(platform)/p/(workspace)/admin/resources'
+import { okrParametersSchema } from '@/lib/okr/contract'
+import { WORKSPACE_REGISTRY } from '@/lib/workspace'
 import type { WorkspaceEntry } from '@/lib/workspace/contract'
 
 /**
@@ -171,11 +173,7 @@ describe('EARS-436: the resource schema the provider parses with is the module�
     expect(schemas['hours.periods']).toBe(schema)
   })
 
-  it('EARS-402/436: validation derives the module’s own schema from the composition root', async () => {
-    const [{ okrParametersSchema }, { WORKSPACE_REGISTRY }] = await Promise.all([
-      import('@/lib/okr/contract'),
-      import('@/lib/workspace'),
-    ])
+  it('EARS-402/436: validation derives the module’s own schema from the composition root', () => {
     const fromRegistry = cabinetSchemas(WORKSPACE_REGISTRY)
     expect(fromRegistry['okr.parameters']).toBe(okrParametersSchema)
 

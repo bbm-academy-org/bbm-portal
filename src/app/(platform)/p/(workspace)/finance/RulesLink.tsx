@@ -1,6 +1,7 @@
 'use client'
 
 import { Button } from '@/ui/button'
+import { cn } from '@/ui/utils'
 
 /** The id of the block with the rules of approval, the last one on the budget dashboard. */
 export const RULES_ID = 'approval-rules'
@@ -11,10 +12,22 @@ export const SHOW_RULES = 'finance:show-approval-rules'
 /**
  * «Правила согласования» in a page header (spec 746 EARS-1046). On the dashboard (`here`) it leads
  * down to the block. Anywhere else a draft or an answer may be half-filled, so it opens a new tab.
+ * `underTitle` is the size of the way back, for the line under the title of a budget.
  */
-export function RulesLink({ here = false }: { here?: boolean }) {
+export function RulesLink({
+  here = false,
+  underTitle = false,
+}: {
+  here?: boolean
+  underTitle?: boolean
+}) {
   return (
-    <Button asChild variant="ghost" size="sm" className="text-ink-2">
+    <Button
+      asChild
+      variant="ghost"
+      size="sm"
+      className={cn('text-ink-2', underTitle && '-mx-2.5 h-7 text-12')}
+    >
       {here ? (
         <a href={`#${RULES_ID}`} onClick={() => window.dispatchEvent(new Event(SHOW_RULES))}>
           Правила согласования
