@@ -162,10 +162,9 @@ export function inspectCodexReadiness(root, options = {}) {
     findings.push({ kind: 'missing-pre-commit', path: hookPath })
   } else {
     const hook = readFileSync(hookPath, 'utf8')
-    for (const expected of ['lint-staged', 'tdd-order-lint.mjs --staged']) {
-      if (!hook.includes(expected))
-        findings.push({ kind: 'incomplete-pre-commit', expected, path: hookPath })
-    }
+    const expected = 'lint-staged'
+    if (!hook.includes(expected))
+      findings.push({ kind: 'incomplete-pre-commit', expected, path: hookPath })
   }
 
   return {

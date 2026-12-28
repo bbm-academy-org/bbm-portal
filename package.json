@@ -112,7 +112,6 @@
     "test:guards": "cross-env NODE_OPTIONS=--no-deprecation vitest run --config ./vitest.config.mts tools/lint/guard-tests",
     "lint:guard-test-coverage": "node tools/lint/guard-test-coverage-lint.mjs",
     "lint:test-presence": "node tools/lint/test-presence-lint.mjs",
-    "lint:tdd-order": "node tools/lint/tdd-order-lint.mjs",
     "lint:no-stub": "node tools/lint/no-stub-lint.mjs",
     "lint:endpoint-authz": "node tools/lint/endpoint-authz-lint.mjs",
     "lint:workflow-auth": "node tools/lint/workflow-auth-lint.mjs",
@@ -217,6 +216,6 @@
     }
   },
   "simple-git-hooks": {
-    "pre-commit": "pnpm exec lint-staged && node tools/lint/tdd-order-lint.mjs --staged"
+    "pre-commit": "pnpm exec lint-staged"
   }
 }

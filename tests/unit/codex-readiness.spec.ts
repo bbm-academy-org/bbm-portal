@@ -126,10 +126,7 @@ describe('Codex readiness inspection', () => {
         resolve(root, '.codex', 'hooks.json'),
         JSON.stringify(config('PreToolUse', 'tools/hooks/guard.mjs')),
       )
-      writeFileSync(
-        resolve(root, '.git', 'hooks', 'pre-commit'),
-        'pnpm exec lint-staged && node tools/lint/tdd-order-lint.mjs --staged\n',
-      )
+      writeFileSync(resolve(root, '.git', 'hooks', 'pre-commit'), 'pnpm exec lint-staged\n')
 
       const result = inspectCodexReadiness(root, {
         inventory: [

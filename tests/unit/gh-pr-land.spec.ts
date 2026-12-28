@@ -1164,7 +1164,7 @@ describe('runViewPr — Part of resolution', () => {
 
 /**
  * The WARN plane of the CI guard register (#397). Regression: `pnpm pr:land`
- * hard-blocked PR #396 on `tdd-order (FAILURE)` — a job that carries
+ * hard-blocked PR #396 on a job reported as `FAILURE` — one that carries
  * `continue-on-error: true` and is therefore WARN by `docs/ci-guardrails.md` §5.
  *
  * The false assumption was about GitHub, not about this repo: job-level
@@ -1179,14 +1179,14 @@ name: CI
 jobs:
   lint-and-typecheck:
     runs-on: ubuntu-latest
-  tdd-order:
+  ears-test:
     continue-on-error: true
     runs-on: ubuntu-latest
   no-stub:
     continue-on-error: false
     runs-on: ubuntu-latest
 `
-    expect(parseWarnPlaneJobs(yml)).toEqual(['tdd-order'])
+    expect(parseWarnPlaneJobs(yml)).toEqual(['ears-test'])
   })
 
   it('a job-level `name:` is the check-run name, not the job id', () => {
@@ -1227,19 +1227,19 @@ jobs:
 })
 
 describe('classifyChecks — the WARN plane', () => {
-  const warnPlane = new Set(['tdd-order'])
+  const warnPlane = new Set(['ears-test'])
 
   it('a FAILED check-run of a `continue-on-error` job is a warning, not a red', () => {
     const res = classifyChecks(
       [
         { name: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' },
-        { name: 'tdd-order', status: 'COMPLETED', conclusion: 'FAILURE' },
+        { name: 'ears-test', status: 'COMPLETED', conclusion: 'FAILURE' },
       ],
       warnPlane,
     )
     expect(res.verdict).toBe('green')
     expect(res.failed).toEqual([])
-    expect(res.warnings.join(' ')).toMatch(/tdd-order/)
+    expect(res.warnings.join(' ')).toMatch(/ears-test/)
   })
 
   it('a failed BLOCK-plane check-run stays red even with a WARN plane resolved', () => {
@@ -1254,7 +1254,7 @@ describe('classifyChecks — the WARN plane', () => {
 
   it('a CANCELLED WARN check-run stays red — a cancelled run proved nothing', () => {
     const res = classifyChecks(
-      [{ name: 'tdd-order', status: 'COMPLETED', conclusion: 'CANCELLED' }],
+      [{ name: 'ears-test', status: 'COMPLETED', conclusion: 'CANCELLED' }],
       warnPlane,
     )
     expect(res.verdict).toBe('red')
@@ -1263,7 +1263,7 @@ describe('classifyChecks — the WARN plane', () => {
 
   it('with no WARN plane resolved every failure is red, exactly as before', () => {
     expect(
-      classifyChecks([{ name: 'tdd-order', status: 'COMPLETED', conclusion: 'FAILURE' }]).verdict,
+      classifyChecks([{ name: 'ears-test', status: 'COMPLETED', conclusion: 'FAILURE' }]).verdict,
     ).toBe('red')
   })
 })
@@ -1282,7 +1282,7 @@ describe('runGate — the WARN plane reaches the operator', () => {
       baseRefName: 'main',
       statusCheckRollup: [
         { name: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' },
-        { name: 'tdd-order', status: 'COMPLETED', conclusion: 'FAILURE' },
+        { name: 'ears-test', status: 'COMPLETED', conclusion: 'FAILURE' },
       ],
       ...over,
     },
@@ -1292,10 +1292,10 @@ describe('runGate — the WARN plane reaches the operator', () => {
     const res = runGate(
       1,
       { timeout: 10, interval: 1, requireReview: false },
-      { viewPr: () => pr(), warnPlane: () => new Set(['tdd-order']) },
+      { viewPr: () => pr(), warnPlane: () => new Set(['ears-test']) },
     )
     expect(res.verdict).toBe('green')
-    expect(res.warn.join(' ')).toMatch(/tdd-order/)
+    expect(res.warn.join(' ')).toMatch(/ears-test/)
   })
 
   it('the WARN plane is resolved from the PR’s BASE ref, not from its head', () => {
@@ -1315,7 +1315,7 @@ describe('runGate — the WARN plane reaches the operator', () => {
       { viewPr: () => pr(), warnPlane: () => new Set() },
     )
     expect(res.verdict).toBe('red')
-    expect(res.reasons[0]).toMatch(/tdd-order/)
+    expect(res.reasons[0]).toMatch(/ears-test/)
   })
 })
 
@@ -1354,14 +1354,14 @@ describe('runWarnPlane', () => {
     const { api, calls } = recorder({
       'repos/bbm-academy-org/bbm-portal/contents/.github/workflows?ref=main': listing,
       'repos/bbm-academy-org/bbm-portal/contents/.github/workflows/ci.yml?ref=main': {
-        content: b64('jobs:\n  tdd-order:\n    continue-on-error: true\n'),
+        content: b64('jobs:\n  ears-test:\n    continue-on-error: true\n'),
       },
       'repos/bbm-academy-org/bbm-portal/contents/.github/workflows/pr-body-guards.yml?ref=main': {
         content: b64('jobs:\n  stage-b:\n    continue-on-error: true\n'),
       },
     })
     const plane = runWarnPlane('main', { api })
-    expect([...plane].sort()).toEqual(['stage-b', 'tdd-order'])
+    expect([...plane].sort()).toEqual(['stage-b', 'ears-test'])
     expect(calls).toEqual([
       'repos/bbm-academy-org/bbm-portal/contents/.github/workflows?ref=main',
       'repos/bbm-academy-org/bbm-portal/contents/.github/workflows/ci.yml?ref=main',
