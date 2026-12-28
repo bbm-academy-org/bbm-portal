@@ -2,7 +2,7 @@
 status: Draft
 epic: finance (#115) — see ./brief.md
 surface: mixed # F1a ledger backend + F1b /p/finance current-money card and /p/admin references
-updated: 2026-12-15
+updated: 2026-12-28
 ---
 
 # F1 — Ledger core: accounts, project dimension, postings, currencies, reversal (#338)

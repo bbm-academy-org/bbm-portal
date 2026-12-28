@@ -1,7 +1,7 @@
 ---
 status: In dev
 issue: 584
-updated: 2026-12-15
+updated: 2026-12-28
 ---
 
 # Finance — BBM budget dashboard: burn, runway, waterline — spec (issue #584)

@@ -2,7 +2,7 @@
 status: Draft
 epic: finance (#115) — see ./brief.md
 surface: user-facing
-updated: 2026-12-15
+updated: 2026-12-28
 ---
 
 # F3 — Reports: register, P&L, cash flow, unit cost, break-even (#340)
