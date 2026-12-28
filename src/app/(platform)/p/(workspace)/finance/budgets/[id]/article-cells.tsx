@@ -32,7 +32,8 @@ import { MONEY_SPACE } from '../../reports/budget/budget-view'
 import { LiveText, useBoard, useBoardState, useLive, usePainter } from './board-context'
 
 /** Quiet until its row is in hand; always there on a touch screen. */
-const ON_ROW = 'md:opacity-0 md:group-focus-within/line:opacity-100 md:group-hover/line:opacity-100'
+const ON_ROW =
+  '@min-[46rem]/articles:opacity-0 @min-[46rem]/articles:group-focus-within/line:opacity-100 @min-[46rem]/articles:group-hover/line:opacity-100'
 
 // Each cell is remembered by its line and reads what it shows itself: a move renders the two
 // rows whose money it moves, a new selection only the names, and a drag nothing at all.
@@ -59,7 +60,7 @@ export const ArticleCell = React.memo(function ArticleCell({ line }: { line: Lin
           data-article
           aria-pressed={selected}
           onClick={() => send({ type: 'select', place: line })}
-          className="block h-auto max-w-full rounded-sm px-0 py-1.5 text-left text-13 leading-5 font-medium break-words whitespace-normal text-ink-1 active:text-brand max-md:text-14"
+          className="block h-auto max-w-full rounded-sm px-0 py-1.5 text-left text-13 leading-5 font-medium break-words whitespace-normal text-ink-1 active:text-brand max-md:text-14 @max-[46rem]/articles:text-14"
         >
           {name}
         </Button>
@@ -81,7 +82,7 @@ export const ArticleCell = React.memo(function ArticleCell({ line }: { line: Lin
               close(event.key === 'Enter')
               requestAnimationFrame(() => noteButton.current?.focus())
             }}
-            className="mb-1 h-7 text-12 max-md:h-11"
+            className="mb-1 h-7 text-12 @max-[46rem]/articles:h-11"
           />
         ) : note === '' ? null : mayEdit ? (
           <Button
@@ -106,7 +107,10 @@ export const ArticleCell = React.memo(function ArticleCell({ line }: { line: Lin
           aria-label={`Добавить примечание: ${name}`}
           title="Добавить примечание"
           onClick={() => setEditing('')}
-          className={cn('mt-0.5 text-ink-3 hover:text-ink-1 max-md:-mt-1.5 max-md:size-11', ON_ROW)}
+          className={cn(
+            'mt-0.5 text-ink-3 hover:text-ink-1 @max-[46rem]/articles:-mt-1.5 @max-[46rem]/articles:size-11',
+            ON_ROW,
+          )}
         >
           <MessageSquarePlusIcon aria-hidden />
         </Button>
@@ -121,7 +125,10 @@ export const ArticleCell = React.memo(function ArticleCell({ line }: { line: Lin
             document.getElementById('add-line')?.focus()
             send({ type: 'remove', line })
           }}
-          className={cn('mt-0.5 text-ink-3 hover:text-neg max-md:-mt-1.5 max-md:size-11', ON_ROW)}
+          className={cn(
+            'mt-0.5 text-ink-3 hover:text-neg @max-[46rem]/articles:-mt-1.5 @max-[46rem]/articles:size-11',
+            ON_ROW,
+          )}
         >
           <Trash2Icon aria-hidden />
         </Button>
@@ -153,7 +160,7 @@ export const SliderCell = React.memo(function SliderCell({ line }: { line: LineI
   const counted = spending === null ? 0n : countedOf(spending)
   if (!mayEdit) {
     return (
-      <div className={cn('flex h-8 items-center *:w-full max-md:h-3', BAR)}>
+      <div className={cn('flex h-8 items-center *:w-full @max-[46rem]/articles:h-3', BAR)}>
         <SliderReadout value={amount} max={total} />
       </div>
     )
@@ -179,7 +186,7 @@ export const SliderCell = React.memo(function SliderCell({ line }: { line: LineI
       onDragCancel={drop}
       onValueChange={(value) => send({ type: 'set', line, amount: value })}
       className={cn(
-        'h-8 max-md:h-9 max-md:[&_[data-slot=slider-thumb]]:size-6 max-md:[&_[data-slot=slider-track]]:mx-3',
+        'h-8 @max-[46rem]/articles:h-9 @max-[46rem]/articles:[&_[data-slot=slider-thumb]]:size-6 @max-[46rem]/articles:[&_[data-slot=slider-track]]:mx-3',
         BAR,
       )}
     />
@@ -284,7 +291,10 @@ function Refusal({ line, refused }: { line: LineId; refused: Refused }) {
         <Button
           variant="outline"
           size="sm"
-          className={cn('mt-1 flex text-ink-1 max-md:h-11', refused.field === 'share' && 'ml-auto')}
+          className={cn(
+            'mt-1 flex text-ink-1 @max-[46rem]/articles:h-11',
+            refused.field === 'share' && 'ml-auto',
+          )}
           onClick={({ currentTarget }) => {
             // The button goes away with the refusal: the focus returns to the field it was about.
             currentTarget.closest('td')?.querySelector('input')?.focus()

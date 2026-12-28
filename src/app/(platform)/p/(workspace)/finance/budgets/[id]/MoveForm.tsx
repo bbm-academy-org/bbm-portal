@@ -92,6 +92,17 @@ export function PlaceSelect({
 }
 
 const ITEM = 'flex min-w-0 flex-col gap-[5px]'
+/**
+ * One line where both places have the room for a name and its amount, the places side by side
+ * under the amount where only they have it, one under another in anything narrower.
+ */
+const FORM = cn(
+  'grid items-end gap-x-3 gap-y-2',
+  '@min-[36rem]/move:@max-[56rem]/move:grid-cols-2',
+  '@min-[56rem]/move:max-[106.24rem]:grid-cols-[190px_minmax(0,1fr)_minmax(0,1fr)_auto] min-[106.25rem]:grid-cols-[230px_minmax(0,300px)_minmax(0,300px)_auto_minmax(0,1fr)]',
+  '@max-[56rem]/move:[&_[data-slot=button]:not([data-size=xs])]:h-11 @max-[56rem]/move:[&_[data-slot=input-group]]:h-11 @max-[56rem]/move:[&_[role=combobox]]:h-11!',
+  '@min-[56rem]/move:[&_[data-slot=input-group]]:h-9 @min-[56rem]/move:[&_[role=combobox]]:h-9!',
+)
 const LABEL = 'text-12 font-normal text-ink-2 data-[error=true]:text-ink-2'
 
 const schemaOf = (precision: number) =>
@@ -159,13 +170,9 @@ export const MoveForm = React.memo(function MoveForm({
   }
 
   return (
-    <div className="border-t border-line pt-3.5">
+    <div className="@container/move border-t border-line pt-3.5">
       <Form {...form}>
-        <form
-          onSubmit={form.handleSubmit(submit)}
-          aria-label="Переместить деньги"
-          className="grid items-end gap-x-3 gap-y-2 md:grid-cols-[190px_minmax(0,1fr)_minmax(0,1fr)_auto] min-[106.25rem]:grid-cols-[230px_minmax(0,300px)_minmax(0,300px)_auto_minmax(0,1fr)] max-md:[&_[data-slot=button]:not([data-size=xs])]:h-11 max-md:[&_[data-slot=input-group]]:h-11 max-md:[&_[role=combobox]]:h-11! md:[&_[data-slot=input-group]]:h-9 md:[&_[role=combobox]]:h-9!"
-        >
+        <form onSubmit={form.handleSubmit(submit)} aria-label="Переместить деньги" className={FORM}>
           <FormField
             control={form.control}
             name="amount"
@@ -204,7 +211,7 @@ export const MoveForm = React.memo(function MoveForm({
             control={form.control}
             name="from"
             render={({ field }) => (
-              <FormItem className={ITEM}>
+              <FormItem className={cn(ITEM, '@min-[36rem]/move:@max-[56rem]/move:col-start-1')}>
                 <FormLabel className={LABEL}>Откуда</FormLabel>
                 <FormControl>
                   <PlaceSelect value={source} places={all} onChange={field.onChange} />
@@ -224,13 +231,17 @@ export const MoveForm = React.memo(function MoveForm({
               </FormItem>
             )}
           />
-          <Button type="submit" disabled={!result?.ok} className="h-9 px-4">
+          <Button
+            type="submit"
+            disabled={!result?.ok}
+            className="h-9 px-4 @min-[36rem]/move:@max-[56rem]/move:col-start-1 @min-[36rem]/move:@max-[56rem]/move:justify-self-start"
+          >
             Переместить
           </Button>
           <div
             id="move-says"
             role="status"
-            className="flex min-h-5 flex-wrap items-center gap-x-3 gap-y-1 text-13 text-ink-2 tabular-nums md:max-[106.24rem]:col-span-full min-[106.25rem]:min-h-9 min-[106.25rem]:pl-2"
+            className="flex min-h-5 flex-wrap items-center gap-x-3 gap-y-1 text-13 text-ink-2 tabular-nums max-[106.24rem]:col-span-full min-[106.25rem]:min-h-9 min-[106.25rem]:pl-2"
           >
             {shortage !== null && result !== null && !result.ok ? (
               <>

@@ -745,4 +745,76 @@ test.describe('the draft board of a budget (spec 746 §A, #767)', () => {
     expect(figure.y, 'and is not cut above').toBeGreaterThanOrEqual(area.y)
     expect(figure.y + figure.height, 'nor below').toBeLessThanOrEqual(area.y + area.height)
   })
+
+  test('scenario 1: EARS-1006 — on a tablet the whole draft is read without a sideways scroll (#785)', async ({
+    page,
+  }) => {
+    await createBudget(page)
+    await totalField(page).fill('1200000')
+    await totalField(page).press('Enter')
+    for (const [article, amount] of [
+      [CONTENT, '420000'],
+      [EXPERTS, '300000'],
+      [PROMOTION, '120000'],
+    ] as const) {
+      await page.getByRole('combobox', { name: 'Добавить статью' }).click()
+      await page.getByRole('option', { name: article }).click()
+      await amountField(page, article).fill(amount)
+      await amountField(page, article).press('Enter')
+    }
+    const form = page.getByRole('form', { name: 'Переместить деньги' })
+    const places = [
+      form.getByLabel('Откуда'),
+      form.getByLabel('Куда', { exact: true }),
+      table(page).getByLabel('Разницу в строке брать из и возвращать в'),
+    ]
+    const heads = table(page).getByRole('columnheader')
+
+    for (const width of [820, 768, 1024]) {
+      await page.setViewportSize({ width, height: 1180 })
+      // Neither the page nor a box inside these two sections hides anything sideways.
+      const hidden = await page.evaluate(() =>
+        [
+          document.documentElement,
+          ...document.querySelectorAll(
+            '[aria-labelledby=budget-articles] :is(div, input), [aria-label="Переместить деньги"] input',
+          ),
+        ]
+          .filter(
+            (box) =>
+              box.scrollWidth > box.clientWidth + 1 &&
+              getComputedStyle(box).overflowX !== 'visible',
+          )
+          .map((box) => box.getAttribute('aria-label') ?? box.className),
+      )
+      expect(hidden, `${width}: nothing is cut or scrolls sideways`).toEqual([])
+      for (const article of ARTICLES) {
+        for (const cell of [amountField(page, article), shareField(page, article)]) {
+          await cell.scrollIntoViewIfNeeded()
+          await expect(cell, `${width}: ${article}`).toBeInViewport({ ratio: 1 })
+        }
+        await expect(row(page, article).getByText('трат нет')).toBeInViewport({ ratio: 1 })
+      }
+      for (const place of places) {
+        await expectSays(place, '₽')
+        const cut = await place
+          .locator('span')
+          .evaluateAll((parts) =>
+            parts.some((part) => part.scrollWidth > part.clientWidth + 1 && part.clientWidth > 0),
+          )
+        expect(cut, `${width}: the name and the amount are whole`).toBe(false)
+      }
+    }
+
+    // On the accepted laptop screen it is still a table.
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await expect(heads).toHaveCount(5)
+    // On the widest one the last move stands between the heading and the source of the table.
+    await page.setViewportSize({ width: 2560, height: 1440 })
+    const heading = table(page).getByRole('heading', { name: 'Статьи' })
+    const boxes = [heading, lastMove(page), places[2]].map((one) => one.boundingBox())
+    const [title, move, source] = (await Promise.all(boxes)).map((box) => box!)
+    expect(move.x).toBeGreaterThanOrEqual(title.x + title.width)
+    expect(source.x).toBeGreaterThanOrEqual(move.x + move.width)
+  })
 })

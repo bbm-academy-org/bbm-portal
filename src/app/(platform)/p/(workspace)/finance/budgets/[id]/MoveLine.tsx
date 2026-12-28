@@ -100,7 +100,7 @@ export function MoveLine() {
     <div
       role="group"
       aria-label="Последнее перемещение"
-      className="sticky top-12 z-5 flex min-h-[68px] items-center gap-x-4 border-b border-line bg-panel px-4 py-1.5 text-12 text-ink-1 tabular-nums md:top-0 md:min-h-14 md:text-13 min-[150rem]:static min-[150rem]:col-span-1! min-[150rem]:col-start-2! min-[150rem]:row-start-1 min-[150rem]:min-h-0 min-[150rem]:border-b-0 min-[150rem]:pt-3 min-[150rem]:pb-2"
+      className="sticky top-12 z-5 flex min-h-[68px] items-center gap-x-4 border-b border-line bg-panel px-4 py-1.5 text-12 text-ink-1 tabular-nums md:top-0 @min-[46rem]/articles:max-[149.99rem]:min-h-14 @min-[46rem]/articles:text-13 min-[150rem]:static min-[150rem]:col-span-1! min-[150rem]:col-start-2! min-[150rem]:row-start-1 min-[150rem]:min-h-0 min-[150rem]:border-b-0 min-[150rem]:pt-3 min-[150rem]:pb-2"
     >
       <p role="status" className="sr-only">
         {heard}
@@ -138,7 +138,7 @@ export function MoveLine() {
             }
           />
         </span>
-        <div className="flex min-w-0 flex-col gap-x-4 md:flex-row">
+        <div className="flex min-w-0 flex-col gap-x-4 @min-[46rem]/articles:flex-row">
           <MoveSideText side="from" />
           <MoveSideText side="to" />
         </div>
@@ -151,7 +151,7 @@ export function MoveLine() {
           size="sm"
           aria-disabled={!back?.ok || undefined}
           aria-describedby={lost === null ? undefined : lostId}
-          className="shrink-0 aria-disabled:cursor-default aria-disabled:opacity-50 max-md:h-11"
+          className="shrink-0 aria-disabled:cursor-default aria-disabled:opacity-50 @max-[46rem]/articles:h-11"
           onClick={() => {
             if (back?.ok) send({ type: 'undo' })
           }}
