@@ -330,3 +330,18 @@ export function assertBudgetAuthorAccess(actor: FinanceActor): void {
     )
   }
 }
+
+/**
+ * The settings of the vote — reading and changing them (spec 746 EARS-1047): `platform-admin`
+ * alone. They decide how a budget is voted on, so whoever sets limits or enters money does not
+ * change them; every member reads the values in the rules of the vote.
+ */
+export function assertFinanceApprovalSettingsAccess(actor: FinanceActor): void {
+  assertAttributable(actor)
+  if (!holds(actor, PLATFORM_ADMIN_ROLE)) {
+    throw new FinanceAccessRefusal(
+      `Настройки согласования открывает и меняет роль «${PLATFORM_ADMIN_ROLE}» (EARS-1047). ` +
+        `У ${actor.email} её нет. Роль выдаёт администратор рабочего пространства.`,
+    )
+  }
+}

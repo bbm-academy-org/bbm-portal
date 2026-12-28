@@ -17,6 +17,7 @@ const AS_OF = '2027-01-05T09:00:00.000Z'
 export const SETTINGS = {
   votingDays: 7,
   minVotingDays: 2,
+  maxVotingDays: 60,
   reactionDays: 2,
   minVoters: 2,
 }

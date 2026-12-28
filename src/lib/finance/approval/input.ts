@@ -43,7 +43,7 @@ export function parseOrRefuse<T extends z.ZodType>(
     error: (issue) =>
       issue.code === 'unrecognized_keys'
         ? `лишние поля: ${issue.keys.join(', ')}.`
-        : 'Передайте данные бюджета объектом.',
+        : 'Передайте данные объектом.',
   })
   if (parsed.success) return parsed.data
   const reasons = [...new Set(parsed.error.issues.map((issue) => issue.message))]

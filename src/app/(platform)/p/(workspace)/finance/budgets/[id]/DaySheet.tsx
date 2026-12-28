@@ -6,7 +6,6 @@ import React from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { z } from 'zod'
 
-import { LONGEST_TERM_DAYS } from '@/lib/finance/approval/settings'
 import { Alert, AlertDescription } from '@/ui/alert'
 import { Button } from '@/ui/button'
 import {
@@ -28,6 +27,7 @@ import {
   FinanceSheetHead,
 } from '../../FinanceSheet'
 import { longDate } from '../../reports/budget/budget-view'
+import { plural } from '../../operations/operations-view'
 import { refusalText } from '../board-view'
 
 type DayFormProps = {
@@ -37,6 +37,8 @@ type DayFormProps = {
   busyText: string
   /** The days the read offers; the server checks them again. */
   bounds: { earliest: string; latest: string }
+  /** The longest term in days, by the settings in force (EARS-1017). */
+  longest: number
   first: string
   /** Told for a day later than `after`; it stops nothing (EARS-1023). */
   late: { after: string; text: string } | null
@@ -64,6 +66,7 @@ function DayForm({
   submit,
   busyText,
   bounds: { earliest, latest },
+  longest,
   first,
   late,
   children,
@@ -117,9 +120,9 @@ function DayForm({
                   <Input {...field} type="date" min={earliest} max={latest} />
                 </FormControl>
                 <FormDescription className="text-12">
-                  {range} Срок не бывает дольше {LONGEST_TERM_DAYS} дней и позже последнего дня
-                  бюджета. Он закончится с концом этого дня по московскому времени. Если решения по
-                  статье ещё не будет, голосование по ней продолжится.
+                  {range} Срок не бывает дольше {longest} {plural(longest, 'дня', 'дней', 'дней')} и
+                  позже последнего дня бюджета. Он закончится с концом этого дня по московскому
+                  времени. Если решения по статье ещё не будет, голосование по ней продолжится.
                 </FormDescription>
                 <FormMessage />
               </FormItem>

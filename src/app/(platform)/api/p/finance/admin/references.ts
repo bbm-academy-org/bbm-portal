@@ -41,7 +41,7 @@ import { sessionRoles } from '@/lib/platform/authGate'
 
 type ResourceContext = ModuleRouteContext<unknown>
 
-function actor(ctx: ResourceContext): FinanceActor {
+export function actor(ctx: ResourceContext): FinanceActor {
   if (!ctx.audit.actorEmail) {
     throw new ModuleApiError('forbidden', 'Не удалось определить автора изменения.')
   }

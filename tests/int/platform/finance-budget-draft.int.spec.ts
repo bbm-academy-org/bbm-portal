@@ -152,7 +152,7 @@ async function writeRound(
     .where(eq(financeBudget.id, budget.id))
   const [proposal] = await tx
     .update(financeBudgetProposal)
-    .set({ votingDays: 7, minVotingDays: 2, reactionDays: 2, minVoters: 2 })
+    .set({ votingDays: 7, minVotingDays: 2, maxVotingDays: 60, reactionDays: 2, minVoters: 2 })
     .where(eq(financeBudgetProposal.budgetId, budget.id))
     .returning()
   const [round] = await tx

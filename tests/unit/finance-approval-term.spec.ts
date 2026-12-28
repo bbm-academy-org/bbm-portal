@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { DEFAULT_APPROVAL_SETTINGS, LONGEST_TERM_DAYS } from '@/lib/finance/approval/settings'
+import { DEFAULT_APPROVAL_SETTINGS } from '@/lib/finance/approval/settings'
 import {
   lateTermText,
   lateTermWarning,
@@ -15,12 +15,16 @@ const bounds = (lastDay: string | null, more: object = {}) =>
 
 describe('the term of a vote (spec 746 §B)', () => {
   it('EARS-1017: from the shortest term to 60 days ahead, seven offered', () => {
-    expect(LONGEST_TERM_DAYS).toBe(60)
     expect(bounds('2027-12-31')).toEqual({
       earliest: '2027-03-03',
       offered: '2027-03-08',
       latest: '2027-04-30',
     })
+  })
+
+  it('EARS-1017: the longest term is the setting, not a fixed number', () => {
+    expect(bounds('2027-12-31', { maxVotingDays: 21 })?.latest).toBe('2027-03-22')
+    expect(bounds(null, { maxVotingDays: 180 })?.latest).toBe('2027-08-28')
   })
 
   it('EARS-1017: the 60 days hold for a proposal without a period too', () => {

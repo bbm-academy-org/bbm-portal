@@ -215,9 +215,9 @@ const DEFERRALS_BY_ISSUE = {
       'spec 746 — the ways out of an open vote when voters or its author leave, and what waits for each member. The list is EMPTY because #790 landed: EARS-1023 and EARS-1045 are asserted in tests/int/platform/finance-budget-waiting.int.spec.ts and tests/unit/finance-approval-waiting.spec.ts, and the warning of EARS-1023 item 3 in tests/unit/finance-approval-term.spec.ts.',
   },
   771: {
-    ids: ['EARS-1047'],
+    ids: [],
     reason:
-      'spec 746 — the settings of the vote in the administration section; written before any code. #771, a slice of #747, builds these clauses with tests named after these ids and drops them from this list.',
+      'spec 746 — the settings of the vote in the administration section. The list is EMPTY because #771 landed: EARS-1047 is asserted in tests/int/platform/finance-approval-settings.int.spec.ts, tests/int/platform/finance-approval-schema.int.spec.ts and tests/unit/finance-approval-settings.spec.ts.',
   },
   772: {
     ids: ['EARS-1036', 'EARS-1037', 'EARS-1038', 'EARS-1040', 'EARS-1053'],
