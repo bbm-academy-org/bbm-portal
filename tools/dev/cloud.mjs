@@ -13,7 +13,6 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import {
-  chmodSync,
   chownSync,
   closeSync,
   existsSync,
@@ -39,8 +38,9 @@ const SHADOWING_FILES = ['.env.local', '.env.development', '.env.development.loc
 const STATE_DIR = join(homedir(), '.bbm-portal', 'dev-cloud')
 const POSTGRES_VOLUME = 'bbm-portal-dev_pgdata'
 const PREINSTALLED_BROWSER = '/opt/pw-browsers/chromium'
-/** Both Zitadel images run as this user. */
-const ZITADEL_UID = 1000
+/** The users the two Zitadel images run as; neither is root. */
+const CORE_UID = 1000
+const LOGIN_UID = 1001
 
 // --- env file (unit-tested in tests/unit/dev-cloud.spec.ts) ------------------
 
@@ -246,23 +246,17 @@ async function prepare() {
   )
 }
 
-/** Gives a file or directory to the containers' user: the images are not root. */
-function handToZitadel(path, mode) {
-  chmodSync(path, mode)
-  chownSync(path, ZITADEL_UID, ZITADEL_UID)
-}
-
 function startContainers() {
   const env = readEnv()
   mkdirSync(env.IDP_PAT_DIR, { recursive: true, mode: 0o700 })
-  handToZitadel(env.IDP_PAT_DIR, 0o700)
+  chownSync(env.IDP_PAT_DIR, CORE_UID, CORE_UID)
   // The login UI mounts the token as a file, so the core has to write it first.
   compose(['up', '-d', '--wait', 'idp'])
   // In place, not by rename: a running container holds this very file.
   writeFileSync(env.IDP_LOGIN_PAT_FILE, readFileSync(join(env.IDP_PAT_DIR, 'pat.txt')), {
     mode: 0o600,
   })
-  handToZitadel(env.IDP_LOGIN_PAT_FILE, 0o600)
+  chownSync(env.IDP_LOGIN_PAT_FILE, LOGIN_UID, LOGIN_UID)
   compose(['up', '-d', '--wait'])
 }
 
