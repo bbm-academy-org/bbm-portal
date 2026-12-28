@@ -147,7 +147,7 @@ authorize the wrap to edit it.
 Clean working tree; merge any green, reviewed PR with `pnpm pr:land <PR>` (it
 owns the whole tail: gate → squash-merge → board `Done` → teardown → re-sweep) —
 whether a PR merging in this wrap needs the
-independent review and the iteration-end gate is decided by the one boundary in
+independent review is decided by the one boundary in
 `.claude/skills/task-cycle/SKILL.md` stage 4 — never re-decided here. In
 practice a wrap's own edits land on canon files (`AGENTS.md`, `CLAUDE.md`, `.claude/rules/**`,
 `.claude/skills/task-cycle/**`), which puts them in the gated class: a wrap is

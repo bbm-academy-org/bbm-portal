@@ -174,14 +174,11 @@ exactly that way, PR #294 two; every extra round lengthens the session and breed
 incidental findings). The fix-agent's brief carries this line. **The review-free class is
 the Ship change tier** (`.claude/rules/change-tiers.md` owns the tiers and the
 classifier that floors them): a verified Ship PR — plain prose, a capped copy or
-presentational tweak, or test-only — merges on green CI without the review subagent and without the
-iteration-end gate. **Show and Ask run both** — any code, tooling or migration
-change, and ANY edit to a canon file (`.claude/**`, root `CLAUDE.md` /
-`AGENTS.md`), prose or not, since those paths floor at Ask: the independent
-review above, plus the iteration-end gate before the review is requested
-(dispatched, never self-checked; what its verdict permits — including its one
-BLOCKED-but-proceed escape — is owned by
-`.claude/skills/run-iteration-end-checklist/SKILL.md`). A canon edit changes how
+presentational tweak, or test-only — merges on green CI without the review subagent. **Show and Ask always get the
+review** — any code, tooling or migration change, and ANY edit to a canon file
+(`.claude/**`, root `CLAUDE.md` / `AGENTS.md`), prose or not, since those paths
+floor at Ask. Before dispatching it the lead checks inline what CI cannot see
+(`.claude/skills/run-iteration-end-checklist/SKILL.md`). A canon edit changes how
 every future session behaves; that is exactly why it does not count as docs.
 `pnpm pr:land` re-proves the tier from the changed-file set and refuses a
 declaration below the minimum, so the class cannot be claimed by the body line
