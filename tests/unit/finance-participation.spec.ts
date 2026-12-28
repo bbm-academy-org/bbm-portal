@@ -14,15 +14,20 @@ import { webMentions } from '../helpers/web-mentions'
 
 /**
  * Participation roles (spec 748, #748) — the half that needs no database: the
- * command's arguments and file, the never-committed file name, and that no web
- * surface reaches the roles yet. The rules themselves are pinned against the
+ * command's arguments and file, the never-committed file name, and that the web
+ * reaches the roles through one address only. The rules themselves are pinned against the
  * real table in `tests/int/platform/finance-participation.int.spec.ts`.
  */
 const ROOT = resolve(__dirname, '../..')
 
-describe('no web address (spec 748 §C)', () => {
-  it('EARS-1120: no route, page or action changes a participation', () => {
-    expect(webMentions(/changeParticipations|finance-participation/)).toEqual([])
+describe('one web address (spec 748 §C)', () => {
+  it('EARS-1120: one route changes a participation, through the function of the page', () => {
+    expect(webMentions(/changeParticipations|schema\/finance\/finance-participation/)).toEqual([])
+    expect(
+      webMentions(/changeParticipationOnPage|getParticipationPage/).map((path) =>
+        path.replaceAll('\\', '/').split('/src/app/').at(-1),
+      ),
+    ).toEqual(['(platform)/api/p/finance/admin/participation/route.ts'])
   })
 
   it('EARS-1121: the budget board shows who votes with their roles, and nothing else asks for them', () => {

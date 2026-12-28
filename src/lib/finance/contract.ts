@@ -1,8 +1,9 @@
 import { z } from 'zod'
 
-import type { WorkspaceAdminSection } from '@/lib/workspace/contract'
+import type { WorkspaceAdminResource, WorkspaceAdminSection } from '@/lib/workspace/contract'
 
 import { FINANCE_ENTRY_ROLE } from './core/actor'
+import { participationPageSchema } from './participation/page-contract'
 
 const requiredText = z.string().trim().min(1)
 const positiveId = z.coerce.number().int().positive()
@@ -206,6 +207,15 @@ export function isFinanceReferenceResource(value: string): value is FinanceRefer
   return Object.hasOwn(financeReferenceContracts, value)
 }
 
+/** Who has a vote is not decided by whoever enters money (spec 748 EARS-1120, EARS-1140). */
+const participationResource: WorkspaceAdminResource = {
+  name: 'participation',
+  label: 'Роли в проектах',
+  operations: ['singleton'],
+  workspaceAdminOnly: true,
+  schema: participationPageSchema,
+}
+
 export const financeAdminSection: WorkspaceAdminSection = {
   label: 'Финансы',
   // Owner decision 34 (Антон, 2026-09-14, spec 339 EARS-529): the reference
@@ -215,10 +225,15 @@ export const financeAdminSection: WorkspaceAdminSection = {
   // module's own gate (`assertFinanceReferenceAccess`) refuses the same set
   // however the URL was reached.
   additionalClaims: [FINANCE_ENTRY_ROLE],
-  resources: Object.entries(financeReferenceContracts).map(([name, contract]) => ({
-    name,
-    label: contract.label,
-    operations: ['list', 'show', 'create', 'edit', 'delete'],
-    schema: contract.record,
-  })),
+  resources: Object.entries(financeReferenceContracts).flatMap(
+    ([name, contract]): WorkspaceAdminResource[] => [
+      {
+        name,
+        label: contract.label,
+        operations: ['list', 'show', 'create', 'edit', 'delete'],
+        schema: contract.record,
+      },
+      ...(name === 'projects' ? [participationResource] : []),
+    ],
+  ),
 }

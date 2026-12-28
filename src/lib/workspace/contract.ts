@@ -73,6 +73,11 @@ export interface WorkspaceAdminResource {
    */
   operations: readonly ResourceOperation[]
   /**
+   * `platform-admin` alone, whatever claims the section adds: the resource is not offered to
+   * its other administrators and its path refuses them (spec 746 EARS-1047).
+   */
+  workspaceAdminOnly?: true
+  /**
    * The MODULE's own zod schema for one record of this resource (EARS-436).
    *
    * It is carried on the declaration rather than registered twice because
@@ -92,7 +97,8 @@ export interface WorkspaceAdminSection {
    * Claims that admit to THIS section BESIDES `platform-admin` (EARS-466).
    *
    * The cabinet's own claim is `platform-admin` and it always admits — this
-   * array widens a section, it never narrows one. It exists because a section
+   * array widens a section, it never narrows one (one resource steps out of it
+   * with `workspaceAdminOnly`). It exists because a section
    * can legitimately be administered by a role that is not the workspace
    * administrator: the finance reference catalogues are edited by
    * `finance-entry` as well (spec 339 EARS-529, owner decision 34,
