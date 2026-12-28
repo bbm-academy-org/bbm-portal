@@ -52,16 +52,6 @@ before the go. A review finding that keeps expanding a one-time mechanism is a
 signal to return to this check, not an instruction to harden the mechanism
 indefinitely. (Owner correction 2026-09-01 after PR #426.)
 
-**The plan carries a mandatory `Диспатч:` line** — the split between what a
-subagent gets and what the lead keeps. Its exact template, the thresholds
-behind it and the «≤1 file, one attempt» exemption are owned by
-[`.claude/rules/lead-delegation.md`](../../rules/lead-delegation.md) §3 and are
-not restated here. What stage 1 requires is that the line is in the plan and
-**owner-visible BEFORE the «го»**, not decided while working: a plan whose lead
-column contains implementation, drafting or bulk recon is **wrong at approval
-time** — it is corrected before the go, not after. (2026-08-25: the owner had
-to say «оркеструй» five times in one week.)
-
 Any external reference the plan leans on (mockup, prototype, config) is named
 with an **artifact passport: path + owner + type — original / export / build**;
 if the original was not opened, the plan says «оригинал не проверен» outright.
@@ -135,9 +125,8 @@ command prints the disclaimer to paste into the PR body.
 
 **UI diff** (`*.css`, view-layer `*.tsx`): load the `frontend-design` skill
 BEFORE writing markup, and list explicitly the states the prototype does not
-show — hover, focus, empty, loading, error. **Dispatch:** implementing a module
-goes to a subagent; the lead writes only edits of ≤1 file itself. Every `Agent`
-call names an explicit `model`.
+show — hover, focus, empty, loading, error. Who
+implements — the lead or a subagent: `AGENTS.md` §2 → Dispatch.
 
 ## Stage 4 — review (mandatory)
 

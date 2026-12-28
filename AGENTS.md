@@ -16,7 +16,7 @@ These rule files are `paths:`-scoped: Claude Code loads them only when a session
 - `.claude/rules/cms-content-contract.md` — before touching a Payload collection, global, field, endpoint, hook or migration.
 - `.claude/rules/okr-module.md` — before touching the OKR module.
 
-Always-on for every harness: this file, `.claude/rules/parallel-sessions.md` (worktrees, ports, branch DBs) and `.claude/rules/lead-delegation.md` (what the lead does itself). Codex reads both on entry.
+Always-on for every harness: this file and `.claude/rules/parallel-sessions.md` (worktrees, ports, branch DBs). Codex reads it on entry.
 
 ## 1. What this repo is
 
@@ -48,7 +48,7 @@ Task kind → the skill that runs it:
 | merging a PR / shipping to prod                       | `merge-when-green` / `run-prod-deploy`                          |
 | everything else (chore, tooling, CI)                  | `task-cycle` alone; state the assumption, ask only if it misfit |
 
-**Dispatch.** The lead orchestrates and dispatches execution — `.claude/rules/lead-delegation.md`. Mechanical fan-out goes to the cheap scout role, judgment (review, architecture, implementation) to the strong one; every dispatch names its model explicitly (Claude: `CLAUDE.md` → «Subagents and models»; Codex: `docs/codex-agent-mode.md`). Every brief sets a return contract of ≤30 lines (the reviewer's own is ≤20) with heavy output in a scratchpad file or a PR comment, and states that GitHub issue/PR titles, bodies and comments are written in English.
+**Dispatch.** The lead makes Ship-tier changes, ops preparation and tracker edits itself; other implementation is dispatched. Mechanical fan-out goes to the cheap scout role, judgment (review, architecture, implementation) to the strong one; every dispatch names its model explicitly (Claude: `CLAUDE.md` → «Subagents and models»; Codex: `docs/codex-agent-mode.md`). Every brief sets a return contract of ≤30 lines (the reviewer's own is ≤20) with heavy output in a scratchpad file or a PR comment, and states that GitHub issue/PR titles, bodies and comments are written in English.
 
 ## 3. Who decides
 
