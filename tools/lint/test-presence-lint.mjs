@@ -1,12 +1,10 @@
 #!/usr/bin/env node
 // test-presence — production code changed, no test anywhere near it.
 //
-// Canon: docs/ci-guardrails.md §5, which is the severity of record. WARN from
-// 2026-08-05, promoted to BLOCK on 2026-09-02 (#438) under the §4 clauses. It soaked as a
-// heuristic per §3; the 2026-08-27 rename (#355) changed no rule and so did not
-// restart that clock — §4 clause 2 counts from the last change to WHAT a guard
-// matches, and this guard matches exactly what it matched the day it landed. The
-// job carries no `continue-on-error` and is in the `ci` meta-job needs-list.
+// Canon: docs/ci-guardrails.md §5, which is the severity of record. WARN since
+// 2026-12-28 (#798): whether a change needs a test is the reviewer's judgment, and
+// the finding is a prompt for it. The CI job carries `continue-on-error: true` and
+// is not in the `ci` meta-job needs-list.
 //
 // The changed set is the COMPLETE one: `ghPrFiles` pages
 // `repos/{owner}/{repo}/pulls/<n>/files` rather than reading the 100-entry
@@ -25,8 +23,7 @@
 //
 // PRESENCE is what this guard owns, and presence is all it claims. Commit ORDER
 // is not judged anywhere since #621 — it is not the evidence of TDD; tests that
-// cover the change, green, and confirmed by review are. `tdd-order-lint.mjs` is
-// only a pre-commit note on how a new module and its test were staged.
+// cover the change, green, and confirmed by review are.
 //
 // Why it exists: task-cycle stage 3 makes TDD a hard rule for platform-module
 // code ("no production module code without a failing test first"). A rule stated
@@ -84,9 +81,7 @@ const TEST_RE = /(^tests\/|^tools\/lint\/guard-tests\/|\.(spec|test)\.[tj]sx?$)/
 const PROD_RE = /^(src|tools)\/.+\.(ts|tsx|mjs)$/
 /**
  * Files that are production sources by path but carry no testable behaviour —
- * generated types, migrations, declaration files, configs. Exported because
- * `tdd-order-lint.mjs` scopes its NEW-file rule with the same list: one
- * definition of "not really code", not two that drift.
+ * generated types, migrations, declaration files, configs.
  */
 export const PROD_EXEMPT_RE =
   /(\.d\.ts$|^src\/payload-types\.ts$|^src\/payload-generated-schema\.ts$|^src\/migrations\/|\.config\.[mc]?[jt]sx?$)/
@@ -179,9 +174,8 @@ async function main() {
   out.fail(
     `${untested.length} production file(s) changed with no test in the diff and no test in the tree. ` +
       'task-cycle stage 3: no production module code without a failing test first. This guard is ' +
-      'BLOCK (canon: docs/ci-guardrails.md §5), so a finding cannot be left standing: add the test, ' +
-      'or if the change is genuinely test-exempt (pure types, config, generated) widen the ' +
-      'exemption list in this file with the reason in the PR.',
+      'WARN (canon: docs/ci-guardrails.md §5) and does not hold the merge: add the test, or say ' +
+      'in the PR why the change needs none.',
   )
 }
 

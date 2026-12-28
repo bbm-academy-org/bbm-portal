@@ -37,8 +37,8 @@ feature already designed and entering implementation.
 
 ## Cannot proceed to delivery without
 
-Both halves of the step-6 handoff gate: the owner's recorded design pick (or the
-`backend-only` skip) **and** the PRD's product acceptance criteria.
+Both halves of the step-6 handoff gate: the owner's recorded design pick (or a
+step-5 skip) **and** the PRD's product acceptance criteria.
 
 ## Procedure
 
@@ -69,13 +69,13 @@ Both halves of the step-6 handoff gate: the owner's recorded design pick (or the
    The product-layer PR is a spec artifact: it takes a real review — declare it
    at least `Change-tier: Show`, never the review-free Ship tier
    (`.claude/rules/change-tiers.md`).
-5. **Design gate (task-cycle stage 1b)** for every `user-facing` feature: 2–3
-   options of any fidelity — described layout, wireframe, rendered page — to the
-   owner **before** any markup. Record his pick in the issue and reference it
+5. **Design gate (task-cycle stage 1b)** for a feature whose visual
+   language is new or unsettled. Record the owner's pick in the issue and reference it
    from the PRD. Loop back to step 4 when the design exposes a missing or wrong
-   story. Skip entirely for `surface: backend-only`.
+   story. Skip for a screen composed from the settled
+   system and for `surface: backend-only`.
 6. **Handoff gate → spec authoring.** A feature is ready to be specced only when
-   both the design pick (or the backend-only skip) and the product acceptance
+   both the design pick (or a step-5 skip) and the product acceptance
    criteria exist. The brief stays revisable throughout — a changed decomposition
    re-flows into the affected PRDs _before_ this gate, not after. Then hand each
    feature to [`author-feature-spec`](../author-feature-spec/SKILL.md), which
@@ -99,8 +99,8 @@ Both halves of the step-6 handoff gate: the owner's recorded design pick (or the
   always.
 - **Prior art taken as a template** — copying a structure instead of designing
   from the need. Passports say what a source _is_; an export is not an original.
-- **Skipping the design gate** and writing a spec for a user-facing feature from
-  text alone — the rework cycles this repo already paid for.
+- **Skipping the design gate** on a new or unsettled look — the rework cycles
+  this repo already paid for.
 - **Crossing into delivery with only half the gate** — a design pick with no
   acceptance criteria, or the reverse.
 - **Re-implementing the lifecycle** — issue filing, branches, review and merge

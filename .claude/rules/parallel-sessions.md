@@ -21,7 +21,7 @@ Several agent sessions work in this repo at once, on one machine. The shared che
 
 ## The workstation runs no full regression
 
-Full Playwright runs and parallel builds on this shared machine run it out of memory and take other sessions' stands down with it (ds-platform #4202). The full `pnpm test:e2e` suite runs only in CI on the PR head. A local Playwright run executes only the spec(s) the change edits or the journey it drives, with one worker (`--workers=1`, narrowed with `--grep` or a spec path). A session runs one production build at a time, never alongside another build or a Playwright run.
+Full Playwright runs and parallel builds on this shared machine run it out of memory and take other sessions' stands down with it (ds-platform #4202). The full `pnpm test:e2e` suite is never run here, and no CI workflow runs it either. A local Playwright run executes only the spec(s) the change edits or the journey it drives, with one worker (`--workers=1`, narrowed with `--grep` or a spec path). A session runs one production build at a time, never alongside another build or a Playwright run.
 
 ## Platform database and the shared stand
 

@@ -9,8 +9,8 @@ This repo's backlog is **GitHub Issues** `bbm-academy-org/bbm-portal` (`AGENTS.m
 Plane `BBMP-*` is the organizational layer, not this canon. The rules below port
 the ds-platform pattern (inventory #127) onto our labels, board and `task-cycle`.
 
-Applies **to new issues**; existing ones are reformatted by task 7.2, not
-retroactively. This canon describes **formulation**; the lifecycle (plan → "go" →
+Applies **to new issues**, never retroactively; a Ship-tier change needs none.
+This canon describes **formulation**; the lifecycle (plan → "go" →
 TDD → review → acceptance → merge) belongs to
 `.claude/skills/task-cycle/SKILL.md`, branches and ports to
 [`parallel-sessions.md`](../../rules/parallel-sessions.md).

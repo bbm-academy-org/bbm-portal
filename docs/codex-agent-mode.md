@@ -34,22 +34,15 @@ nested working directory still reaches the repository-local scripts.
 
 ## Compatibility boundary
 
-The adapters cover SessionStart, SessionEnd, UserPromptSubmit, SubagentStart,
-PreToolUse, and SubagentStop without claiming impossible byte-for-byte harness
-parity:
+The adapters cover SessionStart, UserPromptSubmit and PreToolUse without
+claiming impossible byte-for-byte harness parity:
 
 - `apply_patch`, `spawn_agent`, and shell payloads are normalized to the
   contracts consumed by the existing Claude hooks;
 - SessionStart and prompt events register their transcript paths for
   cross-harness parallel-session detection;
-- SubagentStart confirms a successful dispatch and registers the executor's
-  stable `session_id` + `turn_id` pair; PreToolUse checks that exact pair before
-  applying the zero-dispatch lead guard; the parent turn with the same session
-  id does not acquire executor identity, while the confirmed dispatch separately
-  disarms the session-wide guard; Codex JSONL is not parsed;
-- SubagentStop does not retire the marker because another matching hook can
-  continue that exact child turn; terminal SessionEnd removes every executor
-  marker owned by the session;
+- the session snapshot runs only when a session starts (`startup` matcher), not
+  on resume, clear or compaction;
 - malformed or unknown payloads remain fail-open.
 
 No PostToolUse or Stop hook is registered since 2026-11-24 (#589): their only
@@ -57,9 +50,8 @@ consumers were the Stop gates on the final report (completion report,
 deviations line, decision-debt line) and the write/halt evidence that fed them,
 all retired by owner decision — the record is `docs/ci-guardrails.md` §6.
 
-Critical worktree-write, zero-dispatch, dispatch/model, secret-output and merge
-gates are covered for representative Codex payloads. One telemetry-dependent
-path remains deliberately manual under Codex: Codex exposes no stable token
+Critical worktree-write, dispatch/model and secret-output gates are covered for
+representative Codex payloads. One telemetry-dependent path remains deliberately manual under Codex: Codex exposes no stable token
 count for either the operator `context-budget` advisory or the lead's hard dispatch fence. The
 operator hook is wired to UserPromptSubmit and fails open when Claude usage is
 absent; `lead-context-budget` is deliberately omitted instead of being wired as
@@ -125,9 +117,8 @@ coverage, and the installed pre-commit hook. It reports runtime trust and live
 hook delivery as `UNVERIFIED` because neither is observable from repository
 files. Treat those lines as manual checks, not as failures or inferred passes.
 
-Generated state under `.claude/hook-session-registry/`, plus executor markers under
-`.claude/codex-executor-turns/`, is git-ignored and safe to delete between
-sessions. `BBM_HOOKS_DISABLE=1` remains the emergency kill switch for the whole
+Generated state under `.claude/hook-session-registry/` is git-ignored and safe
+to delete between sessions. `BBM_HOOKS_DISABLE=1` remains the emergency kill switch for the whole
 stack. After pulling any change to `.codex/hooks.json`, open `/hooks`, inspect
 the project definitions, and trust them again before relying on enforcement.
 

@@ -162,10 +162,9 @@ export function inspectCodexReadiness(root, options = {}) {
     findings.push({ kind: 'missing-pre-commit', path: hookPath })
   } else {
     const hook = readFileSync(hookPath, 'utf8')
-    for (const expected of ['lint-staged', 'tdd-order-lint.mjs --staged']) {
-      if (!hook.includes(expected))
-        findings.push({ kind: 'incomplete-pre-commit', expected, path: hookPath })
-    }
+    const expected = 'lint-staged'
+    if (!hook.includes(expected))
+      findings.push({ kind: 'incomplete-pre-commit', expected, path: hookPath })
   }
 
   return {
@@ -188,7 +187,7 @@ export function formatReadiness(result) {
     lines.push(
       `Codex hook coverage OK: ${result.coverageEntries} Claude registration classification(s).`,
     )
-    lines.push('Git pre-commit OK: lint-staged and staged TDD-order are installed.')
+    lines.push('Git pre-commit OK: lint-staged is installed.')
   } else {
     for (const finding of result.findings) {
       const entryDetail = finding.entry

@@ -14,7 +14,13 @@ order.
 ## Stage 0 — file it
 
 Work exists as a task BEFORE the first edited file: code/dev → GitHub issue;
-org/strategy → Plane `BBMP-*` (`--workspace bbm`). On the issue: type label,
+org/strategy → Plane `BBMP-*` (`--workspace bbm`). A Ship-tier change
+(`.claude/rules/change-tiers.md`) needs no issue; its worktree is then made
+by hand after `git -C <root> fetch origin main`:
+`git -C <root> worktree add .claude/worktrees/<slug> -b <type>/<slug> origin/main`.
+The slug starts with a letter (a leading number reads as a task number), and
+after the merge the worktree goes by `pnpm worktree:teardown <slug>`.
+On the issue: type label,
 epic link / blocked-by, honest origin (owner request vs agent initiative —
 mark which). Classify against the spec gate: a new platform module or new
 user-facing behavior → the task needs a spec (stage 1a); CMS-contract upkeep
@@ -32,8 +38,8 @@ worktree).
 The session's first reply is a "Session plan": task type; 1–3 deliverables;
 why; scope — what is IN and what is explicitly OUT. Everything inherited from
 a handoff, task text, or config is a HYPOTHESIS: a mismatch with the tracker,
-or an unproven "already agreed" claim, goes to the owner as a question — it is
-not executed. (Memory: `orient-before-acting`.)
+or an "already agreed" claim without the owner's quote and its source, goes to
+the owner as a question — it is not executed. (Memory: `orient-before-acting`.)
 
 **Proportionality check — mandatory before the plan is offered.** Ask four
 questions: is the need one-time or recurring; what is the smallest disposable
@@ -48,19 +54,9 @@ runtime, CLI, API or UI. The plan carries this exact owner-visible line:
 
 If the disposable and reusable approaches both remain plausible, or the
 reusable approach materially expands the requested surface, ask the owner
-before the go. A review finding that keeps expanding a one-time mechanism is a
+before starting. A review finding that keeps expanding a one-time mechanism is a
 signal to return to this check, not an instruction to harden the mechanism
 indefinitely. (Owner correction 2026-09-01 after PR #426.)
-
-**The plan carries a mandatory `Диспатч:` line** — the split between what a
-subagent gets and what the lead keeps. Its exact template, the thresholds
-behind it and the «≤1 file, one attempt» exemption are owned by
-[`.claude/rules/lead-delegation.md`](../../rules/lead-delegation.md) §3 and are
-not restated here. What stage 1 requires is that the line is in the plan and
-**owner-visible BEFORE the «го»**, not decided while working: a plan whose lead
-column contains implementation, drafting or bulk recon is **wrong at approval
-time** — it is corrected before the go, not after. (2026-08-25: the owner had
-to say «оркеструй» five times in one week.)
 
 Any external reference the plan leans on (mockup, prototype, config) is named
 with an **artifact passport: path + owner + type — original / export / build**;
@@ -91,12 +87,14 @@ AskUserQuestion.)
 
 ## Stage 1b — design gate (Stage A)
 
-A new or reshaped UI surface gets **2–3 design options** to the owner BEFORE any
-code; the owner's pick is recorded in the issue. No pick — no markup. An option
+A surface whose visual language is new or unsettled gets **2–3 design options**
+to the owner BEFORE any code; the owner's pick is recorded in the issue. No pick
+— no markup. A screen composed from the settled system needs no options: its
+composition is the agent's, recorded in the PR (`design-process.md` §1); a new
+route still owes its `design-source/` row, which `design-fidelity` checks. An option
 is a sketch or mockup of ANY fidelity that is enough to choose a direction — a
 described layout, a wireframe, a rendered page; the lead (or the implementer it
-dispatches) prepares them, the owner picks. (Owner decision 2026-07-30; the
-price of not having this gate was the rework cycles #76 and #84.)
+dispatches) prepares them, the owner picks.
 
 The pick is then **vendored as a file in `design-source/`** and the build goes
 against that file, never against issue prose
@@ -108,9 +106,10 @@ surface) and
 
 ## Stage 2 — the "go" gate (key)
 
-Implementation starts only after the owner's EXPLICIT confirmation IN THIS
-SESSION on the presented scope (for spec tasks — on the spec). Handoff ≠ go;
-task text ≠ go; a config/Caddyfile ≠ an owner decision. The "go" freezes the
+**A task the owner names is the go.** A new spec, a product fork and anything
+irreversible each need a separate, explicit go (for a spec — on the spec). A go quoted with its source carries into
+another session, a cloud one included; without the quote, a handoff, task text
+or a config is not a go. The "go" freezes the
 scope: inside it the agent is autonomous through merge; stepping outside it
 (new files/domains/repos/deploys beyond what was stated) = a new checkpoint
 with the owner. An owner reply that is itself a clarifying question is NOT an
@@ -135,15 +134,14 @@ command prints the disclaimer to paste into the PR body.
 
 **UI diff** (`*.css`, view-layer `*.tsx`): load the `frontend-design` skill
 BEFORE writing markup, and list explicitly the states the prototype does not
-show — hover, focus, empty, loading, error. **Dispatch:** implementing a module
-goes to a subagent; the lead writes only edits of ≤1 file itself. Every `Agent`
-call names an explicit `model`.
+show — hover, focus, empty, loading, error. Who
+implements — the lead or a subagent: `AGENTS.md` §2 → Dispatch.
 
 ## Stage 4 — review (mandatory)
 
-PR with a linkage line + the PR template (`.github/pull_request_template.md`).
-**Two linkages, and the rule is which one is TRUE:** `Closes #N` when this PR
-finishes the issue, `Part of #N` when it is a SLICE and the parent stays open
+The PR follows `.github/pull_request_template.md`; on Show and Ask it carries a
+linkage line, a Ship PR needs none. **Two linkages, and the rule is which one is
+TRUE:** `Closes #N` when this PR finishes the issue, `Part of #N` when it is a SLICE and the parent stays open
 after the merge — `pnpm pr:land` accepts both, and a `Part of` parent must still
 be OPEN. Never file a sub-issue just to have something to close: #261 / #270 /
 #279 are three issues that existed only to satisfy `Closes #N` (#299). An
@@ -174,14 +172,11 @@ exactly that way, PR #294 two; every extra round lengthens the session and breed
 incidental findings). The fix-agent's brief carries this line. **The review-free class is
 the Ship change tier** (`.claude/rules/change-tiers.md` owns the tiers and the
 classifier that floors them): a verified Ship PR — plain prose, a capped copy or
-presentational tweak, or test-only — merges on green CI without the review subagent and without the
-iteration-end gate. **Show and Ask run both** — any code, tooling or migration
-change, and ANY edit to a canon file (`.claude/**`, root `CLAUDE.md` /
-`AGENTS.md`), prose or not, since those paths floor at Ask: the independent
-review above, plus the iteration-end gate before the review is requested
-(dispatched, never self-checked; what its verdict permits — including its one
-BLOCKED-but-proceed escape — is owned by
-`.claude/skills/run-iteration-end-checklist/SKILL.md`). A canon edit changes how
+presentational tweak, or test-only — merges on green
+CI without the review subagent. **Show and Ask always get the review** — any code, tooling or migration change, and ANY edit to a canon file
+(`.claude/**`, root `CLAUDE.md` / `AGENTS.md`), prose or not, since those paths
+floor at Ask. Before dispatching it the lead checks inline what CI cannot see
+(`.claude/skills/run-iteration-end-checklist/SKILL.md`). A canon edit changes how
 every future session behaves; that is exactly why it does not count as docs.
 `pnpm pr:land` re-proves the tier from the changed-file set and refuses a
 declaration below the minimum, so the class cannot be claimed by the body line
@@ -285,16 +280,15 @@ member…»): the invitation carries the agent's own per-scenario evidence
 design/visual question = merge stays blocked.
 
 Invisible changes (internals, refactoring, docs, backend without UI) skip this
-stage — no screenshot ceremony on backend work — but the PR still records
-**which** case it is: every PR carries a `Stage-B:` line (`GO` / `GO (screenshots)`
+stage. A PR with a UI diff carries a `Stage-B:` line (`GO` / `GO (screenshots)`
 on Show / `batched at #N` / `N/A — lead-certified`), checked by
-`pnpm lint:stage-b <PR>`, and a UI diff
-also carries the agent's `UX-record:` block, checked by
-`pnpm lint:ux-record <PR>` (both: `.claude/rules/design-process.md`).
+`pnpm lint:stage-b <PR>`, and the agent's `UX-record:` block, checked by
+`pnpm lint:ux-record <PR>` (both: `.claude/rules/design-process.md`); other PRs
+carry neither.
 
 ## Stage 6 — merge (autonomous)
 
-APPROVE + green CI (check the actual check-run statuses — not "probably
+APPROVE (Show and Ask) + green CI (check the actual check-run statuses — not "probably
 passed") + for visible changes the recorded stage-5 "принято" → the agent
 merges itself with `pnpm pr:land <PR>`, never a raw `gh pr merge` — the gate,
 its exit codes and the base-freshness check are

@@ -7,7 +7,7 @@ paths:
   - '.github/pull_request_template.md'
 ---
 
-<!-- READ-ON-DEMAND (`paths:` frontmatter, so not always-on). The frontmatter must stay the first bytes of the file. Indexed in AGENTS.md §0: read it before any UI work and before opening any PR (§2, the `Stage-B:` line). -->
+<!-- READ-ON-DEMAND (`paths:` frontmatter, so not always-on). The frontmatter must stay the first bytes of the file. Indexed in AGENTS.md §0: read it before any UI work and before opening a UI PR (§2). -->
 
 # Design process — build from `design-source/`, record Stage-B
 
@@ -93,9 +93,9 @@ from day one (register: [`docs/ci-guardrails.md`](../../docs/ci-guardrails.md)
 justification: #481/#482, the owner's rejection of PR #470's stand on
 2026-09-15.
 
-## 2. Every PR carries a `Stage-B:` line
+## 2. A UI PR carries a `Stage-B:` line
 
-The PR body (or a comment on the linked issue) records the Stage-B outcome
+The body of a PR with a UI diff (or a comment on the linked issue) records the Stage-B outcome
 explicitly, in exactly one of these shapes. Which GO counts depends on the PR's
 effective change tier ([`change-tiers.md`](./change-tiers.md); where each tier's
 acceptance is given: [`task-cycle`](../skills/task-cycle/SKILL.md) stage 5):
@@ -114,9 +114,8 @@ the lead putting its own name on the absence of an owner verdict. Text that only
 _talks about_ the marker — the template's `<!-- … -->` instructions, a quoted
 example in a fenced code block — is never evidence; the check strips it.
 
-The lead self-certification is not an owner verdict and is never used to skip a
-pending design question — it exists so a behavioural or backend-shaped PR that
-happens to touch a `.tsx` file does not fake an acceptance it never needed.
+The lead self-certification is not an owner verdict and never skips a pending
+design question — it is for a behavioural PR that happens to touch a `.tsx` file.
 
 **The check:** `pnpm lint:stage-b <PR>` (`tools/lint/stage-b-lint.mjs`) classifies
 the PR by touched path — a non-test `*.tsx` / `*.css` under `src/` is a UI diff,

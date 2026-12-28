@@ -32,19 +32,19 @@ describe('solution proportionality canon', () => {
     expect(taskCycle).toMatch(
       /one-time\s+data repair or backfill defaults to a private temporary script/i,
     )
-    expect(taskCycle).toMatch(/ask the owner\s+before the go/i)
+    expect(taskCycle).toMatch(/ask the owner\s+before starting/i)
   })
 
-  it('makes the independent iteration gate verify the plan against the actual diff', () => {
+  it('makes the iteration-end self-check verify the plan against the actual diff', () => {
     const checklist = read('.claude/skills/run-iteration-end-checklist/SKILL.md')
-    const item8 = section(
+    const item1 = section(
       checklist,
-      '8. **Scope proportionality / spec / ADR gate**',
-      '9. **Docs that describe the changed surface**',
+      '1. **Scope proportionality / spec / ADR gate**',
+      '2. **Migrations committed**',
     )
 
-    expect(item8).toMatch(/Scope proportionality \/ spec \/ ADR gate/)
-    expect(item8).toMatch(/one-time operation has not\s+grown a permanent CLI\/API\/UI\/runtime/i)
-    expect(item8).toMatch(/review fixes expanded\s+the mechanism/i)
+    expect(item1).toMatch(/Scope proportionality \/ spec \/ ADR gate/)
+    expect(item1).toMatch(/one-time\s+operation has not grown a permanent CLI\/API\/UI\/runtime/i)
+    expect(item1).toMatch(/review fixes expanded the\s+mechanism/i)
   })
 })

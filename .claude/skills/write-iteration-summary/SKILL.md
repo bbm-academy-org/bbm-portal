@@ -120,5 +120,3 @@ report and the durable record are one click apart.
   and the deviations line.
 - `.claude/skills/report-task-outcome/SKILL.md` — the owner-facing report this
   comment is deliberately not.
-- `.claude/skills/run-iteration-end-checklist/SKILL.md` — the pre-merge gate that
-  reports this comment as its own item.

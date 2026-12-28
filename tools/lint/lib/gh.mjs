@@ -156,7 +156,7 @@ export function prFilesArgs(
 /**
  * One REST page → the `gh pr view --json files` entry shape the guards already
  * read (`{ path, additions, deletions, status }`). REST calls the path
- * `filename`; `spec-link` needs the counts, `tdd-order`-style callers need
+ * `filename`; `spec-link` needs the counts, other callers need
  * `status`, so nothing is dropped. Bare strings are accepted because the pure
  * seams of `stage-b` / `ux-record` are specified for them.
  */

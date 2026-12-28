@@ -641,15 +641,17 @@ describe('gateConditions', () => {
     expect(gateConditions(ok).warn.join('\n')).toMatch(/stage 5/)
   })
 
-  // Was a remark until #216. `main` now carries `required_status_checks.strict`,
-  // so BEHIND is no longer a hint that the merge MIGHT refuse — the server will
-  // refuse it. A remark would let the gate report green and then fail at the
-  // merge call, which is the one outcome the gate exists to prevent.
-  it('a branch behind its base is RED, not a remark: under strict checks the server refuses', () => {
+  // A branch that is only behind `main` merges: branch protection is not strict,
+  // so the server accepts it. A conflict is a different fact and stays RED.
+  it('a branch that is only behind its base is neither RED nor a remark', () => {
     const res = gateConditions({ ...ok, mergeStateStatus: 'BEHIND' })
-    expect(res.red.join('\n')).toMatch(/BEHIND/)
-    expect(res.red.join('\n')).toMatch(/update the branch/i)
-    expect(res.warn.join('\n')).not.toMatch(/BEHIND/)
+    expect(res.red).toEqual([])
+    expect(res.warn.join('\n')).not.toMatch(/behind/i)
+  })
+
+  it('a conflicting branch stays RED (mergeStateStatus DIRTY)', () => {
+    const res = gateConditions({ ...ok, mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY' })
+    expect(res.red.join('\n')).toMatch(/conflicts with its base/)
   })
 })
 
@@ -1162,7 +1164,7 @@ describe('runViewPr — Part of resolution', () => {
 
 /**
  * The WARN plane of the CI guard register (#397). Regression: `pnpm pr:land`
- * hard-blocked PR #396 on `tdd-order (FAILURE)` — a job that carries
+ * hard-blocked PR #396 on a job reported as `FAILURE` — one that carries
  * `continue-on-error: true` and is therefore WARN by `docs/ci-guardrails.md` §5.
  *
  * The false assumption was about GitHub, not about this repo: job-level
@@ -1177,14 +1179,14 @@ name: CI
 jobs:
   lint-and-typecheck:
     runs-on: ubuntu-latest
-  tdd-order:
+  ears-test:
     continue-on-error: true
     runs-on: ubuntu-latest
   no-stub:
     continue-on-error: false
     runs-on: ubuntu-latest
 `
-    expect(parseWarnPlaneJobs(yml)).toEqual(['tdd-order'])
+    expect(parseWarnPlaneJobs(yml)).toEqual(['ears-test'])
   })
 
   it('a job-level `name:` is the check-run name, not the job id', () => {
@@ -1225,19 +1227,19 @@ jobs:
 })
 
 describe('classifyChecks — the WARN plane', () => {
-  const warnPlane = new Set(['tdd-order'])
+  const warnPlane = new Set(['ears-test'])
 
   it('a FAILED check-run of a `continue-on-error` job is a warning, not a red', () => {
     const res = classifyChecks(
       [
         { name: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' },
-        { name: 'tdd-order', status: 'COMPLETED', conclusion: 'FAILURE' },
+        { name: 'ears-test', status: 'COMPLETED', conclusion: 'FAILURE' },
       ],
       warnPlane,
     )
     expect(res.verdict).toBe('green')
     expect(res.failed).toEqual([])
-    expect(res.warnings.join(' ')).toMatch(/tdd-order/)
+    expect(res.warnings.join(' ')).toMatch(/ears-test/)
   })
 
   it('a failed BLOCK-plane check-run stays red even with a WARN plane resolved', () => {
@@ -1252,7 +1254,7 @@ describe('classifyChecks — the WARN plane', () => {
 
   it('a CANCELLED WARN check-run stays red — a cancelled run proved nothing', () => {
     const res = classifyChecks(
-      [{ name: 'tdd-order', status: 'COMPLETED', conclusion: 'CANCELLED' }],
+      [{ name: 'ears-test', status: 'COMPLETED', conclusion: 'CANCELLED' }],
       warnPlane,
     )
     expect(res.verdict).toBe('red')
@@ -1261,7 +1263,7 @@ describe('classifyChecks — the WARN plane', () => {
 
   it('with no WARN plane resolved every failure is red, exactly as before', () => {
     expect(
-      classifyChecks([{ name: 'tdd-order', status: 'COMPLETED', conclusion: 'FAILURE' }]).verdict,
+      classifyChecks([{ name: 'ears-test', status: 'COMPLETED', conclusion: 'FAILURE' }]).verdict,
     ).toBe('red')
   })
 })
@@ -1280,7 +1282,7 @@ describe('runGate — the WARN plane reaches the operator', () => {
       baseRefName: 'main',
       statusCheckRollup: [
         { name: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' },
-        { name: 'tdd-order', status: 'COMPLETED', conclusion: 'FAILURE' },
+        { name: 'ears-test', status: 'COMPLETED', conclusion: 'FAILURE' },
       ],
       ...over,
     },
@@ -1290,10 +1292,10 @@ describe('runGate — the WARN plane reaches the operator', () => {
     const res = runGate(
       1,
       { timeout: 10, interval: 1, requireReview: false },
-      { viewPr: () => pr(), warnPlane: () => new Set(['tdd-order']) },
+      { viewPr: () => pr(), warnPlane: () => new Set(['ears-test']) },
     )
     expect(res.verdict).toBe('green')
-    expect(res.warn.join(' ')).toMatch(/tdd-order/)
+    expect(res.warn.join(' ')).toMatch(/ears-test/)
   })
 
   it('the WARN plane is resolved from the PR’s BASE ref, not from its head', () => {
@@ -1313,7 +1315,7 @@ describe('runGate — the WARN plane reaches the operator', () => {
       { viewPr: () => pr(), warnPlane: () => new Set() },
     )
     expect(res.verdict).toBe('red')
-    expect(res.reasons[0]).toMatch(/tdd-order/)
+    expect(res.reasons[0]).toMatch(/ears-test/)
   })
 })
 
@@ -1352,14 +1354,14 @@ describe('runWarnPlane', () => {
     const { api, calls } = recorder({
       'repos/bbm-academy-org/bbm-portal/contents/.github/workflows?ref=main': listing,
       'repos/bbm-academy-org/bbm-portal/contents/.github/workflows/ci.yml?ref=main': {
-        content: b64('jobs:\n  tdd-order:\n    continue-on-error: true\n'),
+        content: b64('jobs:\n  ears-test:\n    continue-on-error: true\n'),
       },
       'repos/bbm-academy-org/bbm-portal/contents/.github/workflows/pr-body-guards.yml?ref=main': {
         content: b64('jobs:\n  stage-b:\n    continue-on-error: true\n'),
       },
     })
     const plane = runWarnPlane('main', { api })
-    expect([...plane].sort()).toEqual(['stage-b', 'tdd-order'])
+    expect([...plane].sort()).toEqual(['ears-test', 'stage-b'])
     expect(calls).toEqual([
       'repos/bbm-academy-org/bbm-portal/contents/.github/workflows?ref=main',
       'repos/bbm-academy-org/bbm-portal/contents/.github/workflows/ci.yml?ref=main',
@@ -1497,6 +1499,38 @@ describe('gateConditions — routed by change tier', () => {
     const res = gateConditions(withTier('Change-tier: Ship — tighter card spacing', [view]))
     expect(res.red).toEqual([])
     expect(res.tier.effective).toBe('ship')
+  })
+
+  it('a verified Ship PR passes with no linkage at all', () => {
+    const res = gateConditions({
+      ...withTier('Change-tier: Ship — a typo in the runbook', [doc]),
+      closingIssuesReferences: [],
+    })
+    expect(res.red).toEqual([])
+    expect(res.closes).toEqual([])
+    expect(res.warn.join('\n')).toMatch(/no linkage/)
+  })
+
+  it.each([
+    ['an understated Ship', 'Change-tier: Ship — tiny', { path: 'tools/gh/pr-land.mjs' }],
+    ['a Show', 'Change-tier: Show — a new empty state', { path: view.path }],
+    ['an Ask', 'Change-tier: Ask', { path: 'docs/runbooks/deploy.md' }],
+    ['an undeclared', 'no tier line', { path: 'docs/runbooks/deploy.md' }],
+  ])('%s PR with no linkage is RED', (_name, body, file) => {
+    const res = gateConditions({
+      ...withTier(body, [{ ...doc, ...file }]),
+      reviewDecision: 'APPROVED',
+      closingIssuesReferences: [],
+    })
+    expect(res.red.join('\n')).toMatch(/Closes #N/)
+  })
+
+  it('a Ship whose file listing is unreadable or truncated still needs its linkage', () => {
+    const ship = withTier('Change-tier: Ship — typo', [doc])
+    for (const over of [{ tierFiles: null }, { changedFiles: 4 }]) {
+      const res = gateConditions({ ...ship, ...over, closingIssuesReferences: [] })
+      expect(res.red.join('\n')).toMatch(/Closes #N/)
+    }
   })
 
   it('a Ship declaration on a route file is refused — declared below the minimum', () => {

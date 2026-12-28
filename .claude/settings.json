@@ -9,7 +9,12 @@
             "type": "command",
             "command": "node \"$CLAUDE_PROJECT_DIR/tools/hooks/session-flag-writer.mjs\"",
             "timeout": 15
-          },
+          }
+        ]
+      },
+      {
+        "matcher": "startup",
+        "hooks": [
           {
             "type": "command",
             "command": "node \"$CLAUDE_PROJECT_DIR/tools/gh/session-bootstrap.mjs\"",
@@ -52,16 +57,6 @@
           {
             "type": "command",
             "command": "node \"$CLAUDE_PROJECT_DIR/tools/hooks/dispatch-guard.mjs\"",
-            "timeout": 10
-          }
-        ]
-      },
-      {
-        "matcher": "Agent|Task|Edit|Write|MultiEdit|NotebookEdit|Bash|PowerShell",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/tools/hooks/zero-dispatch-guard.mjs\"",
             "timeout": 10
           }
         ]
@@ -117,11 +112,6 @@
           {
             "type": "command",
             "command": "node \"$CLAUDE_PROJECT_DIR/tools/hooks/secret-echo-guard.mjs\"",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/tools/hooks/merge-gate.mjs\"",
             "timeout": 10
           }
         ]

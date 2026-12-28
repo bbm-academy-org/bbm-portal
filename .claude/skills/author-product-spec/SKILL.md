@@ -61,8 +61,8 @@ and approves what gets built.
    - Sections: Feature summary · **User stories** (each with a stable `US-N` id)
      · Flows (happy path plus the branches that matter) · **Product acceptance
      criteria** in outcome language · Out of scope · Open questions.
-   - A `user-facing` feature carries a slot for the stage-1b design pick, filled
-     when the owner picks.
+   - A `user-facing` feature carries a slot for the design pick, if stage 1b
+     asks for one.
 3. **`US-N` ids are the traceability anchor.** Minted here, per feature, stable
    for the life of the PRD. When a story splits, **retire the old id and add new
    ones** — never silently renumber, or every downstream reference dangles.
