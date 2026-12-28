@@ -88,6 +88,47 @@ Read-only status check without the launcher:
 ssh truenas "sudo docker ps"
 ```
 
+## Cloud machine
+
+The whole stand on a clean Linux machine (a Claude Code cloud session), unattended (#799). It is a
+throwaway stand of its own: random secrets, invented data only (152-FZ), no access to any other stand.
+
+```bash
+pnpm dev:cloud prepare   # dependencies, images, browser check: files on disk only
+pnpm dev:cloud start     # env file, containers, IdP, roles, migrations, seeds
+pnpm dev                 # http://localhost:3000, in the foreground
+```
+
+- Linux and root only. `start` can be repeated: after a pause of the machine it brings the containers
+  back and keeps the env file and the data. It starts `dockerd` itself when nothing else does.
+- It writes one env file, the git-ignored repo-root `.env`, and stops with an error, before it starts
+  anything, on a `.env` it did not write, on a `.env.local` beside it, and on a setting of the file or
+  of the shell that names another machine. Both commands refuse a Docker client set to another machine.
+- What a cloud machine needs differently is in [`cloud/compose.yml`](./cloud/compose.yml). The compose
+  project is `bbm-portal-cloud`, apart from `bbm-portal-dev`, so the other `dev:*` container commands do
+  not serve it: use `docker logs bbm-portal-cloud-idp-1` and the like.
+- Do not run `pnpm dev:db:branch` here: the machine has one tenant, and the command prints passwords.
+- Budget votes, OKR and the CMS content are empty.
+
+**Sign-in.** `bbm-test` holds every role, `bbm-member` holds `platform-user` alone; the password of
+both is `IDP_TEST_USER_PASSWORD` in `.env`. `/admin` takes `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD`.
+
+**One Playwright spec** against the running `pnpm dev` (the accounts and the browser are in `.env`):
+
+```bash
+E2E_PORT=3000 pnpm test:e2e tests/e2e/p-launcher.e2e.spec.ts --workers=1 --reporter=list
+```
+
+**Settings of the cloud environment.** Limited network access with package managers allowed, plus
+`pkg-containers.githubusercontent.com` (the layers of the two `ghcr.io` images). No environment
+variable and no secret is needed. Optional setup script, so that a session starts with the files in place:
+
+```bash
+if [ -f bbm-portal/tools/dev/cloud.mjs ]; then
+  (cd bbm-portal && pnpm dev:cloud prepare) || echo "dev:cloud prepare failed: run it in the session"
+fi
+```
+
 ## Secrets — per-machine, outside the synced dir
 
 Real values live in a **per-machine** `.env.local`, gitignored and **never**

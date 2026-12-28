@@ -1,0 +1,30 @@
+# bbm-portal dev stand — overlay of the cloud recipe (#799).
+#
+# `pnpm dev:cloud` puts this file on top of compose.core.yml; no other command reads it.
+# It holds only what a throwaway cloud machine needs differently.
+#
+# Everything is reached through `localhost`, so the two published ports stay on loopback.
+services:
+  postgres:
+    ports: !override
+      - '127.0.0.1:${POSTGRES_PORT:-5432}:5432'
+
+  idp-proxy:
+    ports: !override
+      - '127.0.0.1:${IDP_PORT:-9080}:${IDP_PORT:-9080}'
+
+  # Core and login UI are one version: the core file's `latest` is a different one on
+  # every fresh pull. Move the two tags together.
+  idp:
+    image: ghcr.io/zitadel/zitadel:v4.15.0
+    # The bootstrap token goes to the machine's disk, not to the core file's tmpfs: the
+    # command reads it there, and a start interrupted before that does not lose it.
+    tmpfs: !reset []
+    volumes:
+      - ${IDP_PAT_DIR:-/var/lib/bbm-portal/idp-pat}:/pat
+
+  idp-login:
+    image: ghcr.io/zitadel/zitadel-login:v4.15.0
+    # The kernel of a cloud machine has no IPv6, and the image listens on `::`.
+    environment:
+      HOSTNAME: 0.0.0.0
