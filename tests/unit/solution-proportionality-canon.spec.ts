@@ -44,7 +44,7 @@ describe('solution proportionality canon', () => {
     )
 
     expect(item1).toMatch(/Scope proportionality \/ spec \/ ADR gate/)
-    expect(item1).toMatch(/one-time operation has not\s+grown a permanent CLI\/API\/UI\/runtime/i)
-    expect(item1).toMatch(/review fixes expanded\s+the mechanism/i)
+    expect(item1).toMatch(/one-time\s+operation has not grown a permanent CLI\/API\/UI\/runtime/i)
+    expect(item1).toMatch(/review fixes expanded the\s+mechanism/i)
   })
 })
