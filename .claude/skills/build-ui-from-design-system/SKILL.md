@@ -41,10 +41,10 @@ asked before any markup — presence, then fidelity.
 **0a. Presence.** `ls design-source/` and read its index (`Covers` names the
 `src/` paths each row owns). If the surface's design source is **not** there,
 stop and vendor it first (rule 1 of `design-process.md`) — a link, a screenshot
-pasted in the issue, or an owner's prose description does **not** substitute. If
-no design exists at all, this is a Stage-A task: go to
+pasted in the issue, or an owner's prose description does **not** substitute. A new
+or unsettled look is a Stage-A task:
 [`author-design-mockup`](../author-design-mockup/SKILL.md) for a whole surface,
-or to step 2 below for a single element class.
+step 2 below for one element class.
 
 **0b. Fidelity.** Read the row's `fidelity` cell. `visual` / `canvas` — build to
 it. **`wireframe` — STOP: the surface has a layout and no visual language, and
@@ -199,8 +199,8 @@ value for its tier, in one of the shapes the table in
 - **Building from issue prose while the canvas sits unvendored** — the founding
   error this whole convention exists to stop.
 - **Taking a build or an export for the original** (2026-07-27).
-- **Skipping Stage A** — markup before the owner picked a direction; the price
-  was the #76 and #84 rework cycles.
+- **Skipping Stage A on a new or unsettled look** — the price was the #76 and
+  #84 rework cycles.
 - **On an Ask PR, a screenshot instead of a live URL** at Stage B, or tearing
   the stand down before the verdict.
 - **"Nothing above bespoke covers this, so the procedure does not apply."** The

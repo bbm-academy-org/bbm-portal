@@ -6,12 +6,11 @@
 
 ## Why
 
-<!-- ONE linkage line, whichever is TRUE:
+<!-- ONE linkage line, whichever is TRUE (a Ship PR without an issue deletes it):
        Closes #<issue>   — this PR finishes the issue
        Part of #<parent> — this PR is a SLICE; the parent stays open after the merge
-     `pnpm pr:land` accepts both. Never file a sub-issue just to have something
-     to close: that is where #261 / #270 / #279 came from. Rule: task-cycle
-     stage 4 (.claude/skills/task-cycle/SKILL.md). -->
+     Never file a sub-issue just to have something to close.
+     Rule: task-cycle stage 4 (.claude/skills/task-cycle/SKILL.md). -->
 
 Closes #
 
@@ -25,7 +24,7 @@ none
 
 ## Task-cycle checklist
 
-- [ ] Owner's "go" was given in-session on this scope (stage 2) — or this is a chore inside an already-granted scope
+- [ ] The owner's "go" covers this scope (stage 2)
 - [ ] Spec in `docs/specs/` (only if new module / user-facing behavior)
 - [ ] TDD for platform-module code: tests cover the changed behaviour and are green (or no module code touched)
 - [ ] Owner-visible change → acceptance planned/recorded where the tier puts it (stage 5: Ask live stand, Show PR screenshots) — or invisible, stage skipped
@@ -44,7 +43,8 @@ Change-tier: <Ship | Show | Ask> — <reason>
 
 ## Stage B
 
-<!-- Replace the line below with exactly ONE of:
+<!-- UI PR only (non-test *.tsx / *.css under src/); otherwise delete this
+     section, "UX sanity" and "UX record". Replace the line below with ONE of:
        Stage-B: GO — <owner, date>                        (owner's «принято» on a live stand)
        Stage-B: GO (screenshots) — <owner, date>          (Show tier only: «принято» on the PR screenshots)
        Stage-B: batched at #<gate issue>                  (acceptance deferred to an agreed gate)

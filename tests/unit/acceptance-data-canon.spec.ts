@@ -47,10 +47,10 @@ describe('acceptance-data canon (#357)', () => {
     )
   })
 
-  it('keeps item 12 of the iteration-end checklist pointing at that stage', () => {
-    const item12 = numberedItem(read('.claude/skills/run-iteration-end-checklist/SKILL.md'), 12)
+  it('keeps item 5 of the iteration-end checklist pointing at that stage', () => {
+    const item5 = numberedItem(read('.claude/skills/run-iteration-end-checklist/SKILL.md'), 5)
 
-    expect(item12).toMatch(/representative-data precondition/i)
-    expect(item12).toMatch(/`\.claude\/skills\/task-cycle\/SKILL\.md` stage 5/)
+    expect(item5).toMatch(/representative-data precondition/i)
+    expect(item5).toMatch(/`\.claude\/skills\/task-cycle\/SKILL\.md` stage 5/)
   })
 })

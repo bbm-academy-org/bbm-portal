@@ -1,6 +1,6 @@
 ---
 name: author-design-mockup
-description: Mechanizes Stage A (task-cycle 1b) for a whole SURFACE — inventory design-source/ first, prepare 2-3 layout options for the owner, get the pick recorded in the issue, and vendor the picked design as a file before any markup. Use when a new or reshaped screen needs an owner layout decision. Project-local; this repo only.
+description: Mechanizes Stage A (task-cycle 1b) for a whole SURFACE — inventory design-source/ first, prepare 2-3 options for the owner, get the pick recorded in the issue, and vendor the picked design as a file before any markup. Use when a screen's visual language is new or unsettled. Project-local; this repo only.
 ---
 
 # author-design-mockup — the Stage-A gate for a whole surface
@@ -8,9 +8,8 @@ description: Mechanizes Stage A (task-cycle 1b) for a whole SURFACE — inventor
 **Kind:** procedural · **Mode:** inline (the lead prepares the options and drives
 the owner's pick; it may dispatch the option-building, never the asking).
 
-This is **task-cycle stage 1b made mechanical**. Stage 1b says: a new or reshaped
-UI surface gets 2–3 design options to the owner BEFORE any code, and the pick is
-recorded in the issue. This skill says _how_, and adds the one thing the prose
+This is **task-cycle stage 1b made mechanical**. Stage 1b owns when the
+owner gets options. This skill says _how_, and adds the one thing the prose
 lacked — the picked design ends up as a **file in
 [`design-source/`](../../../design-source/README.md)**, so the next session
 cannot rebuild it from a paraphrase.
@@ -23,8 +22,8 @@ down to them and never invents an element on its own.
 
 ## When this applies
 
-A task that creates a new screen, or reshapes an existing one enough that its
-arrangement changes. Not for a single control or a copy fix — those run the
+A screen whose visual language is new or unsettled. Not for a screen composed
+from the settled system, a single control or a copy fix — those run the
 element-class gate directly. Never for backend-only work.
 
 ## Procedure
@@ -74,8 +73,8 @@ width switch in place through the canvas's native tweaks: entries with an `edito
 
 **4. Ask, and record.** Put the choice to the owner as an explicit question and
 **record the answer in the issue** (a comment — that is the artifact). No pick,
-no markup. A handoff's "already approved" is a hypothesis, not the pick — re-ask
-the live owner (task-cycle stage 1; memory `orient-before-acting`).
+no markup. A handoff's "already approved" counts only with the owner's quote and
+its source; without them re-ask (task-cycle stage 1).
 
 **5. Vendor the pick into `design-source/`.** The approved artifact (a canvas page
 included: the canvas keeps changing) becomes a file with a provenance row, per

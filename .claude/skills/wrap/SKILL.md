@@ -88,20 +88,16 @@ recurred inside 24 hours.)_
 (`recurrence: yes`), and it is scheduled the moment it is filed:** milestone
 **«Platform: operations and hardening»**, and it is named on the handoff's
 `Prerequisite (blocking):` line (`.claude/skills/handoff-prompt/SKILL.md`) as a
-**blocking prerequisite of the next task of that class**. An issue filed without both is parked, not scheduled. Live example:
-#322 «Hook: block a lead that mutates repeatedly with zero Agent dispatches» is
-the mechanical cure for the orchestration themes that the 2026-08-25 audit
-could only fold with prose — a folded theme whose hook is still open is named
-in the remedy, never silently folded on the prose alone.
+**blocking prerequisite of the next task of that class**. An issue filed without both is parked, not scheduled. A
+folded theme whose hook is still open is named in the remedy, never silently
+folded on the prose alone.
 
 **This gate is non-bypassable.** Nothing in phase 3 lands without the owner's
 explicit "go" in THIS session, on THIS list:
 
 - **An edit to a skill, a rule, `CLAUDE.md`/`AGENTS.md` or a hook changes how
   every future session behaves** — that is a scope of its own, and the retro's
-  authorship of it grants no authority to apply it
-  (`.claude/skills/task-cycle/SKILL.md` stage 2: handoff / task text / config ≠
-  a "go").
+  authorship of it grants no authority to apply it.
 - **Approval is per item.** "Apply all" is an answer the owner gives, not a
   default the wrap assumes from a silence or a general nod; a trimmed subset is
   carried forward exactly as trimmed.
@@ -147,7 +143,7 @@ authorize the wrap to edit it.
 Clean working tree; merge any green, reviewed PR with `pnpm pr:land <PR>` (it
 owns the whole tail: gate → squash-merge → board `Done` → teardown → re-sweep) —
 whether a PR merging in this wrap needs the
-independent review and the iteration-end gate is decided by the one boundary in
+independent review is decided by the one boundary in
 `.claude/skills/task-cycle/SKILL.md` stage 4 — never re-decided here. In
 practice a wrap's own edits land on canon files (`AGENTS.md`, `CLAUDE.md`, `.claude/rules/**`,
 `.claude/skills/task-cycle/**`), which puts them in the gated class: a wrap is
