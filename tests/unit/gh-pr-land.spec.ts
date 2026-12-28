@@ -641,15 +641,17 @@ describe('gateConditions', () => {
     expect(gateConditions(ok).warn.join('\n')).toMatch(/stage 5/)
   })
 
-  // Was a remark until #216. `main` now carries `required_status_checks.strict`,
-  // so BEHIND is no longer a hint that the merge MIGHT refuse — the server will
-  // refuse it. A remark would let the gate report green and then fail at the
-  // merge call, which is the one outcome the gate exists to prevent.
-  it('a branch behind its base is RED, not a remark: under strict checks the server refuses', () => {
+  // A branch that is only behind `main` merges: branch protection is not strict,
+  // so the server accepts it. A conflict is a different fact and stays RED.
+  it('a branch that is only behind its base is neither RED nor a remark', () => {
     const res = gateConditions({ ...ok, mergeStateStatus: 'BEHIND' })
-    expect(res.red.join('\n')).toMatch(/BEHIND/)
-    expect(res.red.join('\n')).toMatch(/update the branch/i)
-    expect(res.warn.join('\n')).not.toMatch(/BEHIND/)
+    expect(res.red).toEqual([])
+    expect(res.warn.join('\n')).not.toMatch(/behind/i)
+  })
+
+  it('a conflicting branch stays RED (mergeStateStatus DIRTY)', () => {
+    const res = gateConditions({ ...ok, mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY' })
+    expect(res.red.join('\n')).toMatch(/conflicts with its base/)
   })
 })
 
@@ -1497,6 +1499,38 @@ describe('gateConditions — routed by change tier', () => {
     const res = gateConditions(withTier('Change-tier: Ship — tighter card spacing', [view]))
     expect(res.red).toEqual([])
     expect(res.tier.effective).toBe('ship')
+  })
+
+  it('a verified Ship PR passes with no linkage at all', () => {
+    const res = gateConditions({
+      ...withTier('Change-tier: Ship — a typo in the runbook', [doc]),
+      closingIssuesReferences: [],
+    })
+    expect(res.red).toEqual([])
+    expect(res.closes).toEqual([])
+    expect(res.warn.join('\n')).toMatch(/no linkage/)
+  })
+
+  it.each([
+    ['an understated Ship', 'Change-tier: Ship — tiny', { path: 'tools/gh/pr-land.mjs' }],
+    ['a Show', 'Change-tier: Show — a new empty state', { path: view.path }],
+    ['an Ask', 'Change-tier: Ask', { path: 'docs/runbooks/deploy.md' }],
+    ['an undeclared', 'no tier line', { path: 'docs/runbooks/deploy.md' }],
+  ])('%s PR with no linkage is RED', (_name, body, file) => {
+    const res = gateConditions({
+      ...withTier(body, [{ ...doc, ...file }]),
+      reviewDecision: 'APPROVED',
+      closingIssuesReferences: [],
+    })
+    expect(res.red.join('\n')).toMatch(/Closes #N/)
+  })
+
+  it('a Ship whose file listing is unreadable or truncated still needs its linkage', () => {
+    const ship = withTier('Change-tier: Ship — typo', [doc])
+    for (const over of [{ tierFiles: null }, { changedFiles: 4 }]) {
+      const res = gateConditions({ ...ship, ...over, closingIssuesReferences: [] })
+      expect(res.red.join('\n')).toMatch(/Closes #N/)
+    }
   })
 
   it('a Ship declaration on a route file is refused — declared below the minimum', () => {

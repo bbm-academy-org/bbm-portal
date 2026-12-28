@@ -108,26 +108,26 @@ is a finding — fix it; never rerun until green.
 - **The change tier**, re-proven: the gate classifies the changed-file set
   itself (`.claude/rules/change-tiers.md`) and is RED when the `Change-tier:`
   line sits below that minimum — raise the line, never the reverse.
+- **The linkage**: `Closes #N`, or `Part of #N` with an open parent. A verified
+  Ship PR needs none.
 
-## The branch is BEHIND — and the update conflicts
+## The branch conflicts with `main`
 
-`main` requires strict status checks, so a BEHIND branch is a RED gate and the
-update is not optional. `gh pr update-branch <pr>` is the whole procedure while
-it works, and it is free of review cost by design.
+A branch that is only behind `main` merges as it is — no update, no new CI run,
+no re-review. A conflicting branch is RED.
 
-**When it refuses because the update conflicts, what you do next changes the
-review situation.** The fallback is your own `git fetch && git merge origin/main`
-in the worktree, resolving by hand — and those resolutions are code nobody
-reviewed. The gate treats that merge as what it is: a commit of yours, made on
-your machine, which stales the verdict and sends the PR back for a fresh review.
-That is not the gate misfiring — dropping the other side's hunk while resolving
-is a real change of behaviour. Budget the re-review; do not go looking for a way
-around it.
+**Resolving a conflict changes the review situation.** You resolve with your own
+`git fetch && git merge origin/main` in the worktree, and those resolutions are
+code nobody reviewed. The gate treats that merge as what it is: a commit of
+yours, made on your machine, which stales the verdict and sends the PR back for
+a fresh review. That is not the gate misfiring — dropping the other side's hunk
+while resolving is a real change of behaviour. Budget the re-review; do not go
+looking for a way around it.
 
 **GitHub will offer you one, and it is not an escape hatch.** The «Resolve
 conflicts» button on the PR page appears at exactly this moment, and a merge
 committed through that web editor is indistinguishable to the gate from a clean
-`update-branch` one — same two parents, same GitHub committer, same valid
+`gh pr update-branch` one — same two parents, same GitHub committer, same valid
 signature — so it passes the freshness check while carrying content you typed
 (`DEBT.md`, 2026-08-14; the boundary is stated in `isBaseMergeCommit`'s JSDoc).
 Nothing stops you mechanically. Resolve in your worktree instead, and if you did

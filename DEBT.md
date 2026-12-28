@@ -148,40 +148,17 @@ Entry format:
 
 <!-- debt-entry-end: 2026-08-05-e5366ddfb7 -->
 
-- [ ] 2026-08-05 `tools/lint/test-presence-lint.mjs` (called
-      `tdd-signal-lint.mjs` until the #355 rename on 2026-08-27): substring path
-      matching — a spec that merely MENTIONS a module path counts as covering it
-      (nothing masked today; anchor needles to import statements like
-      `IMPORTS_GUARD_LIB_RE` does) — return condition: first test-presence
-      finding disputed as false, or the guard's WARN→BLOCK promotion review
-      (2026-09-02 window) (#136, review of PR #154). `tdd-order-lint.mjs`
-      inherits the same `needlesFor` and so the same weakness, one direction
-      milder: there the needle is matched against ADDED PATCH lines only.
-      **2026-09-02 (#440 sweep): the deferral target arrived and the review has
-      ALREADY RUN.** The `docs/ci-guardrails.md` §5 promotion review dated
-      2026-09-02 was performed in **#438 / PR #449**, not in the #446 this sweep
-      first filed for it — #446 is closed as a duplicate of #438, and pointing a
-      line at a duplicate is pointing it at nothing. Verdict for `test-presence`:
-      **promoted to
-      BLOCK**, with THIS defect weighed and recorded in the register's promotion
-      cell as an accepted limit: the substring match is a false **PASS** — it can
-      let a violation through, it cannot invent one, and a guard that only
-      under-reports cannot stop legitimate work. **The decision is taken; the
-      defect is not fixed,** and its cost changed direction — at BLOCK the gate
-      now certifies test presence it never actually verified. Return condition,
-      superseding the above: the first `test-presence` or `tdd-order` finding
-      disputed as false, or the next edit to `needlesFor` — whichever comes
-      first.
+- [ ] 2026-08-05 `tools/lint/test-presence-lint.mjs`: substring path matching —
+      a spec that merely MENTIONS a module path counts as covering it. It is a
+      false **PASS**: the guard can miss a violation, it cannot invent one, and
+      it is WARN (#798). The fix is to anchor the needles to import statements
+      like `IMPORTS_GUARD_LIB_RE` does. Return condition: the first
+      `test-presence` finding disputed as false, or the next edit to
+      `needlesFor` — whichever comes first (#136, review of PR #154).
 
 <!-- debt-entry-end: 2026-08-05-8fa8f75d9b -->
 
 <!-- debt-entry-end: 2026-08-05-39d11e3194 -->
-
-- [ ] 2026-08-05 `tools/gh/handoff-verify.mjs`: a segment naming ≥2 refs with one
-      claim pins the claim on none of them and degrades to INFO (a false PASS is
-      cheaper than a false STALE in a gate that exits 1) — return condition:
-      revisit if real handoff runs produce INFO rows that should have been caught
-      as STALE, i.e. the rule starts hiding genuine drift (#134, review of PR #150)
 
 <!-- debt-entry-end: 2026-08-05-05b8797876 -->
 
@@ -296,32 +273,6 @@ Entry format:
       (#216)
 
 <!-- debt-entry-end: 2026-08-14-731955ffe7 -->
-
-- [ ] 2026-08-14 `gateConditions` in `tools/gh/pr-land.mjs` still inspects
-      `mergeStateStatus` value by value (only `BEHIND` today), so every state the
-      now-live protection can produce has to be remembered one at a time. `BLOCKED`
-      — what an unresolved inline review thread produces under
-      `required_conversation_resolution` — slips past, and the gate reports green
-      while the server refuses. Reachable today only via a human inline comment:
-      the reviewer subagent posts plain PR comments, which create no threads. The
-      structural fix is a THREE-way classification, not a two-way allow-list —
-      merge / refuse / poll again. Whoever picks this up must not map
-      `BLOCKED → RED`: `BLOCKED` is the normal state of a PR whose required `ci`
-      check has not gone green YET, and `pr:land` is designed to be launched into
-      exactly that state and wait it out (`--timeout`), so reddening it would abort
-      the gate before the wait it exists to perform. Observed on this very PR:
-      `BLOCKED` with `lint-and-typecheck` pending, `CLEAN` minutes later. `UNKNOWN`
-      is transient for the same reason — GitHub has not finished computing
-      mergeability. So this is a design change to the gate on the critical path of
-      every merge, not a three-line edit — which is why it is routed rather than
-      rushed in. Return condition «the next edit to `gateConditions`» FIRED in #222,
-      which edited the `findAgentApproval` call site and the stale-verdict message —
-      and the three-way classification was deliberately still not made there, because
-      #222 declares it out of scope and a redesign of the merge gate is not a thing to
-      smuggle into a freshness fix. Explicitly re-deferred, with a trigger that no
-      longer fires on any edit to the function: the first inline review thread on any
-      PR, or the next edit that touches `mergeStateStatus` handling itself (#216,
-      re-deferred in #222)
 
 <!-- debt-entry-end: 2026-08-14-2d19fac77b -->
 
@@ -1260,3 +1211,9 @@ and the promotion cancelled, so neither premise nor return condition remains.
 The same change removed the guard's PR mode, whose pagination on Windows
 `2026-08-30-317-tdd-order-windows` was about; that body is removed too, anchor
 kept — its subject no longer exists.)_
+
+_(Written off 2026-12-28 (#798), bodies removed, anchors kept:
+`2026-08-14-2d19fac77b` — conversation resolution is no longer required on `main`
+and the merge gate no longer reads `mergeStateStatus`, so the unseen `BLOCKED`
+state it described cannot arise; `2026-08-05-05b8797876` — the script it was
+about is deleted.)_

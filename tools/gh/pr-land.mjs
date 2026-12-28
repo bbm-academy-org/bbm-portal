@@ -9,7 +9,8 @@
 //
 //   1. gate        — the PR is open and not a draft, no conflict, a linkage is
 //                    present (`Closes #N`, or `Part of #N` on a still-OPEN
-//                    parent for a partial PR — #299), the change tier is not
+//                    parent for a partial PR — #299; a verified Ship needs
+//                    none), the change tier is not
 //                    declared below its minimum and review is confirmed unless
 //                    it is a verified Ship (#597), every
 //                    BLOCK-plane check-run on the CURRENT head SHA is green
@@ -344,9 +345,8 @@ export function findAgentApproval(comments, baselineDate) {
  * Is this commit a base merge — `main` merged INTO the PR head, which is what
  * `gh pr update-branch` appends (#222)? Such a commit changes not one line the
  * reviewer read: it only moves the branch onto a newer base, and the squash that
- * lands carries the PR's own diff either way. Since #216 `main` requires strict
- * status checks, so this command is on the critical path of every raced merge —
- * letting it stale the verdict buys a full re-review for nothing.
+ * lands carries the PR's own diff either way — letting it stale the verdict buys
+ * a full re-review for nothing.
  *
  * FOUR conditions, all of them load-bearing, and no matching on commit messages
  * (a message is renamed the first time anyone touches it):
@@ -513,6 +513,9 @@ export function gateConditions(pr, { requireReview = false, reviewGate = true } 
         'update the branch and expect a re-review',
     )
   }
+  const tier = resolveTier(pr?.body ?? '', pr?.tierFiles, pr?.changedFiles)
+  // Proven from the changed-file set, never from the body line alone.
+  const verifiedShip = tier.effective === 'ship' && !tier.below
   const closes = (pr?.closingIssuesReferences ?? []).map((r) => r?.number).filter(Boolean)
   // The SECOND admissible linkage (#299, retro 2026-08-20). `Closes #N` was the
   // only one the gate accepted, so a PR delivering one SLICE of a live parent had
@@ -533,6 +536,11 @@ export function gateConditions(pr, { requireReview = false, reviewGate = true } 
           `PR of a live parent. board-done is skipped; the parent moves to Done when the slice ` +
           `that closes it lands`,
       )
+    } else if (verifiedShip) {
+      warn.push(
+        'no linkage — a verified Change-tier ship needs no issue ' +
+          '(.claude/rules/change-tiers.md); board-done is skipped',
+      )
     } else {
       red.push(
         'the PR body carries no `Closes #N`, and no `Part of #N` naming an OPEN parent — ' +
@@ -552,7 +560,6 @@ export function gateConditions(pr, { requireReview = false, reviewGate = true } 
       'it is about different code (a `gh pr update-branch` merge does not count, #222)',
     changes: "the reviewer's latest verdict is `REQUEST_CHANGES`",
   }
-  const tier = resolveTier(pr?.body ?? '', pr?.tierFiles, pr?.changedFiles)
   const why = tier.reasons.slice(0, 3).join('; ')
   if (tier.below) {
     red.push(
@@ -571,11 +578,10 @@ export function gateConditions(pr, { requireReview = false, reviewGate = true } 
       `the changed-file listing was unreadable (${pr?.tierFilesError}) — the tier floors at Ask`,
     )
   }
-  const reviewFree = tier.effective === 'ship' && !tier.below
 
   if (requireReview) {
     if (!humanApproved) red.push('no human APPROVE review (--require-review)')
-  } else if (reviewFree) {
+  } else if (verifiedShip) {
     // Ship lifts the requirement to RUN a review, not an outstanding rejection:
     // a REQUEST_CHANGES newer than the last diff-changing commit still holds.
     const baseline = Date.parse(reviewBaselineDate(pr) ?? '')
@@ -624,18 +630,6 @@ export function gateConditions(pr, { requireReview = false, reviewGate = true } 
       'acceptance on a live stand — the gate does not check this',
   }
   warn.push(`task-cycle stage 5 — ${ACCEPTANCE[tier.effective]}`)
-  // RED since #216, a remark before it. `main` now carries
-  // `required_status_checks.strict: true` (docs/ci-guardrails.md §2.1), so BEHIND
-  // is not a warning that the merge might refuse — the server WILL refuse it with
-  // GH006. A remark would let this gate report green and then fail at the merge
-  // call, which is the single outcome the gate exists to prevent.
-  if (String(pr?.mergeStateStatus ?? '').toUpperCase() === 'BEHIND') {
-    red.push(
-      'the branch is behind its base (mergeStateStatus=BEHIND) and `main` requires strict ' +
-        'status checks — the server will refuse this merge. Update the branch ' +
-        '(`gh pr update-branch <pr#>`) and let CI re-run on the new head',
-    )
-  }
   return { red, warn, closes, partOf, tier }
 }
 
@@ -680,11 +674,10 @@ export const USAGE = `Usage: pnpm pr:land <pr#> [flags]
   board → Status=Done on every \`Closes #N\` → worktree teardown → re-sweep. The
   first failing stage stops the tail and prints what to finish by hand.
 
-  Gate: the PR is open and not a draft, no conflict, not behind its base
-  (\`main\` requires strict status checks since #216, so BEHIND is a refusal at
-  the server), the PR carries a linkage — \`Closes #N\`, or \`Part of #N\` naming a
+  Gate: the PR is open and not a draft, no conflict (a branch that is only behind
+  \`main\` merges), the PR carries a linkage — \`Closes #N\`, or \`Part of #N\` naming a
   still-OPEN parent when this PR is one slice of it (#299; a slice does NOT get a
-  synthetic sub-issue filed just to have something to close) —
+  synthetic sub-issue filed just to have something to close); a verified Ship needs none —
   the \`Change-tier:\` line is not below the minimum the changed-file set requires
   (re-proven here, #597), review is confirmed unless the tier is a verified Ship,
   every BLOCK-plane check on the CURRENT head SHA is green. That same SHA goes into \`gh pr merge --match-head-commit\`, so a commit that
@@ -769,7 +762,7 @@ export function parseFlags(argv) {
 // ── imperative runners (injected in tests) ───────────────────────────────────
 
 const PR_FIELDS =
-  'state,isDraft,mergeable,mergeStateStatus,reviewDecision,closingIssuesReferences,body,' +
+  'state,isDraft,mergeable,reviewDecision,closingIssuesReferences,body,' +
   'headRefName,headRefOid,baseRefName,statusCheckRollup,comments,commits,changedFiles'
 
 /** Where the workflow definitions live — the only place check-run jobs come from. */
