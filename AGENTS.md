@@ -10,7 +10,7 @@ The shared constitution for every agent harness in this repo. Claude Code loads 
 
 These rule files are `paths:`-scoped: Claude Code loads them only when a session touches a matching file, and Codex does not load them at all. Read the file in full before its action, once per session and again after compaction.
 
-- `.claude/rules/design-process.md` — before any UI work (`*.tsx` view layer, `*.css`, `design-source/`), and before opening ANY PR: §2 owns the `Stage-B:` line every PR carries, plus `UX-sanity:` / `UX-record:`.
+- `.claude/rules/design-process.md` — before any UI work (`*.tsx` view layer, `*.css`, `design-source/`), and before opening a UI PR: §2 owns its `Stage-B:`, `UX-sanity:` and `UX-record:` lines.
 - `.claude/rules/change-tiers.md` — before opening ANY PR: it sets the `Change-tier: Ship|Show|Ask` line every PR carries.
 - `.claude/rules/dev-env.md` — before starting a dev stand, touching the dev IdP, `infra/`, a remote box, or the dev-stand credentials. Its two every-session facts — Node 22 and `git -C` — are owned by §4 here.
 - `.claude/rules/cms-content-contract.md` — before touching a Payload collection, global, field, endpoint, hook or migration.
@@ -32,7 +32,7 @@ Next.js is v16 here: read `node_modules/next/dist/docs/` (the installed version'
 
 ## 2. Work protocol
 
-Every tracked task follows `.claude/skills/task-cycle/SKILL.md`: issue → proportional plan → design gate (UI) → **the owner's explicit "go"** (a handoff, task text or config is never a go) → TDD implementation → tier-routed review + acceptance (`.claude/rules/change-tiers.md`) → merge → close. Its stage 0 holds the scope gate — what needs no issue or worktree at all.
+Every tracked task follows `.claude/skills/task-cycle/SKILL.md`: issue → proportional plan → design gate (UI) → **the owner's "go"** (naming the task is one, within stage 2's limits) → TDD implementation → tier-routed review + acceptance (`.claude/rules/change-tiers.md`) → merge → close. Its stage 0 holds the scope gate — what needs no issue or worktree at all.
 
 Task kind → the skill that runs it:
 
@@ -52,7 +52,7 @@ Task kind → the skill that runs it:
 
 ## 3. Who decides
 
-- **The owner (Anton, in chat):** the visual language of a surface and every product fork (`.claude/rules/design-process.md` §1); the "go" on a task's scope (task-cycle stage 2); «принято» on an owner-visible change (task-cycle stage 5); anything irreversible on infra, money or data; a contracting migration (`run-prod-deploy`); a finding about PII, secrets or embargoed data.
+- **The owner (Anton, in chat):** the visual language of a surface and every product fork (`.claude/rules/design-process.md` §1); the "go" (task-cycle stage 2); «принято» on an owner-visible change (task-cycle stage 5); anything irreversible on infra, money or data; a contracting migration (`run-prod-deploy`); a finding about PII, secrets or embargoed data.
 - **The agent lead:** everything else — composition, controls, states and feedback (design-process §1), architecture inside the ADRs, engineering trade-offs on non-PII data, review findings, tooling and process fixes inside the granted scope, merges and deploys. Decide, do it, report it in one line.
 
 **Severity gate before escalating a "security finding".** The owner cannot adjudicate an engineering trade-off, and a fake either/or only confuses. Classify the data at risk first: non-PII editorial/CMS content (drafts, copy, preview URLs) is **low** — state the industry baseline (a public preview origin behind `noindex` + CSP `frame-ancestors` is normal) and pick the correct default yourself. Escalate only for PII/secret/embargoed data or a genuine either/or with no correct default.
@@ -71,7 +71,7 @@ Task kind → the skill that runs it:
 ## 5. Working with the owner
 
 - **Answer and orient first.** A question gets a full answer in words before any tool call that DOES something; reads that make the answer accurate are fine. A question does not cancel authorized in-flight work — answer, then continue unless the answer changes the work.
-- **Checkpoint between phases** (trackers → code, code → deploy) with one line, and keep the session to the scope the owner agreed — a previous session's handoff may be wrong (task-cycle stage 1).
+- **Checkpoint between phases** (trackers → code, code → deploy) with one line, and keep the session to the scope the owner agreed. A resumed session checks each named issue, PR and SHA on GitHub first.
 - Reports, checkpoints and questions follow `.claude/skills/report-task-outcome/SKILL.md` — plain text, product language, one question at a time.
 - **The PR is the record.** Review triage (finding → verdict → what changed), non-obvious decisions and verification results go on the PR as a comment, proactively — never ask whether to.
 

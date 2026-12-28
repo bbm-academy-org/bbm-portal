@@ -104,11 +104,10 @@ output.
      stage 3 (named `it('EARS-N: …')`, so requirement ↔ test is a grep) and the
      acceptance script at stage 5 (live stand or PR screenshots, by change
      tier — `.claude/rules/change-tiers.md`).
-6. **New or reshaped UI → the stage-1b design gate.** 2–3 options of any
-   fidelity to the owner before any markup; his pick is recorded in the issue and
-   referenced from the spec. No pick, no markup.
-7. **Take it through the "go" (stage 2).** The owner approves the **spec**, in
-   session, explicitly. On "go": flip the frontmatter to **`status: In dev`** —
+6. **New or unsettled visual language → the stage-1b design gate.** The owner's
+   pick is recorded in the issue and referenced from the spec.
+7. **Take it through the "go" (stage 2).** The owner approves the **spec**
+   explicitly. On "go": flip the frontmatter to **`status: In dev`** —
    that flip is what the `spec-link` guard reads, and a spec left on `Draft`
    while its code is in review is a finding.
 8. **If the spec spawns a set of tasks**, open them with
@@ -120,7 +119,7 @@ output.
 
 - `docs/specs/NNN-<slug>.md` on `main`, status `In dev`, citing its ADRs.
 - The owner's recorded "go" on that spec (issue comment).
-- The design-gate pick recorded, for a UI feature.
+- The design-gate pick recorded, when stage 1b asked for one.
 - The issue graph opened and its numbers written back, when the spec is a set.
 
 ## Failure modes
