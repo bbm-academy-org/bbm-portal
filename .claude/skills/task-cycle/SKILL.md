@@ -102,9 +102,8 @@ surface) and
 
 ## Stage 2 — the "go" gate (key)
 
-**A task the owner names is the go** for work inside an existing spec or for a
-fix. A new spec, a product fork and anything irreversible each need a separate,
-explicit go (for a spec — on the spec). A go quoted with its source carries into
+**A task the owner names is the go.** A new spec, a product fork and anything
+irreversible each need a separate, explicit go (for a spec — on the spec). A go quoted with its source carries into
 another session, a cloud one included; without the quote, a handoff, task text
 or a config is not a go. The "go" freezes the
 scope: inside it the agent is autonomous through merge; stepping outside it
