@@ -17,7 +17,6 @@ import {
   patternFreeArgs,
   splitSegments,
 } from '../../tools/hooks/secret-echo-guard.mjs'
-import { decideMergeWarn } from '../../tools/hooks/merge-gate.mjs'
 
 /**
  * Гарды, блокирующие по содержимому вызова (#91): субагент без явной модели и
@@ -469,29 +468,6 @@ describe('secret-echo-guard: дампы разрешённого окружен�
   })
 })
 
-describe('merge-gate', () => {
-  it('предупреждает на gh pr merge в любой форме команды', () => {
-    expect(
-      decideMergeWarn({ toolName: 'Bash', toolInput: { command: 'gh pr merge --squash' } }),
-    ).toEqual({
-      warn: true,
-    })
-    expect(
-      decideMergeWarn({
-        toolName: 'Bash',
-        toolInput: { command: 'git fetch origin && gh pr merge 91 --squash --delete-branch' },
-      }).warn,
-    ).toBe(true)
-  })
-
-  it('молчит на прочих командах и инструментах', () => {
-    expect(
-      decideMergeWarn({ toolName: 'Bash', toolInput: { command: 'gh pr view 91' } }).warn,
-    ).toBe(false)
-    expect(decideMergeWarn({ toolName: 'Edit', toolInput: {} }).warn).toBe(false)
-  })
-})
-
 /** Прогон хука как процесса: возвращает код выхода. */
 function runHook(hook: string, input: string, extraEnv: Record<string, string> = {}) {
   const res = spawnSync(process.execPath, [resolve(HOOKS_DIR, hook)], {
@@ -510,12 +486,9 @@ describe('fail-open: битый stdin не даёт ненулевого код�
     'session-flag-writer.mjs',
     'worktree-path-guard.mjs',
     'dispatch-guard.mjs',
-    'zero-dispatch-guard.mjs',
-    'codex-subagent-turn-recorder.mjs',
     'agent-model-guard.mjs',
     'askuserquestion-context-guard.mjs',
     'secret-echo-guard.mjs',
-    'merge-gate.mjs',
   ]
 
   it.each(hooks)('%s выходит с кодом 0 на мусоре во входе', (hook) => {

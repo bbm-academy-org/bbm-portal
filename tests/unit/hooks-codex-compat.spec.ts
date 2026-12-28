@@ -299,7 +299,7 @@ describe('repository-local Codex hooks', () => {
       .flatMap((groups: unknown) => groups as Array<{ hooks: Array<Record<string, string>> }>)
       .flatMap((group) => group.hooks)
 
-    expect(commands).toHaveLength(15)
+    expect(commands).toHaveLength(10)
     for (const hook of commands) {
       expect(hook.commandWindows).not.toMatch(/^powershell(?:\.exe)?\s/i)
       expect(hook.commandWindows).toMatch(/;\s*exit \$LASTEXITCODE$/)
@@ -355,22 +355,13 @@ describe('repository-local Codex hooks', () => {
     30_000,
   )
 
-  // PostToolUse and Stop are gone since #589: their only consumers were the
-  // retired Stop gates (write evidence + the Codex Stop adapter).
   it('configures the live event families and resolves commands from git root', () => {
     const hooks = JSON.parse(readFileSync(resolve(repoRoot, '.codex', 'hooks.json'), 'utf8'))
-    expect(Object.keys(hooks.hooks)).toEqual(
-      expect.arrayContaining([
-        'SessionStart',
-        'UserPromptSubmit',
-        'PreToolUse',
-        'SessionEnd',
-        'SubagentStart',
-        'SubagentStop',
-      ]),
-    )
-    expect(Object.keys(hooks.hooks)).not.toContain('Stop')
-    expect(Object.keys(hooks.hooks)).not.toContain('PostToolUse')
+    expect(Object.keys(hooks.hooks).sort()).toEqual([
+      'PreToolUse',
+      'SessionStart',
+      'UserPromptSubmit',
+    ])
 
     const commands = Object.values(hooks.hooks)
       .flatMap((groups: unknown) => groups as Array<{ hooks: Array<Record<string, string>> }>)
@@ -383,39 +374,24 @@ describe('repository-local Codex hooks', () => {
 
     expect(hooks.hooks.SessionStart[0]).not.toHaveProperty('matcher')
     expect(hooks.hooks.UserPromptSubmit[0]).not.toHaveProperty('matcher')
-    expect(hooks.hooks.SessionEnd[0]).not.toHaveProperty('matcher')
-    expect(hooks.hooks.SessionEnd[0].hooks[0].timeout).toBeLessThanOrEqual(3)
-    expect(hooks.hooks.SubagentStart[0]).not.toHaveProperty('matcher')
-    expect(hooks.hooks.SubagentStop[0]).not.toHaveProperty('matcher')
     expect(JSON.stringify(hooks)).not.toContain('"matcher":"*"')
   })
 
-  it('wires the Codex executor lifecycle and zero-dispatch guard through real config', () => {
-    const hooks = JSON.parse(readFileSync(resolve(repoRoot, '.codex', 'hooks.json'), 'utf8'))
+  // The snapshot is read once, when work starts. Re-injecting it on every resume
+  // or compaction spends context on facts the session already holds (#798); the
+  // session flag must still be refreshed on each of them.
+  it.each([
+    ['.codex/hooks.json', undefined],
+    ['.claude/settings.json', ''],
+  ])('%s runs the snapshot on startup only and the flag writer on every start', (file, any) => {
+    const { hooks } = JSON.parse(readFileSync(resolve(repoRoot, file), 'utf8'))
+    const matchersOf = (script: string) =>
+      (hooks.SessionStart as Array<{ matcher?: string; hooks: Array<{ command: string }> }>)
+        .filter((group) => group.hooks.some((hook) => hook.command.includes(script)))
+        .map((group) => group.matcher)
 
-    for (const event of ['SessionEnd', 'SubagentStart', 'SubagentStop']) {
-      expect(hooks.hooks[event][0].hooks).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({
-            command: expect.stringContaining('codex-subagent-turn-recorder.mjs'),
-            commandWindows: expect.stringContaining('codex-subagent-turn-recorder.mjs'),
-          }),
-        ]),
-      )
-    }
-
-    const guardGroup = hooks.hooks.PreToolUse.find(
-      (candidate: { matcher?: string }) =>
-        candidate.matcher === 'Agent|Task|Edit|Write|MultiEdit|NotebookEdit|Bash|PowerShell',
-    )
-    expect(guardGroup.hooks).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          command: expect.stringContaining('zero-dispatch-guard.mjs'),
-          commandWindows: expect.stringContaining('zero-dispatch-guard.mjs'),
-        }),
-      ]),
-    )
+    expect(matchersOf('session-bootstrap.mjs')).toEqual(['startup'])
+    expect(matchersOf('session-flag-writer.mjs')).toEqual([any])
   })
 
   it('routes spawn_agent through the configured model guard with valid Codex semantics', () => {

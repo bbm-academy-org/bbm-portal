@@ -43,13 +43,6 @@
   },
   {
     "claudeEvent": "PreToolUse",
-    "claudePath": "tools/hooks/zero-dispatch-guard.mjs",
-    "status": "mapped",
-    "codexEvent": "PreToolUse",
-    "codexPath": "tools/hooks/zero-dispatch-guard.mjs"
-  },
-  {
-    "claudeEvent": "PreToolUse",
     "claudePath": "tools/hooks/agent-model-guard.mjs",
     "status": "mapped",
     "codexEvent": "PreToolUse",
@@ -87,12 +80,5 @@
     "status": "mapped",
     "codexEvent": "PreToolUse",
     "codexPath": "tools/hooks/secret-echo-guard.mjs"
-  },
-  {
-    "claudeEvent": "PreToolUse",
-    "claudePath": "tools/hooks/merge-gate.mjs",
-    "status": "mapped",
-    "codexEvent": "PreToolUse",
-    "codexPath": "tools/hooks/merge-gate.mjs"
   }
 ]
