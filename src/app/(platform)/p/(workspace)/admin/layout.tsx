@@ -7,7 +7,7 @@ import { hasAnyClaim, resolveClaimGate } from '@/lib/platform/authGate'
 import { WORKSPACE_REGISTRY } from '@/lib/workspace'
 
 import { CabinetShell } from './CabinetShell'
-import { cabinetClaimsForPath, cabinetResources, cabinetSectionClaims } from './resources'
+import { cabinetClaimsForPath, cabinetResourceClaims, cabinetResources } from './resources'
 
 /**
  * The cabinet's claim gate (spec 311 §B, D-4): `/p/admin` is the frame's own
@@ -51,8 +51,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   if (decision.type === 'redirect') redirect(decision.to)
   if (decision.type === 'forbidden') forbidden()
 
-  const admits = (slug: string) =>
-    hasAnyClaim(session, cabinetSectionClaims(WORKSPACE_REGISTRY, slug))
+  const admits = (slug: string, resource?: string) =>
+    hasAnyClaim(session, cabinetResourceClaims(WORKSPACE_REGISTRY, slug, resource))
 
   return (
     <CabinetShell resources={cabinetResources(WORKSPACE_REGISTRY, admits)}>{children}</CabinetShell>

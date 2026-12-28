@@ -418,6 +418,23 @@ describe('EARS-434: /p/admin opens on an index of sections', () => {
     expect(html).toContain('Админка')
   })
 
+  it('EARS-1047: it links to a form of one record as to a list, and counts the items in words', async () => {
+    const schema = z.object({ id: z.string() })
+    const names = ['a', 'b', 'c', 'd', 'e']
+    const entry: WorkspaceEntry = {
+      kind: 'cabinet',
+      slug: 'rules',
+      name: 'Правила',
+      admin: {
+        label: 'Правила',
+        resources: names.map((name) => ({ name, label: name, operations: ['singleton'], schema })),
+      },
+    }
+    const html = await renderIndex([entry], ['platform-admin'])
+    expect(html).toContain('href="/p/admin/rules/a"')
+    expect(html.replace(/<!-- -->/g, '')).toContain('5 разделов')
+  })
+
   it('EARS-434: a cabinet with no declared section says so rather than showing a blank page', async () => {
     const html = await renderIndex([OKR_NO_SECTION], ['platform-admin'])
     expect(html).toContain('Ни один раздел админки вам сейчас не доступен')

@@ -33,7 +33,12 @@ vi.mock('next/navigation', () => ({
 }))
 vi.mock('@/lib/finance', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/finance')>()
-  return { ...actual, getLiveBudget: getLiveBudgetMock, listCurrencies: async () => [] }
+  return {
+    ...actual,
+    getLiveBudget: getLiveBudgetMock,
+    listCurrencies: async () => [],
+    getApprovalSettingsInForce: async () => actual.DEFAULT_APPROVAL_SETTINGS,
+  }
 })
 
 const ROUTE = '/p/finance/reports/budget'

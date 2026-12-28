@@ -68,10 +68,21 @@ export function cabinetSectionClaims(
   return [PLATFORM_ADMIN_ROLE, ...(sectionOf(entries, slug)?.additionalClaims ?? [])]
 }
 
+/** WHO administers one resource: its section's set, unless it is for `platform-admin` alone. */
+export function cabinetResourceClaims(
+  entries: readonly WorkspaceEntry[],
+  slug: string,
+  resource?: string,
+): readonly string[] {
+  const declared = sectionOf(entries, slug)?.resources.find(({ name }) => name === resource)
+  return declared?.workspaceAdminOnly ? [PLATFORM_ADMIN_ROLE] : cabinetSectionClaims(entries, slug)
+}
+
 /**
  * The claims that admit to a cabinet PATH.
  *
- * Inside a section (`/p/admin/<slug>/…`) it is that section's set. At the
+ * Inside a section (`/p/admin/<slug>/…`) it is that section's set, or the
+ * narrower one of the resource the path names. At the
  * cabinet root — and on any path that names no section — it is the UNION over
  * every declared section: `/p/admin` is an index of sections (EARS-434), and
  * refusing it to someone who administers one of them would leave them with a
@@ -81,10 +92,10 @@ export function cabinetClaimsForPath(
   entries: readonly WorkspaceEntry[],
   pathname: string,
 ): readonly string[] {
-  const inside = pathname.startsWith(`${CABINET_ROOT}/`)
-    ? pathname.slice(CABINET_ROOT.length + 1).split('/')[0]
-    : ''
-  if (inside && sectionOf(entries, inside)) return cabinetSectionClaims(entries, inside)
+  const [inside, resource] = pathname.startsWith(`${CABINET_ROOT}/`)
+    ? pathname.slice(CABINET_ROOT.length + 1).split('/')
+    : []
+  if (inside && sectionOf(entries, inside)) return cabinetResourceClaims(entries, inside, resource)
 
   const claims = new Set<string>([PLATFORM_ADMIN_ROLE])
   for (const entry of entries) {
@@ -94,8 +105,8 @@ export function cabinetClaimsForPath(
   return [...claims]
 }
 
-/** «May this viewer administer this section» — the predicate the two derivations take. */
-export type CabinetAdmits = (slug: string) => boolean
+/** «May this viewer administer this section, or this resource of it» — what the two derivations take. */
+export type CabinetAdmits = (slug: string, resource?: string) => boolean
 
 /** One section of the cabinet's index (EARS-434), as the index screen needs it. */
 export interface CabinetSection {
@@ -121,7 +132,12 @@ export function cabinetSections(
   for (const entry of entries) {
     if ((entry.kind !== 'internal' && entry.kind !== 'cabinet') || !entry.admin) continue
     if (admits && !admits(entry.slug)) continue
-    sections.push({ slug: entry.slug, label: entry.admin.label, resources: entry.admin.resources })
+    const { label, resources } = entry.admin
+    sections.push({
+      slug: entry.slug,
+      label,
+      resources: admits ? resources.filter(({ name }) => admits(entry.slug, name)) : resources,
+    })
   }
   return sections
 }

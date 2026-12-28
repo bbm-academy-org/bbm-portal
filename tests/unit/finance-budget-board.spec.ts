@@ -1080,3 +1080,15 @@ describe('deleting a draft and appointing another author (EARS-1042)', () => {
     ])
   })
 })
+
+describe('the rules from a budget page', () => {
+  it('EARS-1046: the header links to them in a new tab, on a draft and on a vote', () => {
+    for (const round of [null, roundOf([itemOf(1, 'Контент', '100')])]) {
+      board({ round })
+      const link = screen.getByRole('link', { name: /^Правила согласования/ })
+      expect(link.getAttribute('href')).toBe('/p/finance/reports/budget#approval-rules')
+      expect(link.getAttribute('target')).toBe('_blank')
+      cleanup()
+    }
+  })
+})

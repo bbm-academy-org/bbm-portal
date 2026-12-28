@@ -5,6 +5,7 @@ import { auth } from '@/auth'
 import {
   BUDGET_PERIODS,
   FINANCE_APPROVE_ROLE,
+  getApprovalSettingsInForce,
   getBudgetDashboard,
   getFirstOperationOn,
   getLiveBudget,
@@ -14,11 +15,14 @@ import {
   type FinanceActor,
 } from '@/lib/finance'
 import { PLATFORM_USER_ROLE, resolveClaimGate } from '@/lib/platform/authGate'
+import { Button } from '@/ui/button'
 import { Panel } from '@/ui/panel'
 import { cn } from '@/ui/utils'
 
 import { PageBody, PageHead } from '../../PageHead'
+import { RulesLink } from '../../RulesLink'
 
+import { ApprovalRules } from './ApprovalRules'
 import { BudgetBreakdown } from './BudgetBreakdown'
 import { MonthlyBurnChart } from './BudgetCharts'
 import { BudgetHeader } from './BudgetHeader'
@@ -84,7 +88,11 @@ export default async function BudgetDashboardPage({
     roles: (session?.user as { roles?: string[] } | undefined)?.roles ?? [],
   }
   const canApprove = actor.roles.includes(FINANCE_APPROVE_ROLE)
-  const [budget, currencies] = await Promise.all([getLiveBudget(actor), listCurrencies()])
+  const [budget, currencies, approvalSettings] = await Promise.all([
+    getLiveBudget(actor),
+    listCurrencies(),
+    getApprovalSettingsInForce(actor),
+  ])
   const currencyOptions = currencies.map((c) => ({
     code: c.code,
     name: c.name,
@@ -109,13 +117,16 @@ export default async function BudgetDashboardPage({
           back={BACK}
           sub={`рассчитано ${computedAt}`}
           actions={
-            canApprove ? (
-              <BudgetLimitActions
-                current={null}
-                currencies={currencyOptions}
-                defaultStartsOn={firstOn}
-              />
-            ) : null
+            <>
+              <ApprovalLinks />
+              {canApprove && (
+                <BudgetLimitActions
+                  current={null}
+                  currencies={currencyOptions}
+                  defaultStartsOn={firstOn}
+                />
+              )}
+            </>
           }
         />
         <PageBody>
@@ -126,6 +137,7 @@ export default async function BudgetDashboardPage({
                 : 'Лимит задаёт участник с ролью finance-approve. Пока бюджета нет, цифр на этой странице нет.'}
             </p>
           </Panel>
+          <ApprovalRules settings={approvalSettings} />
         </PageBody>
       </section>
     )
@@ -169,6 +181,7 @@ export default async function BudgetDashboardPage({
                 }))}
               />
             )}
+            <ApprovalLinks />
             {canApprove ? (
               <BudgetLimitActions
                 current={{
@@ -262,6 +275,7 @@ export default async function BudgetDashboardPage({
           </Panel>
         </div>
         <Method view={view} />
+        <ApprovalRules settings={approvalSettings} />
       </PageBody>
     </section>
   )
@@ -416,6 +430,18 @@ function Method({ view }: { view: View }) {
         )}
       </div>
     </Panel>
+  )
+}
+
+/** The budgets the team approves by vote, and the rules at the end of this page (spec 746). */
+function ApprovalLinks() {
+  return (
+    <>
+      <Button asChild variant="outline" size="sm">
+        <Link href="/p/finance/budgets">Все бюджеты</Link>
+      </Button>
+      <RulesLink here />
+    </>
   )
 }
 

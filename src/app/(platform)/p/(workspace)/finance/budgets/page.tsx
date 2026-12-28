@@ -14,6 +14,7 @@ import { PLATFORM_USER_ROLE, resolveClaimGate } from '@/lib/platform/authGate'
 
 import { toWire } from '../api/budgets/budget-contract'
 import { PageBody, PageHead } from '../PageHead'
+import { RulesLink } from '../RulesLink'
 
 import { overallLimitOf } from './board-view'
 import { BudgetsList } from './BudgetsList'
@@ -22,9 +23,7 @@ import { WaitsForMe } from './WaitsForMe'
 
 /**
  * `/p/finance/budgets` «Бюджеты» — spec 746 EARS-1042, 1044, 1045 (issues #767 and #790):
- * what waits for whoever reads, the overall limit and every budget approved by a vote. Hidden in
- * production until the vote is released (#775): the prefix is on the unreleased list of
- * `@/lib/platform/hostAllowlist`, and nothing released links here.
+ * what waits for whoever reads, the overall limit and every budget approved by a vote.
  */
 export const dynamic = 'force-dynamic'
 
@@ -59,7 +58,12 @@ export default async function BudgetsPage() {
         title="Бюджеты"
         titleId="budgets-heading"
         sub="бюджеты проектов и BBM в целом, которые согласует команда"
-        actions={create === null ? undefined : <CreateBudget {...create} />}
+        actions={
+          <>
+            <RulesLink />
+            {create !== null && <CreateBudget {...create} />}
+          </>
+        }
       />
       <PageBody>
         <WaitsForMe budgets={budgets} />

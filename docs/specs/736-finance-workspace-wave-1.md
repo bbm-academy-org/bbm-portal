@@ -253,7 +253,7 @@ Ids take the free block 901–999.
 
 - **EARS-901.** The portal shall serve the operations register at
   `/p/finance/operations`, in the finance navigation as «Операции» after
-  «Бюджет», readable by every signed-in member with no finance role (spec 339 EARS-530), across the full
+  «Бюджет» and «Бюджеты» (spec 746), readable by every signed-in member with no finance role (spec 339 EARS-530), across the full
   width of the window.
 - **EARS-902.** The register shall list **every** recorded operation, reversals
   and reversed operations included, one row per operation: date, kind, purpose

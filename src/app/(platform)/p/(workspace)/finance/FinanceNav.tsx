@@ -24,28 +24,17 @@ import { cn } from '@/ui/utils'
 export const FINANCE_SECTIONS = [
   { href: '/p/finance', name: 'Обзор' },
   { href: '/p/finance/reports/budget', name: 'Бюджет' },
+  { href: '/p/finance/budgets', name: 'Бюджеты' },
   { href: '/p/finance/operations', name: 'Операции' },
   { href: '/p/finance/requests', name: 'Заявки' },
   { href: '/p/finance/reports/market-rate', name: 'Курс против рынка' },
   { href: '/p/finance/contractor-process', name: 'Работа с исполнителями' },
 ] as const
 
-/**
- * The budget vote (spec 746) is not released: no released page may link to it, so its entry
- * is in the menu only for a reader who is already there. #775 moves it into the list above.
- */
-const UNRELEASED_SECTION = { href: '/p/finance/budgets', name: 'Бюджеты' }
-
 type Section = { href: string; name: string }
 
 const isWithin = (pathname: string, href: string) =>
   pathname === href || pathname.startsWith(`${href}/`)
-
-function sectionsAt(pathname: string): readonly Section[] {
-  if (!isWithin(pathname, UNRELEASED_SECTION.href)) return FINANCE_SECTIONS
-  const [overview, budget, ...others] = FINANCE_SECTIONS
-  return [overview, budget, UNRELEASED_SECTION, ...others]
-}
 
 function currentHref(sections: readonly Section[], pathname: string): string | null {
   const matches = sections.filter((section) => isWithin(pathname, section.href))
@@ -60,7 +49,7 @@ export function FinanceNav({
   member: { name: string; signOut: React.ReactNode }
 }) {
   const pathname = usePathname() ?? ''
-  const sections = sectionsAt(pathname)
+  const sections: readonly Section[] = FINANCE_SECTIONS
   const current = currentHref(sections, pathname)
   const [open, setOpen] = useState(false)
   const section = sections.find((entry) => entry.href === current)?.name
