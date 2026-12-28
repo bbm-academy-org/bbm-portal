@@ -889,8 +889,9 @@ is 12,000.
 The numbers are shown here with the default settings (EARS-1047). This is the text for one open
 vote, rewritten after the owner's words of 2026-12-21. He was shown the whole of it on 2026-12-22,
 with one full day as the shortest term, and gave the go with two. «Не больше 60 дней» under «Срок»
-was added after that go; on 2026-12-28 he made it a setting (EARS-1047). It stands on the page from
-the full release (#775); until then the page shows the text after it.
+was added after that go; on 2026-12-28 he made it a setting (EARS-1047). The sentence on a new
+amount of zero was proposed to him and accepted on 2026-12-28. The text stands on the page from the
+full release (#775); until then the page shows the text after it.
 
 > **Правила согласования бюджета и лимита**
 >
@@ -939,8 +940,8 @@ the full release (#775); until then the page shows the text after it.
 > времени.
 >
 > **Если меняют сумму.** Автор бюджета может изменить сумму статьи, которая ещё не утверждена, и
-> должен объяснить почему. За эту статью голосуют заново, и срок начинается снова. Остальных
-> статей это не касается.
+> должен объяснить почему. За эту статью голосуют заново, и срок начинается снова. Если
+> новая сумма — ноль, статья уходит из бюджета без голосования. Остальных статей это не касается.
 >
 > **Отмена.** Автор предложения может отменить голосование в любой момент, пока оно идёт.
 > Администратор тоже может, но не раньше чем пройдёт обычный срок голосования. Утверждённые
@@ -952,8 +953,9 @@ the full release (#775); until then the page shows the text after it.
 
 #### The rules from the opening to the full release
 
-The text of #801, `agent-proposed`: the text above without what does not work yet. On 2026-12-28 the
-owner was told what it leaves out, not shown the text itself. «Автор предложения» reads «Автор
+The text of #801: the text above without what does not work yet. The owner read it on the live stand
+and accepted it on 2026-12-28 («принято»), together with the sentence on a new amount of zero,
+which was added to both texts. «Автор предложения» reads «Автор
 бюджета» here, because by then a budget is the only thing put to the vote and its author is who
 replies.
 
@@ -1006,8 +1008,8 @@ replies.
 > утверждена или голосование не отменено. Срок заканчивается в конце дня по московскому времени.
 >
 > **Если меняют сумму.** Автор бюджета может изменить сумму статьи, которая ещё не утверждена, и
-> должен объяснить почему. За эту статью голосуют заново, и срок начинается снова. Остальных
-> статей это не касается.
+> должен объяснить почему. За эту статью голосуют заново, и срок начинается снова. Если
+> новая сумма — ноль, статья уходит из бюджета без голосования. Остальных статей это не касается.
 >
 > **Отмена.** Автор бюджета может отменить голосование в любой момент, пока оно идёт.
 > Администратор тоже может, но не раньше чем пройдёт обычный срок голосования. Утверждённые
