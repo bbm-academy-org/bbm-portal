@@ -1117,7 +1117,8 @@ one ending in 12 to 14, so 111 to 114 are not there either: those belong to the 
      changed either, by vote or without one. The articles a cancelled vote left out wait for #772
      too: starting over needs nothing in force (EARS-1004), and another budget cannot take the
      same days (EARS-1002). With nothing in force the author starts over; closing without a vote
-     (EARS-1040 item 2) comes with #772.
+     (EARS-1040 item 2) comes with #772. An ended vote with something in force therefore leaves
+     its author nothing to do, and the board does not offer to appoint another one (EARS-1042).
 
   **The cold start.** The section shall not be opened until the recorded roles let at least
   two people vote for BBM as a whole. IF after the full release fewer may vote than EARS-1043 asks for, THEN

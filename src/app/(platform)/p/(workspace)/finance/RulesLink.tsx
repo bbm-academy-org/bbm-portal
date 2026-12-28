@@ -29,6 +29,8 @@ export function RulesLink({
       className={cn('text-ink-2', underTitle && '-mx-2.5 h-7 text-12')}
     >
       {here ? (
+        // interaction-states-ok: `Button asChild` above gives this link the kit's own hover and
+        // focus-visible classes; the guard reads the inner tag alone.
         <a href={`#${RULES_ID}`} onClick={() => window.dispatchEvent(new Event(SHOW_RULES))}>
           Правила согласования
         </a>

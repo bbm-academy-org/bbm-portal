@@ -100,7 +100,9 @@ export function RoundScreen({
             vote={cancelledWord(round.withdrawnAt)}
             actions={
               <>
-                {appointees !== null && <AppointAuthor budget={budget} members={appointees} />}
+                {appointees !== null && (
+                  <AppointAuthor budget={budget} round={round} members={appointees} />
+                )}
                 <Withdraw />
               </>
             }

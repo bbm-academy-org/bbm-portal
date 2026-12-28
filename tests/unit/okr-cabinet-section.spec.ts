@@ -2,6 +2,7 @@ import { cleanup, render, screen } from '@testing-library/react'
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { OkrParametersScreen } from '@/app/(platform)/p/(workspace)/admin/okr/parameters/OkrParametersScreen'
 import { PLATFORM_ADMIN_ROLE, PLATFORM_USER_ROLE } from '@/lib/platform/authGate'
 
 /**
@@ -142,8 +143,6 @@ describe('EARS-476: the page shows the module’s current read state and when it
       vi.fn(async () => Response.json(payload)),
     )
     authState.session = admin
-    const { OkrParametersScreen } =
-      await import('@/app/(platform)/p/(workspace)/admin/okr/parameters/OkrParametersScreen')
     const snapshotLabel = new Intl.DateTimeFormat('ru-RU', {
       day: 'numeric',
       month: 'long',

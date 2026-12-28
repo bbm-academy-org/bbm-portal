@@ -103,24 +103,16 @@ export function BudgetBoard({ board: read, ...props }: BudgetBoardProps) {
       ) : round !== null ? (
         <RoundScreen key={round.id} {...props} board={board} round={round} onFresh={onFresh} />
       ) : (
-        <NoDraftScreen budget={budget} appointees={props.appointees} />
+        <NoDraftScreen budget={budget} />
       )}
     </>
   )
 }
 
-function NoDraftScreen({
-  budget,
-  appointees,
-}: { budget: BudgetWire } & Pick<BudgetBoardProps, 'appointees'>) {
+function NoDraftScreen({ budget }: { budget: BudgetWire }) {
   return (
     <section aria-labelledby="budget-heading">
-      <BudgetHead
-        budget={budget}
-        actions={
-          appointees === null ? undefined : <AppointAuthor budget={budget} members={appointees} />
-        }
-      />
+      <BudgetHead budget={budget} />
       <PageBody>
         <p className="rounded-lg border border-line bg-panel px-5 py-4 text-13 text-ink-2">
           У этого бюджета нет ни черновика, ни голосования.
@@ -355,7 +347,12 @@ function DraftBoardScreen({
                 />
               )}
               {appointees !== null && (
-                <AppointAuthor budget={budget} members={appointees} unsaved={mayEdit && dirty} />
+                <AppointAuthor
+                  budget={budget}
+                  round={round}
+                  members={appointees}
+                  unsaved={mayEdit && dirty}
+                />
               )}
               {/* A line of its own on a phone: its words change under a drag, and a line that
                   wraps then would push the ribbon away from the finger. */}

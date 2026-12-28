@@ -20,7 +20,7 @@ import {
 import { BudgetBoard } from '@/app/(platform)/p/(workspace)/finance/budgets/[id]/BudgetBoard'
 import type { RoundWire } from '@/app/(platform)/p/(workspace)/finance/budgets/vote-view'
 
-import { itemOf, NO_RIGHTS, roundOf, SETTINGS } from '../helpers/budget-round'
+import { closed, itemOf, NO_RIGHTS, roundOf, SETTINGS } from '../helpers/budget-round'
 
 const router = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => router }))
@@ -1057,6 +1057,61 @@ describe('deleting a draft and appointing another author (EARS-1042)', () => {
     })
     expect(remove()).toBeNull()
     expect(appoint()).not.toBeNull()
+  })
+
+  const PASSED = closed(itemOf(1, 'Контент', '42000000'), 'accepted')
+  const LEFT_OUT = closed(itemOf(2, 'Эксперты', '30000000'), 'not_accepted')
+  const OPEN = itemOf(2, 'Эксперты', '30000000')
+  const over = { open: false, overAt: '2027-01-04T09:00:00.000Z' }
+  const cancelled = { ...over, withdrawnAt: '2027-01-04T09:00:00.000Z' }
+  const put = { ...BUDGET, draft: null }
+  const inForce = { ...put, limit: '42000000' }
+  const ON_VOTE =
+    'Новый автор будет отвечать на возражения, сможет изменить суммы и отменить голосование. Ответы и суммы останутся как есть.'
+
+  it.each<[string, Partial<Shown>, string]>([
+    [
+      'a draft',
+      { budget: BUDGET },
+      'Черновик перейдёт к новому автору, и менять его сможет только он. Суммы останутся как есть.',
+    ],
+    ['an open vote', { budget: { ...put, state: 'in_approval' }, round: roundOf([OPEN]) }, ON_VOTE],
+    [
+      'an open vote with an article in force',
+      { budget: { ...inForce, state: 'partly_approved' }, round: roundOf([PASSED, OPEN]) },
+      ON_VOTE,
+    ],
+    [
+      'a cancelled vote with nothing in force',
+      { budget: put, round: roundOf([LEFT_OUT], { ...cancelled, state: 'withdrawn' }) },
+      'Новый автор сможет исправить бюджет и вынести его на голосование снова. Прошлое голосование останется в истории.',
+    ],
+  ])('EARS-1042: on %s the form says what the new author can do', (_state, shown, says) => {
+    board({ mayEdit: false, ...shown, appointees: MEMBERS })
+    fireEvent.click(appoint()!)
+    expect(
+      within(screen.getByRole('dialog', { name: 'Сменить автора бюджета' })).getByText(says),
+    ).toBeTruthy()
+  })
+
+  it.each<[string, Partial<Shown>]>([
+    [
+      'a finished vote where every article passed',
+      {
+        budget: { ...inForce, state: 'approved' },
+        round: roundOf([PASSED], { ...over, state: 'accepted' }),
+      },
+    ],
+    [
+      'a cancelled vote with an article in force',
+      {
+        budget: { ...inForce, state: 'partly_approved' },
+        round: roundOf([PASSED, LEFT_OUT], { ...cancelled, state: 'partly_accepted' }),
+      },
+    ],
+  ])('EARS-1042: after %s no other author is offered: nothing is left to do', (_state, shown) => {
+    board({ mayEdit: false, ...shown, appointees: MEMBERS })
+    expect(appoint()).toBeNull()
   })
 
   it('EARS-1042: the confirmation names the budget, a refusal stays in it, a success leaves', async () => {
