@@ -212,7 +212,7 @@ describe('the page (spec 748 §F)', () => {
     vi.unstubAllGlobals()
   })
 
-  it('EARS-1141, 1142: BBM as a whole takes no role; each project tells its voters and a shortage', async () => {
+  it('EARS-1141/1142: BBM as a whole takes no role; each project tells its voters and a shortage', async () => {
     serve([PAGE])
     await shown()
     expect(card('BBM в целом').queryByRole('button')).toBeNull()
@@ -226,7 +226,7 @@ describe('the page (spec 748 §F)', () => {
     expect(screen.queryAllByRole('link')).toEqual([])
   })
 
-  it('EARS-1143, 1145: past records are folded and read in full; only an open record can be ended', async () => {
+  it('EARS-1143/1145: past records are folded and read in full; only an open record can be ended', async () => {
     serve([PAGE])
     await shown()
     expect(screen.queryByText(/не тот проект/)).toBeNull()
@@ -262,10 +262,16 @@ describe('the page (spec 748 §F)', () => {
     })
     expect(screen.getAllByRole('option').filter((o) => o.closest('[cmdk-list]'))).toHaveLength(1)
     fireEvent.click(screen.getByText('boris@example.test'))
+    // Leaving now would lose the person chosen, and the button says so.
+    expect(screen.getByRole('button', { name: 'Закрыть, не добавляя' })).toBeTruthy()
+    const form = () => within(screen.getByRole('dialog'))
+    expect(form().getByText(/не откроется: нужно не меньше 2/)).toBeTruthy()
     pickRole('investor')
     press('Добавить роль')
     const said = await screen.findByText(/Добавлено: Борис Меняев — инвестор с 10 марта 2027/)
     expect(plain(said.textContent)).not.toContain('уже была')
+    expect(form().getByText(/могут голосовать 2 человека/)).toBeTruthy()
+    expect(form().queryByText(/не откроется/)).toBeNull()
 
     fireEvent.click(screen.getByText('anna@example.test'))
     press('Добавить роль')
@@ -301,7 +307,7 @@ describe('the page (spec 748 §F)', () => {
     expect(sent).toEqual([{ act: 'end', number: 1, lastDay: '2027-03-31' }])
   })
 
-  it('EARS-1145, 1146: cancels with a reason; a refusal is told, keeps the words and reads the page again', async () => {
+  it('EARS-1145/1146: cancels with a reason; a refusal is told, keeps the words and reads the page again', async () => {
     const sent = serve(
       [PAGE, AFTER],
       [

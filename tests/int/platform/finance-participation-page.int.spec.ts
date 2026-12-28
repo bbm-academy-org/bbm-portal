@@ -163,7 +163,7 @@ describe('what the page is told (spec 748 EARS-1141…1143)', () => {
 })
 
 describe('the three acts (spec 748 EARS-1144…1146)', () => {
-  it('EARS-1143, 1144: adds, ends and cancels, each with its author, its time and a line of the audit', async () => {
+  it('EARS-1143/1144: adds, ends and cancels, each with its author, its time and a line of the audit', async () => {
     const mark = await auditWatermark(db)
     const added = projectOf((await change(add(ANNA))).page)
     expect(added.voters).toEqual(['Анна'])

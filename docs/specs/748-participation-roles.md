@@ -286,7 +286,9 @@ All of it is `agent-proposed`, inside the go of 2026-12-28.
   first day is offered as today in Moscow and the basis as «Решение администратора портала»,
   and both can be changed. After a record is added the form shall stay open with the person
   empty and the rest kept, and shall say what was added, so that several people are entered in
-  a row. WHEN the new record repeats another in full, it is accepted (EARS-1104) and the form
+  a row. The form shall tell the voters of the project as EARS-1142 does, counted again after
+  each record, and, while a person is chosen and not yet added, its closing button shall say
+  that nothing is added. WHEN the new record repeats another in full, it is accepted (EARS-1104) and the form
   shall say so. No last day is asked for: a role that is already over is added and then ended.
 - **EARS-1145.** A record without a last day may be ended: the page asks for the last day,
   offers today and says that the role still counts on that day. A record that is not cancelled

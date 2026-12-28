@@ -67,7 +67,7 @@ test.describe('roles in projects (spec 748 §F, #760)', () => {
     }
   })
 
-  test('EARS-1144, 1145: adds two people in a row, ends one role and cancels the other', async ({
+  test('EARS-1144/1145: adds two people in a row, ends one role and cancels the other', async ({
     page,
     context,
     baseURL,

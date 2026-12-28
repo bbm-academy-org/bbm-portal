@@ -1,6 +1,6 @@
 'use client'
 
-import { ChevronDownIcon, PlusIcon, TriangleAlertIcon } from 'lucide-react'
+import { ChevronDownIcon, PlusIcon } from 'lucide-react'
 import React from 'react'
 
 import { FINANCE_PARTICIPATION_LABELS } from '@/lib/finance/participation/kinds'
@@ -26,10 +26,10 @@ import {
   periodText,
   splitRecords,
   stateOf,
-  votersText,
   votes,
   voteText,
 } from './participation-view'
+import { Voters } from './Voters'
 
 type Open =
   | { act: 'add'; project: ParticipationProject }
@@ -122,28 +122,19 @@ export function ParticipationScreen() {
         </div>
       )}
       {page !== null && open?.act === 'add' && (
-        <AddDialog {...dialog} project={open.project} members={page.members} day={page.day} />
+        <AddDialog
+          {...dialog}
+          project={page.projects.find(({ id }) => id === open.project.id) ?? open.project}
+          members={page.members}
+          minVoters={page.minVoters}
+          day={page.day}
+        />
       )}
       {page !== null && open?.act === 'end' && (
         <EndDialog {...dialog} project={open.project} record={open.record} day={page.day} />
       )}
       {open?.act === 'cancel' && (
         <CancelDialog {...dialog} project={open.project} record={open.record} />
-      )}
-    </>
-  )
-}
-
-function Voters({ voters, minVoters }: { voters: readonly string[]; minVoters: number }) {
-  const { today, shortage } = votersText(voters, minVoters)
-  return (
-    <>
-      <p className="text-foreground">{today}</p>
-      {shortage !== null && (
-        <p className="flex items-start gap-1.5 text-destructive">
-          <TriangleAlertIcon aria-hidden className="mt-0.5 size-4 shrink-0" />
-          {shortage}
-        </p>
       )}
     </>
   )

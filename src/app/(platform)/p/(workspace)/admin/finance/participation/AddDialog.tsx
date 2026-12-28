@@ -50,6 +50,7 @@ import {
   votes,
   type ParticipationKind,
 } from './participation-view'
+import { Voters } from './Voters'
 
 type Members = ParticipationPage['members']
 type Entry = { member: string; role: ParticipationKind | ''; from: string; basis: string }
@@ -58,17 +59,19 @@ type Added = { key: number; text: string; repeated: boolean }
 export function AddDialog({
   project,
   members,
+  minVoters,
   day,
   onPage,
   onRefused,
   onClose,
-}: DialogProps & { members: Members; day: string }) {
+}: DialogProps & { members: Members; minVoters: number; day: string }) {
   const [refusal, setRefusal] = React.useState<string | null>(null)
   const [added, setAdded] = React.useState<readonly Added[]>([])
   const form = useForm<Entry>({
     defaultValues: { member: '', role: '', from: day, basis: DEFAULT_BASIS },
   })
   const { isSubmitting } = form.formState
+  const unsaved = form.watch('member') !== ''
 
   async function save({ member, role, from, basis }: Entry) {
     if (role === '') return
@@ -101,6 +104,8 @@ export function AddDialog({
       <DialogContent
         showCloseButton={false}
         className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg"
+        // A stray click beside the form does not lose the person chosen.
+        onInteractOutside={(event) => unsaved && event.preventDefault()}
       >
         <Form {...form}>
           <form noValidate onSubmit={form.handleSubmit(save)} className="grid gap-4">
@@ -111,7 +116,7 @@ export function AddDialog({
                 отдельно.
               </DialogDescription>
             </DialogHeader>
-            <div role="status" className="grid gap-1 empty:hidden">
+            <div role="status" className="grid gap-1">
               {added.map(({ key, text, repeated }) => (
                 <p key={key} className="flex items-start gap-1.5">
                   <CheckIcon aria-hidden className="mt-0.5 size-4 shrink-0" />
@@ -122,6 +127,7 @@ export function AddDialog({
                   </span>
                 </p>
               ))}
+              <Voters voters={project.voters} minVoters={minVoters} />
             </div>
             <FormField
               control={form.control}
@@ -209,7 +215,7 @@ export function AddDialog({
             <RefusalAlert text={refusal} />
             <DialogFooter>
               <Button type="button" variant="outline" disabled={isSubmitting} onClick={onClose}>
-                {added.length > 0 ? 'Готово' : 'Закрыть'}
+                {unsaved ? 'Закрыть, не добавляя' : added.length > 0 ? 'Готово' : 'Закрыть'}
               </Button>
               <Button type="submit" disabled={isSubmitting}>
                 {isSubmitting ? 'Добавляем…' : 'Добавить роль'}
