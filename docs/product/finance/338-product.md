@@ -242,7 +242,7 @@ external vendors and a contingency buffer (prior art §4).
   never mistaken for money we have. _(owner, 2026-11-24, #581)_
   _(Amended by the owner's go on #746, 2026-12-15: one person prepares a change of
   this limit, and the vote puts it into force; its currency and start date stay
-  (`746-product.md` US-14). Until the release of the vote (#747) this story stands as
+  (`746-product.md` US-14). Until the full release of the vote (#775) this story stands as
   written.)_
 - **US-22** — As the owner, each time money is brought onto the company
   account to fund spending, it is recorded on its own date as a contribution
@@ -263,7 +263,7 @@ external vendors and a contingency buffer (prior art §4).
   choice 2)_
   _(Amended by the owner's go on #746, 2026-12-15: such a budget is approved by the
   project's holders, not set by one person (`746-product.md` US-11, US-13). It applies from
-  the release of the vote (#747); budgets on parts of a project, the carving and the
+  the opening of the section (#801); budgets on parts of a project, the carving and the
   project selector come with #706.)_
 - **US-25** — As the owner, a payee linked to a portal member is the team:
   every payout to them — past ones included — reads as «Команда», every

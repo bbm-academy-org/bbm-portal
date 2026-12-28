@@ -799,7 +799,7 @@ research answers.
   period, as articles, and approved by a vote (EARS-1001). «At most one
   unretired budget per project» then holds for the overall limit only;
   voted budgets of one node may follow one another but not overlap (EARS-1002). Until the
-  release of the vote (#747) this clause stands as written.)_
+  section opens (#801) this clause stands as written.)_
 - **EARS-339.** The budget shall be recorded on `/p/finance`, beside the reading
   it governs, and not in `/p/admin/finance/*`: that cabinet section admits
   reference administration (`platform-admin` or `finance-entry`, EARS-330 and
@@ -821,7 +821,7 @@ research answers.
   figure of EARS-340…345 shall be open to every platform member (spec 339
   EARS-530, decision 32).
   _(Amended by spec 746, the owner's go given 2026-12-15 on #746
-  (`docs/specs/746-budget-approval.md`): from the release of the vote no limit is
+  (`docs/specs/746-budget-approval.md`): from the full release of the vote (#775) no limit is
   created, edited or retired directly, the overall one included and whatever the role of
   the session; `finance-approve` may draft a change, and the vote puts it into force
   (EARS-1040, 1054, 1055). The limit in force that day stays, its currency and
@@ -1734,8 +1734,9 @@ never removed (EARS-363).
 _(Amended by spec 746, the owner's go given 2026-12-15 on #746: a voted budget
 has its own create, read, update and close rules («CRUD check» there), and no
 role creates, updates or retires any limit directly, the overall one included
-(EARS-1040, 1055). Until the release of the vote (#747) the paragraph above
-stands as written.)_
+(EARS-1040, 1055). For a voted budget this holds from the opening of the section
+(#801); for the overall limit the paragraph above stands as written until the full
+release of the vote (#775).)_
 
 Deliberately unsupported: creating/editing system accounts (EARS-305); any
 cabinet surface for operations or postings — the fact core is written only by

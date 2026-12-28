@@ -260,18 +260,18 @@ decimal, rounded half away from zero.
   which date.
   _(Amended by spec 746, the owner's go given 2026-12-15 on #746: a limit proposal
   alters neither the name nor `starts_on`, so both stay those of the limit it changes; a
-  first limit set by vote is named «Общий лимит BBM» (EARS-1054). Until the release of
-  the vote (#747) this clause stands as written.)_
+  first limit set by vote is named «Общий лимит BBM» (EARS-1054). Until the full release of
+  the vote (#775) this clause stands as written.)_
 - **EARS-704.** IF no unretired budget exists, THEN the page shall show no
   figure, chart or breakdown — every §D figure is defined against a budget —
   and shall say «Бюджет не задан»; a `finance-approve` session shall get the
   create action of EARS-724 there, and any other session the sentence that the
   limit is set by the `finance-approve` role.
-  _(Amended by spec 746, the owner's go given 2026-12-15 on #746: from the release of
-  the vote «Предложить лимит» takes the place of the create action, for everyone who may
+  _(Amended by spec 746, the owner's go given 2026-12-15 on #746: from the full release of
+  the vote (#775) «Предложить лимит» takes the place of the create action, for everyone who may
   draft a limit, and the sentence says that the limit is set by a vote (EARS-1054,
-  EARS-1055). The rules of approval are shown there too (EARS-1046). Until that release
-  this clause stands as written.)_
+  EARS-1055). Until that release this clause stands as written, except that the rules of
+  approval are shown there too from the opening of the section (#801, EARS-1046).)_
 - **EARS-705.** IF a budget exists and no operation counts in the window, THEN
   every figure shall show zero and the page shall say «С \<starts_on\> операций
   нет» rather than leave a blank that could mean «not loaded» (340-product,
@@ -747,12 +747,13 @@ check.
   be disabled while a write is pending.
 
 _(Amended by spec 746, the owner's go given 2026-12-15 on #746
-(`docs/specs/746-budget-approval.md`): from the release of the vote this form no longer
+(`docs/specs/746-budget-approval.md`): from the full release of the vote (#775) this form no longer
 writes. Its three addresses refuse every session, and its controls give way to
 «Предложить изменение лимита», which opens a draft for the vote (EARS-1054, EARS-1055).
-The limit in force that day stays. The page also carries the rules of approval as a
-block after the methodology block, open by default, with a link in the header
-(EARS-1046). Until that release §H stands as written.)_
+The limit in force that day stays. Until that release §H stands as written. The page
+also carries the rules of approval as a block after the methodology block, open by
+default, with a link in the header, from the opening of the section on (#801,
+EARS-1046).)_
 
 ### I. Project selector, header and attribution (2026-12-09, #701)
 
@@ -928,7 +929,7 @@ none, and closing the root's budget or changing its currency while a node
 budget is in force, naming those nodes.
 _(Amended by spec 746, the owner's go given 2026-12-15 on #746: this form is not offered
 on a node other than the root, whose limit comes only from its voted budgets
-(EARS-1051), and from the release of the vote it is refused on the root too
+(EARS-1051), and from the full release of the vote (#775) it is refused on the root too
 (EARS-1055).)_
 
 **Coexistence with #630.** WHEN #630 changes what «owed to members» is
@@ -1092,7 +1093,7 @@ budget may now be set on any node of the tree, with the same four
 operations on the selected node — spec 338 EARS-351.)_
 _(Amended by spec 746, the owner's go given 2026-12-15 on #746: create and update go
 through an accepted proposal, and the overall limit is no longer retired (EARS-1054,
-EARS-1055). Until the release of the vote (#747) this table stands as written.)_
+EARS-1055). Until the full release of the vote (#775) this table stands as written.)_
 
 **§I — the capitalisation policy (spec 338 EARS-363):**
 
