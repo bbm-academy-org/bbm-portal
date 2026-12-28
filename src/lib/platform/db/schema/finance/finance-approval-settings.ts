@@ -4,7 +4,7 @@
  *
  * The migration writes the row with the defaults, so the first change already
  * shows an old value; `core.audit_event` is the history and no other is kept. A
- * vote never reads this row: opening it copies the four values onto the proposal
+ * vote never reads this row: opening it copies the five values onto the proposal
  * (EARS-1048).
  *
  * The defaults and ranges are named in `src/lib/finance/approval/settings.ts`;
@@ -23,6 +23,7 @@ export const financeApprovalSettings = core.table(
     id: integer('id').primaryKey().default(1),
     votingDays: integer('voting_days').notNull(),
     minVotingDays: integer('min_voting_days').notNull(),
+    maxVotingDays: integer('max_voting_days').notNull(),
     /** Of the earlier rules: neither read nor written (#791). */
     replyDays: integer('reply_days'),
     reactionDays: integer('reaction_days').notNull(),
@@ -31,10 +32,14 @@ export const financeApprovalSettings = core.table(
   },
   (table) => [
     check('finance_approval_settings_single_row', sql`${table.id} = 1`),
-    check('finance_approval_settings_voting_days', sql`${table.votingDays} between 2 and 60`),
+    check('finance_approval_settings_voting_days', sql`${table.votingDays} between 2 and 180`),
     check(
       'finance_approval_settings_min_voting_days',
       sql`${table.minVotingDays} between 2 and 30`,
+    ),
+    check(
+      'finance_approval_settings_max_voting_days',
+      sql`${table.maxVotingDays} between 2 and 180`,
     ),
     check('finance_approval_settings_reply_days', sql`${table.replyDays} between 1 and 30`),
     check('finance_approval_settings_reaction_days', sql`${table.reactionDays} between 1 and 30`),
@@ -42,6 +47,10 @@ export const financeApprovalSettings = core.table(
     check(
       'finance_approval_settings_terms_ordered',
       sql`${table.votingDays} >= ${table.minVotingDays}`,
+    ),
+    check(
+      'finance_approval_settings_longest_term_ordered',
+      sql`${table.maxVotingDays} >= ${table.votingDays}`,
     ),
   ],
 )

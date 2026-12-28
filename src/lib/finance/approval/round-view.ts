@@ -570,14 +570,15 @@ async function cancelledBy(tx: PlatformTx, round: FinanceBudgetRoundRow): Promis
 
 /** The settings the proposal took when its vote opened (EARS-1048). */
 export function keptSettings(proposal: FinanceBudgetProposalRow): ApprovalSettings {
-  const { votingDays, minVotingDays, reactionDays, minVoters } = proposal
+  const { votingDays, minVotingDays, maxVotingDays, reactionDays, minVoters } = proposal
   if (
     votingDays === null ||
     minVotingDays === null ||
+    maxVotingDays === null ||
     reactionDays === null ||
     minVoters === null
   ) {
     throw new Error(`Proposal #${proposal.id} was opened without its settings.`)
   }
-  return { votingDays, minVotingDays, reactionDays, minVoters }
+  return { votingDays, minVotingDays, maxVotingDays, reactionDays, minVoters }
 }

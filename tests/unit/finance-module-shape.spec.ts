@@ -161,6 +161,8 @@ describe('the finance module lives inside its boundary (EARS-323)', () => {
       '0024_finance_budget_approval.sql',
       // One open vote instead of rounds (spec 746, #788): lines as versions with their own terms.
       '0025_finance_budget_open_vote.sql',
+      // The longest term of a vote as the fifth setting (spec 746 EARS-1047, #771).
+      '0026_finance_approval_longest_term.sql',
     ])
 
     for (const file of walk(join(REPO_ROOT, 'src/lib/finance'))) {

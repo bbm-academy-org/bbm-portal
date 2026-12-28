@@ -94,9 +94,10 @@ export const financeBudgetProposal = core.table(
     /** Limit, only where none is in force: the currency and the first day (EARS-1054). */
     currency: text('currency').references(() => financeCurrency.code),
     startsOn: date('starts_on', { mode: 'string' }),
-    /** The four settings, copied when the vote opens (EARS-1048). */
+    /** The five settings, copied when the vote opens (EARS-1048). */
     votingDays: integer('voting_days'),
     minVotingDays: integer('min_voting_days'),
+    maxVotingDays: integer('max_voting_days'),
     /** Of the earlier rules: neither read nor written (#791). */
     replyDays: integer('reply_days'),
     reactionDays: integer('reaction_days'),
@@ -130,7 +131,7 @@ export const financeBudgetProposal = core.table(
     ),
     check(
       'finance_budget_proposal_settings_whole',
-      sql`num_nonnulls(${table.votingDays}, ${table.minVotingDays}, ${table.reactionDays}, ${table.minVoters}) in (0, 4)`,
+      sql`num_nonnulls(${table.votingDays}, ${table.minVotingDays}, ${table.maxVotingDays}, ${table.reactionDays}, ${table.minVoters}) in (0, 5)`,
     ),
   ],
 )

@@ -115,6 +115,7 @@ async function acceptWhole(budgetId: number, categoryId: number, amount: bigint)
         totalAmount: amount,
         votingDays: 7,
         minVotingDays: 2,
+        maxVotingDays: 60,
         reactionDays: 2,
         minVoters: 2,
       })

@@ -893,6 +893,7 @@ describe('the settings a proposal keeps (spec 746 §E)', () => {
   const OTHER: ApprovalSettings = {
     votingDays: 5,
     minVotingDays: 2,
+    maxVotingDays: 21,
     reactionDays: 1,
     minVoters: 3,
   }
@@ -920,6 +921,25 @@ describe('the settings a proposal keeps (spec 746 §E)', () => {
     })
     // It is 14 March in Moscow.
     expect(await open(next)).toMatchObject({ settings: OTHER, deadlineOn: '2027-03-19' })
+  })
+
+  it('EARS-1017/1048: a term above the longest one is refused by its name, and an open proposal keeps its own', async () => {
+    const first = await openedOne()
+    await saveSettings({ maxVotingDays: 21 })
+    expect((await getBudgetRound(ANNA, first.budgetId))?.settings.maxVotingDays).toBe(60)
+
+    const next = await drafted([{ categoryId: servers, amount: 1n }], {
+      startsOn: '2028-01-01',
+      endsOn: '2028-12-31',
+    })
+    // Opened on 1 March: the 22nd is 21 days ahead.
+    await expect(open(next, '2027-03-23')).rejects.toThrow(
+      /Самый длинный срок голосования, дней: 21/,
+    )
+    expect(await open(next, '2027-03-22')).toMatchObject({
+      deadlineOn: '2027-03-22',
+      settings: { maxVotingDays: 21 },
+    })
   })
 
   it('EARS-1048: an opening waits for a save of the settings under way, and then takes them and the moment', async () => {

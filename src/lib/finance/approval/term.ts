@@ -3,7 +3,7 @@
  * #770). Pure, and the same for every kind of proposal: a limit proposal has no last day.
  */
 import { daysAfter, daysBetween, moscowDayOf } from './result'
-import { LONGEST_TERM_DAYS, type ApprovalSettings } from './settings'
+import type { ApprovalSettings } from './settings'
 
 /** The first and the last day a term may be set to, and the one offered. */
 export type TermBounds = { earliest: string; offered: string; latest: string }
@@ -15,7 +15,11 @@ export type LateTermWarning = { after: string; text: string }
 export function termBounds(
   today: string,
   lastDay: string | null,
-  { votingDays, minVotingDays }: Pick<ApprovalSettings, 'votingDays' | 'minVotingDays'>,
+  {
+    votingDays,
+    minVotingDays,
+    maxVotingDays,
+  }: Pick<ApprovalSettings, 'votingDays' | 'minVotingDays' | 'maxVotingDays'>,
 ): TermBounds | null {
   const inPeriod = (day: string) => (lastDay !== null && lastDay < day ? lastDay : day)
   const earliest = daysAfter(today, minVotingDays)
@@ -23,7 +27,7 @@ export function termBounds(
   return {
     earliest,
     offered: inPeriod(daysAfter(today, votingDays)),
-    latest: inPeriod(daysAfter(today, LONGEST_TERM_DAYS)),
+    latest: inPeriod(daysAfter(today, maxVotingDays)),
   }
 }
 

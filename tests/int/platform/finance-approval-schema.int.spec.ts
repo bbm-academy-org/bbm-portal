@@ -24,7 +24,6 @@ import { evaluateBudget, evaluateProposal, RESERVE_LINE } from '@/lib/finance/ap
 import {
   APPROVAL_SETTINGS,
   DEFAULT_APPROVAL_SETTINGS,
-  LONGEST_TERM_DAYS,
   type ApprovalSettingName,
 } from '@/lib/finance/approval/settings'
 import { closePlatformDb, getPlatformDb, type PlatformDb } from '@/lib/platform/db/client'
@@ -130,12 +129,7 @@ describe('the settings row of the vote (spec 746 «Data model»)', () => {
   const save = (values: Partial<Record<ApprovalSettingName, number>>) =>
     fixtureWrite((tx) => tx.update(financeApprovalSettings).set(values))
 
-  it('EARS-1017: the longest term is the top of the range of the default term', () => {
-    expect(LONGEST_TERM_DAYS).toBe(60)
-    expect(APPROVAL_SETTINGS.votingDays.max).toBe(LONGEST_TERM_DAYS)
-  })
-
-  it('neither term may be below two days', async () => {
+  it('EARS-1047: neither term may be below two days', async () => {
     expect(await constraintOf(save({ minVotingDays: 1 }))).toBe(
       'finance_approval_settings_min_voting_days',
     )
@@ -145,30 +139,47 @@ describe('the settings row of the vote (spec 746 «Data model»)', () => {
   })
 
   it.each(Object.keys(APPROVAL_SETTINGS) as ApprovalSettingName[])(
-    'the CHECK of %s holds exactly the range the module names',
+    'EARS-1047: the CHECK of %s holds exactly the range the module names',
     async (name) => {
       const { min, max } = APPROVAL_SETTINGS[name]
-      // The voting term may not be below the shortest one, so the other gives way.
-      const other = {
-        ...(name === 'minVotingDays' ? { votingDays: APPROVAL_SETTINGS.votingDays.max } : {}),
-        ...(name === 'votingDays' ? { minVotingDays: APPROVAL_SETTINGS.minVotingDays.min } : {}),
-      }
+      // The three terms keep their order, so the others give way at each end.
+      const terms = ['minVotingDays', 'votingDays', 'maxVotingDays'] as const
+      const place = terms.findIndex((term) => term === name)
+      const other = Object.fromEntries(
+        place === -1
+          ? []
+          : terms.map((term, at) => [term, APPROVAL_SETTINGS[term][at < place ? 'min' : 'max']]),
+      )
+      const lowest = place === -1 ? {} : { minVotingDays: 2, votingDays: 2 }
       const column = name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`)
-      await save({ ...other, [name]: min })
+      await save({ ...other, ...lowest, [name]: min })
       await save({ ...other, [name]: max })
-      expect(await constraintOf(save({ ...other, [name]: max + 1 }))).toBe(
-        `finance_approval_settings_${column}`,
+      // Beyond an end of the usual term the order of the terms is broken too.
+      for (const beyond of [min - 1, max + 1]) {
+        expect(await constraintOf(save({ ...other, [name]: beyond }))).toMatch(
+          /^finance_approval_settings_/,
+        )
+      }
+      // So the CHECK of the range is also read by itself.
+      const { rows } = await db.execute<{ definition: string }>(
+        sql`select pg_get_constraintdef(oid) as definition from pg_constraint
+            where conname = ${`finance_approval_settings_${column}`}`,
       )
-      // One below a minimum of the voting term also breaks the order of the terms.
-      expect(await constraintOf(save({ ...other, [name]: min - 1 }))).toMatch(
-        /^finance_approval_settings_/,
-      )
+      expect(rows.map(({ definition }) => definition)).toEqual([
+        `CHECK (((${column} >= ${min}) AND (${column} <= ${max})))`,
+      ])
       const [row] = await db.select().from(financeApprovalSettings)
       expect(row[name]).toBe(max)
     },
   )
 
-  it('refuses a voting term below the shortest one, and a second row', async () => {
+  it('EARS-1047: refuses a voting term above the longest one', async () => {
+    expect(await constraintOf(save({ votingDays: 61 }))).toBe(
+      'finance_approval_settings_longest_term_ordered',
+    )
+  })
+
+  it('EARS-1047: refuses a voting term below the shortest one, and a second row', async () => {
     expect(await constraintOf(save({ votingDays: 4, minVotingDays: 5 }))).toBe(
       'finance_approval_settings_terms_ordered',
     )
@@ -183,9 +194,12 @@ describe('the settings row of the vote (spec 746 «Data model»)', () => {
 
   it('a change is in the edit audit with the old and the new value', async () => {
     const mark = await auditWatermark(db)
-    await save({ votingDays: 5 })
+    await save({ votingDays: 5, maxVotingDays: 21 })
     const [event] = await auditEventsFor(db, mark, 'finance_approval_settings')
-    expect(event.diff).toEqual({ voting_days: { old: 7, new: 5 } })
+    expect(event.diff).toEqual({
+      voting_days: { old: 7, new: 5 },
+      max_voting_days: { old: 60, new: 21 },
+    })
   })
 })
 
@@ -290,6 +304,7 @@ const migration = (name: string) =>
   readFileSync(`src/lib/platform/db/migrations/${name}.sql`, 'utf8')
 const FIRST_RULES = migration('0024_finance_budget_approval')
 const OPEN_VOTE = migration('0025_finance_budget_open_vote')
+const LONGEST_TERM = migration('0026_finance_approval_longest_term')
 
 /** The tables of `0024`, children first. */
 const NEW_TABLES = [
@@ -369,6 +384,7 @@ describe('migration 0024 on a database that holds a limit', () => {
         // The files as they ship; their breakpoints are comments to Postgres.
         await client.query(FIRST_RULES)
         await client.query(OPEN_VOTE)
+        await client.query(LONGEST_TERM)
         const after = await client.query(shipped)
         expect(after.rows).toEqual(before)
         expect(after.rows).toHaveLength(2)
@@ -525,6 +541,58 @@ describe('migration 0025 on a database filled under 0024', () => {
       })
     },
   )
+})
+
+describe('migration 0026 on a database filled under 0025', () => {
+  it('EARS-1048: writes 60 where settings are held, and nowhere else', async () => {
+    const project = (await createProject(ADMIN, { name: 'Курс' })).id
+    await asMigrator(async (client) => {
+      await client.query('begin')
+      try {
+        await undoMigrations(client)
+        await client.query(FIRST_RULES)
+        await client.query(OPEN_VOTE)
+        const {
+          rows: [{ id: budget }],
+        } = await client.query(
+          `insert into core.finance_budget
+             (project_id, name, mode, currency, starts_on, ends_on, author_member_id)
+           values ($1, 'Бюджет', 'voted', 'RUB', '2027-01-01', '2027-12-31', $2) returning id`,
+          [project, author],
+        )
+        // Proposal 1 keeps the settings of its vote, 2 is a draft.
+        await client.query(
+          `insert into core.finance_budget_proposal
+             (id, kind, budget_id, author_member_id, total_amount,
+              voting_days, min_voting_days, reaction_days, min_voters)
+           values (1, 'initial', $1, $2, 1000, 50, 2, 2, 2),
+                  (2, 'initial', $1, $2, 1000, null, null, null, null)`,
+          [budget, author],
+        )
+        const read = async (table: string) =>
+          (
+            await client.query(
+              `select to_jsonb(t) - array['updated_at', 'updated_by'] as row
+                 from core.${table} t order by id`,
+            )
+          ).rows.map(({ row }) => row)
+        const settings = await read('finance_approval_settings')
+        const proposals = await read('finance_budget_proposal')
+
+        await client.query(LONGEST_TERM)
+
+        expect(await read('finance_approval_settings')).toEqual([
+          { ...settings[0], max_voting_days: 60 },
+        ])
+        expect(await read('finance_budget_proposal')).toEqual([
+          { ...proposals[0], max_voting_days: 60 },
+          { ...proposals[1], max_voting_days: null },
+        ])
+      } finally {
+        await client.query('rollback')
+      }
+    })
+  })
 })
 
 describe('an amount changed inside the vote (spec 746 «Data model»)', () => {
@@ -875,7 +943,12 @@ describe('the stored facts give the result (spec 746 EARS-1031)', () => {
     expect(await loadBudgetFacts(999_999)).toBeNull()
 
     const proposalId = await fixtureWrite(async (tx) => {
-      const none = { votingDays: null, minVotingDays: null, reactionDays: null }
+      const none = {
+        votingDays: null,
+        minVotingDays: null,
+        maxVotingDays: null,
+        reactionDays: null,
+      }
       const proposal = await openedProposal(tx, budget, { ...none, minVoters: null })
       await addLines(tx, proposal.id, null, [[null, 1000n]])
       return proposal.id

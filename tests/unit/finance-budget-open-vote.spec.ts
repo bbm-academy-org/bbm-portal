@@ -172,6 +172,15 @@ describe('opening the vote', () => {
     expect(sent).toHaveLength(1)
   })
 
+  it.each([
+    [60, 'дольше 60 дней'],
+    [21, 'дольше 21 дня'],
+  ])('EARS-1017: the longest term is told as the setting has it: %i', async (longest, words) => {
+    show(DRAFT('0', { settings: { ...SETTINGS, maxVotingDays: longest } }))
+    const { sheet } = await open()
+    expect(plain(sheet.textContent)).toContain(words)
+  })
+
   it('EARS-1017: a day outside the bounds is not sent', async () => {
     const sent = serve(VOTING)
     show(DRAFT())

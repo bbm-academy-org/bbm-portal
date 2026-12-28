@@ -411,11 +411,16 @@ export type {
   ProposalResult,
   StandingObjection,
 } from './approval/result'
+// The form imports `@/lib/finance/approval/settings` and `…/settings-contract`: they are pure.
+export { APPROVAL_SETTINGS, DEFAULT_APPROVAL_SETTINGS } from './approval/settings'
 export {
-  APPROVAL_SETTINGS,
-  DEFAULT_APPROVAL_SETTINGS,
-  LONGEST_TERM_DAYS,
-} from './approval/settings'
+  FinanceStaleSettingsRefusal,
+  getApprovalSettings,
+  saveApprovalSettings,
+} from './approval/settings-admin'
+export type { SaveApprovalSettingsInput } from './approval/settings-admin'
+export { approvalSettingsRecordSchema } from './approval/settings-contract'
+export type { ApprovalSettingsRecord } from './approval/settings-contract'
 export type { ApprovalSettingName, ApprovalSettings } from './approval/settings'
 export {
   appointBudgetAuthor,

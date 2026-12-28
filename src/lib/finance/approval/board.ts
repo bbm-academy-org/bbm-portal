@@ -22,7 +22,7 @@ import { formatMinorUnits } from '../intake/account-placement'
 import type { BudgetMoney } from './result'
 import { previewOf, readSettings, type RoundPreview } from './rounds'
 import { viewOfRound, type BudgetRoundItem, type BudgetRoundView } from './round-view'
-import { APPROVAL_SETTINGS, type ApprovalSettingName, type ApprovalSettings } from './settings'
+import { APPROVAL_SETTING_NAMES, type ApprovalSettingName, type ApprovalSettings } from './settings'
 import { spendingOf, type BudgetSpending } from './spending'
 import { newAmountTermAt } from './term'
 import { evaluateStored, readVotedBudget, type VotedBudgetView } from './views'
@@ -154,9 +154,7 @@ export const readerOf = (actor: FinanceActor, member: { id: number } | null): Re
 })
 
 const differing = (today: ApprovalSettings, kept: ApprovalSettings) =>
-  (Object.keys(APPROVAL_SETTINGS) as ApprovalSettingName[]).filter(
-    (name) => today[name] !== kept[name],
-  )
+  APPROVAL_SETTING_NAMES.filter((name) => today[name] !== kept[name])
 
 // ── what this reader may do ──────────────────────────────────────────────────
 

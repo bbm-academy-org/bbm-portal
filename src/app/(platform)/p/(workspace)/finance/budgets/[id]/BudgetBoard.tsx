@@ -494,6 +494,7 @@ function DraftBoardScreen({
             submit="Открыть голосование"
             busyText="Открываем…"
             bounds={preview.deadline}
+            longest={preview.settings.maxVotingDays}
             first={preview.deadline.offered}
             late={preview.lateTerm}
             onSubmit={openVote}

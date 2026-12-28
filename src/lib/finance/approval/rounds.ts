@@ -38,7 +38,7 @@ import { eligibleVoters, type EligibleVoter } from '../participation/voters'
 import { FinanceStaleDraftRefusal } from './drafts'
 import { day, draftVersion, parseOrRefuse } from './input'
 import { lockArticles, lockBudget, momentOf, requireBudgetAuthor, requireMember } from './locks'
-import { moscowDayOf, votesNeeded } from './result'
+import { daysAfter, moscowDayOf, votesNeeded } from './result'
 import {
   assertOpen,
   lockRound,
@@ -148,9 +148,13 @@ export async function openBudgetRound(
       deadlineOn !== undefined &&
       (deadlineOn < deadline.earliest || deadlineOn > deadline.latest)
     ) {
+      const tooLong =
+        deadlineOn > daysAfter(moscowDayOf(now), settings.maxVotingDays)
+          ? `. Самый длинный срок голосования, дней: ${settings.maxVotingDays}`
+          : ''
       obstacles.push(
         `Срок голосования — с ${deadline.earliest} по ${deadline.latest}, а выбрано ` +
-          `${deadlineOn} (EARS-1017).`,
+          `${deadlineOn}${tooLong} (EARS-1017).`,
       )
     }
     if (obstacles.length > 0 || deadlineOn === undefined) {
@@ -300,11 +304,11 @@ async function readOpening(
   return { opening: { voters, needed, settings, deadline, lateTerm, obstacles }, lines }
 }
 
-/** The four values and nothing else of the row. */
-function settingsOf(row: ApprovalSettings | undefined): ApprovalSettings {
+/** The five values and nothing else of the row. */
+export function settingsOf(row: ApprovalSettings | undefined): ApprovalSettings {
   if (row === undefined) throw new Error('core.finance_approval_settings has lost its row.')
-  const { votingDays, minVotingDays, reactionDays, minVoters } = row
-  return { votingDays, minVotingDays, reactionDays, minVoters }
+  const { votingDays, minVotingDays, maxVotingDays, reactionDays, minVoters } = row
+  return { votingDays, minVotingDays, maxVotingDays, reactionDays, minVoters }
 }
 
 // ── what it writes ───────────────────────────────────────────────────────────

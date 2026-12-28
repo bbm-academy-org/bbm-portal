@@ -504,6 +504,7 @@ export function rolesText(roles: VoterWire['roles'], ofOneProject: boolean): str
 const SETTINGS: Record<SettingName, { label: string; text: (value: number) => string }> = {
   votingDays: { label: 'Срок, который предлагается при открытии', text: daysText },
   minVotingDays: { label: 'Самый короткий срок голосования', text: daysText },
+  maxVotingDays: { label: 'Самый длинный срок голосования', text: daysText },
   reactionDays: { label: 'Время подумать над ответом', text: daysText },
   minVoters: {
     label: 'Голосующих не меньше',
