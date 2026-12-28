@@ -33,7 +33,7 @@ describe('the term of a vote (spec 746 §B)', () => {
     expect(bounds('2027-03-02')).toBeNull()
   })
 
-  it('a term that leaves less than the time to reconsider is warned about', () => {
+  it('EARS-1023: a term that leaves less than the time to reconsider is warned about', () => {
     const late = (lastDay: string | null, reactionDays = 2) => {
       const days = bounds(lastDay, { reactionDays })
       return lateTermWarning(days!, lastDay, reactionDays)
@@ -81,7 +81,7 @@ describe('the term of a changed amount (spec 746 §B)', () => {
     expect(term('2027-03-08', '2027-03-13', { minVotingDays: 4 })).toBeNull()
   })
 
-  it('EARS-1022: a term that leaves less than the time to reconsider is warned about', () => {
+  it('EARS-1022/1023: the term of a new amount that leaves less than the time to reconsider is warned about', () => {
     expect(lateTermText('2027-03-18', '2027-03-20', 2)).toBeNull()
     expect(lateTermText('2027-03-19', '2027-03-20', 2)).toMatch(/2027-03-20.*EARS-1023/)
   })

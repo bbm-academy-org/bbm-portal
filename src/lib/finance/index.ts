@@ -437,7 +437,10 @@ export type {
   CheckOpenAmountInput,
   OpenAmountCheck,
 } from './approval/amounts'
-export { getVotedBudget, listVotedBudgets } from './approval/views'
+export { getVotedBudget } from './approval/views'
+export { listVotedBudgets } from './approval/list'
+export type { OpenVoteSummary, VotedBudgetSummary } from './approval/list'
+export type { ItemWait, Turn, TurnKind, Waiter } from './approval/waiting'
 export { getBudgetBoard } from './approval/board'
 export type { BudgetBoard, BudgetHistoryEntry, BudgetRights } from './approval/board'
 export { getRoundPreview, openBudgetRound, withdrawBudgetRound } from './approval/rounds'
@@ -471,12 +474,7 @@ export type {
 // `@/lib/finance/approval/moves` and `@/lib/finance/approval/warnings`.
 export { getBudgetSpending } from './approval/spending'
 export type { BudgetSpending } from './approval/spending'
-export type {
-  BudgetDraftLine,
-  BudgetDraftView,
-  VotedBudgetSummary,
-  VotedBudgetView,
-} from './approval/views'
+export type { BudgetDraftLine, BudgetDraftView, VotedBudgetView } from './approval/views'
 
 // ── participation roles and who may vote (spec 748) ──────────────────────────
 export {

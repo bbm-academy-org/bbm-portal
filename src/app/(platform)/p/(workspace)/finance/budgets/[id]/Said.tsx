@@ -3,6 +3,7 @@
 import { ChevronDownIcon } from 'lucide-react'
 import React from 'react'
 
+import { markedName } from '@/lib/finance/approval/words'
 import { Button } from '@/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/ui/collapsible'
 
@@ -41,7 +42,7 @@ export function Words({
         <li key={vote.id}>
           <p className="flex flex-wrap justify-between gap-x-3 text-12 text-ink-3">
             <span>
-              {vote.name}
+              {markedName(vote)}
               {answered && `, ${ANSWER_WORDS[vote.answer].toLowerCase()}`}
               {amount !== null && `, прежняя сумма ${money.text(BigInt(amount))}`}
             </span>
@@ -101,7 +102,7 @@ export function Former({
             <p className="text-12 text-ink-2">
               {item.articleName}, прежняя сумма {money.text(BigInt(objection.amount))}
             </p>
-            <Who name={objection.name} at={objection.votedAt} />
+            <Who name={markedName(objection)} at={objection.votedAt} />
             <p className="text-13 break-words whitespace-pre-line text-ink-2">
               {objection.comment}
             </p>

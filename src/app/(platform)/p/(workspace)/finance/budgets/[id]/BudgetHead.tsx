@@ -1,5 +1,6 @@
 import type React from 'react'
 
+import { markedName } from '@/lib/finance/approval/words'
 import { KpiChip } from '@/ui/kpi-tile'
 
 import { PageHead } from '../../PageHead'
@@ -38,7 +39,7 @@ export function BudgetHead({
           {vote !== undefined && <KpiChip tone="neutral">{vote}</KpiChip>}
           <span>
             {budget.project.isFund ? 'BBM в целом' : budget.project.name},{' '}
-            {periodText(budget.startsOn, budget.endsOn)}, автор бюджета {budget.author.name}
+            {periodText(budget.startsOn, budget.endsOn)}, автор бюджета {markedName(budget.author)}
             {version !== undefined && `, версия ${version}`}
           </span>
         </span>

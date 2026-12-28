@@ -30,6 +30,7 @@ const item = (more: Partial<Item> = {}): Item => ({
   standing: [],
   authorReads: false,
   withdrawn: false,
+  termRuns: false,
   ...more,
 })
 const standing = (more: Partial<Item['standing'][number]> = {}): Item['standing'][number] => ({
@@ -83,7 +84,7 @@ describe('what an open article waits for (spec 746 §C, «States»)', () => {
       byReader: true,
     })
     expect(itemReason({ ...waits, standing: [replied, later] })).toBe(
-      'Время подумать над ответом — до 12:00 11 марта: Дина, вы.',
+      'Время подумать над ответом: Дина до 15:40 10 марта, вы до 12:00 11 марта.',
     )
   })
 
@@ -102,6 +103,15 @@ describe('what an open article waits for (spec 746 §C, «States»)', () => {
   it('EARS-1031: a missing reply and missing votes are both named', () => {
     const both = item({ state: 'objection', yes: 2, standing: [standing(), replied] })
     expect(itemReason(both)).toBe('Ждёт ответа автора на возражение: Дина. Не хватает голосов: 2.')
+  })
+
+  it('EARS-1045: a term that still runs is named too', () => {
+    const waits = item({ state: 'no_majority', yes: 2, termRuns: true })
+    expect(itemReason(waits)).toBe('Не хватает голосов: 2. Срок — до конца 8 марта.')
+    const objected = item({ state: 'objection', standing: [standing()], termRuns: true })
+    expect(itemReason(objected)).toBe(
+      'Ждёт ответа автора на возражение: Дина. Срок — до конца 8 марта.',
+    )
   })
 })
 
@@ -238,7 +248,7 @@ describe('the history (spec 746 §C)', () => {
       )
     expect(by('vote')).toEqual({
       title: 'Принято досрочно: ответили все',
-      detail: '«Серверы». Ответ: Борис.',
+      detail: '«Серверы». Последний ответ: Борис.',
     })
     expect(by('reply').detail).toBe('«Серверы». Ответ на возражение: Борис.')
     expect(by('lifting').detail).toBe('«Серверы». Возражение снято: Борис.')

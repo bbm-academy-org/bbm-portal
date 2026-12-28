@@ -68,16 +68,20 @@ type AppointAuthorProps = {
   members: { id: number; name: string }[]
   /** The administrator is the author too and has typed something not yet saved. */
   unsaved?: boolean
+  /** What opens the form instead of the button «Сменить автора». */
+  trigger?: (open: () => void) => React.ReactNode
 }
 
 /** «Сменить автора»: `platform-admin` only (EARS-1042). */
-export function AppointAuthor(props: AppointAuthorProps) {
+export function AppointAuthor({ trigger, ...props }: AppointAuthorProps) {
   const [open, setOpen] = React.useState(false)
   return (
     <>
-      <Button variant="ghost" size="sm" className="text-ink-2" onClick={() => setOpen(true)}>
-        Сменить автора
-      </Button>
+      {trigger?.(() => setOpen(true)) ?? (
+        <Button variant="ghost" size="sm" className="text-ink-2" onClick={() => setOpen(true)}>
+          Сменить автора
+        </Button>
+      )}
       <FinanceSheet open={open} onOpenChange={setOpen} width="form">
         {open && <AppointForm {...props} onDone={() => setOpen(false)} />}
       </FinanceSheet>
@@ -90,7 +94,7 @@ function AppointForm({
   members,
   unsaved = false,
   onDone,
-}: AppointAuthorProps & { onDone: () => void }) {
+}: Omit<AppointAuthorProps, 'trigger'> & { onDone: () => void }) {
   const router = useRouter()
   const [refusal, setRefusal] = React.useState<string | null>(null)
   const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { memberId: '' } })
@@ -146,7 +150,7 @@ function AppointForm({
           />
           <p className="text-13 text-ink-2">
             {budget.draft === null
-              ? 'Новый автор будет отвечать на возражения и сможет отменить голосование. Ответы и суммы останутся как есть.'
+              ? 'Новый автор будет отвечать на возражения, сможет изменить суммы и отменить голосование. Ответы и суммы останутся как есть.'
               : 'Черновик перейдёт к новому автору, и менять его сможет только он. Суммы останутся как есть.'}
           </p>
           {unsaved && (

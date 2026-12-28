@@ -2,7 +2,7 @@
  * The days the term of a vote may end on — spec 746 EARS-1017, 1022, 1023 (issues #788 and
  * #770). Pure, and the same for every kind of proposal: a limit proposal has no last day.
  */
-import { daysAfter, daysBetween } from './result'
+import { daysAfter, daysBetween, moscowDayOf } from './result'
 import { LONGEST_TERM_DAYS, type ApprovalSettings } from './settings'
 
 /** The first and the last day a term may be set to, and the one offered. */
@@ -82,3 +82,18 @@ export function newAmountTerm(
   const endsOn = full > lastDay ? lastDay : full
   return { endsOn, days: daysBetween(today, endsOn) }
 }
+
+/** The same at a moment, for a vote as it is read: what an act takes and what the screen offers. */
+export const newAmountTermAt = (
+  now: Date,
+  vote: { openedAt: Date; deadlineOn: string; endsOn: string } & Pick<
+    Parameters<typeof newAmountTerm>[1],
+    'settings'
+  >,
+): NewAmountTerm | null =>
+  newAmountTerm(moscowDayOf(now), {
+    openedOn: moscowDayOf(vote.openedAt),
+    deadlineOn: vote.deadlineOn,
+    lastDay: vote.endsOn,
+    settings: vote.settings,
+  })

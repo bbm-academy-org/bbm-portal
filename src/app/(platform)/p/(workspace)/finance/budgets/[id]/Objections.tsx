@@ -2,6 +2,7 @@
 
 import React from 'react'
 
+import { markedName } from '@/lib/finance/approval/words'
 import { Alert, AlertDescription } from '@/ui/alert'
 import { Button } from '@/ui/button'
 import { KpiChip } from '@/ui/kpi-tile'
@@ -160,7 +161,7 @@ function ObjectionThread(thread: Thread) {
       </div>
       <div>
         <Who
-          name={vote.memberId === memberId ? 'Вы возражаете' : `${vote.name} возражает`}
+          name={vote.memberId === memberId ? 'Вы возражаете' : `${markedName(vote)} возражает`}
           at={vote.votedAt}
         />
         <p className={TEXT}>{vote.comment}</p>

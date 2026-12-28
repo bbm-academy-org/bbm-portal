@@ -264,6 +264,34 @@ describe('the new term (spec 746 §B)', () => {
     await expectRefusal(change(round, 90n), /дней: 4/, /EARS-1022/)
   })
 
+  it('EARS-1022/1045: the author is told a new amount is possible for as long as it is taken', async () => {
+    const two = [
+      { categoryId: servers, amount: 600n },
+      { categoryId: design, amount: 400n },
+    ]
+    // The term ends with 8 March, and a new amount needs two days.
+    const round = await open(await drafted(two, { endsOn: '2027-03-10' }))
+    const own = round.items.map(({ lineId }) => lineId)
+    const refusals = async () => (await check(round, 590n)).obstacles.length
+    const rightsOf = async (actor = AUTHOR) => (await boardOf(round, actor)).rights
+    clockAt(new Date('2027-03-08T20:59:59Z'))
+    expect(await refusals()).toBe(0)
+    expect(await rightsOf()).toMatchObject({ newAmount: true, changeAmount: own, takeOut: own })
+    expect(await rightsOf(ANNA)).toMatchObject({ newAmount: false })
+    // The Moscow day changes: the term is over, and only zero is taken.
+    clockAt(DEADLINE)
+    expect(await refusals()).toBe(1)
+    expect(await rightsOf()).toMatchObject({ newAmount: false, changeAmount: own, takeOut: own })
+    await expectRefusal(change(round, 590n), /мало времени/, /EARS-1022/)
+    expect((await change(round, 0n)).items[0]).toMatchObject({ status: 'removed' })
+    // The last article while nothing is in force: neither is taken now.
+    expect(await rightsOf()).toMatchObject({
+      newAmount: false,
+      changeAmount: [own[1]],
+      takeOut: [],
+    })
+  })
+
   it('EARS-1022: a term too near the end of the period is warned about and not refused', async () => {
     const budget = await drafted([{ categoryId: servers, amount: 100n }], { endsOn: '2027-03-18' })
     const round = await open(budget)

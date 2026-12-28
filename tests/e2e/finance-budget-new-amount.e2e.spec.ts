@@ -157,10 +157,10 @@ test.describe('a new amount inside the vote, and a cancelled one (spec 746, #770
     await expectSays(platform, 'Причина: Нашли хостинг дешевле')
     await expectSays(platform, `Против прежней суммы 200 000 ₽: ${PEOPLE.gleb}`)
     await expectSays(platform, '0 из 7 за')
-    await expectSays(platform, `Срок этой статьи — ${dayWords(dayAt(7))}.`)
+    await expectSays(platform, `Срок — до конца ${dayWords(dayAt(7))}.`)
     // the other articles keep their answers and their term
     await expectSays(row(page, 'content'), '2 из 7 за')
-    await expect(row(page, 'content')).not.toContainText('Срок этой статьи')
+    await expectSays(row(page, 'content'), `Срок — до конца ${dayWords(dayAt(4))}.`)
     const threads = region(page, /^Возражения и ответы/)
     await expectSays(threads, 'Возражения против прежних сумм')
     await expectSays(threads, 'Хостинг уже оплачен')

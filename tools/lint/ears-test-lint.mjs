@@ -210,9 +210,9 @@ const DEFERRALS_BY_ISSUE = {
       'spec 746 — a new amount inside the open vote and starting over after a cancelled one. The list is EMPTY because #770 landed: EARS-1022 is asserted in tests/int/platform/finance-budget-amount.int.spec.ts and EARS-1004 in tests/int/platform/finance-budget-start-over.int.spec.ts.',
   },
   790: {
-    ids: ['EARS-1023', 'EARS-1045'],
+    ids: [],
     reason:
-      'spec 746 — the ways out of an open vote when voters or its author leave, and what waits for each member; written before any code. #790, a slice of #747, builds these clauses with tests named after these ids and drops them from this list. The end of the period (EARS-1023) is computed by #788.',
+      'spec 746 — the ways out of an open vote when voters or its author leave, and what waits for each member. The list is EMPTY because #790 landed: EARS-1023 and EARS-1045 are asserted in tests/int/platform/finance-budget-waiting.int.spec.ts and tests/unit/finance-approval-waiting.spec.ts, and the warning of EARS-1023 item 3 in tests/unit/finance-approval-term.spec.ts.',
   },
   771: {
     ids: ['EARS-1047'],

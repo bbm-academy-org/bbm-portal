@@ -12,6 +12,7 @@ import {
   deleteReferenceRow,
   getBudgetBoard,
   getLiveBudget,
+  listParticipations,
   listProjects,
   openBudgetRound,
   replyToObjection,
@@ -188,6 +189,38 @@ export async function seedAll(): Promise<void> {
       from: dayAt(-60),
       basis: BASIS,
     })),
+    { source: CONTEXT.source, apply: true },
+  )
+}
+
+/** They stop being members of BBM, as the registry keeps it (EARS-1023). */
+export async function leave(...whos: Who[]): Promise<void> {
+  await platformTransaction(CONTEXT, async (tx) => {
+    for (const who of whos) {
+      const { email, name } = signedIn(who)
+      await upsertMemberWithAliases({ email, name, status: 'inactive' }, { db: tx })
+    }
+  })
+}
+
+/** One person's role in a project ended yesterday, and another has the same one from today. */
+export async function handOverRole(project: OwnProject, from: Who, to: Who): Promise<void> {
+  const held = (await listParticipations({ projectId: projectIds.get(project)! })).find(
+    ({ member }) => member.id === memberIds.get(from),
+  )!
+  await changeParticipations(
+    OFFICE,
+    [
+      { act: 'end', number: held.id, lastDay: dayAt(-1) },
+      {
+        act: 'add',
+        member: signedIn(to).email,
+        project: PROJECTS[project],
+        role: held.kind,
+        from: dayAt(0),
+        basis: BASIS,
+      },
+    ],
     { source: CONTEXT.source, apply: true },
   )
 }

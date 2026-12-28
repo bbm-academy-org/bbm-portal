@@ -30,7 +30,7 @@ import { formatMinorUnits } from '../intake/account-placement'
 import { amount, id, parseOrRefuse } from './input'
 import { requireBudgetAuthor } from './locks'
 import { linesOf, requireOpenLine } from './open-lines'
-import { moscowDayOf, type ProposalResult } from './result'
+import type { ProposalResult } from './result'
 import { nextVersion, type RoundObstacle } from './rounds'
 import {
   assertOpen,
@@ -41,7 +41,7 @@ import {
   type BudgetRoundView,
   type RoundAtMoment,
 } from './round-view'
-import { lateTermText, leastNewTermDays, newAmountTerm, type NewAmountTerm } from './term'
+import { lateTermText, leastNewTermDays, newAmountTermAt, type NewAmountTerm } from './term'
 import { evaluateStored } from './views'
 
 /** The line row: the amount the author was looking at. */
@@ -158,10 +158,10 @@ async function consider(
   const lastDay = round.endsOn!
   const term = takesOut
     ? null
-    : newAmountTerm(moscowDayOf(now), {
-        openedOn: moscowDayOf(round.openedAt),
+    : newAmountTermAt(now, {
+        openedAt: round.openedAt,
         deadlineOn: round.deadlineOn,
-        lastDay,
+        endsOn: lastDay,
         settings,
       })
 

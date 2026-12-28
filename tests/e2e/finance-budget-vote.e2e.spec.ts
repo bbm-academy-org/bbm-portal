@@ -371,7 +371,7 @@ test.describe('the vote on a budget and its result (spec 746 §B, §C, #769)', (
       const told = await textOf(byTime)
       for (const name of Object.values(PEOPLE)) expect(told).not.toContain(name)
     }
-    await expectSays(history.nth(2), `«${article('services')}». Ответ: ${PEOPLE.zhanna}.`)
+    await expectSays(history.nth(2), `«${article('services')}». Последний ответ: ${PEOPLE.zhanna}.`)
   })
 
   test('scenario 4: EARS-1029/1035 — the seventh answer passes an article, and the term passes more', async ({
@@ -476,7 +476,7 @@ test.describe('the vote on a budget and its result (spec 746 §B, §C, #769)', (
     // EARS-1035: the list has the same figure as the board.
     const line = await listed(page, longer.id)
     await expectSays(line, 'Утверждён частично Голосование отменено')
-    await expectSays(line, '50 000₽ 100 000₽')
+    await expectSays(line, '150 000₽ в силе 50 000 ₽ не распределено 100 000 ₽')
   })
 
   test('scenario 2: EARS-1017 — the term ends with the period at the latest, and a late one is warned about', async ({
@@ -663,7 +663,10 @@ test.describe('the vote on a budget and its result (spec 746 §B, §C, #769)', (
     await expectToast(page, `Ответ на возражение по статье «${article('experts')}» отправлен`)
     await expectSays(row(page, 'experts'), 'Автор ответил')
     await tabTo(button(thread(page, 'experts'), 'Снимаю возражение'))
+    // This is the first call of its address, and a cold stand compiles it then.
+    const lifted = page.waitForResponse(/\/lift$/)
     await keyboard.press('Enter')
+    await lifted
     await expectToast(page, `Возражение по статье «${article('experts')}» снято`)
     await expectSays(thread(page, 'experts'), 'возражение снято')
 
@@ -677,6 +680,6 @@ test.describe('the vote on a budget and its result (spec 746 §B, §C, #769)', (
     await expectSays(region(page, 'Что было на голосовании'), 'Ничего не вступило в силу')
     const line = await listed(page, id)
     await expectSays(line, 'Черновик Голосование отменено')
-    await expectSays(line, '— —')
+    await expectSays(line, '150 000₽ ничего не в силе')
   })
 })

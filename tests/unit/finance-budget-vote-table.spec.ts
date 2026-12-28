@@ -93,7 +93,8 @@ describe('what the table says about an article', () => {
       termEndsAt: '2027-01-15T21:00:00.000Z',
     }
     show(boardOfRound(roundOf([CONTENT, changed])))
-    expect(plain(row('Платформа').textContent)).toContain('Срок этой статьи — 15 января.')
+    // The reason of the server names a term that still runs: it is not told twice.
+    expect(plain(row('Платформа').textContent)).not.toContain('Срок этой статьи')
     expect(plain(row('Платформа').textContent)).toContain(
       'Новая сумма с 4 января, Игорь Набросков. Причина: Нашли дешевле',
     )

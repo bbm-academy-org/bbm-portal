@@ -54,6 +54,9 @@ type Values = z.infer<typeof schema>
 /** The table of the result has no such act, and the sheet goes with it. */
 const hasSheet = (after: RoundWire) => !hasResult(after)
 
+/** The act of one article, for whoever is taken to it. */
+export const changeAmountId = (lineId: number) => `change-amount-${lineId}`
+
 /** «Изменить сумму»: the author's act on one open article inside the vote (EARS-1022). */
 export function ChangeAmount({ item }: { item: ItemWire }) {
   const { board, busy } = useRound()
@@ -65,6 +68,7 @@ export function ChangeAmount({ item }: { item: ItemWire }) {
     <>
       {mayChange && (
         <Button
+          id={changeAmountId(item.lineId)}
           variant="link"
           size="sm"
           aria-label={`Изменить сумму: ${item.articleName}`}

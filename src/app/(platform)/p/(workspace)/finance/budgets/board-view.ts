@@ -18,6 +18,7 @@ import {
   type Move,
   type Place,
 } from '@/lib/finance/approval/moves'
+import { moscowDayOf } from '@/lib/finance/approval/result'
 import type { SpendingFigure } from '@/lib/finance/approval/warnings'
 
 import { formatMoney, groupLimitText, limitText, longDate } from '../reports/budget/budget-view'
@@ -102,6 +103,28 @@ export function periodText(startsOn: string, endsOn: string): string {
   const sameYear = startsOn.slice(0, 4) === endsOn.slice(0, 4)
   return `${sameYear ? from.slice(0, -5) : from} – ${longDate(endsOn)}`
 }
+
+/** The overall limit of BBM. The one set last counts, and its first day may be ahead. */
+export type OverallLimit = {
+  amount: string
+  currency: string
+  startsOn: string
+  /** Its first day has come, in Moscow. */
+  inForce: boolean
+}
+
+export const overallLimitOf = (
+  limit: { limitAmount: bigint; currency: string; startsOn: string } | null,
+  now: Date,
+): OverallLimit | null =>
+  limit === null
+    ? null
+    : {
+        amount: limit.limitAmount.toString(),
+        currency: limit.currency,
+        startsOn: limit.startsOn,
+        inForce: limit.startsOn <= moscowDayOf(now),
+      }
 
 export type Money = {
   precision: number

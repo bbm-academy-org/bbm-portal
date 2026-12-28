@@ -4,6 +4,7 @@ import { CheckIcon, PencilLineIcon } from 'lucide-react'
 import React from 'react'
 
 import { shareText } from '@/lib/finance/approval/moves'
+import { LEFT, LEFT_MANY, markedName } from '@/lib/finance/approval/words'
 import { Alert, AlertDescription } from '@/ui/alert'
 import { Button } from '@/ui/button'
 import { KpiChip } from '@/ui/kpi-tile'
@@ -22,8 +23,10 @@ import {
   isLifted,
   lineOf,
   MARKS,
+  namedAtOnce,
   needsWords,
   ownTerm,
+  silentNames,
   standingOf,
   voterMarks,
   type Answer,
@@ -73,8 +76,8 @@ export function ChangeNote({ item }: Cell) {
 function ChangeNotes({ item }: Cell) {
   const { money } = useBoard()
   const former = new Map<string, string[]>()
-  for (const { amount, name } of item.earlierObjections) {
-    former.set(amount, [...(former.get(amount) ?? []), name])
+  for (const { amount, ...objector } of item.earlierObjections) {
+    former.set(amount, [...(former.get(amount) ?? []), markedName(objector)])
   }
   return (
     <>
@@ -206,33 +209,83 @@ const RING = {
 export function WhoCell({ item }: Cell) {
   const { round } = useRound()
   if (item.status === 'removed') return NO_VOTES
+  const marks = voterMarks(item, round.voters)
+  // Whoever left without an answer is named among the silent, in the state (EARS-1045).
+  const silent = new Set(item.waiting?.silent.map(({ memberId }) => memberId))
+  const gone = marks.filter(({ left, memberId }) => left && !silent.has(memberId))
   return (
-    <ul aria-label="Кто как ответил" className="flex flex-wrap gap-x-1.5 gap-y-1 pt-[3px]">
-      {voterMarks(item, round.voters).map(({ memberId, name, initials, kind }) => {
-        const { sign, word, tone } = MARKS[kind]
-        return (
-          <li
-            key={memberId}
-            title={`${name}: ${word}`}
-            className="flex w-[26px] flex-col items-center text-11"
-          >
-            <span className="sr-only">{`${name}: ${word}`}</span>
-            <span
-              aria-hidden
-              className={cn(
-                'grid size-[26px] place-items-center rounded-full border font-medium',
-                kind === 'silent' ? 'border-dashed border-line-strong text-ink-2' : RING[tone],
-              )}
+    <>
+      <ul aria-label="Кто как ответил" className="flex flex-wrap gap-x-1.5 gap-y-1 pt-[3px]">
+        {marks.map(({ memberId, name, initials, kind }) => {
+          const { sign, word, tone } = MARKS[kind]
+          return (
+            <li
+              key={memberId}
+              title={`${name}: ${word}`}
+              className="flex w-[26px] flex-col items-center text-11"
             >
-              {initials}
-            </span>
-            <span aria-hidden className={cn('leading-4 font-semibold', TONE_TEXT[tone])}>
-              {sign}
-            </span>
-          </li>
-        )
-      })}
-    </ul>
+              <span className="sr-only">{`${name}: ${word}`}</span>
+              <span
+                aria-hidden
+                className={cn(
+                  'grid size-[26px] place-items-center rounded-full border font-medium',
+                  kind === 'silent' ? 'border-dashed border-line-strong text-ink-2' : RING[tone],
+                )}
+              >
+                {initials}
+              </span>
+              <span aria-hidden className={cn('leading-4 font-semibold', TONE_TEXT[tone])}>
+                {sign}
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+      {/* The marks above already say it to whoever hears the names. */}
+      {gone.length > 0 && (
+        <p aria-hidden className="mt-1 text-12 text-ink-2">
+          {gone.map(({ initials }) => initials).join(', ')}: {gone.length === 1 ? LEFT : LEFT_MANY}
+        </p>
+      )}
+    </>
+  )
+}
+
+/** Who has not answered yet: a few names, and the rest of a long list on a press (EARS-1045). */
+function Silent({ item }: Cell) {
+  const { memberId } = useRound().board.rights
+  const [all, setAll] = React.useState(false)
+  const { active: names, gone } = silentNames(item, memberId)
+  const few = namedAtOnce(names)
+  const waited = names.length > 0 && (
+    <p className="mt-1 text-12 break-words text-ink-2">
+      Нет ответа: {names.slice(0, all ? names.length : few).join(', ')}
+      {few < names.length && (
+        <>
+          {' '}
+          <Button
+            variant="link"
+            size="sm"
+            aria-expanded={all}
+            aria-label={`${all ? 'Свернуть' : 'Показать всех'}, кто не ответил: ${item.articleName}`}
+            className="relative inline h-auto px-0 py-0 text-12 font-normal text-ink-2 underline decoration-line-strong underline-offset-4 after:absolute after:-inset-x-2 after:-inset-y-3.5 hover:text-ink-1 hover:decoration-current md:after:hidden"
+            onClick={() => setAll(!all)}
+          >
+            {all ? 'свернуть' : `и ещё ${names.length - few}`}
+          </Button>
+        </>
+      )}
+    </p>
+  )
+  return (
+    <>
+      {waited}
+      {gone.length > 0 && (
+        <p className="mt-1 text-12 break-words text-ink-2">
+          Нет ответа, {gone.length === 1 ? LEFT : LEFT_MANY}: {gone.join(', ')}
+        </p>
+      )}
+    </>
   )
 }
 
@@ -272,12 +325,10 @@ export function StateCell({ item }: Cell) {
     <div className="pt-1.5 pb-1">
       <KpiChip tone={TONE_CHIP[tone]}>{word}</KpiChip>
       <p className="mt-1 text-12 break-words text-ink-2">{refusalText(item.reason)}</p>
-      {/* The reason of a majority names the end of the term itself. */}
-      {term !== null && item.state !== 'majority' && (
-        <p className="mt-1 text-12 text-ink-2">
-          Срок этой статьи {daysLeftText(board.asOf, term) === null ? 'был до' : '—'}{' '}
-          {dayText(term)}.
-        </p>
+      <Silent item={item} />
+      {/* The reason names a term that still runs itself. */}
+      {term !== null && daysLeftText(board.asOf, term) === null && (
+        <p className="mt-1 text-12 text-ink-2">Срок этой статьи был до {dayText(term)}.</p>
       )}
     </div>
   )
