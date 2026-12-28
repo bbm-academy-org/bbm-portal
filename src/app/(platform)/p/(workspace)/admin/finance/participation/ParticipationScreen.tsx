@@ -96,8 +96,8 @@ export function ParticipationScreen() {
               <CardDescription className="space-y-1">
                 <Voters voters={page.whole.voters} minVoters={page.minVoters} />
                 <p>
-                  За общий лимит и бюджет «Фонда BBM» голосуют все, у кого есть голос хотя бы в
-                  одном проекте. Отдельно роль здесь не назначают.
+                  За бюджет BBM в целом голосуют все, у кого есть голос хотя бы в одном проекте.
+                  Отдельно роль здесь не назначают.
                 </p>
               </CardDescription>
             </CardHeader>
