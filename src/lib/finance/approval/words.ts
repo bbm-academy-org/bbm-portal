@@ -466,8 +466,7 @@ export function passWarning(act: ActToConfirm, articles: readonly string[]): str
   const one = articles.length === 1
   return (
     `${PASSES_WITH[act]} ${one ? 'пройдёт статья' : 'пройдут статьи'} ${quoted(articles)}. ` +
-    `${one ? 'Она сразу вступит' : 'Они сразу вступят'} в силу, и изменить по ` +
-    `${one ? 'ней' : 'ним'} уже ничего будет нельзя (EARS-1029).`
+    `После этого по ${one ? 'ней' : 'ним'} уже нельзя изменить ни ответ, ни сумму (EARS-1029).`
   )
 }
 
@@ -480,6 +479,6 @@ export const NOT_ON_THE_LIST =
 export const NO_VOTE = {
   stranger:
     'Голосовать может участник из списка, а вас нет в реестре участников. Завести запись ' +
-    'может администратор платформы (EARS-1043).',
+    'может администратор портала (EARS-1043).',
   notListed: `Вас нет в списке голосующих (EARS-1043). ${NOT_ON_THE_LIST}`,
 }
