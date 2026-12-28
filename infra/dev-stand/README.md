@@ -99,13 +99,14 @@ pnpm dev:cloud start     # env file, containers, IdP, roles, migrations, seeds
 pnpm dev                 # http://localhost:3000, in the foreground
 ```
 
-- `start` can be repeated: after a pause of the machine it brings the containers back and keeps the
-  env file and the data. It starts `dockerd` itself (as root) when nothing else does.
+- Linux and root only. `start` can be repeated: after a pause of the machine it brings the containers
+  back and keeps the env file and the data. It starts `dockerd` itself when nothing else does.
 - It writes one env file, the git-ignored repo-root `.env`, and stops with an error, before it starts
   anything, on a `.env` it did not write, on a `.env.local` beside it, and on a setting of the file or
-  of the shell that names another machine.
-- What a cloud machine needs differently is in [`cloud/compose.yml`](./cloud/compose.yml). The other
-  `dev:*` container commands do not read that file: use `docker logs bbm-portal-dev-idp-1` and the like.
+  of the shell that names another machine. Both commands refuse a Docker client set to another machine.
+- What a cloud machine needs differently is in [`cloud/compose.yml`](./cloud/compose.yml). The compose
+  project is `bbm-portal-cloud`, apart from `bbm-portal-dev`, so the other `dev:*` container commands do
+  not serve it: use `docker logs bbm-portal-cloud-idp-1` and the like.
 - Do not run `pnpm dev:db:branch` here: the machine has one tenant, and the command prints passwords.
 - Budget votes, OKR and the CMS content are empty.
 
