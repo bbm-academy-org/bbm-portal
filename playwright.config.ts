@@ -67,7 +67,14 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      use: { ...devices['Desktop Chrome'], channel: 'chromium' },
+      /* E2E_CHROMIUM_PATH names a preinstalled browser on a machine that cannot
+       * download Playwright's own (#799). Unset, Playwright finds its build itself. */
+      use: process.env.E2E_CHROMIUM_PATH
+        ? {
+            ...devices['Desktop Chrome'],
+            launchOptions: { executablePath: process.env.E2E_CHROMIUM_PATH },
+          }
+        : { ...devices['Desktop Chrome'], channel: 'chromium' },
     },
   ],
   webServer: localWebServer

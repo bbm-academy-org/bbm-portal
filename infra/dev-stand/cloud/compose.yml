@@ -1,0 +1,20 @@
+# bbm-portal dev stand — overlay of the cloud recipe (#799).
+#
+# `pnpm dev:cloud` puts this file on top of compose.core.yml; no other command reads it.
+# It holds only what a throwaway cloud machine needs differently.
+services:
+  # Core and login UI are one version: the core file's `latest` is a different one on
+  # every fresh pull. Move the two tags together.
+  idp:
+    image: ghcr.io/zitadel/zitadel:v4.15.0
+    # The bootstrap token goes to the machine's disk, not to the core file's tmpfs: the
+    # command reads it there, and a start interrupted before that does not lose it.
+    tmpfs: !reset []
+    volumes:
+      - ${IDP_PAT_DIR:-/var/lib/bbm-portal/idp-pat}:/pat
+
+  idp-login:
+    image: ghcr.io/zitadel/zitadel-login:v4.15.0
+    # The kernel of a cloud machine has no IPv6, and the image listens on `::`.
+    environment:
+      HOSTNAME: 0.0.0.0
