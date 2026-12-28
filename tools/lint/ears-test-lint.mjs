@@ -234,10 +234,15 @@ const DEFERRALS_BY_ISSUE = {
     reason:
       'spec 746 — the overall limit by vote; written before any code. #774, a slice of #747, builds these clauses with tests named after these ids and drops them from this list.',
   },
-  775: {
-    ids: ['EARS-1046', 'EARS-1055'],
+  801: {
+    ids: ['EARS-1046'],
     reason:
-      'spec 746 — release the vote, its rules on the dashboard and the end of direct limits; written before any code. #775, a slice of #747, builds these clauses with tests named after these ids and drops them from this list.',
+      'spec 746 — open the section to the team, with the rules of what works by then on the dashboard; written before any code. #801, a slice of #747, builds this clause with tests named after this id and drops it from this list. #772 and #775 change the text together with their rules.',
+  },
+  775: {
+    ids: ['EARS-1055'],
+    reason:
+      'spec 746 — the full release of the vote: the end of direct limits; written before any code. #775, a slice of #747, builds this clause with tests named after this id and drops it from this list.',
   },
   740: {
     ids: ['EARS-1050'],

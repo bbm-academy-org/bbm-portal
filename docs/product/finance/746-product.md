@@ -2,7 +2,7 @@
 status: Draft
 epic: finance (#115) — see ./brief.md
 surface: user-facing
-updated: 2026-12-22
+updated: 2026-12-28
 ---
 
 # Budget approval: drafting a budget and approving it by its holders (#746)
@@ -19,7 +19,9 @@ what each person gets.
 the layout and about who votes, on 2026-12-15, recorded on #746 and #748. On 2026-12-15 he gave the go on both specs, with one added requirement: the numbers are
 settings (US-16). On 2026-12-21 he replaced the repeat round by one open vote and said that the
 majority decides when an objector stays against (recorded on #770); this page is rewritten for
-that, and he gave the go on the rewritten rules on 2026-12-22 (PR #787). Everything not marked _(owner)_ is
+that, and he gave the go on the rewritten rules on 2026-12-22 (PR #787). On
+2026-12-28 he gave the go on opening the section before all of it is built (recorded on #775) and made
+the longest term a setting (recorded on #771). Everything not marked _(owner)_ is
 **`agent-proposed`**: not confirmed with him item by item.
 
 **Holder** here means an investor, author or co-author of the project, and for BBM as a
@@ -85,11 +87,11 @@ it up, and votes only if they are also a holder.
 - **US-15** — As any member, I read the rules of approval in plain Russian on the budget
   dashboard, and reach them by a link wherever a budget is drafted or voted
   on. _(owner: the rules are written out on the dashboard; the place is `agent-proposed`)_
-- **US-16** — As a portal administrator, I set the usual and the shortest term of a vote, the
+- **US-16** — As a portal administrator, I set the usual, the shortest and the longest term of a vote, the
   time an objector has to think the reply over, and the smallest number of voters,
   never below two. A vote that is already open keeps the numbers it started with, and the
-  rules on the dashboard show the new ones. _(owner: the numeric values are configurable;
-  which ones, their ranges, who sets them and the open vote keeping its own are
+  rules on the dashboard show the new ones. _(owner: the numeric values are configurable,
+  the longest term among them; which others, their ranges, who sets them and the open vote keeping its own are
   `agent-proposed`)_
 - **US-17** — As the author of a budget, I change the amount of an article that is not approved
   yet inside the same vote, with a reason. Only that article is voted on anew, with a new term;
@@ -153,11 +155,12 @@ asked for is free again, and it may be proposed anew.
 - A vote does not open with fewer voters than the setting asks for, which is never below two.
 - A role that changes during a vote does not change that vote.
 - A member who is not a voter cannot vote.
-- Nobody can change an agreed amount, or set or change any limit, outside a vote.
+- Nobody can change an agreed amount outside a vote, or, from the full release (#775), set or
+  change any limit. Until then the finance role changes the overall limit as before.
 - A change of the overall limit alters its amount only.
-- The day the vote is released the limit in force stays the same.
-- The rules of approval stand open on the dashboard, and their numbers are the settings in
-  force.
+- The day of the full release the limit in force stays the same.
+- The rules of approval stand open on the dashboard from the opening of the section (#801), say
+  only what works by then, and their numbers are the settings in force.
 - An administrator changes the times and the smallest number of voters on the portal; nobody
   else can, and every change is in the audit.
 - A change of the settings does not touch a vote already open.

@@ -1,7 +1,7 @@
 ---
 status: In dev
 issue: 748
-updated: 2026-12-22
+updated: 2026-12-28
 ---
 
 # Participation roles: who is an investor, author, co-author or contractor on a project, and when — spec (issue #748)
@@ -367,5 +367,5 @@ important come first:
 6. A role is given on a whole project, not on a part of it (EARS-1105).
 
 **Needed from the owner before the first real vote:** the list itself, that is who
-has which role on which project and since when. The vote is not released until the roles
+has which role on which project and since when. The section of budget approval is not opened (#801) until the roles
 let at least two people vote for BBM as a whole (spec 746 EARS-1055).
