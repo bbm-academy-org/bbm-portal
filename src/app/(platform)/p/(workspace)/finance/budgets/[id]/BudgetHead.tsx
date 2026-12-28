@@ -45,9 +45,7 @@ export function BudgetHead({
           </span>
           {/* Not among the actions: their notes change as a field is left, and a link that slides
               away between the press and the release loses the click. */}
-          <span className="pl-1.5">
-            <RulesLink underTitle />
-          </span>
+          <RulesLink underTitle />
         </span>
       }
       actions={actions}

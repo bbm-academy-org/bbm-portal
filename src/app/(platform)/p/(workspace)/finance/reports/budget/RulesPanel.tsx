@@ -18,6 +18,13 @@ export function RulesPanel({ title, children }: { title: string; children: React
     window.addEventListener(SHOW_RULES, show)
     return () => window.removeEventListener(SHOW_RULES, show)
   }, [])
+  useEffect(() => {
+    // The page arrives after its loading screen, and by then the browser may have stopped looking
+    // for the anchor of the address. A reader who has scrolled already is left where they are.
+    if (window.location.hash === `#${RULES_ID}` && window.scrollY === 0) {
+      document.getElementById(RULES_ID)?.scrollIntoView()
+    }
+  }, [])
   return (
     <Collapsible asChild open={open} onOpenChange={setOpen}>
       <Panel

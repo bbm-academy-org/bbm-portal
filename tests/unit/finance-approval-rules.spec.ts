@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { ApprovalRules } from '@/app/(platform)/p/(workspace)/finance/reports/budget/ApprovalRules'
 import { RulesLink } from '@/app/(platform)/p/(workspace)/finance/RulesLink'
@@ -98,5 +98,17 @@ describe('the block and its links (spec 746 EARS-1046)', () => {
     const link = screen.getByRole('link', { name: /^Правила согласования.*в новой вкладке/ })
     expect(link.getAttribute('href')).toBe('/p/finance/reports/budget#approval-rules')
     expect(link.getAttribute('target')).toBe('_blank')
+  })
+
+  it('EARS-1046: a page opened at the rules goes to them when it arrives after its loading screen', () => {
+    const scrolled = vi.fn()
+    Element.prototype.scrollIntoView = scrolled
+    render(element())
+    expect(scrolled).not.toHaveBeenCalled()
+    cleanup()
+    window.location.hash = '#approval-rules'
+    render(element())
+    expect(scrolled.mock.contexts).toEqual([block()])
+    window.location.hash = ''
   })
 })
