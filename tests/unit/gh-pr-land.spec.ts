@@ -1361,7 +1361,7 @@ describe('runWarnPlane', () => {
       },
     })
     const plane = runWarnPlane('main', { api })
-    expect([...plane].sort()).toEqual(['stage-b', 'ears-test'])
+    expect([...plane].sort()).toEqual(['ears-test', 'stage-b'])
     expect(calls).toEqual([
       'repos/bbm-academy-org/bbm-portal/contents/.github/workflows?ref=main',
       'repos/bbm-academy-org/bbm-portal/contents/.github/workflows/ci.yml?ref=main',
