@@ -19,7 +19,7 @@ org/strategy → Plane `BBMP-*` (`--workspace bbm`). A Ship-tier change
 by hand after `git -C <root> fetch origin main`:
 `git -C <root> worktree add .claude/worktrees/<slug> -b <type>/<slug> origin/main`.
 The slug starts with a letter (a leading number reads as a task number), and
-after the merge the worktree goes by `git -C <root> worktree remove <path>`.
+after the merge the worktree goes by `pnpm worktree:teardown <slug>`.
 On the issue: type label,
 epic link / blocked-by, honest origin (owner request vs agent initiative —
 mark which). Classify against the spec gate: a new platform module or new

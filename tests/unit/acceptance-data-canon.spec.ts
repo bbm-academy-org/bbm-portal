@@ -53,4 +53,12 @@ describe('acceptance-data canon (#357)', () => {
     expect(item5).toMatch(/representative-data precondition/i)
     expect(item5).toMatch(/`\.claude\/skills\/task-cycle\/SKILL\.md` stage 5/)
   })
+
+  it('names in item 6 the specs no workflow runs', () => {
+    const item6 = numberedItem(read('.claude/skills/run-iteration-end-checklist/SKILL.md'), 6)
+
+    expect(item6).toMatch(/`tests\/int\/`/)
+    expect(item6).toMatch(/`tests\/e2e\/`/)
+    expect(item6).toMatch(/runs the specs that cover it locally/i)
+  })
 })
