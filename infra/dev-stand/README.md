@@ -118,9 +118,9 @@ both is `IDP_TEST_USER_PASSWORD` in `.env`. `/admin` takes `SEED_ADMIN_EMAIL` / 
 E2E_PORT=3000 pnpm test:e2e tests/e2e/p-launcher.e2e.spec.ts --workers=1 --reporter=list
 ```
 
-**Settings of the cloud environment.** Limited network access with package managers allowed, plus the
-hosts of the image layers if a pull is refused. No environment variable and no secret is needed.
-Optional setup script, so that a session starts with the files in place:
+**Settings of the cloud environment.** Limited network access with package managers allowed, plus
+`pkg-containers.githubusercontent.com` (the layers of the two `ghcr.io` images). No environment
+variable and no secret is needed. Optional setup script, so that a session starts with the files in place:
 
 ```bash
 if [ -f bbm-portal/tools/dev/cloud.mjs ]; then
