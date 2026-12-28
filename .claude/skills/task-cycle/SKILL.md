@@ -15,8 +15,11 @@ order.
 
 Work exists as a task BEFORE the first edited file: code/dev → GitHub issue;
 org/strategy → Plane `BBMP-*` (`--workspace bbm`). A Ship-tier change
-(`.claude/rules/change-tiers.md`) needs no issue; its worktree is then
+(`.claude/rules/change-tiers.md`) needs no issue; its worktree is then made
+by hand after `git -C <root> fetch origin main`:
 `git -C <root> worktree add .claude/worktrees/<slug> -b <type>/<slug> origin/main`.
+The slug starts with a letter (a leading number reads as a task number), and
+after the merge the worktree goes by `git -C <root> worktree remove <path>`.
 On the issue: type label,
 epic link / blocked-by, honest origin (owner request vs agent initiative —
 mark which). Classify against the spec gate: a new platform module or new
@@ -51,7 +54,7 @@ runtime, CLI, API or UI. The plan carries this exact owner-visible line:
 
 If the disposable and reusable approaches both remain plausible, or the
 reusable approach materially expands the requested surface, ask the owner
-before the go. A review finding that keeps expanding a one-time mechanism is a
+before starting. A review finding that keeps expanding a one-time mechanism is a
 signal to return to this check, not an instruction to harden the mechanism
 indefinitely. (Owner correction 2026-09-01 after PR #426.)
 
@@ -87,7 +90,8 @@ AskUserQuestion.)
 A surface whose visual language is new or unsettled gets **2–3 design options**
 to the owner BEFORE any code; the owner's pick is recorded in the issue. No pick
 — no markup. A screen composed from the settled system needs no options: its
-composition is the agent's, recorded in the PR (`design-process.md` §1). An option
+composition is the agent's, recorded in the PR (`design-process.md` §1); a new
+route still owes its `design-source/` row, which `design-fidelity` checks. An option
 is a sketch or mockup of ANY fidelity that is enough to choose a direction — a
 described layout, a wireframe, a rendered page; the lead (or the implementer it
 dispatches) prepares them, the owner picks.

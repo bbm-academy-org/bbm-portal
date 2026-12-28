@@ -32,7 +32,7 @@ describe('solution proportionality canon', () => {
     expect(taskCycle).toMatch(
       /one-time\s+data repair or backfill defaults to a private temporary script/i,
     )
-    expect(taskCycle).toMatch(/ask the owner\s+before the go/i)
+    expect(taskCycle).toMatch(/ask the owner\s+before starting/i)
   })
 
   it('makes the iteration-end self-check verify the plan against the actual diff', () => {

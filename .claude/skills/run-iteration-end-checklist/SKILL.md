@@ -1,15 +1,16 @@
 ---
 name: run-iteration-end-checklist
-description: The lead's inline self-check of what CI cannot see on a Show or Ask PR — scope and spec, migrations, docs, decision debt, rendered frames. Use after the implementation is done and before dispatching the review. Project-local; this repo only.
+description: The lead's inline self-check of what CI cannot see on a Show or Ask PR — scope and spec, migrations, docs, decision debt, rendered frames, the tests CI does not run. Use after the implementation is done and before dispatching the review. Project-local; this repo only.
 ---
 
 # run-iteration-end-checklist — what CI cannot see
 
 **Mode:** inline, by the lead, on every Show and Ask PR before the stage-4
 review is dispatched (`.claude/skills/task-cycle/SKILL.md`). It has no report
-and no PR comment of its own: fix what fails, then dispatch the review. Tests,
-types, lint and module boundaries belong to CI; the merits of the change belong
-to the independent reviewer, whom this check never replaces.
+and no PR comment of its own: fix what fails, then dispatch the review. Unit
+and platform-integration tests, types, lint and module boundaries belong to CI;
+the merits of the change belong to the independent reviewer, whom this check
+never replaces.
 
 1. **Scope proportionality / spec / ADR gate** — task-cycle stages 1, 1a and 2.
    Compare the plan's `Соразмерность:` line with the actual diff: a one-time
@@ -35,3 +36,7 @@ to the independent reviewer, whom this check never replaces.
    representative-data precondition of `.claude/skills/task-cycle/SKILL.md`
    stage 5, is linked. Green tests and green guards are not a frame. When none
    exists, the issue's stop-state comment says `SURFACE NEVER RENDERED`.
+6. **Tests CI does not run** — no workflow runs the specs directly in
+   `tests/int/` or anything in `tests/e2e/`. A change to Payload, a UI route,
+   sign-in, leads or the site dispatch runs the specs that cover it locally, green
+   at this head (`.claude/rules/parallel-sessions.md` for how).
