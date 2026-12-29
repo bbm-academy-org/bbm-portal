@@ -275,6 +275,11 @@ For a task whose deliverable lives entirely outside the repo (issues, board, an
 external service), the claim is board status + a fixing comment on the issue; no
 worktree is created — an empty branch would only become teardown debt.
 
+For a task in a cloud session the pushed branch and the claim comment that names
+it stand in for the worktree, and the branch name identifies the session; the
+lead sets the status
+(`.claude/rules/cloud-sessions.md`).
+
 **A claim names the session.** The claim comment (and the stop-state comment of
 §5) names the session that holds the work — its session link or id and harness
 — so a neighbour can tell a live claim from an abandoned one and knows whom to

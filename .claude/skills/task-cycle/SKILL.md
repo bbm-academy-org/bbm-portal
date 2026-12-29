@@ -119,6 +119,8 @@ such default MUST land in the final report's «Отклонения от кон�
 
 ## Stage 3 — implementation
 
+Code is written in a Claude cloud session by default; what stays local, the
+launch and the steps it replaces: `.claude/rules/cloud-sessions.md`.
 Branch `<type>/<N>-<slug>` off fresh `main`; Conventional Commits. Root cause,
 not workarounds — if a workaround is unavoidable, stop and file a separate
 blocked-by task (memory: `fix-root-cause-not-workarounds`). **TDD — hard rule
