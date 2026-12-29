@@ -37,7 +37,10 @@ async function openWorld(page: Page) {
   })
 }
 
-/** The example's statuses are neither read nor saved (EARS-869): nothing here can be seen on it. */
+/**
+ * The example's statuses are neither read nor saved (EARS-869), so on it no work starts, no
+ * obstacle leaves the fog and there is no problem to list.
+ */
 async function skipOnExampleWorld(page: Page) {
   const example = await page.locator('[data-world-notice="example"]').isVisible()
   test.skip(example, '«Пример, не рабочий мир»: the stand has no world with statuses (#812)')
