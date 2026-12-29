@@ -1,11 +1,12 @@
 import { inArray } from 'drizzle-orm'
 
 import { getFirstOperationOn, latestRateDate, moscowToday, syncCbrRates } from '@/lib/finance'
+import { FX_SYNC_AUDIT_CONTEXT, type FxSyncOptions } from '@/lib/finance/fx/store'
 import { financeFxRate } from '@/lib/platform/db/schema/finance/finance-fx-rate'
 import { platformTransaction } from '@/lib/platform/db/transaction'
 
-/** Invented, and told apart from a real quote by the value alone: `removeRates` finds them by it. */
-const RATES = [
+/** Told apart from a real quote by the value alone: `removeInventedRates` finds them by it. */
+export const INVENTED_RATES = [
   { currency: 'USD', nominal: 1, valueRub: '80.080808' },
   { currency: 'EUR', nominal: 1, valueRub: '90.090909' },
 ]
@@ -17,27 +18,36 @@ const READER = { email: 'seed-01@dev.bbm.invalid', roles: ['platform-user'] }
  * (spec 339 EARS-558), stored by the module's own sync. A stand with a series of its own is
  * left alone, so an invented rate never stands among real ones.
  *
- * Returns what takes them away again.
+ * What a killed run left is removed first, or it would pass for the stand's own series, and a
+ * sync that throws part-way leaves nothing. After a whole run the caller removes them.
  */
-export async function bringRatesIfNone(): Promise<() => Promise<void>> {
-  if ((await latestRateDate()) !== null) return async () => {}
-  const from = await getFirstOperationOn(READER)
+export async function bringRatesIfNone(
+  options: Pick<FxSyncOptions, 'from' | 'fetchDaily'> = {},
+): Promise<void> {
+  await removeInventedRates()
+  if ((await latestRateDate()) !== null) return
+  const from = options.from ?? (await getFirstOperationOn(READER))
   if (from === null) throw new Error('The ledger is empty: run pnpm dev:seed against this stand')
   let day = 0
-  await syncCbrRates({
-    from,
-    to: moscowToday(),
-    fetchDaily: async (date) => ({ effectiveDate: date, rates: day++ % 7 === 0 ? RATES : [] }),
+  const weekly = async (date: string) => ({
+    effectiveDate: date,
+    rates: day++ % 7 === 0 ? INVENTED_RATES : [],
   })
-  return removeRates
+  try {
+    await syncCbrRates({ from, to: moscowToday(), fetchDaily: options.fetchDaily ?? weekly })
+  } catch (error) {
+    await removeInventedRates()
+    throw error
+  }
 }
 
-async function removeRates(): Promise<void> {
-  await platformTransaction({ actorEmail: null, source: 'cli:e2e-cbr-rates' }, (tx) =>
+/** In the sync's own name: EARS-552 lets no other door into the audit trail of this table. */
+export async function removeInventedRates(): Promise<void> {
+  await platformTransaction(FX_SYNC_AUDIT_CONTEXT, (tx) =>
     tx.delete(financeFxRate).where(
       inArray(
         financeFxRate.valueRub,
-        RATES.map(({ valueRub }) => valueRub),
+        INVENTED_RATES.map(({ valueRub }) => valueRub),
       ),
     ),
   )

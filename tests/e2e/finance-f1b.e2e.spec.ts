@@ -6,6 +6,15 @@ import { closePlatformDb, getPlatformDb } from '@/lib/platform/db/client'
 
 import { signInThroughZitadel } from './support/zitadel-sign-in'
 
+/**
+ * Finance F1b in the browser (spec 338, issue #357): the money of the stand, its totals, and the
+ * references an administrator keeps.
+ *
+ * Needs the rows `pnpm dev:seed` writes. `PLATFORM_DATABASE_URL` has to name the database of the
+ * stand under test: EARS-317/325 compares the page with the postings kept there.
+ *
+ *   E2E_PORT=<your stand> pnpm test:e2e tests/e2e/finance-f1b.e2e.spec.ts --workers=1
+ */
 const idpHost = process.env.E2E_IDP_HOST
 const adminUsername = process.env.E2E_ADMIN_USERNAME
 const adminPassword = process.env.E2E_ADMIN_PASSWORD
@@ -78,19 +87,23 @@ const shown = (minor: bigint, currency: Currency) =>
   `${String(divided(minor, 100n)).replace(/\B(?=(\d{3})+$)/g, ' ')}${SIGN[currency]}`
 
 /**
- * What the money accounts of THIS stand hold: the sum of their postings (EARS-317). The seed and
- * other specs add rouble operations to the five of the spec's scenario 2, so no rouble amount
- * can be written down here.
+ * What the money accounts of THIS stand hold: the sum of their postings (EARS-317). `scenario` is
+ * the part of the five operations of spec 338 scenario 2; the seed adds rouble operations of its
+ * own to «Основной банк».
  */
 async function moneyOnStand() {
   const { rows } = await getPlatformDb().execute<{
     name: string
     currency: string
     balance: string
+    scenario: string
   }>(sql`
-    select a.name, a.currency, coalesce(sum(p.amount), 0)::text as balance
+    select a.name, a.currency, coalesce(sum(p.amount), 0)::text as balance,
+           coalesce(sum(p.amount) filter (where o.source_ref like 'acceptance-seed:%'), 0)::text
+             as scenario
       from core.finance_account a
       left join core.finance_posting p on p.account_id = a.id
+      left join core.finance_operation o on o.id = p.operation_id
      where a.kind in ('bank', 'card', 'crypto', 'cash') and not a.is_system
      group by a.id
   `)
@@ -217,22 +230,21 @@ test.describe('finance F1b browser acceptance (#357, spec 338 EARS-324..326)', (
       !adminUsername || !adminPassword,
       'set E2E_ADMIN_USERNAME / E2E_ADMIN_PASSWORD (holding platform-admin) to run',
     )
+    test.skip(!process.env.PLATFORM_DATABASE_URL, 'PLATFORM_DATABASE_URL is not set for this stand')
 
     await signIn(page, FINANCE, adminCredentials)
     const money = await moneyOnStand()
     const totals = await totalsOnStand(money)
+    const bank = money.accounts.find(({ name }) => name === 'Основной банк')!
+    expect(BigInt(bank.scenario), 'the scenario leaves 910 000,00 ₽ in the bank').toBe(91_000_000n)
     const expectNativeBalances = async () => {
-      for (const [name, currency] of [
-        ['Основной банк', 'RUB'],
-        ['Наличные RUB', 'RUB'],
-        ['Корпоративная карта', 'USD'],
-        ['Карта THB', 'THB'],
+      for (const [name, amount] of [
+        ['Основной банк', shown(bank.balance, 'RUB')],
+        ['Наличные RUB', '500 000₽'],
+        ['Корпоративная карта', '5 500$'],
+        ['Карта THB', '140 000THB'],
       ] as const) {
-        const { balance } = money.accounts.find((account) => account.name === name)!
-        expect(balance, `${name} holds money`).toBeGreaterThan(0n)
-        await expect(accountRow(page, name).getByRole('cell').nth(1)).toHaveText(
-          shown(balance, currency),
-        )
+        await expect(accountRow(page, name).getByRole('cell').nth(1)).toHaveText(amount)
       }
     }
     const total = totalRow(page).getByRole('cell').nth(2)

@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 
 import { closePlatformDb } from '@/lib/platform/db/client'
 
-import { bringRatesIfNone } from './support/cbr-rates'
+import { bringRatesIfNone, removeInventedRates } from './support/cbr-rates'
 import { signInThroughZitadel } from './support/zitadel-sign-in'
 
 /**
@@ -14,6 +14,11 @@ import { signInThroughZitadel } from './support/zitadel-sign-in'
  * (EARS-713). Needs Bank of Russia rates: without them the approved requests in other
  * currencies are not counted and there is no verdict to read (EARS-746 item 2). A stand that
  * has none gets invented ones for the length of the run; nothing else is written.
+ *
+ * `PLATFORM_DATABASE_URL` has to name the database of the stand under test: the rates go there.
+ * It WRITES, so no other case may run beside it:
+ *
+ *   E2E_PORT=<your stand> pnpm test:e2e tests/e2e/finance-budget-dashboard.e2e.spec.ts --workers=1
  */
 const idpHost = process.env.E2E_IDP_HOST
 const memberUsername = process.env.E2E_MEMBER_USERNAME
@@ -65,14 +70,12 @@ async function expectInPageLanguage(page: Page, overlay: Locator) {
 
 test.describe('budget dashboard (spec 584)', () => {
   test.skip(!memberUsername || !memberPassword, 'E2E_MEMBER_USERNAME / E2E_MEMBER_PASSWORD unset')
+  test.skip(!process.env.PLATFORM_DATABASE_URL, 'PLATFORM_DATABASE_URL is not set for this stand')
 
-  let removeRates = async () => {}
-  test.beforeAll(async () => {
-    removeRates = await bringRatesIfNone()
-  })
+  test.beforeAll(() => bringRatesIfNone())
   test.afterAll(async () => {
     try {
-      await removeRates()
+      await removeInventedRates()
     } finally {
       await closePlatformDb()
     }
