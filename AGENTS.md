@@ -12,7 +12,7 @@ These rule files are `paths:`-scoped: Claude Code loads them only when a session
 
 - `.claude/rules/design-process.md` — before any UI work (`*.tsx` view layer, `*.css`, `design-source/`), and before opening a UI PR: §2 owns its `Stage-B:`, `UX-sanity:` and `UX-record:` lines.
 - `.claude/rules/change-tiers.md` — before opening ANY PR: it sets the `Change-tier: Ship|Show|Ask` line every PR carries.
-- `.claude/rules/cloud-sessions.md` — before dispatching a coding task, and first of all in a cloud session, where it replaces every worktree, dispatch, board, review and landing step.
+- `.claude/rules/cloud-sessions.md` — before dispatching a coding task, and first of all in a cloud session: it says which steps of the other instructions it replaces there.
 - `.claude/rules/dev-env.md` — before starting a dev stand, touching the dev IdP, `infra/`, a remote box, or the dev-stand credentials. Its two every-session facts — Node 22 and `git -C` — are owned by §4 here.
 - `.claude/rules/cms-content-contract.md` — before touching a Payload collection, global, field, endpoint, hook or migration.
 - `.claude/rules/okr-module.md` — before touching the OKR module.

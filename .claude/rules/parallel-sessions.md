@@ -1,6 +1,6 @@
 # Parallel sessions — worktrees, ports, the shared box
 
-Several agent sessions work in this repo at once, on one machine. The shared checkout is one HEAD and one set of uncommitted changes for everyone, port 3000 is one per machine, and RAM is shared. Four incidents in one week (a force-push over another session's branch that resurrected a deleted one; a subagent switching the branch under a live acceptance stand; the checkout moving to `feat/81` in the middle of the owner's acceptance — «the link does not work») came from exactly here. The rules below are structural, not "be more careful". They are about this machine: a cloud session has a clone and a stand of its own ([`cloud-sessions.md`](./cloud-sessions.md)).
+Several agent sessions work in this repo at once, on one machine. The shared checkout is one HEAD and one set of uncommitted changes for everyone, port 3000 is one per machine, and RAM is shared. Four incidents in one week (a force-push over another session's branch that resurrected a deleted one; a subagent switching the branch under a live acceptance stand; the checkout moving to `feat/81` in the middle of the owner's acceptance — «the link does not work») came from exactly here. The rules below are structural, not "be more careful". Worktrees, ports, memory and branch databases concern this machine only: a cloud session has a clone and a stand of its own ([`cloud-sessions.md`](./cloud-sessions.md)). Foreign branches and the one migration in flight concern it too.
 
 ## Branches and worktrees
 
