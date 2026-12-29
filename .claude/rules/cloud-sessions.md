@@ -10,7 +10,7 @@ paths:
 
 Code is written in a Claude cloud session by default: a fresh clone on a throwaway machine, launched and landed by the lead on the owner's machine (owner's go, Anton, 2026-12-28, #800). The lead reads the first half, the cloud session «Inside a cloud session».
 
-The limits of the machine, the network and GitHub below were observed in cloud sessions of this repository (#799, #800) unless marked as inferred. A limit that is not here is unknown: try it, and add what you saw.
+The limits of the machine, the network and GitHub below were observed in cloud sessions of this repository (#799, #800, #808) unless marked as inferred. A limit that is not here is unknown: try it, and add what you saw.
 
 ## Who does what
 
@@ -69,7 +69,7 @@ Stop when the pull request is open. Do not merge or deploy. End with a short rep
 These lines replace the worktree, port, branch-DB, dispatch, board, review and landing steps of every other instruction and skill. Bare `git` is fine here: there is one clone.
 
 - **Read the claim.** Read the issue comments; stop if another session holds the task. An earlier cloud claim on your branch is this same task: continue it.
-- **Branch.** `git fetch origin main`, `git switch -c <branch> origin/main`, push it at once; if the branch is already on `origin`, fetch it and continue from there. If the push is refused, stop and report the exact message.
+- **Branch.** `git fetch origin main`, `git switch -c <branch> origin/main`, push it at once; if the branch is already on `origin`, fetch it and continue from there. If the push is refused, post the exact message on the issue and stop.
 - **Claim.** Post `claim: cloud session — <plan, one line>; branch <branch>`.
 - **Checkout.** The clone is yours alone: no worktree. It is shallow: run `git fetch --unshallow` before the unit tests. Node 22 is the default. Dependencies come first: `pnpm install`, or `pnpm dev:cloud prepare`, which includes it.
 - **GitHub.** GraphQL is refused, so `gh pr` and `gh issue` answer 403, and so should every `pnpm` command built on them (inferred, not tried). `issue:create`, `board:status` and `pr:land` are the lead's; the `lint:*` checks that take a PR number are left to CI. `gh api repos/…` and `gh run` work:
@@ -77,7 +77,7 @@ These lines replace the worktree, port, branch-DB, dispatch, board, review and l
   - comment `gh api repos/bbm-academy-org/bbm-portal/issues/<N>/comments -F body=@<file>`;
   - open the PR `gh api repos/bbm-academy-org/bbm-portal/pulls -f title=… -f head=<branch> -f base=main -F body=@<file>`, then `gh api -X PATCH repos/bbm-academy-org/bbm-portal/issues/<PR> -f 'assignees[]=sidorovanthon' -F milestone=<M>`.
 - **Session snapshot.** It cannot read issues, PRs or the board here: what it does not show is unknown, never free. Work on the named task only. A follow-up you would file goes into the PR body for the lead.
-- **Stand.** `pnpm dev:cloud prepare`, `pnpm dev:cloud start`, `pnpm dev`; sign-in and one Playwright spec: `infra/dev-stand/README.md` → Cloud machine. Nobody shares it, so the whole Playwright suite may run here with one worker (about 6 minutes; known failures: #808).
+- **Stand.** `pnpm dev:cloud prepare`, `pnpm dev:cloud start`, `pnpm dev`; sign-in and one Playwright spec: `infra/dev-stand/README.md` → Cloud machine. Nobody shares it, so the whole Playwright suite may run here with one worker (about 6 minutes, green on a freshly seeded stand; the world tests skip until #812).
 - **Browser.** It is preinstalled and its download host is refused: never run `playwright install`. The stand's `.env` names it in `E2E_CHROMIUM_PATH`.
 - **Secrets.** The secret-echo hook works here and also blocks a listing of variable names. The repository is public: no secret, account name, environment id or private link in a commit, a comment or the PR; the session link the harness adds itself may stay.
 - **Push after each finished step.** The machine is a throwaway: what is not pushed can be lost.
