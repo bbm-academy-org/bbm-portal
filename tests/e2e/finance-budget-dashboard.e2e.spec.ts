@@ -1,5 +1,8 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
+import { closePlatformDb } from '@/lib/platform/db/client'
+
+import { bringRatesIfNone } from './support/cbr-rates'
 import { signInThroughZitadel } from './support/zitadel-sign-in'
 
 /**
@@ -8,8 +11,9 @@ import { signInThroughZitadel } from './support/zitadel-sign-in'
  * the header (the verdict band, EARS-742; five figures, the net result over the waterline, the runway with
  * its glass; EARS-733/734, #704), the monthly chart and the breakdown render over the seeded budget, a breakdown line opens its operations, and the one-click reporting-currency switch (EARS-721) re-renders the
  * page in place (period and currency switches keep the scroll position) with the rate line of EARS-722 item 5 and the waterline's rate note
- * (EARS-713). Needs a stand with a Bank of Russia USD rate; seeds nothing and
- * writes nothing.
+ * (EARS-713). Needs Bank of Russia rates: without them the approved requests in other
+ * currencies are not counted and there is no verdict to read (EARS-746 item 2). A stand that
+ * has none gets invented ones for the length of the run; nothing else is written.
  */
 const idpHost = process.env.E2E_IDP_HOST
 const memberUsername = process.env.E2E_MEMBER_USERNAME
@@ -61,6 +65,18 @@ async function expectInPageLanguage(page: Page, overlay: Locator) {
 
 test.describe('budget dashboard (spec 584)', () => {
   test.skip(!memberUsername || !memberPassword, 'E2E_MEMBER_USERNAME / E2E_MEMBER_PASSWORD unset')
+
+  let removeRates = async () => {}
+  test.beforeAll(async () => {
+    removeRates = await bringRatesIfNone()
+  })
+  test.afterAll(async () => {
+    try {
+      await removeRates()
+    } finally {
+      await closePlatformDb()
+    }
+  })
 
   test('EARS-721: a plain member reads the dashboard and switches its reporting currency', async ({
     page,

@@ -98,7 +98,8 @@ test.describe('members cabinet (spec 311 EARS-441..445)', () => {
     const aliasCreate = await aliasCreateResponse
     const aliasBody = (await aliasCreate.json()) as { data: { id: number } }
     const aliasPath = `${aliasesPath}/${aliasBody.data.id}`
-    await expect(page.getByText(alias, { exact: true })).toBeVisible()
+    // The save's toast names the alias too, so the saved row is looked for in the record itself.
+    await expect(composition.getByText(alias, { exact: true })).toBeVisible()
 
     await page.getByRole('button', { name: `Изменить алиас ${alias}` }).click()
     await expect(page.getByLabel('Тип алиаса')).toContainText('Mattermost — логин')
@@ -106,7 +107,7 @@ test.describe('members cabinet (spec 311 EARS-441..445)', () => {
     const aliasUpdateResponse = page.waitForResponse(isResponse(aliasPath, 'PATCH'))
     await page.getByRole('button', { name: 'Сохранить алиас' }).click()
     await aliasUpdateResponse
-    await expect(page.getByText(updatedAlias, { exact: true })).toBeVisible()
+    await expect(composition.getByText(updatedAlias, { exact: true })).toBeVisible()
 
     const aliasDeleteResponse = page.waitForResponse(isResponse(aliasPath, 'DELETE'))
     await page.getByRole('button', { name: `Удалить алиас ${updatedAlias}` }).click()
