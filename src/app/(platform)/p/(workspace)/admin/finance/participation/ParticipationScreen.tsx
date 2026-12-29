@@ -15,22 +15,28 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/ui/collapsible'
 import { Skeleton } from '@/ui/skeleton'
 
+import { useLastShown } from '../../../finance/FinanceSheet'
 import { refusalOf } from '../refusal'
-import { AddDialog } from './AddDialog'
-import { CancelDialog, EndDialog } from './ChangeDialogs'
+import { AddPanel } from './AddPanel'
+import { CancelPanel, EndPanel } from './ChangePanels'
 import { readPage } from './client'
-import { splitRecords } from './participation-view'
+import { sharedNames, splitRecords, type SharedNames } from './participation-view'
 import { Records } from './Records'
 import { Voters } from './Voters'
 
-type Open =
+type Act =
   | { act: 'add'; project: ParticipationProject }
   | { act: 'end' | 'cancel'; project: ParticipationProject; record: ParticipationRecord }
+
+const addButtonId = (project: ParticipationProject) => `add-role-${project.id}`
 
 export function ParticipationScreen() {
   const [page, setPage] = React.useState<ParticipationPage | null>(null)
   const [failure, setFailure] = React.useState<string | null>(null)
-  const [open, setOpen] = React.useState<Open | null>(null)
+  /** `opening` counts them, so that each opening begins with an empty form. */
+  const [open, setOpen] = React.useState<(Act & { opening: number }) | null>(null)
+  const shown = useLastShown(open)
+  const opener = React.useRef<HTMLElement | null>(null)
 
   const load = React.useCallback(
     () =>
@@ -48,7 +54,23 @@ export function ParticipationScreen() {
     void load()
   }, [load])
 
-  const dialog = {
+  const shared = React.useMemo(
+    (): SharedNames => (page === null ? new Set() : sharedNames(page)),
+    [page],
+  )
+
+  function start(act: Act) {
+    opener.current = null
+    setOpen({ ...act, opening: (shown?.opening ?? 0) + 1 })
+  }
+  /** The button that opened the panel leaves with its record, so the focus goes to the card. */
+  function finish(project: ParticipationProject) {
+    opener.current = document.getElementById(addButtonId(project))
+    setOpen(null)
+  }
+  const panel = {
+    open: open !== null,
+    opener,
     onPage: setPage,
     // A refusal often means that somebody changed the record first.
     onRefused: () => void load(),
@@ -109,24 +131,45 @@ export function ParticipationScreen() {
             </p>
           )}
           {page.projects.map((project) => (
-            <ProjectCard key={project.id} page={page} project={project} onOpen={setOpen} />
+            <ProjectCard
+              key={project.id}
+              page={page}
+              project={project}
+              shared={shared}
+              onOpen={start}
+            />
           ))}
         </div>
       )}
-      {page !== null && open?.act === 'add' && (
-        <AddDialog
-          {...dialog}
-          project={page.projects.find(({ id }) => id === open.project.id) ?? open.project}
-          members={page.members}
-          minVoters={page.minVoters}
-          day={page.day}
+      {page !== null && shown?.act === 'add' && (
+        <AddPanel
+          key={shown.opening}
+          {...panel}
+          project={page.projects.find(({ id }) => id === shown.project.id) ?? shown.project}
+          page={page}
+          shared={shared}
         />
       )}
-      {page !== null && open?.act === 'end' && (
-        <EndDialog {...dialog} project={open.project} record={open.record} day={page.day} />
+      {page !== null && shown?.act === 'end' && (
+        <EndPanel
+          key={shown.opening}
+          {...panel}
+          project={shown.project}
+          record={shown.record}
+          shared={shared}
+          day={page.day}
+          onDone={() => finish(shown.project)}
+        />
       )}
-      {open?.act === 'cancel' && (
-        <CancelDialog {...dialog} project={open.project} record={open.record} />
+      {shown?.act === 'cancel' && (
+        <CancelPanel
+          key={shown.opening}
+          {...panel}
+          project={shown.project}
+          record={shown.record}
+          shared={shared}
+          onDone={() => finish(shown.project)}
+        />
       )}
     </>
   )
@@ -135,11 +178,13 @@ export function ParticipationScreen() {
 function ProjectCard({
   page,
   project,
+  shared,
   onOpen,
 }: {
   page: ParticipationPage
   project: ParticipationProject
-  onOpen: (open: Open) => void
+  shared: SharedNames
+  onOpen: (act: Act) => void
 }) {
   const { live, past } = splitRecords(project.records, page.day)
   return (
@@ -154,6 +199,7 @@ function ProjectCard({
         </CardDescription>
         <CardAction>
           <Button
+            id={addButtonId(project)}
             type="button"
             variant="outline"
             size="sm"
@@ -177,6 +223,7 @@ function ProjectCard({
             label={`Роли: ${project.name}`}
             records={live}
             day={page.day}
+            shared={shared}
             onOpen={(act, record) => onOpen({ act, project, record })}
           />
         )}
@@ -196,6 +243,7 @@ function ProjectCard({
                 label={`Завершённые и отменённые: ${project.name}`}
                 records={past}
                 day={page.day}
+                shared={shared}
                 onOpen={(act, record) => onOpen({ act, project, record })}
               />
             </CollapsibleContent>

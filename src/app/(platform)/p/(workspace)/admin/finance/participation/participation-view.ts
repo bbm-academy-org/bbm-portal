@@ -115,20 +115,38 @@ export function votersText(
 export const addedText = (name: string, kind: ParticipationKind, from: string) =>
   `${name} — ${FINANCE_PARTICIPATION_LABELS[kind].toLowerCase()} с ${dayText(from)}`
 
-/** Does the typed search fit the member: every word of it, in the name or the address. */
-export function memberMatches(
-  { name, email }: ParticipationPage['members'][number],
-  search: string,
-): boolean {
-  const text = `${name} ${email}`.toLocaleLowerCase('ru').replaceAll('ё', 'е')
-  return search
-    .toLocaleLowerCase('ru')
-    .replaceAll('ё', 'е')
-    .split(/\s+/)
-    .every((word) => text.includes(word))
+export type SharedNames = ReadonlySet<string>
+
+/** The names that belong to more than one person among those the page knows of. */
+export function sharedNames({ members, projects }: ParticipationPage): SharedNames {
+  const people = [
+    ...members,
+    ...projects.flatMap(({ records }) => records.map(({ member }) => member)),
+  ]
+  const first = new Map<string, string>()
+  const shared = new Set<string>()
+  for (const { name, email } of people) {
+    if ((first.get(name) ?? email) !== email) shared.add(name)
+    first.set(name, email)
+  }
+  return shared
 }
 
+/** The name, with the sign-in address only where the name alone does not say who it is. */
+export const personText = (
+  { name, email }: { name: string; email: string },
+  shared: SharedNames,
+) => (shared.has(name) ? `${name}, ${email}` : name)
+
 // ── what a field says before anything is sent (EARS-1146) ────────────────────
+
+/** A rule of a field in its own words, for the schema of the form. */
+export const whenProblem =
+  (problemOf: (value: string) => string | null) =>
+  (value: string, { addIssue }: { addIssue: (message: string) => void }) => {
+    const problem = problemOf(value)
+    if (problem !== null) addIssue(problem)
+  }
 
 export function dayProblem(day: string): string | null {
   if (day === '') return 'Укажите день.'

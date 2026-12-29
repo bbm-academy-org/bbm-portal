@@ -57,10 +57,13 @@ export function FinanceSheet({
   onOpenChange,
   width,
   opener,
+  onInteractOutside,
   children,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** For a form that a click beside the sheet must not close: prevent the event. */
+  onInteractOutside?: React.ComponentProps<typeof SheetContent>['onInteractOutside']
   width: keyof typeof WIDTH
   /** The control the focus goes back to, when the sheet opened from another sheet. */
   opener?: React.RefObject<HTMLElement | null>
@@ -71,6 +74,7 @@ export function FinanceSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         {...focus}
+        onInteractOutside={onInteractOutside}
         showCloseButton={false}
         className={cn('gap-0 data-[side=right]:w-full', WIDTH[width])}
       >

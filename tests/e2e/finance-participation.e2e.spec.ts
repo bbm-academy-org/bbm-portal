@@ -86,13 +86,17 @@ test.describe('roles in projects (spec 748 §F, #760)', () => {
       .click()
     await dialog(page).getByLabel('Роль', { exact: true }).click()
     await page.getByRole('option', { name: 'Автор, голосует', exact: true }).click()
-    for (const { name, email } of [VERA, GLEB]) {
-      await dialog(page).getByRole('combobox', { name: 'Участник' }).fill(name.toLowerCase())
-      await dialog(page).getByText(email).click()
+    for (const { name } of [VERA, GLEB]) {
+      await dialog(page).getByLabel('Участник', { exact: true }).click()
+      await page.getByRole('option', { name, exact: true }).click()
       await dialog(page).getByRole('button', { name: 'Добавить роль' }).click()
       await expect(dialog(page).getByText(`Добавлено: ${name} — автор`)).toBeVisible()
+      await expect(dialog(page).getByLabel('Участник', { exact: true })).toHaveText(
+        'Выберите участника',
+      )
     }
     await dialog(page).getByRole('button', { name: 'Готово' }).click()
+    await expect(card(page).getByRole('button', { name: /^Добавить роль/ })).toBeFocused()
     await expect(card(page)).toContainText('Сегодня могут голосовать 2 человека')
     await expect(card(page)).not.toContainText('Голосование не откроется')
     await expect(card(page).getByText(`Внесена: ${ADMIN.name}`)).toHaveCount(2)
@@ -103,6 +107,8 @@ test.describe('roles in projects (spec 748 §F, #760)', () => {
       .click()
     await dialog(page).getByRole('button', { name: 'Завершить роль' }).click()
     await expect(dialog(page)).toHaveCount(0)
+    // Its own button is gone, so the focus stays with the project.
+    await expect(card(page).getByRole('button', { name: /^Добавить роль/ })).toBeFocused()
     await expect(card(page)).toContainText('включительно')
     await expect(card(page)).toContainText('Сегодня могут голосовать 2 человека')
 

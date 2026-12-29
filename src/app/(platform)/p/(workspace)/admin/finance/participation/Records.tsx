@@ -10,12 +10,19 @@ import { Button } from '@/ui/button'
 import { DataTable } from '@/ui/refine-ui/data-table/data-table'
 import { cn } from '@/ui/utils'
 
-import { historyLines, periodText, votes, voteText } from './participation-view'
+import {
+  historyLines,
+  periodText,
+  personText,
+  votes,
+  voteText,
+  type SharedNames,
+} from './participation-view'
 
 type OnOpen = (act: 'end' | 'cancel', record: ParticipationRecord) => void
 
 /** What the cells need of the page. The columns are constant: new ones would remount the buttons. */
-type Shared = { day: string; onOpen: OnOpen }
+type Shared = { day: string; shared: SharedNames; onOpen: OnOpen }
 const sharedOf = (table: Table<ParticipationRecord>) => table.options.meta as Shared
 
 const COLUMNS: ColumnDef<ParticipationRecord>[] = [
@@ -23,9 +30,14 @@ const COLUMNS: ColumnDef<ParticipationRecord>[] = [
     id: 'member',
     header: 'Участник',
     size: 208,
-    cell: ({ row: { original: record } }) => (
+    cell: ({ row: { original: record }, table }) => (
       <span className="font-medium">
         {record.member.name}
+        {sharedOf(table).shared.has(record.member.name) && (
+          <span className="block text-xs font-normal text-muted-foreground">
+            {record.member.email}
+          </span>
+        )}
         {!record.member.active && (
           <span className="block text-xs font-normal text-muted-foreground">
             больше не участник BBM
@@ -87,13 +99,13 @@ const COLUMNS: ColumnDef<ParticipationRecord>[] = [
     id: 'acts',
     header: () => <span className="sr-only">Действия</span>,
     size: 192,
-    cell: ({ row, table }) => <Acts record={row.original} onOpen={sharedOf(table).onOpen} />,
+    cell: ({ row, table }) => <Acts record={row.original} {...sharedOf(table)} />,
   },
 ]
 
-function Acts({ record, onOpen }: { record: ParticipationRecord; onOpen: OnOpen }) {
+function Acts({ record, shared, onOpen }: Shared & { record: ParticipationRecord }) {
   if (record.cancelled !== null) return null
-  const whose = `${record.member.name}, ${FINANCE_PARTICIPATION_LABELS[record.kind].toLowerCase()}`
+  const whose = `${personText(record.member, shared)}, ${FINANCE_PARTICIPATION_LABELS[record.kind].toLowerCase()}`
   return (
     <span className="flex flex-wrap gap-1 @3xl/project:justify-end">
       {record.endsOn === null && (
@@ -133,18 +145,17 @@ export function Records({
   label,
   records,
   day,
+  shared,
   onOpen,
-}: {
+}: Shared & {
   label: string
   records: ParticipationRecord[]
-  day: string
-  onOpen: OnOpen
 }) {
   // eslint-disable-next-line react-hooks/incompatible-library -- TanStack's table is not memoizable, as in every register here
   const reactTable = useReactTable({
     data: records,
     columns: COLUMNS,
-    meta: { day, onOpen } satisfies Shared,
+    meta: { day, shared, onOpen } satisfies Shared,
     getCoreRowModel: getCoreRowModel(),
     getRowId: ({ id }) => String(id),
   })

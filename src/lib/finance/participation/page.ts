@@ -70,7 +70,7 @@ function recordOf(view: ParticipationView): ParticipationRecord {
   const untouched = view.changedAt.getTime() === view.enteredAt.getTime()
   return {
     id: view.id,
-    member: { name: view.member.name, active: view.member.active },
+    member: { name: view.member.name, email: view.member.email, active: view.member.active },
     kind: view.kind,
     startsOn: view.startsOn,
     endsOn: view.endsOn,

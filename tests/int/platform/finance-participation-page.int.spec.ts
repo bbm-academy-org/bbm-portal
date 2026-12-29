@@ -157,7 +157,7 @@ describe('what the page is told (spec 748 EARS-1141…1143)', () => {
     ])
     expect(projectOf(read)).toMatchObject({
       voters: [],
-      records: [{ member: { name: 'Анна', active: false } }],
+      records: [{ member: { name: 'Анна', email: ANNA, active: false } }],
     })
   })
 })
@@ -169,7 +169,7 @@ describe('the three acts (spec 748 EARS-1144…1146)', () => {
     expect(added.voters).toEqual(['Анна'])
     expect(added.records).toMatchObject([
       {
-        member: { name: 'Анна', active: true },
+        member: { name: 'Анна', email: ANNA, active: true },
         kind: 'author',
         startsOn: '2027-01-01',
         endsOn: null,

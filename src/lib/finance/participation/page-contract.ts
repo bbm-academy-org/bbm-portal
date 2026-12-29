@@ -18,8 +18,11 @@ const moment = z.iso.datetime()
 
 export const participationRecordSchema = z.strictObject({
   id,
-  /** `active` is the member's own state today; an inactive one does not vote (EARS-1132). */
-  member: z.strictObject({ name: z.string(), active: z.boolean() }),
+  /**
+   * `active` is the member's own state today; an inactive one does not vote (EARS-1132). The
+   * address tells people with the same name apart and goes to `platform-admin` alone (EARS-1140).
+   */
+  member: z.strictObject({ name: z.string(), email: z.string(), active: z.boolean() }),
   kind: z.enum(PARTICIPATION_KINDS),
   startsOn: z.iso.date(),
   endsOn: z.iso.date().nullable(),

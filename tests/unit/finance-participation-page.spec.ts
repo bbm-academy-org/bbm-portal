@@ -7,7 +7,6 @@ import {
   dayProblem,
   historyLines,
   lastDayProblem,
-  memberMatches,
   splitRecords,
   stateOf,
   votersText,
@@ -32,7 +31,7 @@ const DAY = '2027-03-10'
 const ADMIN = 'Антонина Админова'
 const record = (id: number, more: Partial<ParticipationRecord> = {}): ParticipationRecord => ({
   id,
-  member: { name: 'Анна Примерова', active: true },
+  member: { name: 'Анна Примерова', email: 'anna@example.test', active: true },
   kind: 'author',
   startsOn: '2027-01-01',
   endsOn: null,
@@ -63,7 +62,9 @@ describe('states and words (spec 748 EARS-1142, 1143)', () => {
       cancelled: 'ошибка',
       changed: { by: ADMIN, at: '2027-02-01T09:00:00.000Z' },
     })
-    const boris = record(5, { member: { name: 'Борис', active: true } })
+    const boris = record(5, {
+      member: { name: 'Борис', email: 'boris@example.test', active: true },
+    })
     const { live, past } = splitRecords([early, boris, CANCELLED, ENDED, record(1)], DAY)
     expect(live.map(({ id }) => id)).toEqual([1, 5])
     expect(past.map(({ id }) => id)).toEqual([3, 2, 4])
@@ -73,9 +74,8 @@ describe('states and words (spec 748 EARS-1142, 1143)', () => {
     expect(voteText(record(1), DAY)).toBe('даёт голос')
     expect(voteText(record(1, { kind: 'contractor' }), DAY)).toBe('голоса не даёт')
     expect(voteText(record(1, { startsOn: '2027-04-01' }), DAY)).toContain('с первого дня')
-    expect(voteText(record(1, { member: { name: 'Игорь', active: false } }), DAY)).toContain(
-      'больше не участник',
-    )
+    const igor = { name: 'Игорь', email: 'igor@example.test', active: false }
+    expect(voteText(record(1, { member: igor }), DAY)).toContain('больше не участник')
     expect(voteText(ENDED, DAY)).toBe('голоса не даёт')
   })
 
@@ -103,14 +103,6 @@ describe('states and words (spec 748 EARS-1142, 1143)', () => {
       shortage: null,
     })
     expect(votersText(Array(5).fill('А'), 2).today).toContain('могут голосовать 5 человек')
-  })
-
-  it('EARS-1144: the search takes any words of the name or the address', () => {
-    const member = { name: 'Семён Примеров', email: 'semyon@example.test' }
-    for (const typed of ['семен', 'примеров сем', 'SEMYON@']) {
-      expect(memberMatches(member, typed)).toBe(true)
-    }
-    expect(memberMatches(member, 'семён анна')).toBe(false)
   })
 
   it('EARS-1146: a day that is missing, far off or before the first is told', () => {
@@ -197,8 +189,13 @@ describe('the page (spec 748 §F)', () => {
   }
   const card = (name: string) => within(screen.getByRole('region', { name }))
   const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }))
-  const pickRole = (kind: string) =>
-    fireEvent.change(document.querySelector('form select')!, { target: { value: kind } })
+  const panel = () => within(screen.getByRole('dialog'))
+  /** The hidden native twin of a kit select, in the order of the form. */
+  const native = (nth: number) =>
+    document.querySelectorAll<HTMLSelectElement>('[role=dialog] form select')[nth]
+  const pick = (nth: number, value: string) => fireEvent.change(native(nth), { target: { value } })
+  const pickMember = (email: string) => pick(0, email)
+  const pickRole = (kind: string) => pick(1, kind)
 
   beforeAll(() => {
     globalThis.ResizeObserver ??= class {
@@ -263,33 +260,45 @@ describe('the page (spec 748 §F)', () => {
     expect(screen.getByLabelText<HTMLInputElement>('Основание').value).toBe(
       'Решение администратора портала',
     )
+    expect(
+      panel()
+        .getAllByText(/^(Участник|Роль|Первый день|Основание)$/)
+        .map((label) => label.textContent),
+    ).toEqual(['Участник', 'Роль', 'Первый день', 'Основание'])
+    expect(screen.getByRole('combobox', { name: 'Участник' }).textContent).toBe(
+      'Выберите участника',
+    )
     press('Добавить роль')
-    expect(await screen.findByText('Выберите человека.')).toBeTruthy()
+    expect(await screen.findByText('Выберите участника.')).toBeTruthy()
     expect(screen.getByText('Выберите роль.')).toBeTruthy()
     expect(sent).toEqual([])
 
-    fireEvent.change(screen.getByRole('combobox', { name: 'Участник' }), {
-      target: { value: 'борис' },
-    })
-    expect(screen.getAllByRole('option').filter((o) => o.closest('[cmdk-list]'))).toHaveLength(1)
-    fireEvent.click(screen.getByText('boris@example.test'))
+    // Names alone: nobody here shares one.
+    expect([...native(0).options].map(({ text }) => text).filter(Boolean)).toEqual([
+      'Анна Примерова',
+      'Борис Меняев',
+    ])
+    pickMember('boris@example.test')
     // Leaving now would lose the person chosen, and the button says so.
-    expect(screen.getByRole('button', { name: 'Закрыть, не добавляя' })).toBeTruthy()
-    const form = () => within(screen.getByRole('dialog'))
-    expect(form().getByText(/не откроется: нужно не меньше 2/)).toBeTruthy()
+    expect(await screen.findByRole('button', { name: 'Закрыть, не добавляя' })).toBeTruthy()
+    expect(panel().getByText(/не откроется: нужно не меньше 2/)).toBeTruthy()
     pickRole('investor')
     press('Добавить роль')
     const said = await screen.findByText(/Добавлено: Борис Меняев — инвестор с 10 марта 2027/)
     expect(plain(said.textContent)).toMatch(/2027 г\.$/)
-    expect(form().getByText(/могут голосовать 2 человека/)).toBeTruthy()
-    expect(form().queryByText(/не откроется/)).toBeNull()
+    expect(panel().getByText(/могут голосовать 2 человека/)).toBeTruthy()
+    expect(panel().queryByText(/не откроется/)).toBeNull()
 
-    fireEvent.click(screen.getByText('anna@example.test'))
+    expect(screen.getByRole('combobox', { name: 'Участник' }).textContent).toBe(
+      'Выберите участника',
+    )
+    expect(native(1).value).toBe('investor')
+    pickMember('anna@example.test')
     press('Добавить роль')
-    expect(await screen.findByText(/Точно такая же запись уже была/)).toBeTruthy()
+    expect(await screen.findByText(/Такая запись уже была/)).toBeTruthy()
     // The last one stands first, and one full stop is enough.
     const lines = screen.getAllByText(/^Добавлено:/).map((line) => plain(line.textContent))
-    expect(lines[0]).toMatch(/^Добавлено: Анна.* 2027 г\. Точно/)
+    expect(lines[0]).toMatch(/^Добавлено: Анна.* 2027 г\. Такая/)
     expect(lines[1]).toContain('Борис Меняев')
     const same = {
       act: 'add',
@@ -304,6 +313,71 @@ describe('the page (spec 748 §F)', () => {
     ])
     press('Готово')
     expect(card('Проект X').getByText(/могут голосовать 2 человека/)).toBeTruthy()
+  })
+
+  it('EARS-1144: a click beside the panel closes it only while there is nothing to lose', async () => {
+    serve([PAGE])
+    await shown()
+    const clickBeside = async () => {
+      // The layer begins to listen a moment after it has opened, and acts on the click.
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      fireEvent.pointerDown(document.body)
+      fireEvent.click(document.body)
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    }
+    press(/^Отменить запись: Анна/)
+    fireEvent.change(screen.getByLabelText('Причина'), { target: { value: 'не тот' } })
+    await clickBeside()
+    expect(screen.getByLabelText<HTMLTextAreaElement>('Причина').value).toBe('не тот')
+    press('Не отменять')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    press('Добавить роль: Проект X')
+    pickMember('boris@example.test')
+    await clickBeside()
+    expect(screen.getByRole('button', { name: 'Закрыть, не добавляя' })).toBeTruthy()
+    press('Закрыть, не добавляя')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    press('Добавить роль: Проект X')
+    expect(native(0).value).toBe('')
+    await clickBeside()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('EARS-1143/1144/1145: people with the same name are told apart by address, the others are not', async () => {
+    const other = { name: 'Анна Примерова', email: 'anna.p@example.test' }
+    const project = {
+      ...PAGE.projects[0],
+      records: [
+        record(1),
+        record(6, { member: { ...other, active: false } }),
+        record(7, {
+          member: { name: 'Борис Меняев', email: 'boris@example.test', active: true },
+        }),
+      ],
+    }
+    // The other one is no longer a member, so only the records know of her.
+    serve([{ ...PAGE, projects: [project] }])
+    await shown()
+    expect(card('Проект X').getByText('anna@example.test')).toBeTruthy()
+    expect(card('Проект X').getByText('anna.p@example.test')).toBeTruthy()
+    expect(screen.queryByText(/boris@/)).toBeNull()
+
+    press('Завершить роль: Анна Примерова, anna.p@example.test, автор')
+    expect(panel().getByText(/Анна Примерова, anna\.p@example\.test, автор/)).toBeTruthy()
+    press('Отмена')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    press('Отменить запись: Борис Меняев, автор')
+    expect(panel().getByText(/Борис Меняев, автор/)).toBeTruthy()
+    press('Не отменять')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    press('Добавить роль: Проект X')
+    expect([...native(0).options].map(({ text }) => text).filter(Boolean)).toEqual([
+      'Анна Примерова, anna@example.test',
+      'Борис Меняев',
+    ])
   })
 
   it('EARS-1145: ends a role on a day that is not before the first', async () => {
