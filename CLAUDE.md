@@ -6,7 +6,7 @@ Shared rules: `AGENTS.md`, imported above. Codex does not read this overlay, so 
 
 ## Subagents and models
 
-Every `Agent` call passes an explicit `model` — inheriting the lead's session model is forbidden (a Fable lead otherwise silently spawns Fable subagents; Fable is never a subagent, only the orchestrator). Mechanical fan-out (search, inventory, fact-gathering) → `bbm-explorer` (Sonnet). Judgment → Opus: `bbm-reviewer` for PR review (task-cycle stage 4), `bbm-implementer` for implementation (stage 3), `general-purpose` with `model: opus` for everything else. Return contracts and the English-artifacts line of every brief: `AGENTS.md` §2 → Dispatch.
+Every `Agent` call passes an explicit `model` — inheriting the lead's session model is forbidden (a Fable lead otherwise silently spawns Fable subagents; Fable is never a subagent, only the orchestrator). Mechanical fan-out (search, inventory, fact-gathering) → `bbm-explorer` (Sonnet). Judgment → Opus: `bbm-reviewer` for PR review (task-cycle stage 4), `bbm-implementer` for implementation that stays local (stage 3; the default is a cloud session, `.claude/rules/cloud-sessions.md`), `general-purpose` with `model: opus` for everything else. Return contracts and the English-artifacts line of every brief: `AGENTS.md` §2 → Dispatch.
 
 The lead's dispatch budget is enforced: above a soft tier a new wave is discouraged, above a hard one a NEW dispatch is denied. The tiers are owner-tunable constants in [`tools/hooks/lead-context-budget.mjs`](tools/hooks/lead-context-budget.mjs); a subagent's own tiers and its ROTATE contract live in `tools/hooks/subagent-context-budget.mjs`. Severity and owner mandate: [`docs/ci-guardrails.md`](docs/ci-guardrails.md) §6.
 

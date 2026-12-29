@@ -1,6 +1,6 @@
 # Parallel sessions — worktrees, ports, the shared box
 
-Several agent sessions work in this repo at once, on one machine. The shared checkout is one HEAD and one set of uncommitted changes for everyone, port 3000 is one per machine, and RAM is shared. Four incidents in one week (a force-push over another session's branch that resurrected a deleted one; a subagent switching the branch under a live acceptance stand; the checkout moving to `feat/81` in the middle of the owner's acceptance — «the link does not work») came from exactly here. The rules below are structural, not "be more careful".
+Several agent sessions work in this repo at once, on one machine. The shared checkout is one HEAD and one set of uncommitted changes for everyone, port 3000 is one per machine, and RAM is shared. Four incidents in one week (a force-push over another session's branch that resurrected a deleted one; a subagent switching the branch under a live acceptance stand; the checkout moving to `feat/81` in the middle of the owner's acceptance — «the link does not work») came from exactly here. The rules below are structural, not "be more careful". They are about this machine: a cloud session has a clone and a stand of its own ([`cloud-sessions.md`](./cloud-sessions.md)).
 
 ## Branches and worktrees
 
@@ -21,7 +21,7 @@ Several agent sessions work in this repo at once, on one machine. The shared che
 
 ## The workstation runs no full regression
 
-Full Playwright runs and parallel builds on this shared machine run it out of memory and take other sessions' stands down with it (ds-platform #4202). The full `pnpm test:e2e` suite is never run here, and no CI workflow runs it either. A local Playwright run executes only the spec(s) the change edits or the journey it drives, with one worker (`--workers=1`, narrowed with `--grep` or a spec path). A session runs one production build at a time, never alongside another build or a Playwright run.
+Full Playwright runs and parallel builds on this shared machine run it out of memory and take other sessions' stands down with it (ds-platform #4202). The full `pnpm test:e2e` suite is never run here, and no CI workflow runs it either; a full run belongs to a cloud session. A local Playwright run executes only the spec(s) the change edits or the journey it drives, with one worker (`--workers=1`, narrowed with `--grep` or a spec path). A session runs one production build at a time, never alongside another build or a Playwright run.
 
 ## Platform database and the shared stand
 

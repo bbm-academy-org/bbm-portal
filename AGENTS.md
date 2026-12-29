@@ -12,6 +12,7 @@ These rule files are `paths:`-scoped: Claude Code loads them only when a session
 
 - `.claude/rules/design-process.md` — before any UI work (`*.tsx` view layer, `*.css`, `design-source/`), and before opening a UI PR: §2 owns its `Stage-B:`, `UX-sanity:` and `UX-record:` lines.
 - `.claude/rules/change-tiers.md` — before opening ANY PR: it sets the `Change-tier: Ship|Show|Ask` line every PR carries.
+- `.claude/rules/cloud-sessions.md` — before dispatching a coding task, and first of all in a cloud session, where it replaces every worktree, dispatch, board, review and landing step.
 - `.claude/rules/dev-env.md` — before starting a dev stand, touching the dev IdP, `infra/`, a remote box, or the dev-stand credentials. Its two every-session facts — Node 22 and `git -C` — are owned by §4 here.
 - `.claude/rules/cms-content-contract.md` — before touching a Payload collection, global, field, endpoint, hook or migration.
 - `.claude/rules/okr-module.md` — before touching the OKR module.
@@ -48,7 +49,7 @@ Task kind → the skill that runs it:
 | merging a PR / shipping to prod                       | `merge-when-green` / `run-prod-deploy`                          |
 | everything else (chore, tooling, CI)                  | `task-cycle` alone; state the assumption, ask only if it misfit |
 
-**Dispatch.** The lead makes Ship-tier changes, ops preparation and tracker edits itself; other implementation is dispatched. Mechanical fan-out goes to the cheap scout role, judgment (review, architecture, implementation) to the strong one; every dispatch names its model explicitly (Claude: `CLAUDE.md` → «Subagents and models»; Codex: `docs/codex-agent-mode.md`). Every brief sets a return contract of ≤30 lines (the reviewer's own is ≤20) with heavy output in a scratchpad file or a PR comment, and states that GitHub issue/PR titles, bodies and comments are written in English.
+**Dispatch.** The lead makes Ship-tier changes, ops preparation and tracker edits itself; other implementation is dispatched, by default to a Claude cloud session (`.claude/rules/cloud-sessions.md`). Mechanical fan-out goes to the cheap scout role, judgment (review, architecture, implementation) to the strong one; every dispatch names its model explicitly (Claude: `CLAUDE.md` → «Subagents and models»; Codex: `docs/codex-agent-mode.md`). Every brief sets a return contract of ≤30 lines (the reviewer's own is ≤20) with heavy output in a scratchpad file or a PR comment, and states that GitHub issue/PR titles, bodies and comments are written in English.
 
 ## 3. Who decides
 
