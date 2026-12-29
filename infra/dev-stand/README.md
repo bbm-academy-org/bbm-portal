@@ -112,8 +112,8 @@ pnpm dev                 # http://localhost:3000, in the foreground
   the public example world, which has no statuses (#812).
 - **Back to a freshly seeded stand:** stop `pnpm dev`, then `docker compose -p bbm-portal-cloud down -v`,
   delete `.env` and `~/.bbm-portal/dev-cloud` (the IdP tokens), and run `pnpm dev:cloud start`.
-- **Stop `pnpm dev` by its PID**, the process whose working directory is the repository. The IdP login
-  container shows a `next-server` of its own in the process list: stopping by name breaks sign-in.
+- **Stop `pnpm dev` by its PID:** of the two `next-server` processes, the one whose working directory is
+  the repository. The other belongs to the IdP login container: stopping by name breaks sign-in.
 
 **Sign-in.** `bbm-test` holds every role, `bbm-member` holds `platform-user` alone; the password of
 both is `IDP_TEST_USER_PASSWORD` in `.env`. `/admin` takes `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD`.
