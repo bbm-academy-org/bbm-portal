@@ -51,6 +51,7 @@ export {
   resetLastValidWorlds,
   WORLD_EXAMPLE_FILE,
   WORLD_FILE_DEFAULT,
+  WORLD_STAND_FIXTURE_FILE,
   worldFileFromEnv,
   type GetWorldOptions,
   type WorldLoad,

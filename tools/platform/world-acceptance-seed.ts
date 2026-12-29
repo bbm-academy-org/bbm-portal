@@ -5,8 +5,9 @@
  * The stand reads the stand-only world file `worlds/stand.yaml` of the private
  * maps repo (`WORLD_FILE` in the stand's `.env`); this command puts the statuses
  * that make acceptance scenarios 1, 4 and 6 reproducible into the stand's
- * platform DB. It is opt-in and refuses production and every world file but the
- * stand's:
+ * platform DB. It is opt-in and refuses production and every world but the
+ * stand's and the committed copy the cloud stand shows without a token
+ * (`WORLD_SOURCE=stand-fixture`, #812; `pnpm dev:cloud start` runs it there):
  *
  *   WORLD_ACCEPTANCE_SEED=1 WORLD_FILE=worlds/stand.yaml \
  *     WORLD_ACCEPTANCE_ACTOR_EMAIL=owner@example.com pnpm platform:world:acceptance-seed
@@ -43,6 +44,8 @@ import {
   REVEAL_GOAL_RADIUS,
   REVEAL_WORK_RADIUS,
   revealedGround,
+  WORLD_STAND_FIXTURE_FILE,
+  worldFileFromEnv,
   worksAt,
   type Cell,
   type CurrentStatuses,
@@ -60,7 +63,7 @@ export type { SeededWorkStatus }
 const TAG = 'platform:world:acceptance-seed'
 const SOURCE = 'cli:world-acceptance-seed'
 
-/** The only world file this seed writes statuses for (spec 633: the stand never reads the team's file). */
+/** The maps repo's one file this seed writes statuses for (spec 633: the stand never reads the team's file). */
 export const STAND_WORLD_FILE = 'worlds/stand.yaml'
 
 /** How far past the file's `stale_days` a «stale» work is placed. */
@@ -137,7 +140,7 @@ export class WorldAcceptanceSeedRefusal extends Error {
   }
 }
 
-/** Three locks: not production, a conscious opt-in, and the stand's own world file. */
+/** Three locks: not production, a conscious opt-in, and the stand's own world. */
 export function assertWorldAcceptanceSeedAllowed(env: SeedEnvironment): void {
   const productionMarker = [env.NODE_ENV, env.VERCEL_ENV, env.APP_ENV, env.DEPLOY_ENV].find(
     (value) => value?.trim().toLowerCase() === 'production',
@@ -152,9 +155,11 @@ export function assertWorldAcceptanceSeedAllowed(env: SeedEnvironment): void {
       `${TAG} is opt-in. Set WORLD_ACCEPTANCE_SEED=1 only for the intended stand database.`,
     )
   }
-  if (env.WORLD_FILE?.trim() !== STAND_WORLD_FILE) {
+  // The loader decides whether the switch is in force, so the two cannot disagree.
+  const fixtureShown = worldFileFromEnv(env).label === WORLD_STAND_FIXTURE_FILE
+  if (env.WORLD_FILE?.trim() !== STAND_WORLD_FILE && !fixtureShown) {
     throw new WorldAcceptanceSeedRefusal(
-      `${TAG} seeds only the stand world: set WORLD_FILE=${STAND_WORLD_FILE} (the stand never reads the team's world file).`,
+      `${TAG} seeds only the stand world: set WORLD_FILE=${STAND_WORLD_FILE} (the stand never reads the team's world file), or WORLD_SOURCE=stand-fixture on a stand without a token.`,
     )
   }
 }
@@ -439,7 +444,7 @@ export async function seedWorldAcceptance(
       `${TAG}: the portal shows the public example (no PATH_MAPS_GITHUB_TOKEN) — nothing to seed.`,
     )
   }
-  if (!load.file.endsWith(`· ${STAND_WORLD_FILE}`)) {
+  if (load.file !== WORLD_STAND_FIXTURE_FILE && !load.file.endsWith(`· ${STAND_WORLD_FILE}`)) {
     throw new WorldAcceptanceSeedRefusal(
       `${TAG}: the loaded world is ${load.file}, not ${STAND_WORLD_FILE}.`,
     )

@@ -108,8 +108,10 @@ pnpm dev                 # http://localhost:3000, in the foreground
   project is `bbm-portal-cloud`, apart from `bbm-portal-dev`, so the other `dev:*` container commands do
   not serve it: use `docker logs bbm-portal-cloud-idp-1` and the like.
 - Do not run `pnpm dev:db:branch` here: the machine has one tenant, and the command prints passwords.
-- Budget votes, OKR and the CMS content are empty. There are no Bank of Russia rates, and `/p/world` shows
-  the public example world, which has no statuses (#812).
+- Budget votes, OKR and the CMS content are empty. There are no Bank of Russia rates.
+- `/p/world` shows the invented stand world committed in `tests/fixtures/world/stand-acceptance.yaml`:
+  `start` sets `WORLD_SOURCE=stand-fixture` and seeds its statuses. A repeated `start` puts changed
+  statuses back.
 - **Back to a freshly seeded stand:** stop `pnpm dev`, then `docker compose -p bbm-portal-cloud down -v`,
   delete `.env` and `~/.bbm-portal/dev-cloud` (the IdP tokens), and run `pnpm dev:cloud start`.
 - **Stop `pnpm dev` by its PID:** of the two `next-server` processes, the one whose working directory is

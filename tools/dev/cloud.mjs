@@ -100,6 +100,8 @@ export function renderCloudEnv({ home, browser }) {
     // Filled by `start` from the provisioner's output.
     IDP_CLIENT_ID: '',
     IDP_CLIENT_SECRET: '',
+    // The committed test world with statuses, in place of the example (#812).
+    WORLD_SOURCE: 'stand-fixture',
     // What the Playwright specs with a real sign-in read.
     E2E_IDP_HOST: 'localhost:9180',
     E2E_ADMIN_USERNAME: 'bbm-test',
@@ -108,6 +110,22 @@ export function renderCloudEnv({ home, browser }) {
     E2E_MEMBER_PASSWORD: signIn,
     ...(browser ? { E2E_CHROMIUM_PATH: browser } : {}),
   })
+}
+
+/** What fills the databases, in order; `env` is what one command gets beyond the env file. */
+export function seedCommands(env) {
+  return [
+    { script: 'platform:roles:ensure' },
+    { script: 'platform:migrate' },
+    { script: 'migrate' },
+    { script: 'dev:seed' },
+    {
+      // The author has to be a member `dev:seed` wrote.
+      script: 'platform:world:acceptance-seed',
+      env: { WORLD_ACCEPTANCE_SEED: '1', WORLD_ACCEPTANCE_ACTOR_EMAIL: env.IDP_MEMBER_EMAIL },
+    },
+    { script: 'seed:admin' },
+  ]
 }
 
 /** Whether a setting points away from this machine. What holds no host never does. */
@@ -315,14 +333,8 @@ async function start() {
   await step('containers', startContainers)
   await step('IdP provisioning', provisionIdp)
   const env = { ...process.env, ...readEnv() }
-  for (const script of [
-    'platform:roles:ensure',
-    'platform:migrate',
-    'migrate',
-    'dev:seed',
-    'seed:admin',
-  ])
-    await step(script, () => run('pnpm', ['run', script], { env }))
+  for (const { script, env: extra } of seedCommands(env))
+    await step(script, () => run('pnpm', ['run', script], { env: { ...env, ...extra } }))
   console.log('\nThe stand is up. Now `pnpm dev`; the sign-in is in .env (README → Cloud machine).')
 }
 

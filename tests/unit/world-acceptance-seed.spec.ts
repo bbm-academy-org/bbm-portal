@@ -9,6 +9,7 @@ import {
   personState,
   placeWorld,
   revealedGround,
+  WORLD_STAND_FIXTURE_FILE,
   type World,
 } from '@/lib/world'
 import type { SavedWorkStatus } from '@/lib/world'
@@ -95,6 +96,28 @@ describe('world acceptance seed — locks', () => {
       }),
     ).toThrow(/worlds\/stand\.yaml/)
     expect(() => assertWorldAcceptanceSeedAllowed(allowed)).not.toThrow()
+  })
+
+  describe('the committed stand world through its switch (#812)', () => {
+    const fixture = { WORLD_ACCEPTANCE_SEED: '1', WORLD_SOURCE: 'stand-fixture' }
+
+    it('is accepted with the opt-in', () => {
+      expect(() => assertWorldAcceptanceSeedAllowed(fixture)).not.toThrow()
+    })
+
+    it.each([
+      ['production', { ...fixture, NODE_ENV: 'production' }, /refuses production/],
+      ['production by a deploy marker', { ...fixture, DEPLOY_ENV: 'production' }, /production/],
+      ['a missing opt-in', { WORLD_SOURCE: 'stand-fixture' }, /WORLD_ACCEPTANCE_SEED=1/],
+      ['another value of the switch', { ...fixture, WORLD_SOURCE: 'example' }, /WORLD_FILE=/],
+      [
+        'a repository token, which makes the team’s world the shown one',
+        { ...fixture, PATH_MAPS_GITHUB_TOKEN: 'x' },
+        /WORLD_FILE=/,
+      ],
+    ])('still refuses %s', (_case, env, message) => {
+      expect(() => assertWorldAcceptanceSeedAllowed(env)).toThrow(message)
+    })
   })
 })
 
@@ -292,6 +315,12 @@ describe('world acceptance seed — applying it', () => {
     expect(rows.get('gone-from-file')?.status).toBe('done')
   })
 
+  it('seeds the committed stand world under its own label (#812)', async () => {
+    const { api, writes } = fakeApi(fixtureWorld(), WORLD_STAND_FIXTURE_FILE)
+    await seedWorldAcceptance(ACTOR, api, NOW)
+    expect(writes.map((w) => w.worldKey)).toEqual([WORLD_STAND_FIXTURE_FILE])
+  })
+
   it('refuses the public example and any file other than the stand file', async () => {
     const world = fixtureWorld()
     await expect(
@@ -304,5 +333,12 @@ describe('world acceptance seed — applying it', () => {
         NOW,
       ),
     ).rejects.toThrow(/worlds\/stand\.yaml/)
+    for (const file of [
+      'tests/fixtures/world/stand-mini.yaml',
+      `bbm-academy-org/path-maps@main · ${WORLD_STAND_FIXTURE_FILE}`,
+    ])
+      await expect(seedWorldAcceptance(ACTOR, fakeApi(world, file).api, NOW)).rejects.toThrow(
+        /the loaded world is/,
+      )
   })
 })
