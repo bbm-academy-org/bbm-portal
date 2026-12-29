@@ -258,9 +258,10 @@ export async function removeAll(): Promise<void> {
 
 /**
  * Far years nobody plans: the days of a project may be taken once (EARS-1002). Every budget of a
- * run takes the next one, and 2100 is the last the module accepts, so there is room for thirty.
+ * run takes the next one, across the three specs one worker runs, and 2100 is the last the module
+ * accepts, so there is room for forty.
  */
-let year = 2040 + Math.floor(Math.random() * 30)
+let year = 2040 + Math.floor(Math.random() * 20)
 const rub = (whole: number) => BigInt(whole) * 100n
 
 type Plan = {

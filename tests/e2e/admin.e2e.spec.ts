@@ -31,7 +31,12 @@ test.describe('Admin Panel', () => {
 
   test('can navigate to list view', async () => {
     await page.goto('/admin/collections/users')
-    await expect(page).toHaveURL('/admin/collections/users')
+    // Once the list is live, Payload writes its query (`?depth=1&limit=10`) into the address,
+    // so the bare address holds only until then: wait for the settled one.
+    await expect(page).toHaveURL(
+      ({ pathname, searchParams }) =>
+        pathname === '/admin/collections/users' && searchParams.has('limit'),
+    )
     const listViewArtifact = page.locator('h1', { hasText: 'Users' }).first()
     await expect(listViewArtifact).toBeVisible()
   })
