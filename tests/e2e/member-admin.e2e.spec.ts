@@ -111,6 +111,9 @@ test.describe('members cabinet (spec 311 EARS-441..445)', () => {
 
     const aliasDeleteResponse = page.waitForResponse(isResponse(aliasPath, 'DELETE'))
     await page.getByRole('button', { name: `Удалить алиас ${updatedAlias}` }).click()
+    const confirmation = page.getByRole('alertdialog', { name: 'Удалить алиас?' })
+    await expect(confirmation).toContainText(updatedAlias)
+    await confirmation.getByRole('button', { name: 'Удалить алиас' }).click()
     await aliasDeleteResponse
     await expect(page.getByText('Алиасов пока нет')).toBeVisible()
 
