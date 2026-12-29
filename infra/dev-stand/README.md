@@ -108,7 +108,12 @@ pnpm dev                 # http://localhost:3000, in the foreground
   project is `bbm-portal-cloud`, apart from `bbm-portal-dev`, so the other `dev:*` container commands do
   not serve it: use `docker logs bbm-portal-cloud-idp-1` and the like.
 - Do not run `pnpm dev:db:branch` here: the machine has one tenant, and the command prints passwords.
-- Budget votes, OKR and the CMS content are empty.
+- Budget votes, OKR and the CMS content are empty. There are no Bank of Russia rates, and `/p/world` shows
+  the public example world, which has no statuses (#812).
+- **Back to a freshly seeded stand:** stop `pnpm dev`, then `docker compose -p bbm-portal-cloud down -v`,
+  delete `.env` and `~/.bbm-portal/dev-cloud` (the IdP tokens), and run `pnpm dev:cloud start`.
+- **Stop `pnpm dev` by its PID:** of the two `next-server` processes, the one whose working directory is
+  the repository. The other belongs to the IdP login container: stopping by name breaks sign-in.
 
 **Sign-in.** `bbm-test` holds every role, `bbm-member` holds `platform-user` alone; the password of
 both is `IDP_TEST_USER_PASSWORD` in `.env`. `/admin` takes `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD`.

@@ -14,7 +14,11 @@ import { truncateAsFixture } from './privilege-helpers'
  * The invented rates of `tests/e2e/finance-budget-dashboard.e2e.spec.ts` (#808) never outlive a
  * run: left in a database, they would be taken for its own Bank of Russia series.
  */
-const FROM = '2026-12-01'
+const daysAgo = (days: number) =>
+  new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10)
+/** Relative on purpose: the helper stores up to today, so a fixed start would slow down every day. */
+const FROM = daysAgo(7)
+const NEXT = daysAgo(6)
 const invented = async (date: string) => ({ effectiveDate: date, rates: INVENTED_RATES })
 
 /** What a run killed before its cleanup leaves. */
@@ -70,9 +74,9 @@ describe('the rates a browser run brings (#808)', () => {
     const own = { currency: 'USD', nominal: 1, valueRub: '92.0000' }
     await leaveOver()
     await syncCbrRates({
-      from: '2026-12-02',
-      to: '2026-12-02',
-      today: '2026-12-02',
+      from: NEXT,
+      to: NEXT,
+      today: NEXT,
       fetchDaily: async (date) => ({ effectiveDate: date, rates: [own] }),
     })
     await bringRatesIfNone({ from: FROM })
