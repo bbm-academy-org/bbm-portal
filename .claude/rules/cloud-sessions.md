@@ -77,7 +77,7 @@ These lines replace the worktree, port, branch-DB, dispatch, board, review and l
   - comment `gh api repos/bbm-academy-org/bbm-portal/issues/<N>/comments -F body=@<file>`;
   - open the PR `gh api repos/bbm-academy-org/bbm-portal/pulls -f title=… -f head=<branch> -f base=main -F body=@<file>`, then `gh api -X PATCH repos/bbm-academy-org/bbm-portal/issues/<PR> -f 'assignees[]=sidorovanthon' -F milestone=<M>`.
 - **Session snapshot.** It cannot read issues, PRs or the board here: what it does not show is unknown, never free. Work on the named task only. A follow-up you would file goes into the PR body for the lead.
-- **Stand.** `pnpm dev:cloud prepare`, `pnpm dev:cloud start`, `pnpm dev`; sign-in and one Playwright spec: `infra/dev-stand/README.md` → Cloud machine. Nobody shares it, so the whole Playwright suite may run here with one worker (about 6 minutes, green on a freshly seeded stand).
+- **Stand.** `pnpm dev:cloud prepare`, `pnpm dev:cloud start`, `pnpm dev`; sign-in and one Playwright spec: `infra/dev-stand/README.md` → Cloud machine. Nobody shares it, so the whole Playwright suite may run here with one worker (6 to 10 minutes, green on a freshly seeded stand).
 - **Browser.** It is preinstalled and its download host is refused: never run `playwright install`. The stand's `.env` names it in `E2E_CHROMIUM_PATH`.
 - **Secrets.** The secret-echo hook works here and also blocks a listing of variable names. The repository is public: no secret, account name, environment id or private link in a commit, a comment or the PR; the session link the harness adds itself may stay.
 - **Push after each finished step.** The machine is a throwaway: what is not pushed can be lost.
