@@ -12,9 +12,10 @@ import { signInThroughZitadel } from './support/zitadel-sign-in'
  * staying on the pressed row (EARS-870).
  *
  * Needs `E2E_MEMBER_USERNAME` / `E2E_MEMBER_PASSWORD` (the dev IdP's
- * `bbm-member`) and the acceptance stand (`worlds/stand.yaml`,
- * `pnpm platform:world:acceptance-seed`), whose statuses carry problems of
- * every kind. Read-only: nothing is written.
+ * `bbm-member`) and the acceptance stand (`worlds/stand.yaml`) or the cloud
+ * stand (`WORLD_SOURCE=stand-fixture`), both after
+ * `pnpm platform:world:acceptance-seed`, whose statuses carry problems of every
+ * kind. Read-only: nothing is written.
  */
 
 const idpHost = process.env.E2E_IDP_HOST
@@ -37,15 +38,6 @@ async function openWorld(page: Page) {
   })
 }
 
-/**
- * The example's statuses are neither read nor saved (EARS-869), so on it no work starts, no
- * obstacle leaves the fog and there is no problem to list.
- */
-async function skipOnExampleWorld(page: Page) {
-  const example = await page.locator('[data-world-notice="example"]').isVisible()
-  test.skip(example, '«Пример, не рабочий мир»: the stand has no world with statuses (#812)')
-}
-
 const camera = async (page: Page) => {
   const scene = page.locator('[data-world-scene]')
   return `${await scene.getAttribute('data-scroll-x')},${await scene.getAttribute('data-scroll-y')}`
@@ -62,7 +54,6 @@ test.describe('the problems list (spec 633 slice 6d)', () => {
     page,
   }) => {
     await openWorld(page)
-    await skipOnExampleWorld(page)
     const button = page.locator('[data-world-problems]')
     const count = Number(await button.locator('.wg-count').textContent())
     expect(count).toBeGreaterThan(0)
@@ -107,7 +98,6 @@ test.describe('the problems list (spec 633 slice 6d)', () => {
     page,
   }) => {
     await openWorld(page)
-    await skipOnExampleWorld(page)
     const scene = page.locator('[data-world-scene]')
     // A sleeper (stale shown work) and a buried person (overloaded): objects
     // that open their own panel when clicked on the canvas.

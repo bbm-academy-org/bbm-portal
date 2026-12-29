@@ -21,6 +21,11 @@ import type { World } from './schema'
  * without a token, the public example `content/world/example.yaml` (EARS-812),
  * traced into the standalone build for `/p/world` in `next.config.ts`.
  *
+ * `WORLD_SOURCE=stand-fixture` puts the committed stand world in the example's
+ * place, as a REAL world with statuses: the cloud stand has no token (#812). It
+ * is a development switch — no effect in production or beside a token, and the
+ * fixture is deliberately absent from the standalone build.
+ *
  * Beside the reader's raw cache this module keeps the LAST PARSED-VALID world
  * per file, in memory: an invalid commit then does not blank the page — the
  * last valid world is returned with the newest file's located errors
@@ -31,6 +36,8 @@ import type { World } from './schema'
 
 export const WORLD_FILE_DEFAULT = 'worlds/bbm.yaml'
 export const WORLD_EXAMPLE_FILE = 'content/world/example.yaml'
+/** The invented stand world of `WORLD_SOURCE=stand-fixture`; also its label, and so the key of its statuses. */
+export const WORLD_STAND_FIXTURE_FILE = 'tests/fixtures/world/stand-acceptance.yaml'
 
 export type WorldLoadFailure =
   { kind: 'parse' } | { kind: 'read'; reason: PrivateRepoFailure | 'unknown' }
@@ -49,7 +56,7 @@ export interface WorldLoad {
   errors: string[]
   /** The member-facing summary when the newest file was not used; names the repository and the file (EARS-815). */
   message?: string
-  /** Where the file comes from: `repo@branch · path`, or the example path. */
+  /** Where the file comes from: `repo@branch · path`, or the path of the committed file. */
   file: string
   /** Blob sha of the text the shown world was parsed from (GitHub only). */
   sha: string | null
@@ -62,7 +69,7 @@ export interface WorldLoad {
 export interface GetWorldOptions {
   env?: PrivateRepoEnv
   fetch?: (input: string, init?: RequestInit) => Promise<Response>
-  /** App root for the public example. */
+  /** App root for the committed files: the public example and the stand fixture. */
   root?: string
   now?: Date
   /** «Перечитать мир»: skip the reader's TTL (its 10 s floor applies). */
@@ -86,6 +93,16 @@ export function resetLastValidWorlds(): void {
   lastValid.clear()
 }
 
+/**
+ * Whether the committed stand world is asked for, outside production. The build
+ * inlines `process.env.NODE_ENV`, so a production build stays locked whatever
+ * environment it is started with.
+ */
+function standFixtureOn(env: PrivateRepoEnv): boolean {
+  const production = [env.NODE_ENV, process.env.NODE_ENV].includes('production')
+  return !production && env.WORLD_SOURCE?.trim() === 'stand-fixture'
+}
+
 /** The file the reader is asked for, and the label errors name. */
 export function worldFileFromEnv(env: PrivateRepoEnv): {
   file: PrivateRepoFile
@@ -95,6 +112,14 @@ export function worldFileFromEnv(env: PrivateRepoEnv): {
   const path = env.WORLD_FILE?.trim() || WORLD_FILE_DEFAULT
   const file = { path, example: WORLD_EXAMPLE_FILE }
   if (!env.PATH_MAPS_GITHUB_TOKEN?.trim()) {
+    if (standFixtureOn(env)) {
+      // Without a token the reader reads the committed file it is given.
+      return {
+        file: { path, example: WORLD_STAND_FIXTURE_FILE },
+        label: WORLD_STAND_FIXTURE_FILE,
+        example: false,
+      }
+    }
     return { file, label: WORLD_EXAMPLE_FILE, example: true }
   }
   const repo = env.PATH_MAPS_REPO?.trim() || PRIVATE_REPO_DEFAULT_REPO

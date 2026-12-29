@@ -13,9 +13,10 @@ import { signInThroughZitadel } from './support/zitadel-sign-in'
  * change made elsewhere by itself (EARS-871).
  *
  * Needs `E2E_MEMBER_USERNAME` / `E2E_MEMBER_PASSWORD` (the dev IdP's
- * `bbm-member`) and a stand that shows a real world file — the acceptance stand
- * (`worlds/stand.yaml`, `pnpm platform:world:acceptance-seed`). WRITES statuses
- * to that stand's DB; every test puts back the status it changed.
+ * `bbm-member`) and a stand that shows a world with statuses, not the public
+ * example: the acceptance stand (`worlds/stand.yaml`) or the cloud stand
+ * (`WORLD_SOURCE=stand-fixture`), both after `pnpm platform:world:acceptance-seed`.
+ * WRITES statuses to that stand's DB; every test puts back the status it changed.
  */
 
 const idpHost = process.env.E2E_IDP_HOST
@@ -36,15 +37,6 @@ async function openWorld(page: Page) {
   await expect(page.locator('[data-world-scene]')).toHaveAttribute('data-ready', 'true', {
     timeout: 30_000,
   })
-}
-
-/**
- * The example's statuses are neither read nor saved (EARS-869), so on it no work starts, no
- * obstacle leaves the fog and there is no problem to list.
- */
-async function skipOnExampleWorld(page: Page) {
-  const example = await page.locator('[data-world-notice="example"]').isVisible()
-  test.skip(example, '«Пример, не рабочий мир»: the stand has no world with statuses (#812)')
 }
 
 const panel = (page: Page, kind: string) => page.locator(`[data-world-panel="${kind}"]`)
@@ -132,7 +124,6 @@ test.describe('the game world panels (spec 633 slice 6c)', () => {
     page,
   }) => {
     await openWorld(page)
-    await skipOnExampleWorld(page)
     const scene = page.locator('[data-world-scene]')
     await page.locator('[data-world-atlas]').focus()
     await page.keyboard.press('Enter')
@@ -156,7 +147,6 @@ test.describe('the game world panels (spec 633 slice 6c)', () => {
     page,
   }) => {
     await openWorld(page)
-    await skipOnExampleWorld(page)
     const scene = page.locator('[data-world-scene]')
     for (const [section, kind] of [
       ['Люди', 'person'],
@@ -182,7 +172,6 @@ test.describe('the game world panels (spec 633 slice 6c)', () => {
     page,
   }) => {
     await openWorld(page)
-    await skipOnExampleWorld(page)
     const scene = page.locator('[data-world-scene]')
     await page.evaluate(() => ((window as unknown as { __noReload: boolean }).__noReload = true))
     const { card } = await openSomeCard(page)
@@ -227,7 +216,6 @@ test.describe('the game world panels (spec 633 slice 6c)', () => {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
     const first = await context.newPage()
     await openWorld(first)
-    await skipOnExampleWorld(first)
     const second = await context.newPage()
     await second.goto(WORLD)
     await expect(second.locator('[data-world-scene]')).toHaveAttribute('data-ready', 'true', {
@@ -261,7 +249,6 @@ test.describe('the game world panels (spec 633 slice 6c)', () => {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
     const watcher = await context.newPage()
     await openWorld(watcher)
-    await skipOnExampleWorld(watcher)
     const writer = await context.newPage()
     await writer.goto(WORLD)
     await expect(writer.locator('[data-world-scene]')).toHaveAttribute('data-ready', 'true', {

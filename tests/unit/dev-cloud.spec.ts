@@ -18,9 +18,11 @@ import {
   CLOUD_ENV_MARKER,
   assertCloudEnv,
   renderCloudEnv,
+  seedCommands,
   setEnvValues,
 } from '../../tools/dev/cloud.mjs'
 import { DEV_SEED_MEMBERS } from '../../tools/platform/dev-seed-plan'
+import { assertWorldAcceptanceSeedAllowed } from '../../tools/platform/world-acceptance-seed'
 
 /**
  * `tools/dev/cloud.mjs` (#799): the env file it generates and what it refuses.
@@ -66,6 +68,24 @@ describe('renderCloudEnv()', () => {
     expect(active).toContain(env.IDP_TEST_EMAIL)
     expect(active).toContain(env.IDP_MEMBER_EMAIL)
     expect(env.IDP_TEST_EMAIL).not.toBe(env.IDP_MEMBER_EMAIL)
+  })
+})
+
+describe('seedCommands()', () => {
+  it('seeds the test world’s statuses after the members, one of whom is the author (#812)', () => {
+    const env = parsed()
+    const commands = seedCommands(env)
+    const names = commands.map(({ script }) => script)
+    const world = commands.find(({ script }) => script === 'platform:world:acceptance-seed')
+    expect(names.indexOf('dev:seed')).toBeGreaterThanOrEqual(0)
+    expect(names.indexOf('platform:world:acceptance-seed')).toBeGreaterThan(
+      names.indexOf('dev:seed'),
+    )
+    const active = DEV_SEED_MEMBERS.filter((m) => m.status === 'active').map((m) => m.email)
+    expect(active).toContain(world?.env?.WORLD_ACCEPTANCE_ACTOR_EMAIL)
+    // The seed's own locks accept what `start` runs it with, and nothing less.
+    expect(() => assertWorldAcceptanceSeedAllowed({ ...env, ...world?.env })).not.toThrow()
+    expect(() => assertWorldAcceptanceSeedAllowed(env)).toThrow(/opt-in/)
   })
 })
 
