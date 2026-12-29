@@ -127,11 +127,15 @@ export function AddPanel({
             <FormLabel>Участник</FormLabel>
             <Select value={field.value} onValueChange={field.onChange} disabled={isSubmitting}>
               <FormControl>
-                <SelectTrigger ref={field.ref} className="w-full">
+                {/* A long address stays inside the field and wraps in the list. */}
+                <SelectTrigger ref={field.ref} className="w-full min-w-0">
                   <SelectValue placeholder="Выберите участника" />
                 </SelectTrigger>
               </FormControl>
-              <SelectContent position="popper">
+              <SelectContent
+                position="popper"
+                className="max-w-(--radix-select-trigger-width) wrap-anywhere"
+              >
                 {members.map((member) => (
                   <SelectItem key={member.email} value={member.email}>
                     {personText(member, shared)}

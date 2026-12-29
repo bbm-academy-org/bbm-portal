@@ -278,18 +278,24 @@ All of it is `agent-proposed`, inside the go of 2026-12-28.
 - **EARS-1143.** Under each project the page shall list the records that are in force or begin
   later: the person, the role and whether it votes, the first and the last day, the basis,
   who entered it and when, and, when someone changed it since, who and when. A person who is
-  no longer an active member shall be marked as such. Ended and cancelled records shall stand
-  folded below, with their number in view, each with the same facts; a cancelled one also with
-  its reason.
-- **EARS-1144.** Adding asks for a person, a role, a first day and a basis. The person is
-  chosen by a search over the name and the sign-in address among **active** members only; the
-  first day is offered as today in Moscow and the basis as «Решение администратора портала»,
-  and both can be changed. After a record is added the form shall stay open with the person
-  empty and the rest kept, and shall say what was added, so that several people are entered in
-  a row. The form shall tell the voters of the project as EARS-1142 does, counted again after
-  each record, and, while a person is chosen and not yet added, its closing button shall say
-  that nothing is added. WHEN the new record repeats another in full, it is accepted (EARS-1104) and the form
-  shall say so. No last day is asked for: a role that is already over is added and then ended.
+  no longer an active member shall be marked as such. WHERE two people the page knows of have
+  the same name, it shall show their sign-in addresses too: in the records, in the list of
+  people to choose from and in the panels that end and cancel. Nobody else's address is
+  shown. Ended and cancelled records shall stand folded below, with their number in view, each
+  with the same facts; a cancelled one also with its reason.
+- **EARS-1144.** Adding, ending and cancelling shall open in the same side panel, the one the
+  budgets use for «Сменить автора»: a fixed head, a scrolling body, a fixed foot. WHILE
+  anything in it is typed or chosen and not sent, a click beside the panel shall not close it.
+  Adding asks for a person, a role, a first day and a basis, in this order. The person is
+  chosen from a list of the **active** members, by name; the first day is offered as today in
+  Moscow and the basis as «Решение администратора портала», and both can be changed. After a
+  record is added the panel shall stay open with the person empty and the rest kept, and shall
+  say what was added, so that several people are entered in a row. Beside its button the panel
+  shall say what was added and tell the voters of the project as EARS-1142 does, counted again
+  after each record; while a person is chosen and not yet added, its closing button shall say
+  that nothing is added. WHEN the new record repeats another in full, it is accepted
+  (EARS-1104) and the panel shall say so. No last day is asked for: a role that is already over
+  is added and then ended.
 - **EARS-1145.** A record without a last day may be ended: the page asks for the last day,
   offers today and says that the role still counts on that day. A record that is not cancelled
   may be cancelled: the page asks for a reason and says that a cancellation is not undone.
@@ -432,6 +438,11 @@ he sees the page):
 3. Only an administrator opens the page, though every member may read who holds which role
    (EARS-1121): members see it on the budget board (EARS-1140).
 4. The form asks for no last day and stays open for the next person (EARS-1144).
+
+The owner saw the first version on 2026-12-29 and did not accept its form: a window of its own
+with a search built for this page alone. Agreed with him: the side panel and the ordinary list of
+«Сменить автора» for all three acts (EARS-1144). The search went: the directory has 19 active
+members.
 
 **Agent decisions, not shown to the owner one by one.** He gave the go on both specs as a
 whole; he was not asked about each of these, and he may change any of them. The most
