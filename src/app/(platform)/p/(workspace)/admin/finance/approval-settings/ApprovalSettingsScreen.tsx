@@ -26,6 +26,7 @@ import {
 import { Input } from '@/ui/input'
 import { Skeleton } from '@/ui/skeleton'
 
+import { refusalOf, type Refusal } from '../refusal'
 import {
   entryOf,
   lastChangeText,
@@ -44,17 +45,6 @@ const call = (init?: RequestInit) =>
     path: '/finance/admin/approval-settings',
     init,
   })
-
-type Refusal = { text: string; conflict: boolean }
-
-/** What the client throws carries the words of the server; a lost connection has none for a reader. */
-function refusalOf(error: unknown, fallback: string): Refusal {
-  const { statusCode, message } = (error ?? {}) as { statusCode?: number; message?: string }
-  return {
-    text: statusCode !== undefined && message ? message.replace(/ \(EARS-\d+\)/g, '') : fallback,
-    conflict: statusCode === 409,
-  }
-}
 
 const GROUPS: { title: string; about: string; fields: [ApprovalSettingName, string][] }[] = [
   {

@@ -5,7 +5,7 @@ import { hasAnyClaim } from '@/lib/platform/authGate'
 import { WORKSPACE_REGISTRY } from '@/lib/workspace'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/ui/card'
 
-import { CABINET_ROOT, cabinetSectionClaims, cabinetSections } from './resources'
+import { CABINET_ROOT, cabinetResourceClaims, cabinetSections } from './resources'
 
 /**
  * `/p/admin` — the cabinet's INDEX OF SECTIONS (spec 311 EARS-434).
@@ -22,7 +22,7 @@ import { CABINET_ROOT, cabinetSectionClaims, cabinetSections } from './resources
  *
  * «Разделы, доступные вам» is now literally true (#479, owner decision 34): a
  * section is listed only where the viewer holds one of the claims that section
- * declares (`cabinetSectionClaims`), the same predicate the sidebar is trimmed
+ * declares (`cabinetResourceClaims`), the same predicate the sidebar is trimmed
  * by. A `finance-entry` holder reaches the cabinet for the finance catalogues
  * and sees those; a `platform-admin` sees every section, as before.
  *
@@ -43,10 +43,20 @@ export const metadata = {
   title: 'Админка · BBM',
 }
 
+const RUSSIAN = new Intl.PluralRules('ru')
+const SECTION_WORDS: Record<Intl.LDMLPluralRule, string> = {
+  zero: 'разделов',
+  one: 'раздел',
+  two: 'раздела',
+  few: 'раздела',
+  many: 'разделов',
+  other: 'раздела',
+}
+
 export default async function AdminIndexPage() {
   const session = await auth()
-  const sections = cabinetSections(WORKSPACE_REGISTRY, (slug) =>
-    hasAnyClaim(session, cabinetSectionClaims(WORKSPACE_REGISTRY, slug)),
+  const sections = cabinetSections(WORKSPACE_REGISTRY, (slug, resource) =>
+    hasAnyClaim(session, cabinetResourceClaims(WORKSPACE_REGISTRY, slug, resource)),
   )
 
   return (
@@ -72,21 +82,21 @@ export default async function AdminIndexPage() {
               <CardHeader>
                 <CardTitle>{section.label}</CardTitle>
                 <CardDescription>
-                  {section.resources.length === 1
-                    ? '1 раздел'
-                    : `${section.resources.length} раздела`}
+                  {section.resources.length}{' '}
+                  {SECTION_WORDS[RUSSIAN.select(section.resources.length)]}
                 </CardDescription>
               </CardHeader>
               <CardContent>
                 <ul className="space-y-1 text-sm">
                   {section.resources.map((resource) => {
                     const href = `${CABINET_ROOT}/${section.slug}/${resource.name}`
-                    // EARS-437: a resource that does not support `list` has no
+                    // EARS-437: a resource that is neither a list nor a singleton has no
                     // screen to open, so it is named and not offered — there is
                     // no link here that could fail on click.
                     return (
                       <li key={resource.name}>
-                        {resource.operations.includes('list') ? (
+                        {resource.operations.includes('list') ||
+                        resource.operations.includes('singleton') ? (
                           <a
                             data-section-item={`${section.slug}.${resource.name}`}
                             href={href}

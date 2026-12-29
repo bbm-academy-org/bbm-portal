@@ -5,7 +5,7 @@ import { claimGateResponse } from '@/lib/platform/authGate'
 import type { CabinetEnvelopeKind, CabinetValidationResult } from '@/lib/platform/cabinet'
 import { WORKSPACE_REGISTRY } from '@/lib/workspace'
 
-import { cabinetSectionClaims, cabinetSectionSlugOf } from './resources'
+import { cabinetResourceClaims, cabinetSectionSlugOf } from './resources'
 import { createCabinetResponseValidator } from './validation'
 
 const validateFromRegistry = createCabinetResponseValidator(WORKSPACE_REGISTRY)
@@ -31,9 +31,10 @@ export async function validateCabinetResponse(
   envelope: CabinetEnvelopeKind,
   payload: unknown,
 ): Promise<CabinetValidationResult> {
+  const slug = cabinetSectionSlugOf(resource)
   const refusal = claimGateResponse(
     await auth(),
-    cabinetSectionClaims(WORKSPACE_REGISTRY, cabinetSectionSlugOf(resource)),
+    cabinetResourceClaims(WORKSPACE_REGISTRY, slug, resource.slice(slug.length + 1)),
   )
   if (refusal) throw new Error('Forbidden')
   return validateFromRegistry(resource, envelope, payload)

@@ -13,6 +13,8 @@ import {
   cabinetResources,
   cabinetSchemas,
 } from '@/app/(platform)/p/(workspace)/admin/resources'
+import { okrParametersSchema } from '@/lib/okr/contract'
+import { WORKSPACE_REGISTRY } from '@/lib/workspace'
 import type { WorkspaceEntry } from '@/lib/workspace/contract'
 
 /**
@@ -171,11 +173,7 @@ describe('EARS-436: the resource schema the provider parses with is the module�
     expect(schemas['hours.periods']).toBe(schema)
   })
 
-  it('EARS-402/436: validation derives the module’s own schema from the composition root', async () => {
-    const [{ okrParametersSchema }, { WORKSPACE_REGISTRY }] = await Promise.all([
-      import('@/lib/okr/contract'),
-      import('@/lib/workspace'),
-    ])
+  it('EARS-402/436: validation derives the module’s own schema from the composition root', () => {
     const fromRegistry = cabinetSchemas(WORKSPACE_REGISTRY)
     expect(fromRegistry['okr.parameters']).toBe(okrParametersSchema)
 
@@ -416,6 +414,23 @@ describe('EARS-434: /p/admin opens on an index of sections', () => {
     // A dashboard would put numbers here and a redirect would put nothing —
     // both were rejected by the clause. What is here is the list of sections.
     expect(html).toContain('Админка')
+  })
+
+  it('EARS-1047: it links to a form of one record as to a list, and counts the items in words', async () => {
+    const schema = z.object({ id: z.string() })
+    const names = ['a', 'b', 'c', 'd', 'e']
+    const entry: WorkspaceEntry = {
+      kind: 'cabinet',
+      slug: 'rules',
+      name: 'Правила',
+      admin: {
+        label: 'Правила',
+        resources: names.map((name) => ({ name, label: name, operations: ['singleton'], schema })),
+      },
+    }
+    const html = await renderIndex([entry], ['platform-admin'])
+    expect(html).toContain('href="/p/admin/rules/a"')
+    expect(html.replace(/<!-- -->/g, '')).toContain('5 разделов')
   })
 
   it('EARS-434: a cabinet with no declared section says so rather than showing a blank page', async () => {

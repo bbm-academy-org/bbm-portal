@@ -20,6 +20,7 @@ import { z } from 'zod'
 
 import {
   cabinetClaimsForPath,
+  cabinetResourceClaims,
   cabinetResources,
   cabinetSectionClaims,
   cabinetSections,
@@ -56,14 +57,23 @@ const MONEY: WorkspaceEntry = {
   admin: {
     label: 'Деньги',
     additionalClaims: ['money-entry'],
-    resources: [{ name: 'purposes', label: 'Назначения', operations: ['list', 'edit'], schema }],
+    resources: [
+      { name: 'purposes', label: 'Назначения', operations: ['list', 'edit'], schema },
+      {
+        name: 'rules',
+        label: 'Правила',
+        operations: ['singleton'],
+        workspaceAdminOnly: true,
+        schema,
+      },
+    ],
   },
 }
 
 const FIXTURE: WorkspaceEntry[] = [HOURS, MONEY]
 
-const admits = (claims: readonly string[]) => (slug: string) =>
-  cabinetSectionClaims(FIXTURE, slug).some((claim) => claims.includes(claim))
+const admits = (claims: readonly string[]) => (slug: string, resource?: string) =>
+  cabinetResourceClaims(FIXTURE, slug, resource).some((claim) => claims.includes(claim))
 
 describe('a cabinet section declares who administers it (EARS-466, EARS-529)', () => {
   it('a section with no declaration is `platform-admin` and nothing else', () => {
@@ -95,6 +105,17 @@ describe('a cabinet section declares who administers it (EARS-466, EARS-529)', (
     ])
   })
 
+  it('a resource for the workspace administrator alone does not take the section claims', () => {
+    expect(cabinetResourceClaims(FIXTURE, 'money', 'rules')).toEqual([PLATFORM_ADMIN_ROLE])
+    expect(cabinetResourceClaims(FIXTURE, 'money', 'purposes')).toEqual([
+      PLATFORM_ADMIN_ROLE,
+      'money-entry',
+    ])
+    expect(cabinetClaimsForPath(FIXTURE, `${CABINET_ROOT}/money/rules`)).toEqual([
+      PLATFORM_ADMIN_ROLE,
+    ])
+  })
+
   it('a Refine resource name resolves to the section that owns it', () => {
     expect(cabinetSectionSlugOf('money.purposes')).toBe('money')
     expect(cabinetSectionSlugOf('money')).toBe('money')
@@ -102,6 +123,13 @@ describe('a cabinet section declares who administers it (EARS-466, EARS-529)', (
 })
 
 describe('the shell offers only what the viewer may enter (EARS-437)', () => {
+  it('the index of sections leaves out what is for the administrator alone', () => {
+    const offered = (claims: string[]) =>
+      cabinetSections(FIXTURE, admits(claims)).flatMap((s) => s.resources.map((r) => r.name))
+    expect(offered(['money-entry'])).toEqual(['purposes'])
+    expect(offered([PLATFORM_ADMIN_ROLE])).toEqual(['periods', 'purposes', 'rules'])
+  })
+
   it('a section the viewer cannot administer contributes no group and no route', () => {
     const names = cabinetResources(FIXTURE, admits(['money-entry'])).map((r) => r.name)
     expect(names).toEqual(['money', 'money.purposes'])
@@ -109,7 +137,7 @@ describe('the shell offers only what the viewer may enter (EARS-437)', () => {
 
   it('an admin still sees every section', () => {
     const names = cabinetResources(FIXTURE, admits([PLATFORM_ADMIN_ROLE])).map((r) => r.name)
-    expect(names).toEqual(['hours', 'hours.periods', 'money', 'money.purposes'])
+    expect(names).toEqual(['hours', 'hours.periods', 'money', 'money.purposes', 'money.rules'])
   })
 
   it('the index of sections is filtered by the same predicate as the sidebar', () => {

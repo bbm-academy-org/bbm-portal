@@ -10,8 +10,8 @@ updated: 2026-12-28
   budget voting takes its voters from here (spec 746, EARS-1041).
 - **Owner's go: given, Anton, 2026-12-15**, in chat, on this spec and spec 746 together;
   his words are below, recorded on #746.
-- **Split the owner allowed:** the data and the assignments now, the screen for
-  assigning later (#760).
+- **Split the owner allowed:** the data and the assignments first (#748), the screen
+  for assigning after them (#760): section F, built on his go of 2026-12-28.
 
 ## Why
 
@@ -81,6 +81,11 @@ that "yes" starts the participation roles first and then the vote itself. He ans
 ("Agreed, but all the numeric values must be configurable. For example the number of days
 for voting: let's just make a setting for it.") This spec has no number to set: the times
 and the smallest number of voters are settings of spec 746 (EARS-1047).
+
+**The go for the screen** (Anton, in chat, 2026-12-28; recorded on #760). Offered the page
+«Роли в проектах» in the administration section, to be released before budget approval
+opens so that he assigns the roles himself, he answered: «Го, делай справочник до открытия
+раздела» ("Go, make the directory before the section opens").
 
 Everything else here is `agent-proposed`. «Пока там одной отметки достаточно» sets its
 size: the smallest model that gives the vote to the right people. Rules that do not
@@ -193,13 +198,17 @@ Three acts exist: add, end and cancel.
 
 - **EARS-1120.** Only a `platform-admin` may decide that a role is added, ended or
   cancelled. `finance-approve` and `finance-entry` may not: whoever sets limits or
-  enters money does not choose who votes on it. Until the screen exists, no web
-  address shall accept such a change; the command of section D is the only way in.
+  enters money does not choose who votes on it. There are two ways in and no third: the
+  screen of section F, with its one address, and the command of section D. Both go through
+  the same function of the finance module, so neither has rules of its own.
 - **EARS-1121.** Who holds which role on which project is finance data: wherever the
   portal shows it, every signed-in member may read it, and no public page or public
   address shall show it. The first place is the budget board of #747.
 
-### D. Entering assignments until the screen exists
+### D. The supervised command
+
+The command came before the screen and stays: for a list entered at once, and for a day
+when the screen does not work.
 
 - **EARS-1125.** A supervised command, `pnpm platform:finance:participation <file>`,
   shall add, end and cancel participations from a file. It names people by their sign-in
@@ -245,6 +254,58 @@ Three acts exist: add, end and cancel.
   took when its vote opened, for as long as that vote lasts (spec 746 EARS-1041), so
   nothing done later to a role or a member shall alter it.
 
+### F. The screen for assigning (#760)
+
+All of it is `agent-proposed`, inside the go of 2026-12-28.
+
+- **EARS-1140.** The page «Роли в проектах» shall stand at `/p/admin/finance/participation`,
+  in the finance group of the administration menu right after «Проекты». The menu, the page
+  and its address `/api/p/finance/admin/participation` are for `platform-admin` alone: they
+  shall refuse everybody else, `finance-entry` included, although that role enters the rest
+  of the group. The page shall answer in production while the section of budget approval is
+  still closed, and shall link to nothing in that section.
+- **EARS-1141.** The page shall say in short what the roles are for: investors, authors and
+  co-authors vote on the project's budget, one vote each, and a contractor does not; a vote
+  already open keeps its voters. It shall show every project of the directory, by name; a
+  retired one only while anything is recorded on it, marked as retired. The fund row
+  «Фонд BBM» is shown apart, above the projects, as BBM as a whole, without a button to add:
+  no role is assigned on it (EARS-1105), and the page shall say where its voters come from.
+- **EARS-1142.** For each project and for BBM as a whole the page shall show how many people
+  may vote today and their names, by the function of section E for today's Moscow day. WHILE
+  they are fewer than the smallest number of voters in the settings (spec 746 EARS-1047),
+  it shall say that a vote cannot open there and how many are needed. The settings
+  are read, never changed here.
+- **EARS-1143.** Under each project the page shall list the records that are in force or begin
+  later: the person, the role and whether it votes, the first and the last day, the basis,
+  who entered it and when, and, when someone changed it since, who and when. A person who is
+  no longer an active member shall be marked as such. WHERE two people the page knows of have
+  the same name, it shall show their sign-in addresses too: in the records, in the list of
+  people to choose from and in the panels that end and cancel. Nobody else's address is
+  shown. Ended and cancelled records shall stand folded below, with their number in view, each
+  with the same facts; a cancelled one also with its reason.
+- **EARS-1144.** Adding, ending and cancelling shall open in the same side panel, the one the
+  budgets use for «Сменить автора»: a fixed head, a scrolling body, a fixed foot. WHILE
+  anything in it is typed or chosen and not sent, a click beside the panel shall not close it.
+  Adding asks for a person, a role, a first day and a basis, in this order. The person is
+  chosen from a list of the **active** members, by name; the first day is offered as today in
+  Moscow and the basis as «Решение администратора портала», and both can be changed. After a
+  record is added the panel shall stay open with the person empty and the rest kept, and shall
+  say what was added, so that several people are entered in a row. Beside its button the panel
+  shall say what was added and tell the voters of the project as EARS-1142 does, counted again
+  after each record; while a person is chosen and not yet added, its closing button shall say
+  that nothing is added. WHEN the new record repeats another in full, it is accepted
+  (EARS-1104) and the panel shall say so. No last day is asked for: a role that is already over
+  is added and then ended.
+- **EARS-1145.** A record without a last day may be ended: the page asks for the last day,
+  offers today and says that the role still counts on that day. A record that is not cancelled
+  may be cancelled: the page asks for a reason and says that a cancellation is not undone.
+  There is no way to edit a record or to delete one, and none to end one twice.
+- **EARS-1146.** An empty or impossible value shall be told at its field, and nothing is sent.
+  IF the server refuses, THEN the page shall show its words, keep what was typed and change
+  nothing. After every change made the page shall show the roles and the numbers of voters as
+  the server holds them then. IF the page cannot be read, THEN it shall say so and offer to
+  try again.
+
 **Examples.** All people are invented; today is 2027-03-10.
 
 | Person | Participations on project X                                 | Votes on 2027-03-10 | Why                              |
@@ -283,6 +344,10 @@ For BBM as a whole on the same day five people vote: Anna, Boris, Gleb, Egor and
 | ------------- | ------------------------------- | ---------------------- | ------------------ | ------------------------------------- |
 | participation | on the word of `platform-admin` | every signed-in member | the last day, once | **no**: cancelled with a reason, kept |
 
+The screen of section F offers the same and no more: add, end, cancel. It has no button to
+edit and none to delete, on purpose: a wrong record is cancelled and entered again
+(EARS-1112).
+
 ## Where it lives and the data model (lead-level engineering decisions)
 
 - **Owner: the finance module**, `src/lib/finance/participation/`, behind
@@ -311,9 +376,8 @@ For BBM as a whole on the same day five people vote: Anna, Boris, Gleb, Egor and
 
 ## Acceptance scenarios
 
-On the acceptance stand with invented people. There is no screen yet: the agent runs
-the command and shows Anton what it prints. He sees the same people on the budget
-board when #747 is built.
+On the acceptance stand with invented people. Scenarios 1 to 7 are run with the command of
+section D, 8 to 12 on the screen of section F.
 
 1. **Assign** (EARS-1101, 1102, 1125–1127). A file with the people of the examples
    above is run without `--apply`: it prints the changes, and `--list` still shows
@@ -338,10 +402,23 @@ board when #747 is built.
    change that proposal's list, however long its vote lasts; the next proposal has the new
    one.
 
+8. **See who votes** (EARS-1140–1143). An administrator opens «Роли в проектах» from the
+   menu. A project with two voters says so; one with a single voter and one with nobody say
+   that a vote cannot open; BBM as a whole has its own number. Someone with `finance-entry`
+   sees no such item and is refused at the address.
+9. **Several in a row** (EARS-1144). On the project with nobody the administrator adds Anna as
+   an author and then Boris as a contractor without closing the form. The project now has one
+   voter, and both records carry the administrator's name and the time.
+10. **End** (EARS-1145). A role ended yesterday moves to the folded records with both days and
+    whoever ended it, and the number of voters goes down.
+11. **Cancel** (EARS-1145, 1146). Without a reason nothing happens and the field says why. With
+    one the record is marked as cancelled, and its reason, author and time can be read.
+12. **A refusal** (EARS-1146). A last day before the first is refused; what was typed stays.
+
 ## Out of scope
 
-- **The screen for assigning roles**, later by the owner's word — #760. It gets its
-  own layout pick and uses the same rules and rights.
+- Assigning a role on the screen with its last day at once, sorting and filtering the
+  records, and a list by person instead of by project.
 - Drafting and voting itself — spec 746, #747.
 - The size of a share, the amount invested, profit distribution, votes by weight.
 - Grouping payouts into «Команда» and «Подрядчики» — #707.
@@ -351,6 +428,21 @@ board when #747 is built.
 ## Open questions
 
 None: both are answered («What the owner said»).
+
+**Agent decisions about the screen** (#760, `agent-proposed`; he may change any of them when
+he sees the page):
+
+1. The page goes by project, not by person: the question it answers is whether a project's
+   vote can open (EARS-1141, 1142).
+2. «Фонд BBM» is shown as BBM as a whole and takes no role (EARS-1105, 1141).
+3. Only an administrator opens the page, though every member may read who holds which role
+   (EARS-1121): members see it on the budget board (EARS-1140).
+4. The form asks for no last day and stays open for the next person (EARS-1144).
+
+The owner saw the first version on 2026-12-29 and did not accept its form: a window of its own
+with a search built for this page alone. Agreed with him: the side panel and the ordinary list of
+«Сменить автора» for all three acts (EARS-1144). The search went: the directory has 19 active
+members.
 
 **Agent decisions, not shown to the owner one by one.** He gave the go on both specs as a
 whole; he was not asked about each of these, and he may change any of them. The most
