@@ -100,7 +100,7 @@ pnpm dev                 # http://localhost:3000, in the foreground
 ```
 
 - Linux and root only. `start` can be repeated: after a pause of the machine it brings the containers
-  back and keeps the env file and the data. It starts `dockerd` itself when nothing else does.
+  back and keeps the env file and the data, except the world's statuses (below). It starts `dockerd` itself when nothing else does.
 - It writes one env file, the git-ignored repo-root `.env`, and stops with an error, before it starts
   anything, on a `.env` it did not write, on a `.env.local` beside it, and on a setting of the file or
   of the shell that names another machine. Both commands refuse a Docker client set to another machine.

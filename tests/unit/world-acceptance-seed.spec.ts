@@ -259,6 +259,18 @@ describe('world acceptance seed — the plan', () => {
     const without = { ...world, works: world.works.filter((w) => w.id !== 'stand-sleeper') }
     expect(() => planStatuses(without, NOW)).toThrow(/stand-sleeper/)
   })
+
+  it.each([STAND_LABEL, WORLD_STAND_FIXTURE_FILE])(
+    'names the loaded file %s when it lacks a planned work',
+    async (file) => {
+      const world = fixtureWorld()
+      const without = { ...world, works: world.works.filter((w) => w.id !== 'stand-sleeper') }
+      const { api, writes } = fakeApi(without, file)
+      const refusal = await seedWorldAcceptance(ACTOR, api, NOW).catch((e: Error) => e.message)
+      expect(refusal).toContain(`${file} lacks the planned works stand-sleeper`)
+      expect(writes).toEqual([])
+    },
+  )
 })
 
 describe('world acceptance seed — applying it', () => {

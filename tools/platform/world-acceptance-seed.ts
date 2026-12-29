@@ -166,14 +166,19 @@ export function assertWorldAcceptanceSeedAllowed(env: SeedEnvironment): void {
 
 /**
  * The planned status of every current work of the stand file, with the change
- * time it should carry at `now`. Refuses a file that lacks a planned work.
+ * time it should carry at `now`. Refuses a world that lacks a planned work,
+ * naming the `file` it was loaded from.
  */
-export function planStatuses(world: World, now: Date): Map<string, StatusRecord> {
+export function planStatuses(
+  world: World,
+  now: Date,
+  file: string = STAND_WORLD_FILE,
+): Map<string, StatusRecord> {
   const ids = new Set(world.works.map((w) => w.id))
   const missing = PLAN.filter((p) => !ids.has(p.workId)).map((p) => p.workId)
   if (missing.length > 0) {
     throw new WorldAcceptanceSeedRefusal(
-      `${STAND_WORLD_FILE} lacks the planned works ${missing.join(', ')} — restore them in the maps repo or update the seed plan.`,
+      `${file} lacks the planned works ${missing.join(', ')} — restore them in that file or update the seed plan.`,
     )
   }
   const staleAt = now.getTime() - (world.settings.stale_days + STALE_MARGIN_DAYS) * DAY_MS
@@ -455,7 +460,7 @@ export async function seedWorldAcceptance(
     )
   }
   const world = load.world
-  const plan = planStatuses(world, now)
+  const plan = planStatuses(world, now, load.file)
   const problems = checkAcceptanceScenarios(world, plan, now)
   if (problems.length > 0) {
     throw new WorldAcceptanceSeedRefusal(

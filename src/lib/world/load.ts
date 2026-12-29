@@ -69,7 +69,7 @@ export interface WorldLoad {
 export interface GetWorldOptions {
   env?: PrivateRepoEnv
   fetch?: (input: string, init?: RequestInit) => Promise<Response>
-  /** App root for the public example. */
+  /** App root for the committed files: the public example and the stand fixture. */
   root?: string
   now?: Date
   /** «Перечитать мир»: skip the reader's TTL (its 10 s floor applies). */

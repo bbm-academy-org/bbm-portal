@@ -6,7 +6,8 @@
 //
 // The manual steps of infra/dev-stand/idp/bootstrap.md done by the command, on the local
 // Docker daemon. Both parts can be repeated: `start` keeps the env file and the data it
-// finds. It never prints a secret. README: infra/dev-stand/README.md → Cloud machine.
+// finds, except the world's work statuses, which it puts back to the seeded plan (#812).
+// It never prints a secret. README: infra/dev-stand/README.md → Cloud machine.
 //
 // `prepare` runs before `pnpm install`, so only Node built-ins are imported here.
 

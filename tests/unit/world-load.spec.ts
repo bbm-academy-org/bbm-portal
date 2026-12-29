@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, matchesGlob, normalize } from 'node:path'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -232,7 +232,14 @@ describe('getWorld — the committed stand world behind WORLD_SOURCE=stand-fixtu
     expect(load.failure).toMatchObject({ kind: 'read' })
   })
 
-  it('the standalone build is told to leave the test files out', () => {
-    expect(JSON.stringify(nextConfig.outputFileTracingIncludes)).not.toContain('tests/')
+  it('no tracing pattern of the standalone build takes the fixture in', () => {
+    const taking = (file: string, patterns: string[]) =>
+      patterns.filter((pattern) => matchesGlob(file, normalize(pattern)))
+    const patterns = Object.values(nextConfig.outputFileTracingIncludes ?? {}).flat()
+    expect(taking(WORLD_STAND_FIXTURE_FILE, patterns)).toEqual([])
+    // The match itself works: on the example, and on patterns that never say `tests/`.
+    expect(taking(WORLD_EXAMPLE_FILE, patterns)).toHaveLength(1)
+    const broad = ['./**/*', '**/*.yaml', './*/fixtures/**/*']
+    expect(taking(WORLD_STAND_FIXTURE_FILE, broad)).toEqual(broad)
   })
 })
