@@ -644,6 +644,8 @@ describe('the person dimension (EARS-322)', () => {
       'finance_intake_item.member_id → RESTRICT',
       'finance_intake_item.posted_by → RESTRICT',
       'finance_intake_item.updated_by → SET NULL',
+      'finance_intake_operation.created_by → SET NULL',
+      'finance_intake_operation.updated_by → SET NULL',
       'finance_operation.created_by → SET NULL',
       'finance_operation.updated_by → SET NULL',
       'finance_participation.created_by → SET NULL',

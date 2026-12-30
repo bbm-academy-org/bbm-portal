@@ -201,6 +201,10 @@ const DOMAIN_VALUE_WHITELIST = {
     'source_ref',
     'backdated',
     'reverses',
+    // The links of a correction and its reason (spec 736, #389).
+    'reason',
+    'replaces',
+    'day_order_of',
   ],
   finance_posting: [
     'id',
@@ -384,7 +388,13 @@ const DOMAIN_VALUE_WHITELIST = {
     'operation_id',
     // #549: the reimbursement → settled-item link (EARS-528/544).
     'settles_item_id',
+    // #389 (spec 736): the entry form's key, and the mark of an item closed by a reversal.
+    'entry_key',
+    'closed_by_reversal',
   ],
+  // What an intake item produced, with the payee each operation was posted with
+  // (spec 736, #389, migration `0027_finance_operation_correction`).
+  finance_intake_operation: ['id', 'intake_item_id', 'operation_id', 'counterparty_id'],
   // Finance documents (spec 339 §D, #382). EARS-516 asks for this twice over:
   // «every document write is audited» is its own half-sentence, on top of the
   // coverage-by-construction rule. `filename` is a name a person gave a FILE,

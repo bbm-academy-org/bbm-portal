@@ -60,6 +60,16 @@ export const financeOperation = core.table(
     backdated: boolean('backdated').notNull().default(false),
     /** The operation this one сторнирует (EARS-314); unique → EARS-315. */
     reverses: integer('reverses').references((): AnyPgColumn => financeOperation.id),
+    /** Why it was corrected or cancelled; on the reversal and on the replacement (spec 736 EARS-941). */
+    reason: text('reason'),
+    /** The operation this one corrects (spec 736 EARS-942); unique: corrected at most once. */
+    replaces: integer('replaces').references((): AnyPgColumn => financeOperation.id),
+    /**
+     * The first operation of a chain of corrections (spec 736 EARS-947): a corrected
+     * operation stands among those of its day where that number puts it. The place of
+     * every operation is `coalesce(day_order_of, id)` — `src/lib/finance/day-order.ts`.
+     */
+    dayOrderOf: integer('day_order_of').references((): AnyPgColumn => financeOperation.id),
     ...auditColumns(),
   },
   (table) => [
@@ -74,6 +84,14 @@ export const financeOperation = core.table(
     ),
     check('finance_operation_no_self_reversal', sql`${table.reverses} <> ${table.id}`),
     uniqueIndex('finance_operation_reverses_unique').on(table.reverses),
+    uniqueIndex('finance_operation_replaces_unique').on(table.replaces),
+    // A replacement keeps the place of the one it corrects, and is no reversal.
+    check(
+      'finance_operation_replacement_shape',
+      sql`(${table.replaces} is null) = (${table.dayOrderOf} is null)
+        and (${table.replaces} is null or (${table.reverses} is null and ${table.reason} is not null))`,
+    ),
+    check('finance_operation_no_self_replacement', sql`${table.replaces} <> ${table.id}`),
   ],
 )
 

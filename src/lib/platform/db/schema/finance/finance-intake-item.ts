@@ -58,7 +58,8 @@
  * NOT immutable, deliberately: an intake item is editable until it posts (the
  * status machine says exactly how far), and it is the LEDGER that never moves.
  * The `posted` terminal state plus the unique `operation_id` is the seam between
- * the two.
+ * the two. An item that is neither a request nor a reimbursement may outlive its
+ * operation (spec 736 EARS-942/944): what it produced is `finance_intake_operation`.
  */
 import { sql } from 'drizzle-orm'
 import {
@@ -211,6 +212,13 @@ export const financeIntakeItem = core.table(
      * or cancelled transfer settled nothing, so it must not hold the debt hostage.
      */
     settlesItemId: integer('settles_item_id').references((): AnyPgColumn => financeIntakeItem.id),
+    /** The key the entry form was opened with (spec 736 EARS-927): one key, one item. */
+    entryKey: text('entry_key'),
+    /**
+     * The item's operation was reversed and the item closed with it (spec 736 EARS-944).
+     * It reads «закрыта после сторно», never as refused, though its status is `refused`.
+     */
+    closedByReversal: boolean('closed_by_reversal').notNull().default(false),
     ...auditColumns(),
     /**
      * `created_by` stays NOT NULL here: the submitter is a REQUIRED fact of this
@@ -317,10 +325,19 @@ export const financeIntakeItem = core.table(
     ),
     // EARS-504's database half: a duplicate (source, source_ref) cannot exist,
     // however many producers race for it.
+    // A `manual` item closed by a reversal frees its reference for a new entry; a
+    // `backfill` one keeps it, or a resumed reconstruction would post it twice (EARS-944).
     uniqueIndex('finance_intake_item_source_ref_unique')
       .on(table.source, table.sourceRef)
-      .where(sql`${table.sourceRef} is not null`),
+      .where(
+        sql`${table.sourceRef} is not null and not (${table.source} = 'manual' and ${table.closedByReversal})`,
+      ),
     uniqueIndex('finance_intake_item_operation_unique').on(table.operationId),
+    uniqueIndex('finance_intake_item_entry_key_unique').on(table.entryKey),
+    check(
+      'finance_intake_item_closed_by_reversal',
+      sql`not ${table.closedByReversal} or ${table.status} = 'refused'`,
+    ),
     // EARS-528: one debt, one settlement. Partial on purpose — a refused or
     // cancelled reimbursement moved no money and frees the item again.
     uniqueIndex('finance_intake_item_settles_item_unique')
