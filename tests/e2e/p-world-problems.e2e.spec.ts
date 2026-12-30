@@ -12,9 +12,10 @@ import { signInThroughZitadel } from './support/zitadel-sign-in'
  * staying on the pressed row (EARS-870).
  *
  * Needs `E2E_MEMBER_USERNAME` / `E2E_MEMBER_PASSWORD` (the dev IdP's
- * `bbm-member`) and the acceptance stand (`worlds/stand.yaml`,
- * `pnpm platform:world:acceptance-seed`), whose statuses carry problems of
- * every kind. Read-only: nothing is written.
+ * `bbm-member`) and the acceptance stand (`worlds/stand.yaml`) or the cloud
+ * stand (`WORLD_SOURCE=stand-fixture`), both after
+ * `pnpm platform:world:acceptance-seed`, whose statuses carry problems of every
+ * kind. Read-only: nothing is written.
  */
 
 const idpHost = process.env.E2E_IDP_HOST

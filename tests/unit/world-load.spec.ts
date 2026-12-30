@@ -1,11 +1,19 @@
 // @vitest-environment node
 import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, matchesGlob, normalize } from 'node:path'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { PRIVATE_REPO_CACHE_TTL_MS, resetPrivateRepoCache } from '@/lib/platform/private-repo'
-import { getWorld, resetLastValidWorlds, WORLD_EXAMPLE_FILE, WORLD_FILE_DEFAULT } from '@/lib/world'
+import {
+  getWorld,
+  resetLastValidWorlds,
+  WORLD_EXAMPLE_FILE,
+  WORLD_FILE_DEFAULT,
+  WORLD_STAND_FIXTURE_FILE,
+} from '@/lib/world'
+
+import nextConfig from '../../next.config'
 
 /**
  * Loading the world through the shared private-repo reader (spec 633 §B, #638):
@@ -50,7 +58,10 @@ beforeEach(() => {
   resetPrivateRepoCache()
   resetLastValidWorlds()
 })
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllEnvs()
+})
 
 describe('getWorld', () => {
   it('EARS-812: without a repository token the world is built from the public example', async () => {
@@ -160,5 +171,75 @@ describe('getWorld', () => {
     await getWorld({ env, fetch: fetchImpl, now: T0 })
     await getWorld({ env, fetch: fetchImpl, now: at(1_000), bypass: true })
     expect(fetchImpl).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('getWorld — the committed stand world behind WORLD_SOURCE=stand-fixture (#812)', () => {
+  const SWITCH = { WORLD_SOURCE: 'stand-fixture' }
+
+  it('reads the fixture as a real world, under a label that names it', async () => {
+    const { fetchImpl } = github([])
+    const load = await getWorld({ env: SWITCH, fetch: fetchImpl, now: T0 })
+    expect(fetchImpl).not.toHaveBeenCalled()
+    expect(WORLD_STAND_FIXTURE_FILE).toBe('tests/fixtures/world/stand-acceptance.yaml')
+    expect(load.file).toBe(WORLD_STAND_FIXTURE_FILE)
+    expect(load.example).toBe(false)
+    expect(load.errors).toEqual([])
+    expect(load.world?.works.map((w) => w.id)).toContain('stand-sleeper')
+  })
+
+  it.each(['', 'example', '1', 'true', WORLD_STAND_FIXTURE_FILE])(
+    'EARS-812: any other value (%j) still means the public example',
+    async (value) => {
+      const load = await getWorld({ env: { WORLD_SOURCE: value }, now: T0 })
+      expect(load.file).toBe(WORLD_EXAMPLE_FILE)
+      expect(load.example).toBe(true)
+    },
+  )
+
+  it('has no effect in production, named by the given environment or by the process', async () => {
+    const given = await getWorld({ env: { ...SWITCH, NODE_ENV: 'production' }, now: T0 })
+    expect(given.file).toBe(WORLD_EXAMPLE_FILE)
+    expect(given.example).toBe(true)
+
+    vi.stubEnv('NODE_ENV', 'production')
+    const process = await getWorld({ env: SWITCH, now: T0 })
+    expect(process.file).toBe(WORLD_EXAMPLE_FILE)
+    expect(process.example).toBe(true)
+  })
+
+  it('has no effect beside a repository token: the real world wins', async () => {
+    const { fetchImpl, urls } = github([() => contents(EXAMPLE, 'v1')])
+    const load = await getWorld({
+      env: { ...SWITCH, PATH_MAPS_GITHUB_TOKEN: TOKEN },
+      fetch: fetchImpl,
+      now: T0,
+    })
+    expect(urls).toHaveLength(1)
+    expect(load.file).toBe('bbm-academy-org/path-maps · worlds/bbm.yaml')
+    expect(load.example).toBe(false)
+  })
+
+  it('a token that fails does not fall back to the fixture', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { fetchImpl } = github([() => new Response('nope', { status: 401 })])
+    const load = await getWorld({
+      env: { ...SWITCH, PATH_MAPS_GITHUB_TOKEN: TOKEN },
+      fetch: fetchImpl,
+      now: T0,
+    })
+    expect(load.world).toBeNull()
+    expect(load.failure).toMatchObject({ kind: 'read' })
+  })
+
+  it('no tracing pattern of the standalone build takes the fixture in', () => {
+    const taking = (file: string, patterns: string[]) =>
+      patterns.filter((pattern) => matchesGlob(file, normalize(pattern)))
+    const patterns = Object.values(nextConfig.outputFileTracingIncludes ?? {}).flat()
+    expect(taking(WORLD_STAND_FIXTURE_FILE, patterns)).toEqual([])
+    // The match itself works: on the example, and on patterns that never say `tests/`.
+    expect(taking(WORLD_EXAMPLE_FILE, patterns)).toHaveLength(1)
+    const broad = ['./**/*', '**/*.yaml', './*/fixtures/**/*']
+    expect(taking(WORLD_STAND_FIXTURE_FILE, broad)).toEqual(broad)
   })
 })

@@ -1,9 +1,20 @@
 import { expect, test, type Page, type Response } from '@playwright/test'
+import { sql } from 'drizzle-orm'
 
 import { financeReferenceUi } from '@/app/(platform)/p/(workspace)/admin/finance/reference-config'
+import { closePlatformDb, getPlatformDb } from '@/lib/platform/db/client'
 
 import { signInThroughZitadel } from './support/zitadel-sign-in'
 
+/**
+ * Finance F1b in the browser (spec 338, issue #357): the money of the stand, its totals, and the
+ * references an administrator keeps.
+ *
+ * Needs the rows `pnpm dev:seed` writes. `PLATFORM_DATABASE_URL` has to name the database of the
+ * stand under test: EARS-317/325 compares the page with the postings kept there.
+ *
+ *   E2E_PORT=<your stand> pnpm test:e2e tests/e2e/finance-f1b.e2e.spec.ts --workers=1
+ */
 const idpHost = process.env.E2E_IDP_HOST
 const adminUsername = process.env.E2E_ADMIN_USERNAME
 const adminPassword = process.env.E2E_ADMIN_PASSWORD
@@ -64,6 +75,69 @@ const accountRow = (page: Page, name: string) =>
   accountTable(page).getByRole('row', { name, exact: true })
 const totalRow = (page: Page) => accountTable(page).getByRole('row', { name: /^Итого/ })
 
+type Currency = 'RUB' | 'USD' | 'THB'
+const SIGN: Record<Currency, string> = { RUB: '₽', USD: '$', THB: 'THB' }
+
+/** Half away from zero, once (spec 338 EARS-325). */
+const divided = (numerator: bigint, denominator: bigint) =>
+  (2n * numerator + denominator) / (2n * denominator)
+
+/** «1 897 750₽» as a cell's text reads: whole units, the symbol set apart by a margin. */
+const shown = (minor: bigint, currency: Currency) =>
+  `${String(divided(minor, 100n)).replace(/\B(?=(\d{3})+$)/g, ' ')}${SIGN[currency]}`
+
+/**
+ * What the money accounts of THIS stand hold: the sum of their postings (EARS-317). `scenario` is
+ * the part of the five operations of spec 338 scenario 2; the seed adds rouble operations of its
+ * own to «Основной банк».
+ */
+async function moneyOnStand() {
+  const { rows } = await getPlatformDb().execute<{
+    name: string
+    currency: string
+    balance: string
+    scenario: string
+  }>(sql`
+    select a.name, a.currency, coalesce(sum(p.amount), 0)::text as balance,
+           coalesce(sum(p.amount) filter (where o.source_ref like 'acceptance-seed:%'), 0)::text
+             as scenario
+      from core.finance_account a
+      left join core.finance_posting p on p.account_id = a.id
+      left join core.finance_operation o on o.id = p.operation_id
+     where a.kind in ('bank', 'card', 'crypto', 'cash') and not a.is_system
+     group by a.id
+  `)
+  const accounts = rows.map((row) => ({ ...row, balance: BigInt(row.balance) }))
+  const held = (currency: Currency) =>
+    accounts
+      .filter((account) => account.currency === currency)
+      .reduce((sum, { balance }) => sum + balance, 0n)
+  return { accounts, RUB: held('RUB'), USD: held('USD'), THB: held('THB') }
+}
+
+/**
+ * The totals by hand, from the pools spec 338 states for scenario 2: 9 500,00 USD at a cost of
+ * 600 000,00 RUB, and 140 000,00 THB at a cost of 4 000,00 USD. Every currency's aggregate is
+ * converted on its own and rounded once. Only the conversions of that scenario make these pools,
+ * so the stand must carry them and no other.
+ */
+async function totalsOnStand({ RUB, USD, THB }: Record<Currency, bigint>) {
+  const { rows } = await getPlatformDb().execute(sql`
+    select from_currency || '>' || to_currency || ' ' || rate as step
+      from core.finance_conversion_step order by operation_id, step_no
+  `)
+  expect(
+    rows.map(({ step }) => step),
+    'the stand carries conversions other than those of scenario 2: the pools below do not hold',
+  ).toEqual(['RUB>USD 60', 'USD>THB 35', 'USD>RUB 65', 'RUB>USD 80'])
+  const [usd, itsRub, thb, itsUsd] = [950_000n, 60_000_000n, 14_000_000n, 400_000n]
+  return {
+    RUB: RUB + divided(USD * itsRub, usd) + divided(THB * itsUsd * itsRub, thb * usd),
+    USD: divided(RUB * usd, itsRub) + USD + divided(THB * itsUsd, thb),
+    THB: divided(RUB * usd * thb, itsRub * itsUsd) + divided(USD * thb, itsUsd) + THB,
+  }
+}
+
 async function expectThemedFinanceCanvas(page: Page) {
   // #703: the finance subtree is in the /p visual language (option A shell)
   const canvas = page.locator('[data-bbm-ui][data-bbm-language]')
@@ -93,6 +167,7 @@ async function expectThemedFinanceCanvas(page: Page) {
 test.describe('finance F1b browser acceptance (#357, spec 338 EARS-324..326)', () => {
   test.describe.configure({ mode: 'serial' })
   test.setTimeout(120_000)
+  test.afterAll(() => closePlatformDb())
 
   test('EARS-462: anonymous finance cabinet API access is a bare 403', async ({ request }) => {
     const response = await request.get(CURRENCIES_API, { maxRedirects: 0 })
@@ -155,40 +230,38 @@ test.describe('finance F1b browser acceptance (#357, spec 338 EARS-324..326)', (
       !adminUsername || !adminPassword,
       'set E2E_ADMIN_USERNAME / E2E_ADMIN_PASSWORD (holding platform-admin) to run',
     )
+    test.skip(!process.env.PLATFORM_DATABASE_URL, 'PLATFORM_DATABASE_URL is not set for this stand')
 
     await signIn(page, FINANCE, adminCredentials)
-    for (const balance of [
-      { account: 'Основной банк', amount: '910 000', currency: '₽' },
-      { account: 'Наличные RUB', amount: '500 000', currency: '₽' },
-      { account: 'Корпоративная карта', amount: '5 500', currency: '$' },
-      { account: 'Карта THB', amount: '140 000', currency: 'THB' },
-    ]) {
-      const row = accountRow(page, balance.account)
-      await expect(row).toContainText(balance.amount)
-      await expect(row).toContainText(balance.currency)
+    const money = await moneyOnStand()
+    const totals = await totalsOnStand(money)
+    const bank = money.accounts.find(({ name }) => name === 'Основной банк')!
+    expect(BigInt(bank.scenario), 'the scenario leaves 910 000,00 ₽ in the bank').toBe(91_000_000n)
+    const expectNativeBalances = async () => {
+      for (const [name, amount] of [
+        ['Основной банк', shown(bank.balance, 'RUB')],
+        ['Наличные RUB', '500 000₽'],
+        ['Корпоративная карта', '5 500$'],
+        ['Карта THB', '140 000THB'],
+      ] as const) {
+        await expect(accountRow(page, name).getByRole('cell').nth(1)).toHaveText(amount)
+      }
     }
+    const total = totalRow(page).getByRole('cell').nth(2)
 
-    const total = totalRow(page)
-    await expect(total).toContainText('2 010 000')
-    await expect(total).toContainText('₽')
+    await expectNativeBalances()
+    await expect(total).toHaveText(shown(totals.RUB, 'RUB'))
     await expect(page.getByRole('region', { name: 'Деньги сейчас' })).toContainText(
       'По фактическим курсам операций',
     )
 
-    await page.getByRole('combobox', { name: 'Валюта итога' }).click()
-    await page.getByRole('option', { name: /USD/ }).click()
-    await expect(page).toHaveURL(/\/p\/finance\?currency=USD$/)
-    await expect(totalRow(page)).toContainText('31 825')
-    await expect(totalRow(page)).toContainText('$')
-
-    await page.getByRole('combobox', { name: 'Валюта итога' }).click()
-    await page.getByRole('option', { name: /THB/ }).click()
-    await expect(page).toHaveURL(/\/p\/finance\?currency=THB$/)
-    await expect(totalRow(page)).toContainText('1 113 875')
-    await expect(totalRow(page)).toContainText('THB')
-
-    for (const account of ['Основной банк', 'Наличные RUB', 'Корпоративная карта', 'Карта THB']) {
-      await expect(accountRow(page, account)).toBeVisible()
+    for (const currency of ['USD', 'THB'] as const) {
+      await page.getByRole('combobox', { name: 'Валюта итога' }).click()
+      await page.getByRole('option', { name: new RegExp(currency) }).click()
+      await expect(page).toHaveURL(new RegExp(`/p/finance\\?currency=${currency}$`))
+      await expect(total).toHaveText(shown(totals[currency], currency))
+      // The switch converts the total alone: every account stays in its own money.
+      await expectNativeBalances()
     }
 
     for (const [path, rows] of [

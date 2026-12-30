@@ -1,4 +1,5 @@
-# The stand world for tests/unit/world-acceptance-seed.spec.ts (#672), in the
+# The world of the cloud stand (`WORLD_SOURCE=stand-fixture`, #812) and
+# the stand world for tests/unit/world-acceptance-seed.spec.ts (#672), in the
 # new format: roads, derived fog, obstacles across roads. Its GEOMETRY is the
 # stand's — the regions and their cells, every placeable object in file order
 # with its region, kind, `near` and `pin`, and the roads with their stops are

@@ -93,7 +93,7 @@ The file carries meaning and placement; it never carries a status, and never a f
 ### B. Reading the world file
 
 - **EARS-811.** The world shall be built from the world file in the private maps repository, using the same access as the path map.
-- **EARS-812.** WHILE the repository token is not configured, the world shall be built from the public anonymised example.
+- **EARS-812.** WHILE the repository token is not configured, the world shall be built from the public anonymised example. One exception, for a development stand: `WORLD_SOURCE=stand-fixture` builds it from the committed stand world `tests/fixtures/world/stand-acceptance.yaml`, a real world with statuses; the switch has no effect in production or with a token (#812).
 - **EARS-809.** WHILE the world is built from the public example, the page shall say «пример, не рабочий мир».
 - **EARS-813.** IF the newest world file is invalid and a valid world was read before, THEN the page shall keep showing the last valid world.
 - **EARS-814.** IF the newest world file is invalid, THEN the page shall show a Russian error naming the place in the file (object id or line).

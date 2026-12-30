@@ -1,5 +1,8 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
+import { closePlatformDb } from '@/lib/platform/db/client'
+
+import { bringRatesIfNone, removeInventedRates } from './support/cbr-rates'
 import { signInThroughZitadel } from './support/zitadel-sign-in'
 
 /**
@@ -8,8 +11,14 @@ import { signInThroughZitadel } from './support/zitadel-sign-in'
  * the header (the verdict band, EARS-742; five figures, the net result over the waterline, the runway with
  * its glass; EARS-733/734, #704), the monthly chart and the breakdown render over the seeded budget, a breakdown line opens its operations, and the one-click reporting-currency switch (EARS-721) re-renders the
  * page in place (period and currency switches keep the scroll position) with the rate line of EARS-722 item 5 and the waterline's rate note
- * (EARS-713). Needs a stand with a Bank of Russia USD rate; seeds nothing and
- * writes nothing.
+ * (EARS-713). Needs Bank of Russia rates: without them the approved requests in other
+ * currencies are not counted and there is no verdict to read (EARS-746 item 2). A stand that
+ * has none gets invented ones for the length of the run; nothing else is written.
+ *
+ * `PLATFORM_DATABASE_URL` has to name the database of the stand under test: the rates go there.
+ * It WRITES, so no other case may run beside it:
+ *
+ *   E2E_PORT=<your stand> pnpm test:e2e tests/e2e/finance-budget-dashboard.e2e.spec.ts --workers=1
  */
 const idpHost = process.env.E2E_IDP_HOST
 const memberUsername = process.env.E2E_MEMBER_USERNAME
@@ -61,6 +70,16 @@ async function expectInPageLanguage(page: Page, overlay: Locator) {
 
 test.describe('budget dashboard (spec 584)', () => {
   test.skip(!memberUsername || !memberPassword, 'E2E_MEMBER_USERNAME / E2E_MEMBER_PASSWORD unset')
+  test.skip(!process.env.PLATFORM_DATABASE_URL, 'PLATFORM_DATABASE_URL is not set for this stand')
+
+  test.beforeAll(() => bringRatesIfNone())
+  test.afterAll(async () => {
+    try {
+      await removeInventedRates()
+    } finally {
+      await closePlatformDb()
+    }
+  })
 
   test('EARS-721: a plain member reads the dashboard and switches its reporting currency', async ({
     page,

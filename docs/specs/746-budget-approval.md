@@ -1122,8 +1122,10 @@ one ending in 12 to 14, so 111 to 114 are not there either: those belong to the 
      (EARS-1040 item 2) comes with #772. An ended vote with something in force therefore leaves
      its author nothing to do, and the board does not offer to appoint another one (EARS-1042).
 
-  **The cold start.** The section shall not be opened until the recorded roles let at least
-  two people vote for BBM as a whole. IF after the full release fewer may vote than EARS-1043 asks for, THEN
+  **The cold start.** The section opens without waiting for the roles (owner, 2026-12-30):
+  until two people may vote, members draw budgets up and no vote opens, and the board says why
+  (EARS-1043). The full release (#775), which ends the direct change of the overall limit, shall wait
+  until at least two people may vote for BBM as a whole. IF after the full release fewer may vote than EARS-1043 asks for, THEN
   the limit in force stays unless a proposal already open is accepted, and no role may set
   another; an administrator records roles without any vote (spec 748), so a vote is always
   possible again (`agent-proposed`).
@@ -1611,8 +1613,9 @@ They are the agents', and he may change any of them. The most important come fir
     administrator gives a second person a voting role (EARS-1043). With two voters both have to
     say yes, so there one of them still can stop anything (EARS-1025). Shown on 2026-12-22: with
     two voters both are needed.
-14. The section is not opened until the owner has given the list of who holds which role and
-    it lets at least two people vote for BBM as a whole (EARS-1055, spec 748).
+14. The full release waits until at least two people may vote for BBM as a whole; the section
+    itself opened without waiting for the roles, by the owner's word of 2026-12-30: «Открыть»
+    (EARS-1055, spec 748).
 15. The finance role cannot set a project's limit directly, as #706 planned. The price: the
     project selector he asked for on 2026-12-08 has no project to show until a first budget
     is voted and has begun (EARS-1051, 1055). A part of a project gets its budget by the vote

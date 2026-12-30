@@ -31,7 +31,7 @@ import {
 
 import { assertFinanceParticipationAccess, type FinanceActor } from '../core/actor'
 import { FinanceRefusal } from '../core/errors'
-import { FINANCE_PARTICIPATION_LABELS } from './kinds'
+import { EARLIEST_DAY, FINANCE_PARTICIPATION_LABELS, LATEST_DAY } from './kinds'
 
 export type ParticipationView = {
   /** The number the list shows and an «end» or a «cancel» names. */
@@ -76,9 +76,6 @@ export class FinanceParticipationRefusal extends FinanceRefusal {
 
 const words = (message: string) => z.string({ error: message }).trim().min(1, message)
 
-/** Far wider than any real role; a year outside it is a slip of the keyboard. */
-const EARLIEST_DAY = '2000-01-01'
-const LATEST_DAY = '2100-12-31'
 const day = (field: string) => {
   const error = `«${field}» — существующий календарный день в виде ГГГГ-ММ-ДД, с ${EARLIEST_DAY} по ${LATEST_DAY} (EARS-1103).`
   return z.iso

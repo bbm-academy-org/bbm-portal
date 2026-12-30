@@ -19,6 +19,7 @@
     "dev:logs": "node tools/dev/run.mjs logs",
     "dev:restart": "node tools/dev/run.mjs restart",
     "dev:config": "node tools/dev/run.mjs config",
+    "dev:cloud": "node tools/dev/cloud.mjs",
     "dev:ports": "node tools/dev/dev-ports.mjs",
     "dev:db:branch": "node tools/platform/branch-database.mjs create",
     "predev:seed": "node scripts/require-node.mjs",

@@ -490,6 +490,13 @@ export {
 } from './participation/participations'
 export type { ParticipationOutcome, ParticipationView } from './participation/participations'
 export { FINANCE_PARTICIPATION_LABELS } from './participation/kinds'
+export { changeParticipationOnPage, getParticipationPage } from './participation/page'
+export {
+  participationChangedSchema,
+  participationPageSchema,
+  type ParticipationChanged,
+  type ParticipationPage,
+} from './participation/page-contract'
 export { eligibleVoters } from './participation/voters'
 export type { EligibleVoter, VotingRole } from './participation/voters'
 export type { FinanceParticipationKind } from '@/lib/platform/db/schema/finance/finance-participation'

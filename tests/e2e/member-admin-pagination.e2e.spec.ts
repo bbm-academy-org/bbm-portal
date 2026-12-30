@@ -45,7 +45,13 @@ test('an admin can reach the last seeded member through the approved pager', asy
   })
 
   await page.goto('/p/admin/member/members')
+  // The search is sent after a pause and goes back to page 1. On a fresh stand the whole registry
+  // has the same 64 rows, so only the answer tells that the list is the searched one.
+  const searched = page.waitForResponse(
+    (response) => new URL(response.url()).searchParams.get('q') === SEEDED_DOMAIN,
+  )
   await page.getByRole('searchbox', { name: 'Поиск участников' }).fill(SEEDED_DOMAIN)
+  await searched
 
   // The pager is the `data-table` block's (#434), so the counter and the page
   // marker are its wording — «Всего записей: N» plus «Страница n из m» — and

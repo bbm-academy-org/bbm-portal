@@ -67,10 +67,11 @@ describe('the finance workspace declaration (spec 338 EARS-324, CRUD check)', ()
     }
     const resources = finance.financeWorkspaceEntry?.admin?.resources
 
-    expect(resources).toHaveLength(7)
+    expect(resources).toHaveLength(8)
     expect(
+      // «Роли в проектах» and «Настройки согласования» are not references (specs 748, 746).
       resources
-        ?.slice(0, 6)
+        ?.filter(({ name }) => name !== 'participation' && name !== 'approval-settings')
         .map((resource) => [resource.name, resource.label, resource.operations]),
     ).toEqual(EXPECTED_RESOURCES)
     for (const resource of resources ?? []) {

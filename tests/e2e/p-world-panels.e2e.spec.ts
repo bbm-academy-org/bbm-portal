@@ -13,9 +13,10 @@ import { signInThroughZitadel } from './support/zitadel-sign-in'
  * change made elsewhere by itself (EARS-871).
  *
  * Needs `E2E_MEMBER_USERNAME` / `E2E_MEMBER_PASSWORD` (the dev IdP's
- * `bbm-member`) and a stand that shows a real world file — the acceptance stand
- * (`worlds/stand.yaml`, `pnpm platform:world:acceptance-seed`). WRITES statuses
- * to that stand's DB; every test puts back the status it changed.
+ * `bbm-member`) and a stand that shows a world with statuses, not the public
+ * example: the acceptance stand (`worlds/stand.yaml`) or the cloud stand
+ * (`WORLD_SOURCE=stand-fixture`), both after `pnpm platform:world:acceptance-seed`.
+ * WRITES statuses to that stand's DB; every test puts back the status it changed.
  */
 
 const idpHost = process.env.E2E_IDP_HOST
