@@ -180,9 +180,17 @@ test.describe('entering and correcting an operation (spec 736 §B/§C, #389)', (
 
     // Its document comes, and it is posted from the list.
     await page.getByRole('button', { name: /^Ждут проведения/ }).click()
-    const chooser = page.waitForEvent('filechooser')
     await row.getByRole('button', { name: /^Приложить документ/ }).click()
-    await (await chooser).setFiles({ name: 'счёт.pdf', mimeType: 'application/pdf', buffer: PDF })
+    const attaching = page.getByRole('alertdialog', { name: 'Приложить документ' })
+    await attaching
+      .getByLabel(/^Документ/)
+      .setInputFiles({ name: 'счёт.pdf', mimeType: 'application/pdf', buffer: PDF })
+    await attaching.getByRole('combobox', { name: 'Вид документа счёт.pdf' }).click()
+    await page.getByRole('option', { name: 'Счёт', exact: true }).click()
+    await attaching.getByRole('button', { name: 'Приложить', exact: true }).click()
+    await expect(attaching).toHaveCount(0)
+    await says(row.getByRole('list', { name: 'Документы' }), 'счёт.pdf')
+    await says(row.getByRole('list', { name: 'Документы' }), 'Счёт')
     await row.getByRole('button', { name: /^Провести/ }).click()
     await expect(row).toHaveCount(0)
     await page.goto(at)
@@ -803,6 +811,17 @@ test.describe('what each role is offered (spec 736 EARS-921, 924, 925, 941)', ()
     await page.goto(`${PATH}?view=waiting`)
     await expect(button(page, 'Новая операция')).toHaveCount(0)
     await expect(row.getByRole('button', { name: /документ/ })).toHaveCount(0)
+    // The document of another person's item is read before it is approved (EARS-506).
+    const file = row.getByRole('list', { name: 'Документы' }).getByRole('link')
+    const href = (await file.getAttribute('href'))!
+    expect((await (await page.request.get(href)).body()).equals(PDF)).toBe(true)
+    const item = await row.locator('[data-waiting]').getAttribute('data-waiting')
+    expect((await page.request.get(`${API}/waiting/${item}`)).status()).toBe(200)
+    await as(context, baseURL, MEMBER)
+    for (const closed of [href, `${API}/waiting/${item}`]) {
+      expect((await page.request.get(closed)).status(), closed).toBe(403)
+    }
+    await as(context, baseURL, APPROVER)
     await row.getByRole('button', { name: /^Согласовать/ }).click()
     await row.getByRole('button', { name: /^Провести/ }).click()
     await expect(row).toHaveCount(0)

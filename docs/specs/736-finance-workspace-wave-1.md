@@ -534,11 +534,13 @@ Ids take the free block 901–999.
   system shall keep it filed and unposted (spec 339 EARS-506; decision 37
   covers requests only). Filed, unposted operations shall be listed in the view
   «Ждут проведения» of the register page, for the two finance roles only, with
-  what each is waiting for. They are not operations yet: they are in no total
-  and no other reader's list. «No total» means the register's totals, spending
-  and balances: an approved, unposted direct expense stays in «одобрено к оплате»
-  (spec 584 EARS-733) _(lead, 2026-12-30, #389)_. No separate `/p/finance/intake`
-  page is built.
+  what each is waiting for and with its documents, each named with its kind and
+  opened by the access rule of the card (EARS-506 and 523 of spec 339: who
+  confirms the item has seen what confirms it) _(lead, 2026-12-30, #389)_. They
+  are not operations yet: they are in no total and no other reader's list. «No
+  total» means the register's totals, spending and balances: an approved,
+  unposted direct expense stays in «одобрено к оплате» (spec 584 EARS-733)
+  _(lead, 2026-12-30, #389)_. No separate `/p/finance/intake` page is built.
 - **EARS-926.** The income form shall ask for no article, and an income shall
   be listed under «Доходы», in the panel and in the grouping alike (EARS-905,
   916). _(owner, 2026-12-14: articles for income come with #340; the line it

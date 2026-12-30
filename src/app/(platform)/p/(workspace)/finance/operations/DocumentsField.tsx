@@ -20,6 +20,10 @@ export type FormDocument = {
   id: number | null
 }
 
+/** What the file most likely is; the person sees it beside the file and may change it. */
+export const defaultDocumentKind = (operation: string): string =>
+  operation === 'expense' ? 'fiscal_receipt' : 'payment_order'
+
 const sizeText = (bytes: number) =>
   bytes < 1024 * 1024
     ? `${Math.max(1, Math.round(bytes / 1024))} КБ`

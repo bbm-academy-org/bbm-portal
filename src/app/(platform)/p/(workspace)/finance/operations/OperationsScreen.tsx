@@ -244,7 +244,8 @@ export function OperationsScreen({
     (done: WaitingDone) => {
       const { who, amount } = done.row
       const said = {
-        attach: 'Документ приложен',
+        attach:
+          done.act === 'attach' && done.count > 1 ? 'Документы приложены' : 'Документ приложен',
         approve: 'Запись согласована',
         refuse: 'Запись отклонена',
         post: 'Операция проведена',
@@ -442,6 +443,7 @@ export function OperationsScreen({
         rows={waiting}
         links={links}
         onDone={waitingDone}
+        onMoved={router.refresh}
         onEnter={rights.enter ? enter : null}
       />,
     )

@@ -141,6 +141,7 @@ const WAITING: WaitingView = {
   fee: null,
   filed: { by: 'Участник', at: '01.06.2026 12:00' },
   note: null,
+  documents: [],
   waits: ['проведения'],
   acts: { attach: true, approve: false, post: true, refuse: true },
 }
@@ -679,5 +680,126 @@ describe('«Ждут проведения» (spec 736 EARS-925)', () => {
       body: { act: 'post' },
     })
     expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  const FILE = { id: 5, name: 'счёт.pdf', kind: 'Счёт', href: '/p/finance/api/documents/5' }
+  const region = () => within(screen.getByRole('region', { name: 'Ждут проведения' }))
+  const lost = () => vi.mocked(fetch).mockRejectedValueOnce(new TypeError('network'))
+  const state = (patch: object) =>
+    answer(200, { status: 'submitted', operationId: null, documents: [], ...patch })
+  const calls = () => vi.mocked(fetch).mock.calls.map(([url, init]) => [init?.method ?? 'GET', url])
+
+  it('EARS-506/925: who approves sees each document, what it is, and opens it before the act', () => {
+    show('view=waiting', {
+      rights: { ...ALL, enter: false },
+      waiting: [
+        {
+          ...WAITING,
+          documents: [FILE],
+          acts: { attach: false, approve: true, post: false, refuse: true },
+        },
+      ],
+    })
+    const link = region().getByRole('link', { name: /счёт\.pdf/ })
+    expect(link.getAttribute('href')).toBe(FILE.href)
+    expect(link.closest('li')!.textContent).toContain('Счёт')
+    expect(region().getAllByRole('button', { name: /^Согласовать/ }).length).toBeGreaterThan(0)
+  })
+
+  const choose = async () => {
+    show('view=waiting', { waiting: [{ ...WAITING, waits: ['документа'] }] })
+    fireEvent.click(region().getAllByRole('button', { name: /^Приложить документ/ })[0]!)
+    const dialog = within(await screen.findByRole('alertdialog'))
+    const file = new File(['%PDF-1.7'], 'акт.pdf', { type: 'application/pdf' })
+    fireEvent.change(dialog.getByLabelText(/^Документ/), { target: { files: [file] } })
+    // Nothing leaves before the person has seen what the file is taken for.
+    expect(fetch).not.toHaveBeenCalled()
+    return dialog
+  }
+  const send = (dialog: ReturnType<typeof within>) =>
+    fireEvent.click(dialog.getByRole('button', { name: 'Приложить' }))
+
+  it('EARS-515/925: a document is attached as the kind the person chose', async () => {
+    const dialog = await choose()
+    fireEvent.click(dialog.getByRole('combobox', { name: 'Вид документа акт.pdf' }))
+    fireEvent.click(await screen.findByRole('option', { name: 'Счёт' }))
+    answer(201, { id: 6 })
+    send(dialog)
+    await waitFor(() => expect(router.refresh).toHaveBeenCalled())
+    const [url, init] = vi.mocked(fetch).mock.lastCall as [string, RequestInit]
+    expect(url).toBe('/p/finance/api/documents')
+    const form = init.body as FormData
+    expect([form.get('kind'), form.get('intakeItemId')]).toEqual(['ru_invoice', '90'])
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+  })
+
+  it('EARS-514/925: an upload whose answer was lost is looked for before anything is said', async () => {
+    const dialog = await choose()
+    lost()
+    state({})
+    send(dialog)
+    const said = await dialog.findByText(/Портал не ответил/)
+    expect(said.textContent).toContain('второй копии не будет')
+    expect(router.refresh).not.toHaveBeenCalled()
+    // It had arrived after all: found, not sent a third time.
+    lost()
+    state({ documents: [{ id: 6, name: 'акт.pdf', size: 8, kind: 'fiscal_receipt' }] })
+    send(dialog)
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(router.refresh).toHaveBeenCalled()
+    expect(calls()).toEqual([
+      ['POST', '/p/finance/api/documents'],
+      ['GET', '/p/finance/api/operations/waiting/90'],
+      ['POST', '/p/finance/api/documents'],
+      ['GET', '/p/finance/api/operations/waiting/90'],
+    ])
+  })
+
+  const post = () => fireEvent.click(screen.getAllByRole('button', { name: /^Провести/ })[0]!)
+
+  it('EARS-925: a posting whose answer was lost is done if the record says so', async () => {
+    show('view=waiting', { waiting: [WAITING] })
+    lost()
+    state({ status: 'posted', operationId: 12 })
+    post()
+    expect(await screen.findByText('Операция проведена')).toBeTruthy()
+    expect(router.refresh).toHaveBeenCalled()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('EARS-925: not seen done, it says so without a form that is not there; the retry reads again', async () => {
+    show('view=waiting', { waiting: [WAITING] })
+    lost()
+    lost()
+    post()
+    const said = (await screen.findByRole('alert')).textContent!
+    expect(said).toContain('Портал не ответил')
+    expect(said).not.toMatch(/в форме|вторая операция/)
+    answer(422, refusal('Позиция #90 уже проведена.'))
+    state({ status: 'posted', operationId: 12 })
+    post()
+    await waitFor(() => expect(router.refresh).toHaveBeenCalled())
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('EARS-925: decided otherwise meanwhile, it says what is true and reads the list again', async () => {
+    show('view=waiting', { waiting: [WAITING] })
+    vi.mocked(fetch).mockResolvedValueOnce(new Response('<html>', { status: 504 }))
+    state({ status: 'refused' })
+    post()
+    expect((await screen.findByRole('alert')).textContent).toContain('запись уже отклонена')
+    expect(router.refresh).toHaveBeenCalled()
+  })
+
+  it('EARS-925: a refusal whose answer was lost', async () => {
+    show('view=waiting', { waiting: [WAITING] })
+    fireEvent.click(region().getAllByRole('button', { name: /^Отклонить/ })[0]!)
+    const dialog = within(screen.getByRole('alertdialog'))
+    type(dialog.getByLabelText('Причина'), 'введена дважды')
+    lost()
+    state({ status: 'refused' })
+    fireEvent.click(dialog.getByRole('button', { name: 'Отклонить' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(router.refresh).toHaveBeenCalled()
   })
 })

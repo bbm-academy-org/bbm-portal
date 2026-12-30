@@ -6,6 +6,7 @@ import type {
   OperationStateBody,
   RefusalBody,
   WaitingActBody,
+  WaitingStateBody,
 } from '../api/operations/operation-contract'
 import { OPERATIONS_API } from '../api/operations/operation-contract'
 import { DOCUMENTS_ENDPOINT } from '../requests/constants'
@@ -14,13 +15,25 @@ import { DOCUMENTS_ENDPOINT } from '../requests/constants'
 export type Answered<T> =
   | { ok: true; body: T }
   /** `lost`: no answer came, so the act may have been done all the same. */
-  | { ok: false; refusal: RefusalBody; lost?: boolean }
+  | {
+      ok: false
+      refusal: RefusalBody
+      lost?: boolean
+      /** Read again, the record is not what the page shows. */
+      moved?: boolean
+    }
 
 const NO_ANSWER = 'Портал не ответил. Проверьте связь и повторите.'
 const ENTRY_LOST =
   'Портал не ответил. Введённое осталось в форме: проверьте связь и повторите, вторая операция не появится.'
 const ACT_LOST =
   'Портал не ответил, а изменилась ли операция, пока не видно. Введённое осталось: проверьте связь и повторите.'
+const WAITING_LOST =
+  'Портал не ответил, и пока не видно, сделано ли это. Проверьте связь и повторите: дважды это не запишется.'
+const UPLOAD_LOST =
+  'Портал не ответил, файл мог не дойти. Введённое осталось в форме: проверьте связь и повторите, к операции файл приложится один раз.'
+const ATTACH_LOST =
+  'Портал не ответил, и файла у записи пока не видно. Проверьте связь и повторите: второй копии не будет.'
 const refusalOf = (message: string): RefusalBody => ({ message, field: null, breach: null })
 
 async function call<T>(url: string, body?: unknown): Promise<Answered<T>> {
@@ -35,6 +48,8 @@ async function call<T>(url: string, body?: unknown): Promise<Answered<T>> {
     })
     const text = await response.text()
     if (response.ok) return { ok: true, body: JSON.parse(text) as T }
+    // The server in front gave up waiting; the portal may have done it all the same.
+    if (response.status === 502 || response.status === 504) throw new Error(response.statusText)
     return { ok: false, refusal: readRefusal(text) }
   } catch {
     return { ok: false, refusal: refusalOf(NO_ANSWER), lost: true }
@@ -91,8 +106,38 @@ export async function actOn(
   return answer.lost ? { ...answer, refusal: refusalOf(ACT_LOST) } : answer
 }
 
-export const actOnWaiting = (itemId: number, body: WaitingActBody) =>
-  call<{ operationId: number | null }>(`${OPERATIONS_API}/waiting/${itemId}/actions`, body)
+const DONE_AT: Record<WaitingActBody['act'], readonly WaitingStateBody['status'][]> = {
+  approve: ['approved', 'posted'],
+  post: ['posted'],
+  refuse: ['refused'],
+}
+const CLOSED_WORDS: Partial<Record<WaitingStateBody['status'], string>> = {
+  posted: 'проведена',
+  refused: 'отклонена',
+  cancelled: 'отозвана',
+}
+
+/** An act on a waiting item; after a lost answer the item itself says whether it was done. */
+export async function actOnWaiting(
+  itemId: number,
+  body: WaitingActBody,
+  lostBefore: boolean,
+): Promise<Answered<{ operationId: number | null }>> {
+  const url = `${OPERATIONS_API}/waiting/${itemId}`
+  const answer = await call<{ operationId: number | null }>(`${url}/actions`, body)
+  if (answer.ok || (!answer.lost && !lostBefore)) return answer
+  const state = await call<WaitingStateBody>(url)
+  if (state.ok) {
+    const { status, operationId } = state.body
+    if (DONE_AT[body.act].includes(status)) return { ok: true, body: { operationId } }
+    const closed = CLOSED_WORDS[status]
+    if (closed !== undefined) {
+      const refusal = refusalOf(`Портал не ответил, а запись уже ${closed}.`)
+      return { ok: false, refusal: answer.lost ? refusal : answer.refusal, moved: true }
+    }
+  }
+  return answer.lost ? { ...answer, refusal: refusalOf(WAITING_LOST) } : answer
+}
 
 export const lastWith = (kind: string, counterpartyId: number) =>
   call<LastOperationBody>(`${OPERATIONS_API}/last?kind=${kind}&counterparty=${counterpartyId}`)
@@ -127,8 +172,34 @@ export async function upload(
     }
     const text = await response.text()
     if (response.ok) return { ok: true, body: JSON.parse(text) as { id: number } }
+    if (response.status === 502 || response.status === 504) throw new Error(response.statusText)
     return { ok: false, refusal: { ...readRefusal(text), field: 'documentIds' } }
   } catch {
-    return { ok: false, refusal: { ...refusalOf(NO_ANSWER), field: 'documentIds' } }
+    return { ok: false, refusal: { ...refusalOf(UPLOAD_LOST), field: 'documentIds' }, lost: true }
   }
+}
+
+/**
+ * Attach one file to a waiting item. After a lost answer the item is asked for a document
+ * it did not have; sent again, the same file is the same document (EARS-514).
+ */
+export async function attachToWaiting(
+  itemId: number,
+  { file, kind }: { file: File; kind: string },
+  known: readonly number[],
+): Promise<Answered<{ id: number }>> {
+  const answer = await upload(file, kind, itemId)
+  if (answer.ok || !answer.lost) return answer
+  const state = await call<WaitingStateBody>(`${OPERATIONS_API}/waiting/${itemId}`)
+  const arrived = state.ok
+    ? state.body.documents.find(
+        (one) =>
+          !known.includes(one.id) &&
+          one.name === file.name &&
+          one.size === file.size &&
+          one.kind === kind,
+      )
+    : undefined
+  if (arrived !== undefined) return { ok: true, body: { id: arrived.id } }
+  return { ...answer, refusal: { ...answer.refusal, message: ATTACH_LOST } }
 }

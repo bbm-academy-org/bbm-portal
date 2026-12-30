@@ -1,35 +1,36 @@
 'use client'
 
 import { getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table'
-import { PaperclipIcon } from 'lucide-react'
-import { createContext, useContext, useMemo, useRef, useState } from 'react'
+import { FileTextIcon, PaperclipIcon } from 'lucide-react'
+import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react'
 
 import type { RegisterEntryKind } from '@/lib/finance/register/address'
 import { Alert, AlertDescription, AlertTitle } from '@/ui/alert'
 import { Amount } from '@/ui/amount'
 import { Button } from '@/ui/button'
-import { Input } from '@/ui/input'
 import { KpiChip } from '@/ui/kpi-tile'
 import { DataTable } from '@/ui/refine-ui/data-table/data-table'
 import { cn } from '@/ui/utils'
 
 import type { RefusalBody, WaitingActBody } from '../api/operations/operation-contract'
-import { DOCUMENT_UPLOAD_ACCEPT, documentUploadRefusal } from '../requests/request-board-model'
+import { ConfirmDialog } from '../budgets/[id]/ConfirmDialog'
 
+import { defaultDocumentKind, DocumentsField, type FormDocument } from './DocumentsField'
 import { KindMark } from './KindMark'
 import { ReasonDialog } from './OperationActs'
-import { actOnWaiting, upload } from './operations-client'
+import { actOnWaiting, attachToWaiting } from './operations-client'
 import type { WaitingView } from './operations-view'
 import { RefusalText, type RefusalLinks } from './RefusalText'
 
 export type WaitingDone =
-  | { act: 'attach' | 'approve' | 'refuse'; row: WaitingView }
+  | { act: 'approve' | 'refuse'; row: WaitingView }
+  | { act: 'attach'; row: WaitingView; count: number }
   | { act: 'post'; row: WaitingView; operationId: number | null }
 
 /** What a row's acts need of the screen; a context keeps the columns the same between acts. */
 type RowActs = {
   busy: { itemId: number; act: string } | null
-  attach: (row: WaitingView, file: File) => void
+  attach: (row: WaitingView) => void
   run: (row: WaitingView, act: 'approve' | 'post') => void
   refuse: (row: WaitingView) => void
 }
@@ -42,7 +43,6 @@ const FROM_MID = 'hidden @min-[1000px]/waiting:table-cell'
 const WIDE = 'hidden @min-[1560px]/waiting:table-cell'
 
 function Acts({ row }: { row: WaitingView }) {
-  const file = useRef<HTMLInputElement>(null)
   const acts = useContext(RowActsContext)!
   const mine = acts.busy?.itemId === row.itemId ? acts.busy.act : null
   const off = acts.busy !== null
@@ -73,36 +73,17 @@ function Acts({ row }: { row: WaitingView }) {
         </Button>
       )}
       {row.acts.attach && (
-        <>
-          <Button
-            variant={row.waits.includes('документа') && !row.acts.approve ? 'default' : 'outline'}
-            size="sm"
-            className={size}
-            disabled={off}
-            aria-label={`Приложить документ: ${name}`}
-            onClick={() => file.current?.click()}
-          >
-            <PaperclipIcon aria-hidden />
-            {mine === 'attach'
-              ? 'Загружаем…'
-              : row.waits.includes('документа')
-                ? 'Приложить документ'
-                : 'Ещё документ'}
-          </Button>
-          <Input
-            ref={file}
-            type="file"
-            tabIndex={-1}
-            aria-hidden
-            accept={DOCUMENT_UPLOAD_ACCEPT}
-            className="hidden"
-            onChange={(event) => {
-              const [chosen] = event.target.files ?? []
-              if (chosen !== undefined) acts.attach(row, chosen)
-              event.target.value = ''
-            }}
-          />
-        </>
+        <Button
+          variant={row.waits.includes('документа') && !row.acts.approve ? 'default' : 'outline'}
+          size="sm"
+          className={size}
+          disabled={off}
+          aria-label={`Приложить документ: ${name}`}
+          onClick={() => acts.attach(row)}
+        >
+          <PaperclipIcon aria-hidden />
+          {row.waits.includes('документа') ? 'Приложить документ' : 'Ещё документ'}
+        </Button>
       )}
       {row.acts.refuse && (
         <Button
@@ -130,6 +111,30 @@ function Waits({ row, said = false }: { row: WaitingView; said?: boolean }) {
         </KpiChip>
       ))}
     </span>
+  )
+}
+
+/** What the act is judged by, so it stands with the operation and not behind it (EARS-506). */
+function Files({ row }: { row: WaitingView }) {
+  if (row.documents.length === 0) return null
+  return (
+    <ul aria-label="Документы" className="mt-1 flex flex-col gap-0.5 max-md:gap-0">
+      {row.documents.map((file) => (
+        <li key={file.id} className="flex items-baseline gap-1.5 text-12 text-ink-3">
+          <FileTextIcon aria-hidden className="size-3.5 shrink-0 self-center" />
+          <Button
+            asChild
+            variant="link"
+            className="h-auto min-w-0 justify-start p-0 text-left text-12 max-md:min-h-11"
+          >
+            <a href={file.href} target="_blank" rel="noreferrer" title={file.name}>
+              <span className="truncate">{file.name}</span>
+            </a>
+          </Button>
+          <span className="shrink-0">{file.kind}</span>
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -179,6 +184,7 @@ const COLUMNS: ColumnDef<WaitingView>[] = [
               «{row.note}»
             </span>
           )}
+          <Files row={row} />
           <span className={cn('block text-12 text-ink-3', BELOW_WIDE)}>
             <span className={NARROW_ONLY}>{row.date} · </span>
             {row.to === null ? row.from : `${row.from} → ${row.to}`} · {row.project}
@@ -267,11 +273,14 @@ export function WaitingList({
   rows,
   links,
   onDone,
+  onMoved,
   onEnter,
 }: {
   rows: readonly WaitingView[]
   links: RefusalLinks
   onDone: (done: WaitingDone) => void
+  /** An item is no longer what the list shows: the list is to be read again. */
+  onMoved: () => void
   /** Opens the entry form; null for a reader who does not enter. */
   onEnter: ((kind: RegisterEntryKind) => void) | null
 }) {
@@ -279,40 +288,41 @@ export function WaitingList({
   const [refused, setRefused] = useState<{ row: WaitingView; refusal: RefusalBody } | null>(null)
   const [asking, setAsking] = useState<WaitingView | null>(null)
 
-  const context = useMemo<RowActs>(() => {
-    const act = async (row: WaitingView, name: string, work: () => Promise<RefusalBody | null>) => {
-      setBusy({ itemId: row.itemId, act: name })
-      setRefused(null)
-      const refusal = await work()
-      if (refusal !== null) setRefused({ row, refusal })
-      setBusy(null)
-    }
-    return {
+  const [attaching, setAttaching] = useState<WaitingView | null>(null)
+  /** The acts whose answer was lost: the item is read before a retry is judged. */
+  const lostActs = useRef(new Set<string>())
+  const actOnce = useCallback(
+    async (row: WaitingView, body: WaitingActBody) => {
+      const key = `${body.act}/${row.itemId}`
+      const answer = await actOnWaiting(row.itemId, body, lostActs.current.has(key))
+      if (answer.ok || answer.moved) lostActs.current.delete(key)
+      else if (answer.lost) lostActs.current.add(key)
+      if (!answer.ok && answer.moved) onMoved()
+      return answer
+    },
+    [onMoved],
+  )
+
+  const context = useMemo<RowActs>(
+    () => ({
       busy,
-      attach: (row, file) =>
-        void act(row, 'attach', async () => {
-          const wrong = documentUploadRefusal(file)
-          if (wrong !== null) return { message: wrong, field: null, breach: null }
-          const kind = row.kind === 'expense' ? 'fiscal_receipt' : 'payment_order'
-          const answer = await upload(file, kind, row.itemId)
-          if (!answer.ok) return answer.refusal
-          onDone({ act: 'attach', row })
-          return null
-        }),
-      run: (row, name) =>
-        void act(row, name, async () => {
-          const answer = await actOnWaiting(row.itemId, { act: name } as WaitingActBody)
-          if (!answer.ok) return answer.refusal
-          onDone(
-            name === 'post'
-              ? { act: name, row, operationId: answer.body.operationId }
-              : { act: name, row },
-          )
-          return null
-        }),
+      attach: setAttaching,
+      run: (row, name) => {
+        const act = async () => {
+          setBusy({ itemId: row.itemId, act: name })
+          setRefused(null)
+          const answer = await actOnce(row, { act: name })
+          if (!answer.ok) setRefused({ row, refusal: answer.refusal })
+          else if (name === 'approve') onDone({ act: name, row })
+          else onDone({ act: name, row, operationId: answer.body.operationId })
+          setBusy(null)
+        }
+        void act()
+      },
       refuse: setAsking,
-    }
-  }, [busy, onDone])
+    }),
+    [actOnce, busy, onDone],
+  )
 
   const data = useMemo(() => [...rows], [rows])
   // eslint-disable-next-line react-hooks/incompatible-library -- TanStack's table is not memoizable, as in every register here
@@ -383,6 +393,15 @@ export function WaitingList({
           </RowActsContext>
         </div>
       )}
+      {attaching !== null && (
+        <AttachDialog
+          key={attaching.itemId}
+          row={attaching}
+          links={links}
+          onClose={() => setAttaching(null)}
+          onDone={onDone}
+        />
+      )}
       <ReasonDialog
         open={asking !== null}
         title="Отклонить запись?"
@@ -396,9 +415,79 @@ export function WaitingList({
         busyText="Отклоняем…"
         links={links}
         onOpenChange={(open) => !open && setAsking(null)}
-        onConfirm={(reason) => actOnWaiting(asking!.itemId, { act: 'refuse', reason })}
+        onConfirm={(reason) => actOnce(asking!, { act: 'refuse', reason })}
         onDone={() => asking !== null && onDone({ act: 'refuse', row: asking })}
       />
     </section>
+  )
+}
+
+/** The file and what it is, seen together before anything is sent (EARS-515). */
+function AttachDialog({
+  row,
+  links,
+  onClose,
+  onDone,
+}: {
+  row: WaitingView
+  links: RefusalLinks
+  onClose: () => void
+  onDone: (done: WaitingDone) => void
+}) {
+  const [documents, setDocuments] = useState<FormDocument[]>([])
+  const [fault, setFault] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const known = useRef(row.documents.map(({ id }) => id))
+  const send = async () => {
+    if (documents.length === 0) {
+      setFault('Выберите файл.')
+      return false
+    }
+    setFault(null)
+    setBusy(true)
+    let count = 0
+    let refused = false
+    for (const document of documents) {
+      const answer = await attachToWaiting(row.itemId, document, known.current)
+      if (!answer.ok) {
+        setFault(`«${document.file.name}»: ${links.words(answer.refusal.message)}`)
+        refused = true
+        break
+      }
+      known.current.push(answer.body.id)
+      count += 1
+      // Attached, it stands in the list; what is left here is what is still to be sent.
+      setDocuments((all) => all.filter(({ key }) => key !== document.key))
+    }
+    setBusy(false)
+    if (count > 0) onDone({ act: 'attach', row, count })
+    return refused ? false : null
+  }
+  return (
+    <ConfirmDialog
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title="Приложить документ"
+      description={`${row.who}, ${row.amount}, ${row.date}`}
+      confirm="Приложить"
+      busyText="Загружаем…"
+      cancel="Отмена"
+      onConfirm={send}
+    >
+      <div className="mt-3 w-full min-w-0">
+        <DocumentsField
+          documents={documents}
+          defaultKind={defaultDocumentKind(row.kind)}
+          hint="PDF или изображение до 25 МБ. Проверьте вид документа рядом с файлом."
+          error={fault}
+          disabled={busy}
+          onChange={(next) => {
+            setFault(null)
+            setDocuments(next)
+          }}
+          onRefused={setFault}
+        />
+      </div>
+    </ConfirmDialog>
   )
 }

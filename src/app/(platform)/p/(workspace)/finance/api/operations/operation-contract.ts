@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-import type { EntryWait, LedgerBreach } from '@/lib/finance'
+import type { EntryWait, FinanceIntakeStatus, LedgerBreach } from '@/lib/finance'
 import { REGISTER_ENTRY_KINDS } from '@/lib/finance/register/address'
 
 /**
@@ -106,6 +106,13 @@ export type OperationStateBody = {
   reversed: boolean
   replacedBy: number | null
   closed: boolean
+}
+
+/** What became of a waiting item, and the files it has: read again for the same reason. */
+export type WaitingStateBody = {
+  status: FinanceIntakeStatus
+  operationId: number | null
+  documents: { id: number; name: string; size: number; kind: string }[]
 }
 
 export type LastOperationBody = {

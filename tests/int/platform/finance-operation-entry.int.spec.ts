@@ -16,8 +16,10 @@ import {
   getOperationCard,
   getOperationsRegister,
   lastOperationWith,
+  listFinanceDocuments,
   listWaitingOperations,
   postEnteredOperation,
+  readFinanceDocument,
   recordConversion,
   recordOperation,
   retireReferenceRow,
@@ -196,6 +198,34 @@ describe('what waits', () => {
       postedBy: item.createdBy,
     })
     expect(await listWaitingOperations(ENTRY)).toEqual([])
+  })
+
+  it('EARS-506/925: who posts sees the documents of an item another person filed, before the act', async () => {
+    const receipt = await storedReceipt()
+    const { item } = recorded(await enterOperation(ENTRY, expense({ documentIds: [receipt] })))
+    const bare = recorded(await enterOperation(ENTRY, expense({ amount: 20_000n }))).item
+    const documentsFor = async (actor: FinanceActor) =>
+      Object.fromEntries(
+        (await listWaitingOperations(actor)).map(({ itemId, documents }) => [
+          itemId,
+          documents.map(({ id, kind }) => ({ id, kind })),
+        ]),
+      )
+    const [file] = await listFinanceDocuments(ENTRY, { intakeItemId: item.id })
+    for (const actor of [APPROVER, ENTRY]) {
+      expect(await documentsFor(actor)).toEqual({
+        [item.id]: [{ id: receipt, kind: file!.kind }],
+        [bare.id]: [],
+      })
+    }
+    const second = await storedReceipt()
+    await attachFinanceDocument(ENTRY, { documentId: second, intakeItemId: item.id })
+    expect((await documentsFor(APPROVER))[item.id]!.map(({ id }) => id)).toEqual([receipt, second])
+    // The content stays with those the card admits (EARS-523).
+    await expect(readFinanceDocument(MEMBER, receipt)).rejects.toThrow(FinanceAccessRefusal)
+    await expect(listFinanceDocuments(MEMBER, { intakeItemId: item.id })).rejects.toThrow(
+      FinanceAccessRefusal,
+    )
   })
 
   it('EARS-925: approved and not posted, it is in no total, spending or balance, and in «одобрено к оплате»', async () => {

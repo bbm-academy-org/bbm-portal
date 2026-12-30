@@ -694,7 +694,7 @@ describe('a document does not move once it confirmed a posting (spec 339 EARS-51
     })
 
     // EARS-545: a receipt may follow the posting — the posted item accepts it.
-    const lateReceipt = await uploadFor(MEMBER, [posted.id])
+    const lateReceipt = await uploadFor(MEMBER, [posted.id], 'fiscal_receipt')
     await expect(uploadFor(ENTRY, [refused.id])).rejects.toThrow(FinanceRefusal)
     await expect(uploadFor(ENTRY, [cancelled.id])).rejects.toThrow(FinanceRefusal)
 
@@ -1003,5 +1003,63 @@ describe('a document does not move once it confirmed a posting (spec 339 EARS-51
     expect(
       (await db.execute(sql`select id from core.finance_document where id = ${doc.id}`)).rows,
     ).toHaveLength(0)
+  })
+})
+
+describe('a repeated upload (spec 339 EARS-514, issue #389)', () => {
+  it('EARS-514: the same file sent to the same item again is the document that is there', async () => {
+    const refs = await seedIntakeReferences()
+    const item = await seedIntakeItemFor(ENTRY, refs)
+    const other = await seedIntakeItemFor(ENTRY, refs)
+    const first = await uploadFor(ENTRY, [item.id])
+    const attached = async () =>
+      (await listFinanceDocuments(ENTRY, { intakeItemId: item.id })).map(({ id, kind }) => ({
+        id,
+        kind,
+      }))
+
+    // An answer lost on the way, and two sends at once: still one copy.
+    const again = await Promise.all([uploadFor(ENTRY, [item.id]), uploadFor(ENTRY, [item.id])])
+    expect(again.map(({ id }) => id)).toEqual([first.id, first.id])
+    // The kind chosen last is the one kept, while nothing is posted by it (EARS-515).
+    expect(await uploadFor(ENTRY, [item.id], 'fiscal_receipt')).toMatchObject({
+      id: first.id,
+      kind: 'fiscal_receipt',
+    })
+    expect(await attached()).toEqual([{ id: first.id, kind: 'fiscal_receipt' }])
+
+    // For another item it is another document, and so is another file.
+    expect((await uploadFor(ENTRY, [other.id])).id).not.toBe(first.id)
+    const bytes = Buffer.from('%PDF-1.7 another invoice')
+    await uploadFinanceDocument(ENTRY, {
+      filename: 'invoice.pdf',
+      mime: 'application/pdf',
+      bytes,
+      kind: 'ru_invoice',
+      intakeItemIds: [item.id],
+    })
+    expect(await attached()).toHaveLength(2)
+  })
+
+  it('EARS-514: a repeat finishes the upload the storage had refused', async () => {
+    const refs = await seedIntakeReferences()
+    const item = await seedIntakeItemFor(ENTRY, refs)
+    const input = {
+      filename: 'invoice.pdf',
+      mime: 'application/pdf',
+      bytes: PDF,
+      kind: 'ru_invoice',
+      intakeItemIds: [item.id],
+    }
+    const id = await pendingDocumentId(
+      uploadFinanceDocument(ENTRY, input, {
+        ...localStorage(),
+        async put() {
+          throw new Error('injected object PUT failure')
+        },
+      }),
+    )
+    expect((await uploadFinanceDocument(ENTRY, input)).id).toBe(id)
+    expect(await listFinanceDocuments(ENTRY, { intakeItemId: item.id })).toMatchObject([{ id }])
   })
 })

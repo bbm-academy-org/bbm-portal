@@ -28,7 +28,7 @@ import { cn } from '@/ui/utils'
 import type { RefusalBody, SimilarBody } from '../api/operations/operation-contract'
 import { SegmentedTabs } from '../SegmentedTabs'
 
-import { DocumentsField, type FormDocument } from './DocumentsField'
+import { defaultDocumentKind, DocumentsField, type FormDocument } from './DocumentsField'
 import {
   adoptUnits,
   changesOf,
@@ -69,13 +69,6 @@ const ENTRY_LABELS: Record<RegisterEntryKind, string> = {
   contribution: 'Взнос',
 }
 const KIND_OPTIONS = REGISTER_ENTRY_KINDS.map((value) => ({ value, label: ENTRY_LABELS[value] }))
-const DOCUMENT_OF_KIND: Record<RegisterEntryKind, string> = {
-  expense: 'fiscal_receipt',
-  income: 'payment_order',
-  transfer: 'payment_order',
-  conversion: 'payment_order',
-  contribution: 'payment_order',
-}
 const LABEL = 'text-13 font-medium'
 const HINT = 'text-12 text-pretty text-ink-3'
 const FIELD = 'h-9 rounded-md px-2.5 text-13 md:text-13 max-md:h-11'
@@ -869,7 +862,7 @@ export function OperationForm(props: Props) {
           {correction === undefined ? (
             <DocumentsField
               documents={documents}
-              defaultKind={DOCUMENT_OF_KIND[kind]}
+              defaultKind={defaultDocumentKind(kind)}
               hint={documentsHint(posts, documents.length > 0)}
               error={documentsFault}
               disabled={busy}

@@ -325,6 +325,41 @@ export async function linkReadyDocumentsInTransaction(
 }
 
 /**
+ * The document this upload would store a second time: the same bytes, by the same person,
+ * already on every item named. An answer lost on the way leaves the person no other act than
+ * to send the file again, so the repeat resumes or returns that document (issue #389). The
+ * caller holds the items' locks, so two sends at once meet here too; the document is not
+ * locked, because every other act locks it before its items.
+ *
+ * Another kind of the same file is the first choice put right, while nothing the document
+ * confirms has posted; after that the kind is fixed (EARS-516), and it is another document.
+ */
+async function repeatedUpload(
+  tx: PlatformTx,
+  sent: { digest: string; uploadedBy: number; itemIds: readonly number[]; kind: string },
+): Promise<typeof financeDocument.$inferSelect | null> {
+  if (sent.itemIds.length === 0) return null
+  const same = await tx
+    .select()
+    .from(financeDocument)
+    .where(
+      and(
+        eq(financeDocument.contentDigest, sent.digest),
+        eq(financeDocument.uploadedBy, sent.uploadedBy),
+        inArray(financeDocument.storageState, ['pending_upload', 'ready']),
+      ),
+    )
+    .orderBy(financeDocument.id)
+  for (const document of same) {
+    const items = await linkedItems(tx, document.id)
+    const on = new Set(items.map(({ id }) => id))
+    const fixed = document.kind !== sent.kind && items.some(({ everPosted }) => everPosted)
+    if (!fixed && sent.itemIds.every((id) => on.has(id))) return document
+  }
+  return null
+}
+
+/**
  * Upload one document and link it to the items it confirms (EARS-514/515).
  *
  * Three monotone acts: commit `pending_upload` metadata and links; PUT bytes;
@@ -361,12 +396,15 @@ export async function uploadFinanceDocument(
       attachToPosted: attachesToPostedOnly(items),
     })
     assertItemsAcceptDocument(items)
+    const digest = financeDocumentDigest(bytes)
+    const repeated = await repeatedUpload(tx, { digest, uploadedBy, itemIds, kind: input.kind })
+    if (repeated !== null) return repeated
 
     const [row] = await tx
       .insert(financeDocument)
       .values({
         storageKey,
-        contentDigest: financeDocumentDigest(bytes),
+        contentDigest: digest,
         filename: input.filename,
         mime: input.mime,
         size: bytes.byteLength,
@@ -387,7 +425,10 @@ export async function uploadFinanceDocument(
   })
 
   try {
-    return await resumeFinanceDocumentUpload(actor, pending.id, bytes, storage)
+    const stored = await resumeFinanceDocumentUpload(actor, pending.id, bytes, storage)
+    return stored.kind === input.kind
+      ? stored
+      : await setFinanceDocumentKind(actor, stored.id, input.kind)
   } catch (cause) {
     if (cause instanceof FinanceDocumentUploadPending) throw cause
     // The initial caller does not yet know the id. Once metadata committed,
@@ -702,6 +743,7 @@ export async function listFinanceDocumentsByItems(
           eq(financeDocument.storageState, 'ready'),
         ),
       )
+      .orderBy(financeDocument.id)
     for (const row of rows) {
       const list = byItem.get(row.intakeItemId)
       if (list === undefined) byItem.set(row.intakeItemId, [toView(row.document)])

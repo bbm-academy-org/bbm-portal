@@ -161,12 +161,12 @@ async function main(): Promise<void> {
     })
   }
 
-  const file = (id: number, name: string) =>
+  const file = (id: number, name: string, kind = 'fiscal_receipt') =>
     uploadFinanceDocument(actor, {
       filename: name,
       mime: 'application/pdf',
       bytes: Buffer.from('%PDF-1.7 synthetic'),
-      kind: 'fiscal_receipt',
+      kind,
       intakeItemIds: [id],
     })
   const direct = async (
@@ -315,13 +315,15 @@ async function main(): Promise<void> {
     changes: { amount: 240_000n },
   })
   const waits = async (input: Omit<EnterOperationInput, 'entryKey' | 'currency'>, key: string) => {
-    await enterOperation(actor, {
+    const outcome = await enterOperation(actor, {
       currency: 'RUB',
       projectId: portal,
       confirmSimilar: true,
       ...input,
       entryKey: `register-stand-${key}`,
     })
+    if (outcome.status !== 'recorded') throw new Error(`${key} was not recorded`)
+    return outcome.item.id
   }
   await waits(
     {
@@ -335,7 +337,8 @@ async function main(): Promise<void> {
     },
     'no-document',
   )
-  await waits(
+  // Its document came after it was filed, so it waits for the posting alone.
+  const exchange = await waits(
     {
       kind: 'conversion',
       occurredOn: '2026-12-16',
@@ -348,6 +351,7 @@ async function main(): Promise<void> {
     },
     'exchange',
   )
+  await file(exchange, 'Заявление на обмен.pdf', 'payment_order')
 
   // Requests: paid from an account, paid from the member's own money, a dollar bill paid in
   // roubles, and a payment that was reversed before spec 736 (its scenario 15).

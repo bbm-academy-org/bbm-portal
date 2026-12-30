@@ -33,6 +33,7 @@ import { formatMoney, longDate, MONEY_SPACE } from '../reports/budget/budget-vie
 import {
   DOCUMENT_KIND_LABELS,
   documentHref,
+  isInlineReadable,
   formatDateTime,
   ownerFacingText,
 } from '../requests/constants'
@@ -928,6 +929,7 @@ export type WaitingView = {
   fee: string | null
   filed: { by: string; at: string }
   note: string | null
+  documents: { id: number; name: string; kind: string; href: string }[]
   waits: string[]
   acts: WaitingActs
 }
@@ -968,6 +970,12 @@ export function waitingView(
       ].join(', ') || null,
     filed: { by: item.filedBy.name, at: formatDateTime(item.filedAt.toISOString()) },
     note: item.note,
+    documents: item.documents.map(({ id, filename, mime, kind }) => ({
+      id,
+      name: filename,
+      kind: DOCUMENT_KIND_LABELS[kind] ?? kind,
+      href: documentHref(id, isInlineReadable(mime)),
+    })),
     waits: item.waitsFor.flatMap((wait) => {
       if (wait !== 'approval' || !inOneAct) return [WAITS[wait]]
       return item.waitsFor.includes('document') ? [] : [WAITS.posting]
