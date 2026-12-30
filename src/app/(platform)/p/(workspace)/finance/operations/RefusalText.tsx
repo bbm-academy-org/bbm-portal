@@ -37,8 +37,12 @@ export function RefusalText({ refusal, links }: { refusal: RefusalBody; links: R
       {target?.kind === 'account' &&
         (links.accounts ? (
           <Button asChild variant="link" className={LINK}>
-            <a href="/p/admin/finance/accounts" target="_blank" rel="noreferrer">
-              Открыть справочник счетов: «{target.name}» возвращается там
+            <a
+              href={`/p/admin/finance/accounts/show/${target.id}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Открыть счёт «{target.name}» в справочнике
             </a>
           </Button>
         ) : (

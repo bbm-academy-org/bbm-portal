@@ -151,6 +151,16 @@ export function FinanceReferenceRecordScreen({
     })
   }
 
+  function restore() {
+    update.mutate({
+      resource: resourceName,
+      id,
+      values: { restore: true },
+      successNotification: referenceSuccessNotification(resource, 'restore', row.name),
+      errorNotification: referenceErrorNotification(resource, 'restore', row.name),
+    })
+  }
+
   return (
     <section className="mx-auto max-w-2xl space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -160,6 +170,11 @@ export function FinanceReferenceRecordScreen({
         </div>
         {mode === 'show' && !systemAccount && !retired ? (
           <Button onClick={() => navigation.edit(resourceName, id)}>Редактировать</Button>
+        ) : resource === 'accounts' && retired && !systemAccount ? (
+          // A correction refused for an archived account leads here (spec 736 EARS-948).
+          <Button disabled={update.mutation.isPending} onClick={restore}>
+            Вернуть из архива
+          </Button>
         ) : mode === 'edit' ? (
           // The way out of the card is the register it was opened from. It used
           // to be «Открыть карточку» — a second route to this record's own

@@ -846,7 +846,9 @@ export const moduleWords = (message: string): string =>
   ownerFacingText(message).replace(/#(?=\d)/g, '№ ')
 
 export type RefusalTarget =
-  { kind: 'operation'; id: number } | { kind: 'waiting' } | { kind: 'account'; name: string }
+  | { kind: 'operation'; id: number }
+  | { kind: 'waiting' }
+  | { kind: 'account'; id: number; name: string }
 
 /** The way out stands apart from what is wrong, and leads to what it names (EARS-948). */
 const WAY_OUT =
@@ -874,7 +876,7 @@ function targetOf(breach: RefusalBody['breach']): RefusalTarget | null {
     case 'exchange-results':
       return { kind: 'operation', id: breach.operationId }
     case 'archived-accounts':
-      return { kind: 'account', name: breach.name }
+      return { kind: 'account', id: breach.accountId, name: breach.name }
     default:
       return null
   }

@@ -43,6 +43,7 @@ import {
   readForm,
   readSum,
   type CorrectionView,
+  type EntryControl,
   type EntryForm,
   type EntryOptions,
   type FilledControl,
@@ -135,6 +136,7 @@ export function OperationForm(props: Props) {
   } | null>(null)
   const [currencyChosen, setCurrencyChosen] = useState(correction !== undefined)
   const body = useRef<HTMLFormElement>(null)
+  const [atFault, setAtFault] = useState<{ control: EntryControl | null } | null>(null)
 
   const dirty = form.formState.isDirty || documents.length > 0
   useEffect(() => {
@@ -200,26 +202,30 @@ export function OperationForm(props: Props) {
     if (filledWords(by) !== null) setFilled({ from: spokenDate(answer.body.occurredOn), by })
   }
 
+  // While the answer is awaited the fields are off and cannot take the focus.
+  useEffect(() => {
+    if (busy || atFault === null) return
+    const place = body.current?.querySelector<HTMLElement>(`[data-control="${atFault.control}"]`)
+    place?.scrollIntoView?.({ block: 'nearest' })
+    place?.querySelector<HTMLElement>('input, button, textarea')?.focus({ preventScroll: true })
+  }, [atFault, busy])
+
   /** The refusal stands at the field it names; where the form has no such field, by the acts. */
   const refuse = (said: RefusalBody) => {
     const control = controlOf(kind, said.field)
     if (control === 'documents') setDocumentsFault(links.words(said.message))
     else if (control !== null && isShown(control)) {
       form.setError(control, { message: links.words(said.message) })
-      reach(control)
+      setAtFault({ control })
     } else setRefusal(said)
   }
   const isShown = (control: string) =>
     body.current?.querySelector(`[data-control="${control}"]`) != null
-  const reach = (control: string) => {
-    const place = body.current?.querySelector<HTMLElement>(`[data-control="${control}"]`)
-    place?.scrollIntoView?.({ block: 'nearest' })
-    place?.querySelector<HTMLElement>('input, button, textarea')?.focus({ preventScroll: true })
-  }
 
   async function send({ another = false, confirmSimilar = false } = {}) {
     if (busy) return
     form.clearErrors()
+    setAtFault(null)
     setRefusal(null)
     setDocumentsFault(null)
     const read = readForm(kind, form.getValues(), options, correction ?? null)
@@ -229,7 +235,7 @@ export function OperationForm(props: Props) {
       }
     }
     if (read.faults.length > 0) {
-      reach(read.faults[0]!.control ?? '')
+      setAtFault({ control: read.faults[0]!.control })
       return
     }
     setBusy(true)

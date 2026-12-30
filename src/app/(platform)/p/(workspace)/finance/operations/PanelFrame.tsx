@@ -33,7 +33,7 @@ export function PanelFrame({
   if (!wide) {
     return (
       <FinanceSheet open onOpenChange={(open) => !open && onClose()} width="form">
-        <FinanceSheetHead title={title} lead={lead ?? label} />
+        <FinanceSheetHead title={title} lead={lead ?? 'Операция без заявки'} />
         <FinanceSheetBody aria-busy={busy}>{children}</FinanceSheetBody>
         <div className="border-t border-line px-5 py-3">{foot}</div>
       </FinanceSheet>

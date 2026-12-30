@@ -108,7 +108,7 @@ export function DocumentsField({
       <Label
         htmlFor={id}
         className={cn(
-          'flex min-h-11 cursor-pointer items-center gap-2.5 rounded-md border border-dashed border-line-strong px-3 py-2 text-13 font-normal text-ink-2 transition-colors hover:bg-raised has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring',
+          'relative flex min-h-11 cursor-pointer items-center gap-2.5 rounded-md border border-dashed border-line-strong px-3 py-2 text-13 font-normal text-ink-2 transition-colors hover:bg-raised has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring',
           over && 'border-brand bg-brand-soft',
           error !== null && 'border-neg',
           disabled && 'pointer-events-none opacity-50',
@@ -137,7 +137,7 @@ export function DocumentsField({
           disabled={disabled}
           aria-describedby={`${id}-hint`}
           aria-invalid={error !== null}
-          className="sr-only"
+          className="sr-only h-px w-px"
           onChange={(event) => {
             add(event.target.files)
             // The same file may be chosen again after it was taken away.

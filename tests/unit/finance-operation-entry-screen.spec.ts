@@ -1,0 +1,464 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { createElement } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import type { EntryOptions } from '@/app/(platform)/p/(workspace)/finance/operations/entry-form-model'
+import type {
+  CardView,
+  RegisterView,
+  WaitingView,
+} from '@/app/(platform)/p/(workspace)/finance/operations/operations-view'
+import { OperationsScreen } from '@/app/(platform)/p/(workspace)/finance/operations/OperationsScreen'
+import { parseRegisterAddress } from '@/lib/finance/register/address'
+
+/**
+ * The forms and lists of entry and correction on the page — spec 736 §B/§C (issue #389):
+ * what stands where, what each answer of the module does to it. Names and sums are invented.
+ */
+const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }))
+vi.mock('next/navigation', () => ({
+  useRouter: () => router,
+  usePathname: () => '/p/finance/operations',
+}))
+
+const REGISTER: RegisterView = {
+  today: '2026-06-10',
+  todayText: '10 июня 2026',
+  state: 'empty-ledger',
+  notFound: [],
+  figure: null,
+  valuesAvailable: true,
+  count: '',
+  ahead: null,
+  sums: [],
+  account: null,
+  groups: [],
+  panel: {
+    articles: [],
+    none: { value: 'none', name: 'Без статьи', sum: '0', reason: null, marks: [] },
+    fees: { value: '', name: 'Комиссии к операциям', sum: '0', reason: null, marks: [] },
+  },
+  page: 1,
+  pages: 1,
+  operations: 0,
+}
+const ENTRY: EntryOptions = {
+  today: '2026-06-10',
+  currencies: [
+    { code: 'RUB', precision: 2, archived: false },
+    { code: 'USD', precision: 2, archived: false },
+  ],
+  accounts: [
+    { id: 1, name: 'Основной', currency: 'RUB', balance: '100 ₽', archived: false },
+    { id: 2, name: 'Старый', currency: 'RUB', balance: '0 ₽', archived: true },
+  ],
+  purposes: [
+    { id: 11, name: 'Хостинг', article: 'Сервисы', binding: 'forbidden', archived: false },
+  ],
+  projects: [{ id: 21, name: 'Школа', archived: false }],
+  products: [],
+  counterparties: [{ id: 41, name: 'Пример сервиса' }],
+  members: [{ id: 51, name: 'Участник' }],
+}
+const CARD: CardView = {
+  id: 7,
+  kind: 'expense',
+  who: 'Пример сервиса',
+  unnamed: false,
+  marks: [],
+  purpose: 'Хостинг',
+  article: 'Сервисы',
+  project: 'Школа',
+  from: 'Основной',
+  to: null,
+  amount: '−100 ₽',
+  amountTo: null,
+  document: null,
+  value: { text: null, reason: null, marks: [], fee: null },
+  source: 'вручную',
+  documented: true,
+  positive: false,
+  struck: false,
+  ahead: false,
+  lead: 'Расход, 1 июня 2026',
+  facts: [],
+  steps: [],
+  counterparty: null,
+  request: null,
+  note: null,
+  noteHidden: false,
+  documents: { count: 0, files: [] },
+  history: [],
+  closed: null,
+  acts: { correct: true, cancel: true, close: false, unavailable: null },
+}
+const CORRECTION = {
+  operationId: 7,
+  kind: 'expense' as const,
+  lead: 'Расход, 1 июня 2026',
+  personalFunds: false,
+  fixed: [{ label: 'Подал', value: 'Участник' }],
+  values: {
+    occurredOn: '2026-06-01',
+    accountId: 2,
+    counterAccountId: null,
+    amount: 10_000n,
+    currency: 'RUB',
+    paidAmount: null,
+    paidCurrency: null,
+    feeAmount: null,
+    feeCurrency: null,
+    purposeId: 11,
+    projectId: 21,
+    productId: null,
+    counterpartyId: 41,
+    memberId: null,
+  },
+}
+const WAITING: WaitingView = {
+  itemId: 90,
+  kind: 'expense',
+  who: 'Пример сервиса',
+  purpose: 'Хостинг',
+  date: '1 июн',
+  project: 'Школа',
+  from: 'Основной',
+  to: null,
+  amount: '100 ₽',
+  amountTo: null,
+  fee: null,
+  filed: { by: 'Участник', at: '01.06.2026 12:00' },
+  note: null,
+  waits: ['проведения'],
+  acts: { attach: true, approve: false, post: true, refuse: true },
+}
+const ALL = { enter: true, post: true, waiting: true, accounts: true }
+
+const show = (query: string, patch: Partial<Parameters<typeof OperationsScreen>[0]> = {}) =>
+  render(
+    createElement(OperationsScreen, {
+      address: parseRegisterAddress(new URLSearchParams(query)),
+      register: REGISTER,
+      card: null,
+      options: { projects: [], products: [], accounts: [], counterparties: [], currencies: [] },
+      rights: ALL,
+      entry: ENTRY,
+      correction: null,
+      waiting: [],
+      ...patch,
+    }),
+  )
+const went = (how: 'push' | 'replace') => {
+  const [href] = router[how].mock.lastCall as [string]
+  return Object.fromEntries(new URL(href, 'http://portal').searchParams)
+}
+const answer = (status: number, body: unknown) =>
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify(body), { status }))
+const sent = (index = -1) => {
+  const [url, init] = vi.mocked(fetch).mock.calls.at(index) as [string, RequestInit]
+  return { url, body: JSON.parse(init.body as string) as Record<string, unknown> }
+}
+const amount = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Сумма' })
+const type = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } })
+const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }))
+const pick = async (label: string, name: string) => {
+  fireEvent.click(screen.getByRole('combobox', { name: label }))
+  fireEvent.click(await screen.findByRole('option', { name: new RegExp(name) }))
+}
+const refusal = (message: string, field: string | null = null, breach: unknown = null) => ({
+  message,
+  field,
+  breach,
+})
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  vi.stubGlobal('fetch', vi.fn())
+  vi.spyOn(window, 'matchMedia').mockImplementation(
+    (query) =>
+      ({
+        matches: true,
+        media: query,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+        addListener: () => undefined,
+        removeListener: () => undefined,
+      }) as unknown as MediaQueryList,
+  )
+  Element.prototype.scrollIntoView = vi.fn()
+})
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+describe('«Новая операция» (spec 736 EARS-921, 927, 928, 931, 932)', () => {
+  async function filled() {
+    show('project=3&new=expense')
+    type(amount(), '100')
+    await pick('Назначение', 'Хостинг')
+    await pick('Проект', 'Школа')
+    await pick('Счёт', 'Основной')
+  }
+
+  it('EARS-921: is offered to who enters, and an archived account is not', async () => {
+    show('')
+    press('Новая операция')
+    expect(went('push')).toEqual({ new: 'expense' })
+    cleanup()
+    show('', { rights: { ...ALL, enter: false } })
+    expect(screen.queryByRole('button', { name: 'Новая операция' })).toBeNull()
+    expect(screen.getByRole('button', { name: /^Ждут проведения/ })).toBeTruthy()
+    cleanup()
+    show('new=expense')
+    fireEvent.click(screen.getByRole('combobox', { name: 'Счёт' }))
+    expect(await screen.findByRole('option', { name: /Основной/ })).toBeTruthy()
+    expect(screen.queryByRole('option', { name: /Старый/ })).toBeNull()
+  })
+
+  it('EARS-931: empty fields are all named at once and nothing is sent', () => {
+    show('new=expense')
+    press('Сохранить')
+    for (const words of [/Укажите сумму/, /Укажите счёт/, /Укажите назначение/, /Укажите проект/]) {
+      expect(screen.getByText(words)).toBeTruthy()
+    }
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('EARS-931: a refusal stands at the field it names and keeps the rest; the key stays the same', async () => {
+    await filled()
+    answer(422, refusal('Проект «Школа» в архиве (EARS-308).', 'projectId'))
+    press('Сохранить')
+    expect(await screen.findByText('Проект «Школа» в архиве.')).toBeTruthy()
+    expect(screen.getByRole('combobox', { name: 'Проект' }).getAttribute('aria-invalid')).toBe(
+      'true',
+    )
+    expect(amount().value).toBe('100')
+    const first = sent()
+    expect(first.url).toBe('/p/finance/api/operations')
+    expect(first.body).toMatchObject({
+      kind: 'expense',
+      confirmSimilar: false,
+      values: { amount: '10000', currency: 'RUB', accountId: 1, occurredOn: '2026-06-10' },
+    })
+
+    // A lost answer: the same key again, so nothing is recorded twice (EARS-927).
+    vi.mocked(fetch).mockRejectedValueOnce(new TypeError('network'))
+    press('Сохранить')
+    expect(await screen.findByText(/Портал не ответил/)).toBeTruthy()
+    answer(200, {
+      status: 'recorded',
+      itemId: 5,
+      operationId: 12,
+      waitsFor: [],
+      repeated: true,
+    })
+    press('Сохранить')
+    await waitFor(() => expect(went('replace')).toEqual({ project: '3', op: '12' }))
+    expect(sent().body.entryKey).toBe(first.body.entryKey)
+    expect(router.refresh).toHaveBeenCalled()
+  })
+
+  it('EARS-928: a similar operation is shown and asks; agreed to, it is sent as another one', async () => {
+    await filled()
+    answer(200, {
+      status: 'similar',
+      similar: [
+        {
+          itemId: 4,
+          operationId: 9,
+          source: 'manual',
+          occurredOn: '2026-06-09',
+          amount: '10000',
+          currency: 'RUB',
+          paidAmount: null,
+          paidCurrency: null,
+          counterparty: 'Пример сервиса',
+          note: null,
+        },
+      ],
+    })
+    press('Сохранить')
+    const asked = within(await screen.findByRole('alertdialog'))
+    const link = asked.getByRole('link', { name: 'Операция № 9, 9 июня 2026' })
+    // The form is not left for a look at it.
+    expect(link.getAttribute('target')).toBe('_blank')
+    answer(200, {
+      status: 'recorded',
+      itemId: 5,
+      operationId: null,
+      waitsFor: ['document', 'approval'],
+      repeated: false,
+    })
+    fireEvent.click(asked.getByRole('button', { name: 'Это другая, сохранить' }))
+    await waitFor(() => expect(went('replace')).toEqual({ project: '3', view: 'waiting' }))
+    expect(sent().body.confirmSimilar).toBe(true)
+  })
+
+  it('EARS-931/932: «и ввести ещё» leaves an empty form with a key of its own', async () => {
+    await filled()
+    const recorded = {
+      status: 'recorded',
+      itemId: 5,
+      operationId: 12,
+      waitsFor: [],
+      repeated: false,
+    }
+    answer(200, recorded)
+    press('Сохранить и ввести ещё')
+    await waitFor(() => expect(amount().value).toBe(''))
+    expect(router.replace).not.toHaveBeenCalled()
+    expect(router.refresh).toHaveBeenCalled()
+    expect(screen.getByRole('combobox', { name: 'Назначение' }).textContent).toBe('Выберите')
+    const { entryKey } = sent().body
+    type(amount(), '5')
+    await pick('Назначение', 'Хостинг')
+    await pick('Проект', 'Школа')
+    await pick('Счёт', 'Основной')
+    answer(200, recorded)
+    press('Сохранить')
+    await waitFor(() => expect(router.replace).toHaveBeenCalled())
+    expect(sent().body.entryKey).not.toBe(entryKey)
+  })
+
+  it('EARS-932: an empty form closes at once, a filled one asks', () => {
+    show('new=expense')
+    press('Закрыть форму')
+    expect(went('replace')).toEqual({})
+    cleanup()
+    router.replace.mockClear()
+    show('new=expense')
+    type(amount(), '1')
+    press('Закрыть форму')
+    expect(router.replace).not.toHaveBeenCalled()
+    expect(screen.getByText('Закрыть форму без сохранения?')).toBeTruthy()
+    press('Продолжить ввод')
+    expect(amount().value).toBe('1')
+    press('Закрыть форму')
+    press('Закрыть без сохранения')
+    expect(went('replace')).toEqual({})
+  })
+})
+
+describe('«Исправить» and «Сторнировать» (spec 736 EARS-941, 945, 948, 956)', () => {
+  it('EARS-941/956: the card offers what the module says, and why it offers nothing', () => {
+    show('op=7', { card: CARD })
+    press('Исправить')
+    expect(went('replace')).toEqual({ correct: '7' })
+    cleanup()
+    const later = 'Исправление оплаты заявки и возврата сотруднику появится позже.'
+    show('op=7', {
+      card: { ...CARD, acts: { correct: false, cancel: false, close: false, unavailable: later } },
+    })
+    expect(screen.getByText(later)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Исправить' })).toBeNull()
+    cleanup()
+    show('op=7', { card: { ...CARD, acts: { ...CARD.acts, correct: false } } })
+    expect(screen.queryByRole('button', { name: 'Исправить' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Сторнировать' })).toBeTruthy()
+  })
+
+  it('EARS-945/948: sends what was changed, and shows the refusal of the check with its way out', async () => {
+    show('correct=7', { correction: CORRECTION })
+    expect(amount().value).toBe('100')
+    // An archived account stays while the operation names it.
+    expect(screen.getByRole('combobox', { name: 'Счёт' }).textContent).toBe('Старый (в архиве)')
+    type(amount(), '90')
+    type(screen.getByLabelText('Причина исправления'), 'ошибка')
+    answer(
+      422,
+      refusal(
+        'Отказано: изменился бы остаток счёта «Старый», а он в архиве. Верните счёт из архива, исправьте операцию (EARS-948).',
+        null,
+        { line: 'archived-accounts', accountId: 2, name: 'Старый' },
+      ),
+    )
+    press('Исправить')
+    const said = within(await screen.findByRole('alert'))
+    expect(said.getByText('Изменился бы остаток счёта «Старый», а он в архиве.')).toBeTruthy()
+    expect(said.getByText('Верните счёт из архива, исправьте операцию.')).toBeTruthy()
+    expect(said.getByRole('link').getAttribute('href')).toBe('/p/admin/finance/accounts/show/2')
+    expect(sent()).toEqual({
+      url: '/p/finance/api/operations/7/actions',
+      body: { act: 'correct', reason: 'ошибка', changes: { amount: '9000' } },
+    })
+    answer(200, { operationId: 9 })
+    press('Исправить')
+    await waitFor(() => expect(went('replace')).toEqual({ op: '9' }))
+  })
+
+  it('EARS-941: cancelling asks for a reason, and a refusal keeps it', async () => {
+    show('op=7', { card: CARD })
+    press('Сторнировать')
+    const dialog = within(screen.getByRole('alertdialog'))
+    answer(422, refusal('Укажите причину: она останется рядом с операцией (EARS-941).', 'reason'))
+    fireEvent.click(dialog.getByRole('button', { name: 'Сторнировать' }))
+    expect(
+      await dialog.findByText('Укажите причину: она останется рядом с операцией.'),
+    ).toBeTruthy()
+    type(dialog.getByLabelText('Причина'), 'не было')
+    answer(
+      422,
+      refusal(
+        'Отказано: операция #8 от 2026-06-02 осталась бы без денег. Сначала исправьте её.',
+        null,
+        {
+          line: 'cost',
+          cause: 'later',
+          operationId: 8,
+          currencies: ['USD'],
+          shortage: false,
+        },
+      ),
+    )
+    fireEvent.click(dialog.getByRole('button', { name: 'Сторнировать' }))
+    expect(
+      await dialog.findByText('Операция № 8 от 02.06.2026 осталась бы без денег.'),
+    ).toBeTruthy()
+    expect(dialog.getByLabelText<HTMLTextAreaElement>('Причина').value).toBe('не было')
+    fireEvent.click(dialog.getByRole('button', { name: 'Открыть операцию № 8' }))
+    expect(went('replace')).toEqual({ op: '8' })
+  })
+})
+
+describe('«Ждут проведения» (spec 736 EARS-925)', () => {
+  it('EARS-925: counts what waits, lists it instead of the register, and says when nothing does', () => {
+    show('', { waiting: [WAITING] })
+    press(/^Ждут проведения/)
+    expect(went('push')).toEqual({ view: 'waiting' })
+    cleanup()
+    show('view=waiting', { waiting: [WAITING] })
+    expect(screen.queryByRole('region', { name: 'Список операций' })).toBeNull()
+    const row = within(screen.getByRole('region', { name: 'Ждут проведения' }))
+    expect(row.getAllByText('проведения').length).toBeGreaterThan(0)
+    cleanup()
+    show('view=waiting')
+    expect(screen.getByText('Ничего не ждёт проведения')).toBeTruthy()
+    cleanup()
+    show('', {
+      waiting: null,
+      rights: { enter: false, post: false, waiting: false, accounts: false },
+    })
+    expect(screen.queryByRole('button', { name: /^Ждут проведения/ })).toBeNull()
+  })
+
+  it('EARS-925/931: a refusal of posting names the row and stays; posting reads the page again', async () => {
+    show('view=waiting', { waiting: [WAITING] })
+    const post = () => fireEvent.click(screen.getAllByRole('button', { name: /^Провести/ })[0]!)
+    answer(422, refusal('Нет подтверждающего документа (EARS-506).'))
+    post()
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'Не получилось: Пример сервиса, 100 ₽',
+    )
+    expect(router.refresh).not.toHaveBeenCalled()
+    answer(200, { operationId: 12 })
+    post()
+    await waitFor(() => expect(router.refresh).toHaveBeenCalled())
+    expect(sent()).toEqual({
+      url: '/p/finance/api/operations/waiting/90/actions',
+      body: { act: 'post' },
+    })
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+})

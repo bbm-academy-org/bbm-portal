@@ -5,6 +5,12 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { ConfirmDialog } from '../budgets/[id]/ConfirmDialog'
 
+/** The part of the Navigation API used here; TypeScript's DOM library does not have it yet. */
+type HistoryStep = Event & { navigationType: string; destination: { key: string } }
+type NavigationApi = EventTarget & { traverseTo: (key: string) => unknown }
+const navigationOf = (): NavigationApi | undefined =>
+  (window as unknown as { navigation?: NavigationApi }).navigation
+
 /**
  * A form with something entered in it is never lost silently (spec 736 EARS-932). Every way
  * out asks first: a control of the page goes through `leave`; a link, the browser's way
@@ -15,12 +21,6 @@ export function useLeaveGuard(dirty: boolean) {
   const [asked, setAsked] = useState<{ act: () => void } | null>(null)
   /** The person has agreed to leave, or the form was sent: what follows is not caught. */
   const released = useRef(false)
-  const here = useRef<{ state: unknown; url: string }>({ state: null, url: '' })
-
-  // The entry of the history the form stands on, as the router last wrote it.
-  useEffect(() => {
-    here.current = { state: window.history.state, url: window.location.href }
-  })
 
   useEffect(() => {
     released.current = false
@@ -39,20 +39,22 @@ export function useLeaveGuard(dirty: boolean) {
       event.stopPropagation()
       setAsked({ act: () => router.push(link.href) })
     }
-    const back = (event: PopStateEvent) => {
-      if (released.current) return
-      // Before the router hears of it: the address is put back, and the step is asked about.
-      event.stopImmediatePropagation()
-      window.history.pushState(here.current.state, '', here.current.url)
-      setAsked({ act: () => window.history.back() })
+    // A step of the history is stopped before it is taken: once `popstate` is heard, the
+    // router has already left the address of the form.
+    const step = (event: Event) => {
+      const { navigationType, destination, cancelable } = event as HistoryStep
+      if (released.current || navigationType !== 'traverse' || !cancelable) return
+      event.preventDefault()
+      setAsked({ act: () => navigationOf()?.traverseTo(destination.key) })
     }
+    const navigation = navigationOf()
     window.addEventListener('beforeunload', unload)
     document.addEventListener('click', click, true)
-    window.addEventListener('popstate', back, true)
+    navigation?.addEventListener('navigate', step)
     return () => {
       window.removeEventListener('beforeunload', unload)
       document.removeEventListener('click', click, true)
-      window.removeEventListener('popstate', back, true)
+      navigation?.removeEventListener('navigate', step)
     }
   }, [dirty, router])
 
