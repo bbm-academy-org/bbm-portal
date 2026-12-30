@@ -287,8 +287,9 @@ describe('the node and the period of a draft (spec 746 §A)', () => {
       draft: { total: 100n, lines: [{ amount: 100n }] },
     })
     // EARS-1011: a page opened before that saves nothing over it and opens no vote.
-    for (const act of [changeBudgetDetails(AUTHOR, budget.id, asked), open(budget)]) {
-      expect(await refusalOf(act)).toBeInstanceOf(FinanceStaleDraftRefusal)
+    // Started one at a time: a refusal nobody awaits yet fails the whole run.
+    for (const act of [() => changeBudgetDetails(AUTHOR, budget.id, asked), () => open(budget)]) {
+      expect(await refusalOf(act())).toBeInstanceOf(FinanceStaleDraftRefusal)
     }
   })
 
