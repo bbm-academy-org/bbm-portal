@@ -740,6 +740,24 @@ describe('the check', () => {
     await correct(old.operation, { purposeId: refs.banner })
   })
 
+  it('EARS-948/956: «Exchange results»: the latest of the pair pays a request, and the refusal says it has to wait', async () => {
+    await fund(refs)
+    const bought = await exchange(refs, '2026-03-10', [900_000n, 'RUB'], 10_000n)
+    const sold = await exchange(refs, '2026-04-01', [5_000n, 'USD'], 500_000n)
+    const paid = await paidRequest(
+      refs,
+      { amount: 1_000n, currency: 'USD' },
+      { occurredOn: '2026-04-05', accountId: refs.rub, paidAmount: 95_000n, paidCurrency: 'RUB' },
+    )
+    const breach = await breachOf(() => correct(bought.operation, { amount: 950_000n }))
+    expect(breach).toMatchObject({ line: 'exchange-results', operationId: sold.operation })
+    expect(breach.message).toContain('начиная с последней')
+    expect(breach.message).toContain(
+      `последняя из них, операция #${paid.operation} от 2026-04-05, — оплата заявки или возврат`,
+    )
+    expect(breach.message).toContain('появится позже')
+  })
+
   it('EARS-948: the way out of an archived account is there: it is restored, and the correction passes', async () => {
     const old = await spend(refs, '2026-04-02', 1_000n)
     await retireReferenceRow(ADMIN, 'account', refs.rub)
@@ -834,6 +852,107 @@ describe('the check', () => {
           ? await exchange(refs, '2026-03-05', [5_000n, 'USD'], 400_000n)
           : await dollars(5_000n)
       await act({ inflow: came.operation, use: use.operation })
+    })
+
+    type Mixed = { inflow: number; bought: number; use: number }
+    const mixed: [string, bigint, bigint, 'later' | 'own', (made: Mixed) => Promise<unknown>][] = [
+      [
+        'income beside a purchase, the purchase is cancelled',
+        5_000n,
+        3_000n,
+        'later',
+        (made) => cancel(made.bought),
+      ],
+      [
+        'income beside a purchase, the purchase is corrected down',
+        5_000n,
+        3_000n,
+        'later',
+        (made) => correct(made.bought, { amount: 9_000n, paidAmount: 1_000n }),
+      ],
+      [
+        'a contribution beside a purchase, the purchase is cancelled',
+        5_000n,
+        3_000n,
+        'later',
+        (made) => cancel(made.bought),
+      ],
+      [
+        'a dollar of income beside a thousand bought, the purchase is cancelled',
+        100n,
+        100_000n,
+        'later',
+        (made) => cancel(made.bought),
+      ],
+      [
+        'income all spent, the spend is corrected up',
+        5_000n,
+        0n,
+        'own',
+        (made) => correct(made.use, { amount: 6_000n }),
+      ],
+      [
+        'income all sold, the sale is corrected up',
+        5_000n,
+        0n,
+        'own',
+        (made) => correct(made.use, { amount: 6_000n }),
+      ],
+    ]
+    it.each(mixed)('EARS-948: %s: refused', async (title, came, known, cause, act) => {
+      await fund(refs)
+      const { operation: first } = await inflow(
+        title.startsWith('a contribution') ? 'contribution' : 'income',
+        came,
+      )
+      const bought =
+        known === 0n
+          ? 0
+          : (await exchange(refs, '2026-03-02', [known * 9n, 'RUB'], known)).operation
+      const use = title.includes('all sold')
+        ? await exchange(refs, '2026-03-05', [came, 'USD'], 400_000n)
+        : await dollars(came + known)
+      const before = await everyFigure()
+      const breach = await breachOf(() => act({ inflow: first, bought, use: use.operation }))
+      expect(breach).toMatchObject({ line: 'cost', cause })
+      if (cause === 'later') {
+        expect(breach).toMatchObject({ operationId: use.operation })
+        expect(breach.message).toContain(
+          `операция #${use.operation} от 2026-03-05 осталась бы без денег`,
+        )
+        expect(breach.message).toContain('Сначала исправьте или сторнируйте её')
+      } else {
+        expect(breach.message).toContain(`у операции #${use.operation} не осталось бы`)
+        expect(breach.message).toContain(REENTER)
+      }
+      expect(await everyFigure()).toEqual(before)
+      // The way out it names works.
+      await cancel(use.operation)
+      if (bought !== 0) await cancel(bought)
+    })
+
+    it('EARS-948: income changed into a third currency that was then spent: the spend goes first', async () => {
+      await fund(refs)
+      await inflow('income', 5_000n)
+      const changed = await enter({
+        kind: 'conversion',
+        occurredOn: '2026-03-02',
+        accountId: refs.usd,
+        counterAccountId: refs.thb,
+        amount: 5_000n,
+        currency: 'USD',
+        paidAmount: 180_000n,
+        paidCurrency: 'THB',
+      })
+      const lunch = await spend(refs, '2026-03-05', 180_000n, {
+        accountId: refs.thb,
+        currency: 'THB',
+      })
+      const breach = await breachOf(() => cancel(changed.operation))
+      expect(breach).toMatchObject({ line: 'cost', cause: 'later', operationId: lunch.operation })
+      expect(breach.message).toContain('Сначала исправьте или сторнируйте её')
+      await cancel(lunch.operation)
+      await cancel(changed.operation)
     })
 
     it('EARS-948: the controls go through as before: a part spent, and dollars bought for roubles', async () => {

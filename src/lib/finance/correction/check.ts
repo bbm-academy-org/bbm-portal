@@ -136,12 +136,16 @@ export function findBreach(
 export function hasWayOut(state: LedgerState, breach: LedgerBreach, act: LedgerAct): boolean {
   if (act.replacementId === null) return withoutOperation(state, act.operationId, []) !== null
   // Of a correction only the first step is known: what comes after it is another act.
-  const first = adviceOf(state, breach, act.operationId)
+  const first = firstToCancel(state, breach, act.operationId)
   return first === null || withoutOperation(state, first, [act.operationId]) !== null
 }
 
 /** The operation the refusal says to cancel next; null where it names another way out. */
-function adviceOf(state: LedgerState, breach: LedgerBreach, operationId: number): number | null {
+export function firstToCancel(
+  state: LedgerState,
+  breach: LedgerBreach,
+  operationId: number,
+): number | null {
   if (breach.line === 'cost') return breach.operationId
   if (breach.line !== 'exchange-results') return null
   // «Later operations of the pair, latest first.»
@@ -173,7 +177,7 @@ function withoutOperation(
     }
     const breach = findBreach(left, without, { operationId, replacementId: null })
     if (breach === null) return without
-    const next = adviceOf(left, breach, operationId)
+    const next = firstToCancel(left, breach, operationId)
     // Debts and archived accounts name ways out of their own.
     if (next === null) return without
     const freed = withoutOperation(left, next, [...waiting, operationId])
@@ -227,7 +231,7 @@ function costBreach(before: LedgerState, after: LedgerState, act: LedgerAct): Le
       // money that was not there is made good by a later purchase, and the act takes the
       // purchase away. The spend is then what has to be put right first.
       if (was.cashAtCost.status === 'withheld' || is.cashAtCost.status === 'known') continue
-      const uncovered = uncoveredSpend(before, after, currency, asOf, wasNumbered)
+      const uncovered = uncoveredSpend(before, after, act, currency, asOf, wasNumbered)
       if (uncovered !== undefined) return breachOf(uncovered)
     }
   }
@@ -251,12 +255,14 @@ function gapsOf(reading: Reading): Gap[] {
  * Foreign money that came in as income or a contribution never had a known cost, and an
  * act that leaves some of it on the accounts, or takes it from under what it paid for,
  * may withhold «cash at cost» again (EARS-948). So both ledgers are read once more as if
- * that money had cost nothing. What is still short of money then, and was short before,
- * is another matter: it spent money nobody had.
+ * that money had cost nothing. What is short of money even then spent money nobody has.
+ * That is let be only where the act undoes or corrects such an inflow itself, and the
+ * operation was not short before it.
  */
 function uncoveredSpend(
   before: LedgerState,
   after: LedgerState,
+  act: LedgerAct,
   currency: string,
   asOf: string,
   wasNumbered: (operationId: number) => number | null,
@@ -267,13 +273,29 @@ function uncoveredSpend(
   const shortBefore = new Set(
     readingOf(before, currency, asOf, true).costGaps.map(({ operationId }) => operationId),
   )
+  const ofInflow = isForeignInflow(before, act.operationId, currency)
   const gap = is.costGaps.find(({ operationId, currencies: mine }) => {
     const number = wasNumbered(operationId)
     return (
-      number !== null && shortBefore.has(number) && mine.some((one) => currencies.includes(one))
+      number !== null &&
+      (shortBefore.has(number) || !ofInflow) &&
+      mine.some((one) => currencies.includes(one))
     )
   })
   return gap === undefined ? undefined : { ...gap, kind: 'money' }
+}
+
+/** Income or a contribution in a currency other than the budget's. */
+function isForeignInflow(state: LedgerState, operationId: number, currency: string): boolean {
+  const operation = state.operations.find((one) => one.operationId === operationId)
+  return (
+    operation?.postings.some(
+      (one) =>
+        (one.accountKind === 'income' || one.accountKind === 'equity') &&
+        one.amount < 0n &&
+        one.currency !== currency,
+    ) ?? false
+  )
 }
 
 function readingOf(

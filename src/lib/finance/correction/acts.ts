@@ -38,6 +38,7 @@ import { lockLedgerForCorrection } from '../ledger-lock'
 import type { RecordedOperation } from '../operations'
 import {
   findBreach,
+  firstToCancel,
   hasWayOut,
   loadLedgerState,
   type LedgerAct,
@@ -488,9 +489,16 @@ async function breachReason(
         'у более поздней операции той же валютной пары записан курсовой результат, и он стал бы ' +
         `другим: ${named(next)}`
       if (stuck) return `${changed}. ${NO_WAY_OUT}`
+      const latest = await target(
+        firstToCancel(before, breach, act.operationId) ?? breach.operationId,
+      )
+      const wait =
+        !next.boundary && latest.boundary
+          ? `. Но последняя из них, ${named(latest)}, — оплата заявки или возврат сотруднику. ${later}`
+          : notYet(next)
       return (
         `${changed}. Сторнируйте более поздние операции этой пары, начиная с ` +
-        `последней, исправьте эту и введите их заново${notYet(next)}`
+        `последней, исправьте эту и введите их заново${wait}`
       )
     }
     case 'archived-accounts':
