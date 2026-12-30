@@ -244,6 +244,35 @@ const DEFERRALS_BY_ISSUE = {
     reason:
       'spec 746 — the full release of the vote: the end of direct limits; written before any code. #775, a slice of #747, builds this clause with tests named after this id and drops it from this list.',
   },
+  815: {
+    ids: [
+      'EARS-1201',
+      'EARS-1202',
+      'EARS-1203',
+      'EARS-1204',
+      'EARS-1205',
+      'EARS-1206',
+      'EARS-1207',
+      'EARS-1208',
+      'EARS-1209',
+      'EARS-1210',
+      'EARS-1211',
+      'EARS-1212',
+      'EARS-1213',
+      'EARS-1214',
+      'EARS-1215',
+      'EARS-1216',
+      'EARS-1217',
+      'EARS-1218',
+      'EARS-1219',
+      'EARS-1220',
+      'EARS-1221',
+      'EARS-1222',
+      'EARS-1223',
+    ],
+    reason:
+      'spec 815 — entry and correction of finance operations through BBMka and the page on how we keep the finances; written before any code. #815 builds these clauses after #389, with tests named after these ids, and drops them from this list.',
+  },
   740: {
     ids: ['EARS-1050'],
     reason:
