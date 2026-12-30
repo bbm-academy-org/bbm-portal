@@ -885,13 +885,18 @@ describe('the check', () => {
       await fund(refs)
       const one = await dollars(1_000n, '2026-03-01')
       const two = await dollars(2_000n, '2026-03-02')
-      await exchange(refs, '2026-03-03', [270_000n, 'RUB'], 3_000n)
+      const bought = await exchange(refs, '2026-03-03', [270_000n, 'RUB'], 3_000n)
       for (const { operation } of [one, two]) {
         const { message } = await breachOf(() => cancel(operation))
         expect(message).toContain('держат друг друга')
         expect(message).not.toContain('Сначала')
         expect(message).not.toContain(REENTER)
+        expect(message).toContain('Проверьте дату операции, которой валюта пришла на счёт')
       }
+      // Where the dollars did come earlier, the right date undoes the circle.
+      await correct(bought.operation, { occurredOn: '2026-02-28' })
+      await cancel(one.operation)
+      await cancel(two.operation)
     })
 
     it('EARS-948: «cancel and enter again» is not said where cancelling would be refused too', async () => {

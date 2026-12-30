@@ -427,10 +427,15 @@ async function ownCostMessage(
     : `${lost} Сторнировать её сейчас тоже нельзя: ${await breachReason(tx, before, inTheWay, cancelling)} (EARS-948).`
 }
 
-/** Said instead of a way out that would only lead round: see `hasWayOut`. */
+/**
+ * Said instead of a way out that would only lead round: see `hasWayOut`. Dating the money
+ * earlier undoes the circle, but only a person knows whether it did come earlier.
+ */
 const NO_WAY_OUT =
   'Начать с неё тоже нельзя: валюты на счёте не хватало ещё раньше, и такие операции держат ' +
-  'друг друга. Исправить это здесь пока нечем, сообщите администратору'
+  'друг друга. Проверьте дату операции, которой валюта пришла на счёт: если на самом деле ' +
+  'раньше, исправьте дату и повторите. Если дата верна, исправить это здесь пока нечем, ' +
+  'сообщите администратору'
 
 /** What would become untrue and the way out, without the full stop. */
 async function breachReason(
