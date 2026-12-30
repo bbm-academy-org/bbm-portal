@@ -280,6 +280,11 @@ describe('the backfill left no row claiming to be changed before it was created'
   })
 })
 
+// These two run the migration's backfill over the WHOLE journal, which no suite may empty,
+// so their time grows with every suite that ran before them: 3 s of the default 5 on
+// `main` before #389, more than 5 after it.
+const WHOLE_JOURNAL_MS = 60_000
+
 describe('the backfill fills a gap and never overwrites a stored value', () => {
   const suffix = `${Date.now()}-${Math.floor(Math.random() * 1e6)}`
   const operatorEmail = `backfill-operator-${suffix}@example.com`
@@ -297,92 +302,100 @@ describe('the backfill fills a gap and never overwrites a stored value', () => {
     })
   })
 
-  it('leaves a stored `created_by` alone when the journal names a DIFFERENT actor', async () => {
-    // The population this clause exists for: a request filed ON BEHALF OF
-    // someone. `finance_counterparty.created_by` and
-    // `finance_intake_item.created_by` mean «the submitter», not «who executed
-    // the INSERT» — and for the 47 reconstructed requests (#517) those are two
-    // different people. The journal records the OPERATOR, the column records the
-    // SUBMITTER, and a backfill that prefers the journal rewrites one with the
-    // other.
-    await fixtureWrite(async (tx) => {
-      await tx.execute(sql`insert into core.member (slug, email, name)
+  it(
+    'leaves a stored `created_by` alone when the journal names a DIFFERENT actor',
+    async () => {
+      // The population this clause exists for: a request filed ON BEHALF OF
+      // someone. `finance_counterparty.created_by` and
+      // `finance_intake_item.created_by` mean «the submitter», not «who executed
+      // the INSERT» — and for the 47 reconstructed requests (#517) those are two
+      // different people. The journal records the OPERATOR, the column records the
+      // SUBMITTER, and a backfill that prefers the journal rewrites one with the
+      // other.
+      await fixtureWrite(async (tx) => {
+        await tx.execute(sql`insert into core.member (slug, email, name)
                            values (${`bf-op-${suffix}`}, ${operatorEmail}, 'Backfill operator')`)
-      await tx.execute(sql`insert into core.member (slug, email, name)
+        await tx.execute(sql`insert into core.member (slug, email, name)
                            values (${`bf-sub-${suffix}`}, ${submitterEmail}, 'Backfill submitter')`)
-    })
-    const ids = await db.execute<{ id: number; email: string }>(
-      sql`select id, email from core.member where email in (${operatorEmail}, ${submitterEmail})`,
-    )
-    const operatorId = ids.rows.find((r) => r.email === operatorEmail)?.id
-    const submitterId = ids.rows.find((r) => r.email === submitterEmail)?.id
-    expect(operatorId).toBeDefined()
-    expect(submitterId).toBeDefined()
+      })
+      const ids = await db.execute<{ id: number; email: string }>(
+        sql`select id, email from core.member where email in (${operatorEmail}, ${submitterEmail})`,
+      )
+      const operatorId = ids.rows.find((r) => r.email === operatorEmail)?.id
+      const submitterId = ids.rows.find((r) => r.email === submitterEmail)?.id
+      expect(operatorId).toBeDefined()
+      expect(submitterId).toBeDefined()
 
-    // The OPERATOR executes the insert; the row names the SUBMITTER.
-    await platformTransaction({ actorEmail: operatorEmail, source: 'portal' }, (tx) =>
-      tx.execute(sql`insert into core.finance_counterparty (name, created_by)
+      // The OPERATOR executes the insert; the row names the SUBMITTER.
+      await platformTransaction({ actorEmail: operatorEmail, source: 'portal' }, (tx) =>
+        tx.execute(sql`insert into core.finance_counterparty (name, created_by)
                      values (${counterpartyName}, ${submitterId})`),
-    )
+      )
 
-    const stored = await db.execute<{ id: number; created_by: number }>(
-      sql`select id, created_by from core.finance_counterparty where name = ${counterpartyName}`,
-    )
-    expect(stored.rows[0].created_by).toBe(submitterId)
+      const stored = await db.execute<{ id: number; created_by: number }>(
+        sql`select id, created_by from core.finance_counterparty where name = ${counterpartyName}`,
+      )
+      expect(stored.rows[0].created_by).toBe(submitterId)
 
-    // …and the journal really does name the other person, so what follows is
-    // decided by the precedence rule rather than by a coincidence.
-    const journal = await db.execute<{ actor_email: string | null }>(
-      sql`select actor_email from core.audit_event
+      // …and the journal really does name the other person, so what follows is
+      // decided by the precedence rule rather than by a coincidence.
+      const journal = await db.execute<{ actor_email: string | null }>(
+        sql`select actor_email from core.audit_event
           where table_name = 'finance_counterparty'
             and event_type = 'data.finance_counterparty.insert'
             and pk->>'id' = ${String(stored.rows[0].id)}
           order by id desc limit 1`,
-    )
-    expect(journal.rows[0].actor_email).toBe(operatorEmail)
+      )
+      expect(journal.rows[0].actor_email).toBe(operatorEmail)
 
-    await asMigrator((client) => client.query(backfillBlock()))
+      await asMigrator((client) => client.query(backfillBlock()))
 
-    const after = await db.execute<{ created_by: number }>(
-      sql`select created_by from core.finance_counterparty where name = ${counterpartyName}`,
-    )
-    expect(after.rows[0].created_by).toBe(submitterId)
-  })
+      const after = await db.execute<{ created_by: number }>(
+        sql`select created_by from core.finance_counterparty where name = ${counterpartyName}`,
+      )
+      expect(after.rows[0].created_by).toBe(submitterId)
+    },
+    WHOLE_JOURNAL_MS,
+  )
 
-  it('still FILLS a null `created_by` from the journal — the rule narrows the backfill, it does not disable it', async () => {
-    // The other half of the same precedence rule, asserted so that «a stored
-    // value wins» cannot be satisfied by a backfill that quietly stopped
-    // working.
-    const operator = await db.execute<{ id: number }>(
-      sql`select id from core.member where email = ${operatorEmail}`,
-    )
-    const operatorId = operator.rows[0].id
+  it(
+    'still FILLS a null `created_by` from the journal — the rule narrows the backfill, it does not disable it',
+    async () => {
+      // The other half of the same precedence rule, asserted so that «a stored
+      // value wins» cannot be satisfied by a backfill that quietly stopped
+      // working.
+      const operator = await db.execute<{ id: number }>(
+        sql`select id from core.member where email = ${operatorEmail}`,
+      )
+      const operatorId = operator.rows[0].id
 
-    await platformTransaction({ actorEmail: operatorEmail, source: 'portal' }, (tx) =>
-      tx.execute(sql`insert into core.member_alias (member_id, kind, value)
+      await platformTransaction({ actorEmail: operatorEmail, source: 'portal' }, (tx) =>
+        tx.execute(sql`insert into core.member_alias (member_id, kind, value)
                      values (${operatorId}, 'telegram', ${aliasValue})`),
-    )
+      )
 
-    // Blank the column the way a pre-#516 row arrives: no value at all. The
-    // stamping trigger makes `created_by` immutable, so this needs the owner's
-    // connection with the user triggers lifted — the same door the migration
-    // itself uses.
-    await asMigrator(async (client) => {
-      await client.query('alter table core.member_alias disable trigger user')
-      try {
-        await client.query('update core.member_alias set created_by = null where value = $1', [
-          aliasValue,
-        ])
-      } finally {
-        await client.query('alter table core.member_alias enable trigger user')
-      }
-    })
+      // Blank the column the way a pre-#516 row arrives: no value at all. The
+      // stamping trigger makes `created_by` immutable, so this needs the owner's
+      // connection with the user triggers lifted — the same door the migration
+      // itself uses.
+      await asMigrator(async (client) => {
+        await client.query('alter table core.member_alias disable trigger user')
+        try {
+          await client.query('update core.member_alias set created_by = null where value = $1', [
+            aliasValue,
+          ])
+        } finally {
+          await client.query('alter table core.member_alias enable trigger user')
+        }
+      })
 
-    await asMigrator((client) => client.query(backfillBlock()))
+      await asMigrator((client) => client.query(backfillBlock()))
 
-    const after = await db.execute<{ created_by: number | null }>(
-      sql`select created_by from core.member_alias where value = ${aliasValue}`,
-    )
-    expect(after.rows[0].created_by).toBe(operatorId)
-  })
+      const after = await db.execute<{ created_by: number | null }>(
+        sql`select created_by from core.member_alias where value = ${aliasValue}`,
+      )
+      expect(after.rows[0].created_by).toBe(operatorId)
+    },
+    WHOLE_JOURNAL_MS,
+  )
 })
