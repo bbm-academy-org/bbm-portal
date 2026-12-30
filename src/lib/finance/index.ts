@@ -153,12 +153,14 @@ export {
   closeReversedOperation,
   correctOperation,
   FinanceLedgerCheckRefusal,
+  getOperationToCorrect,
   reverseOperation,
 } from './correction/acts'
 export type {
   CorrectOperationInput,
   OperationChanges,
   OperationCorrection,
+  OperationToCorrect,
 } from './correction/acts'
 export type { LedgerBreach } from './correction/check'
 export type { OperationActs } from './correction/target'

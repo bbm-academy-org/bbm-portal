@@ -16,6 +16,7 @@ import {
   getIntakeItem,
   getOperationCard,
   getOperationsRegister,
+  getOperationToCorrect,
   listFinanceDocuments,
   recordConversion,
   restoreAccount,
@@ -349,6 +350,45 @@ describe('what a correction leaves behind', () => {
     expect(rows.map(({ operationId }) => operationId).sort()).toEqual(
       [operation, first.reversalId].sort(),
     )
+  })
+
+  it('EARS-945/946: the form opens with what the operation was posted with, for each kind', async () => {
+    await fund(refs)
+    const paid = {
+      kind: 'expense' as const,
+      occurredOn: '2026-03-10',
+      accountId: refs.rub,
+      amount: 1_500n,
+      currency: 'USD',
+      paidAmount: 140_000n,
+      paidCurrency: 'RUB',
+      feeAmount: 300n,
+      feeCurrency: 'RUB',
+      purposeId: refs.course,
+      projectId: refs.school,
+      productId: refs.lesson,
+      counterpartyId: refs.vendor,
+    }
+    const { operation, item } = await enter(paid)
+    const { kind, ...values } = paid
+    expect(await getOperationToCorrect(APPROVER, operation)).toMatchObject({
+      values,
+      item: { id: item, kind, source: 'manual', personalFunds: false },
+    })
+    const moved = {
+      occurredOn: '2026-03-10',
+      accountId: refs.rub,
+      counterAccountId: refs.reserve,
+      amount: 5_000n,
+      currency: 'RUB',
+      feeAmount: 100n,
+      feeCurrency: 'RUB',
+    }
+    const transfer = await enter({ kind: 'transfer', ...moved })
+    expect((await getOperationToCorrect(APPROVER, transfer.operation)).values).toMatchObject(moved)
+    await expect(getOperationToCorrect(ENTRY, operation)).rejects.toThrow(FinanceAccessRefusal)
+    await cancel(operation)
+    await expect(getOperationToCorrect(APPROVER, operation)).rejects.toThrow('уже сторнирована')
   })
 
   it('EARS-945/952: what is not the act’s to change is refused by its name', async () => {

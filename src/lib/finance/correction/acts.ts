@@ -14,7 +14,11 @@ import {
   type FinanceIntakeKind,
 } from '@/lib/platform/db/schema/finance/finance-intake-item'
 import { financePosting } from '@/lib/platform/db/schema/finance/finance-posting'
-import { platformTransaction, type PlatformTx } from '@/lib/platform/db/transaction'
+import {
+  platformReadTransaction,
+  platformTransaction,
+  type PlatformTx,
+} from '@/lib/platform/db/transaction'
 
 import { assertFinanceLedgerAccess, financeAuditContext, type FinanceActor } from '../core/actor'
 import { FinanceRefusal } from '../core/errors'
@@ -127,6 +131,30 @@ export async function reverseOperation(
   })
 }
 
+export type OperationToCorrect = {
+  /** As the operation was posted; `changes` of the correction are told from these. */
+  values: OperationValues
+  /** Shown and not editable: the kind, who paid, who filed it, its link (EARS-945). */
+  item: FinanceIntakeItemView
+}
+
+/**
+ * What «Исправить» opens with. An operation that may not be corrected is refused here in
+ * the words the act itself would use.
+ */
+export async function getOperationToCorrect(
+  actor: FinanceActor,
+  operationId: number,
+): Promise<OperationToCorrect> {
+  assertFinanceLedgerAccess(actor)
+  return platformReadTransaction(async (tx) => {
+    const { id } = await requireCorrectable(tx, operationId)
+    const [row] = await tx.select().from(financeIntakeItem).where(eq(financeIntakeItem.id, id))
+    const { values } = await readRecordedOperation(tx, operationId, row.kind as FinanceIntakeKind)
+    return { values, item: intakeItemToView(row) }
+  })
+}
+
 /**
  * «Исправить» (EARS-942): reverse the operation, post one with the corrected values in
  * its place, and point the item at it. The item stays posted throughout.
@@ -141,15 +169,8 @@ export async function correctOperation(
   const changes = parseChanges(input.changes)
   return platformTransaction(financeAuditContext(actor), async (tx) => {
     await lockLedgerForCorrection(tx)
-    const target = await requireOperationTarget(tx, operationId)
-    assertStanding(target)
-    if (target.item === null || !actsOf(target).correct) {
-      throw new FinanceRefusal(
-        `Операция #${operationId} записана без позиции приёмки: исправить её нельзя. ` +
-          'Сторнируйте её и введите заново.',
-      )
-    }
-    const row = await lockStandingItem(tx, target.item.id, operationId)
+    const { id: itemId, target } = await requireCorrectable(tx, operationId)
+    const row = await lockStandingItem(tx, itemId, operationId)
     const postedBy = await requireActorMemberId(tx, actor)
     const { item, values } = await correctedItem(tx, row, target, changes, reason)
 
@@ -203,6 +224,21 @@ export async function closeReversedOperation(
 }
 
 // ── the parts ────────────────────────────────────────────────────────────────
+
+async function requireCorrectable(
+  tx: PlatformTx,
+  operationId: number,
+): Promise<{ id: number; target: OperationTarget }> {
+  const target = await requireOperationTarget(tx, operationId)
+  assertStanding(target)
+  if (target.item === null || !actsOf(target).correct) {
+    throw new FinanceRefusal(
+      `Операция #${operationId} записана без позиции приёмки: исправить её нельзя. ` +
+        'Сторнируйте её и введите заново.',
+    )
+  }
+  return { id: target.item.id, target }
+}
 
 async function lockStandingItem(
   tx: PlatformTx,
