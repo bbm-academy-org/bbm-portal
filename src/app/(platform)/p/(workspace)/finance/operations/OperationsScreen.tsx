@@ -8,6 +8,7 @@ import {
   useEffect,
   useMemo,
   useOptimistic,
+  useRef,
   useState,
   useSyncExternalStore,
 } from 'react'
@@ -181,6 +182,7 @@ export function OperationsScreen({
     accounts: rights.accounts,
     onOpen: openCard,
     onWaiting: () => leave(() => panel({ view: 'waiting' })),
+    onCorrect: rights.post ? (id) => leave(() => panel({ correct: id })) : null,
   }
   /** The address changes and everything on the page is read again: the ledger has moved. */
   const recorded = (next: Parameters<typeof withRegisterPanel>[1]) => {
@@ -201,20 +203,41 @@ export function OperationsScreen({
     if (another) router.refresh()
     else recorded(operationId === null ? { view: 'waiting' } : { op: operationId })
   }
-  const corrected = (from: number, replacement: number) => {
-    toast.success(`Операция № ${from} исправлена`, {
-      description: `Вместо неё проведена № ${replacement}.`,
-    })
+  const corrected = (from: number, replacement: number, stale: boolean) => {
+    if (stale) {
+      toast.warning(`Операция № ${from} была исправлена раньше`, {
+        description: `Вместо неё проведена № ${replacement}. Последние изменения в неё не вошли: сверьте значения.`,
+        duration: 15_000,
+      })
+    } else {
+      toast.success(`Операция № ${from} исправлена`, {
+        description: `Вместо неё проведена № ${replacement}.`,
+      })
+    }
     recorded({ op: replacement })
   }
+  /** The acts whose answer was lost: what became of them is read before a retry is judged. */
+  const lostActs = useRef(new Set<string>())
   const act = async (id: number, name: 'cancel' | 'close', reason: string) => {
-    const answer = await actOn(id, { act: name, reason })
-    if (answer.ok) {
-      toast.success(
-        name === 'cancel' ? `Операция № ${id} сторнирована` : `Запись операции № ${id} закрыта`,
-      )
-      router.refresh()
+    const key = `${name}/${id}`
+    const answer = await actOn(id, { act: name, reason }, lostActs.current.has(key))
+    if (!answer.ok) {
+      if (answer.lost) lostActs.current.add(key)
+      return answer
     }
+    lostActs.current.delete(key)
+    const { operationId } = answer.body
+    if (operationId !== id) {
+      toast.warning(`Операция № ${id} уже исправлена`, {
+        description: `Вместо неё проведена № ${operationId}. Она не сторнирована.`,
+      })
+      recorded({ op: operationId })
+      return answer
+    }
+    toast.success(
+      name === 'cancel' ? `Операция № ${id} сторнирована` : `Запись операции № ${id} закрыта`,
+    )
+    router.refresh()
     return answer
   }
   const waitingDone = useCallback(
@@ -338,7 +361,7 @@ export function OperationsScreen({
           {...forms}
           options={entry}
           correction={correction}
-          onCorrected={(id) => corrected(correction.operationId, id)}
+          onCorrected={(id, stale) => corrected(correction.operationId, id, stale)}
         />
       ) : (
         <PanelFrame

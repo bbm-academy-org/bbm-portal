@@ -13,6 +13,8 @@ export type RefusalLinks = {
   accounts: boolean
   onOpen: (operationId: number) => void
   onWaiting: () => void
+  /** «Исправить» of an operation; null for a reader who does not correct. */
+  onCorrect: ((operationId: number) => void) | null
 }
 
 /** A refusal in full, with the way to what it names (spec 736 EARS-948). */

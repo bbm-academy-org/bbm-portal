@@ -273,6 +273,7 @@ describe('«Новая операция» (spec 736 EARS-921, 927, 928, 931, 932
       operationId: 12,
       waitsFor: [],
       repeated: true,
+      changed: false,
     })
     press('Сохранить')
     await waitFor(() => expect(went('replace')).toEqual({ project: '3', op: '12' }))
@@ -310,6 +311,7 @@ describe('«Новая операция» (spec 736 EARS-921, 927, 928, 931, 932
       operationId: null,
       waitsFor: ['document', 'approval'],
       repeated: false,
+      changed: false,
     })
     fireEvent.click(asked.getByRole('button', { name: 'Это другая, сохранить' }))
     await waitFor(() => expect(went('replace')).toEqual({ project: '3', view: 'waiting' }))
@@ -324,6 +326,7 @@ describe('«Новая операция» (spec 736 EARS-921, 927, 928, 931, 932
       operationId: 12,
       waitsFor: [],
       repeated: false,
+      changed: false,
     }
     answer(200, recorded)
     press('Сохранить и ввести ещё')
@@ -342,16 +345,152 @@ describe('«Новая операция» (spec 736 EARS-921, 927, 928, 931, 932
     expect(sent().body.entryKey).not.toBe(entryKey)
   })
 
-  it('EARS-932: an account changes no currency under a typed sum, and gives its own to an empty one', async () => {
-    show('new=expense')
-    await pick('Счёт', 'Долларовый')
-    expect(screen.queryByRole('textbox', { name: 'Списано со счёта' })).toBeNull()
+  const last = (accountId: number, operationId = 9) => ({
+    operationId,
+    occurredOn: '2026-05-20',
+    values: { accountId, purposeId: 11, projectId: 21, productId: null },
+  })
+  const field = (name: string) => screen.queryByRole('combobox', { name })?.textContent
+
+  it('EARS-932: filling an income leaves out the dollar account under a typed sum, and says what it filled', async () => {
+    show('new=income')
+    // Nothing says a currency before an account is chosen.
+    expect(amount().parentElement!.textContent).toBe('')
+    await pick('Счёт', 'Основной')
+    expect(amount().parentElement!.textContent).toBe('₽')
+    type(amount(), '100 000')
     cleanup()
-    show('new=expense')
-    type(amount(), '14 200')
+
+    show('new=income')
+    type(amount(), '100 000')
+    answer(200, last(3))
+    await pick('От кого', 'Пример сервиса')
+    expect(await screen.findByText('Подставлено из операции от 20 мая 2026: проект.')).toBeTruthy()
+    expect(field('Счёт')).toBe('Выберите')
+    expect(amount().value).toBe('100 000')
+    cleanup()
+  })
+
+  it('EARS-931/932: an account changed by hand asks for the sum again, and nothing is sent until then', async () => {
+    show('new=transfer')
+    await pick('Откуда', 'Основной')
+    type(amount(), '100 000')
+    await pick('Откуда', 'Долларовый')
+    expect(screen.getByText('Сумма была в ₽, а счёт в $. Впишите сумму в $.')).toBeTruthy()
+    expect(amount().value).toBe('100 000')
+    press('Сохранить')
+    expect(fetch).not.toHaveBeenCalled()
+    // With the account back, or the sum typed again, it is a sum like any other.
+    await pick('Откуда', 'Основной')
+    expect(screen.queryByText(/^Сумма была/)).toBeNull()
+    await pick('Откуда', 'Долларовый')
+    type(amount(), '1 200')
+    expect(screen.queryByText(/^Сумма была/)).toBeNull()
+  })
+
+  it('EARS-932: another payee takes back what nobody touched, and leaves what the person chose', async () => {
+    show('new=expense', {
+      entry: { ...ENTRY, counterparties: [...ENTRY.counterparties, { id: 42, name: 'Другой' }] },
+    })
+    answer(200, last(1))
+    await pick('Кому', 'Пример сервиса')
+    expect(
+      await screen.findByText('Подставлено из операции от 20 мая 2026: назначение, проект и счёт.'),
+    ).toBeTruthy()
     await pick('Счёт', 'Долларовый')
-    expect(screen.getByRole('textbox', { name: 'Списано со счёта' })).toBeTruthy()
-    expect(screen.getByRole('combobox', { name: 'Валюта документа' }).textContent).toContain('₽')
+    answer(200, null)
+    await pick('Кому', 'Другой')
+    await waitFor(() => expect(field('Назначение')).toBe('Выберите'))
+    expect(field('Проект')).toBe('Выберите')
+    expect(field('Счёт')).toBe('Долларовый')
+    expect(screen.queryByText(/^Подставлено/)).toBeNull()
+  })
+
+  it('EARS-931: a sum is written as it was understood, and one that cannot be read says so at once', () => {
+    show('new=expense')
+    type(amount(), '14200')
+    fireEvent.blur(amount())
+    expect(amount().value).toBe('14 200')
+    type(amount(), 'сто')
+    fireEvent.blur(amount())
+    expect(amount().value).toBe('сто')
+    expect(screen.getByText(/Введите сумму числом/)).toBeTruthy()
+  })
+
+  it('EARS-931: under a field with a fault stands one text, with currencies by their sign', async () => {
+    show('new=expense')
+    type(amount(), '100')
+    await pick('Назначение', 'Хостинг')
+    await pick('Проект', 'Школа')
+    await pick('Счёт', 'Долларовый')
+    expect(screen.getByText(/^Счёт в другой валюте/)).toBeTruthy()
+    answer(
+      422,
+      refusal('Документ в RUB, а счёт ведётся в USD: укажите, сколько USD списано.', 'paidAmount'),
+    )
+    press('Сохранить')
+    expect(
+      await screen.findByText('Документ в ₽, а счёт ведётся в $: укажите, сколько $ списано.'),
+    ).toBeTruthy()
+    expect(screen.queryByText(/^Счёт в другой валюте/)).toBeNull()
+  })
+
+  it('EARS-927/931: a change made after a lost answer is not dropped in silence', async () => {
+    for (const button of ['Сохранить', 'Сохранить и ввести ещё']) {
+      await filled()
+      vi.mocked(fetch).mockRejectedValueOnce(new TypeError('network'))
+      press(button)
+      expect(await screen.findByText(/вторая операция не появится/)).toBeTruthy()
+      type(amount(), '250')
+      answer(200, {
+        status: 'recorded',
+        itemId: 5,
+        operationId: 12,
+        waitsFor: [],
+        repeated: true,
+        changed: true,
+      })
+      press(button)
+      const said = within(await screen.findByRole('alert'))
+      expect(said.getByText('Первая версия уже записана, изменения — нет')).toBeTruthy()
+      expect(amount().value).toBe('250')
+      expect(router.replace).not.toHaveBeenCalled()
+      fireEvent.click(said.getByRole('button', { name: 'Исправить операцию № 12' }))
+      press('Закрыть без сохранения')
+      expect(went('replace')).toEqual({ project: '3', correct: '12' })
+      cleanup()
+      vi.clearAllMocks()
+    }
+  })
+
+  it('EARS-932: a similar operation confirmed after «и ввести ещё» still leaves an empty form', async () => {
+    await filled()
+    const similar = {
+      itemId: 4,
+      operationId: 9,
+      source: 'manual',
+      occurredOn: '2026-06-09',
+      amount: '10000',
+      currency: 'RUB',
+      paidAmount: null,
+      paidCurrency: null,
+      counterparty: null,
+      note: null,
+    }
+    answer(200, { status: 'similar', similar: [similar] })
+    press('Сохранить и ввести ещё')
+    await screen.findByRole('alertdialog')
+    answer(200, {
+      status: 'recorded',
+      itemId: 5,
+      operationId: 12,
+      waitsFor: [],
+      repeated: false,
+      changed: false,
+    })
+    press('Это другая, сохранить')
+    await waitFor(() => expect(amount().value).toBe(''))
+    expect(router.replace).not.toHaveBeenCalled()
   })
 
   it('EARS-932: an empty form closes at once, a filled one asks', () => {
@@ -454,6 +593,52 @@ describe('«Исправить» and «Сторнировать» (spec 736 EARS
   })
 })
 
+describe('an act whose answer was lost (spec 736 EARS-942, 944)', () => {
+  const lost = () => vi.mocked(fetch).mockRejectedValueOnce(new TypeError('network'))
+  const state = (patch: object) =>
+    answer(200, { reversed: false, replacedBy: null, closed: false, ...patch })
+
+  it('EARS-942: «Исправить» reads the operation again and opens the replacement that is there', async () => {
+    show('correct=7', { correction: CORRECTION })
+    type(amount(), '90')
+    type(screen.getByLabelText('Причина исправления'), 'ошибка')
+    lost()
+    state({ reversed: true, replacedBy: 9 })
+    press('Исправить')
+    await waitFor(() => expect(went('replace')).toEqual({ op: '9' }))
+    expect(vi.mocked(fetch).mock.calls.at(-1)![0]).toBe('/p/finance/api/operations/7')
+  })
+
+  it('EARS-942: done only by the time of the retry, it is not called «не исправлена»', async () => {
+    show('correct=7', { correction: CORRECTION })
+    type(amount(), '90')
+    type(screen.getByLabelText('Причина исправления'), 'ошибка')
+    lost()
+    state({})
+    press('Исправить')
+    const said = await screen.findByRole('alert')
+    expect(said.textContent).toContain('Портал не ответил')
+    expect(said.textContent).not.toContain('вторая операция')
+    expect(amount().value).toBe('90')
+    answer(422, refusal('Операция #7 уже сторнирована операцией #8 (EARS-315).'))
+    state({ reversed: true, replacedBy: 9 })
+    press('Исправить')
+    await waitFor(() => expect(went('replace')).toEqual({ op: '9' }))
+  })
+
+  it('EARS-944: «Сторнировать» as well', async () => {
+    show('op=7', { card: CARD })
+    press('Сторнировать')
+    const dialog = within(screen.getByRole('alertdialog'))
+    type(dialog.getByLabelText('Причина'), 'не было')
+    lost()
+    state({ reversed: true, closed: true })
+    fireEvent.click(dialog.getByRole('button', { name: 'Сторнировать' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(router.refresh).toHaveBeenCalled()
+  })
+})
+
 describe('«Ждут проведения» (spec 736 EARS-925)', () => {
   it('EARS-925: counts what waits, lists it instead of the register, and says when nothing does', () => {
     show('', { waiting: [WAITING] })
@@ -463,7 +648,9 @@ describe('«Ждут проведения» (spec 736 EARS-925)', () => {
     show('view=waiting', { waiting: [WAITING] })
     expect(screen.queryByRole('region', { name: 'Список операций' })).toBeNull()
     const row = within(screen.getByRole('region', { name: 'Ждут проведения' }))
-    expect(row.getAllByText('проведения').length).toBeGreaterThan(0)
+    // On a phone the column has no head to say what the word is about.
+    expect(row.getByText('ждёт проведения')).toBeTruthy()
+    expect(row.getByText('проведения')).toBeTruthy()
     cleanup()
     show('view=waiting')
     expect(screen.getByText('Ничего не ждёт проведения')).toBeTruthy()

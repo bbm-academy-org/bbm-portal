@@ -55,6 +55,7 @@ export function ReasonDialog({
     ...links,
     onOpen: (id) => away(() => links.onOpen(id))(),
     onWaiting: away(links.onWaiting),
+    onCorrect: null,
   }
   const refused = (refusal: RefusalBody) => <RefusalText refusal={refusal} links={inside} />
   return (

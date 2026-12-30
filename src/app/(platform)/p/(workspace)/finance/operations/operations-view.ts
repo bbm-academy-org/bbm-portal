@@ -37,7 +37,7 @@ import {
   ownerFacingText,
 } from '../requests/constants'
 
-import type { CorrectionView, EntryOptions } from './entry-form-model'
+import { currencySign, type CorrectionView, type EntryOptions } from './entry-form-model'
 
 export const KIND_LABELS: Record<RegisterKind, string> = {
   expense: 'Расход',
@@ -180,9 +180,6 @@ type Precisions = ReadonlyMap<string, number>
 
 const money = (amount: bigint, currency: string, precisions: Precisions): string =>
   formatMoney(amount, currency, precisions.get(currency) ?? 2, { cents: true })
-
-/** «₽»: the sign the one money format writes after a figure; a code where it has none. */
-export const currencySign = (currency: string): string => formatMoney(0n, currency, 0).slice(2)
 
 const CURRENCY_WORDS: Record<string, string> = {
   RUB: 'рубли',
@@ -841,9 +838,12 @@ function rateText(rate: string): string {
 
 export { longDate as spokenDate }
 
-/** A sentence of the module as the screen says it: no clause numbers, «№» for «#». */
+/** A sentence of the module as the screen says it: no clause numbers, «№» for «#», currencies by
+ * their sign, as beside the sums. */
 export const moduleWords = (message: string): string =>
-  ownerFacingText(message).replace(/#(?=\d)/g, '№ ')
+  ownerFacingText(message)
+    .replace(/#(?=\d)/g, '№ ')
+    .replace(/\b(?:RUB|USD|EUR)\b/g, currencySign)
 
 export type RefusalTarget =
   | { kind: 'operation'; id: number }

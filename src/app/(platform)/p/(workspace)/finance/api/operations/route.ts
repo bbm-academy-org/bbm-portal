@@ -23,13 +23,14 @@ export async function POST(request: Request): Promise<Response> {
         })),
       }
     }
-    const { item, waitsFor, repeated } = outcome
+    const { item, waitsFor, repeated, changed } = outcome
     return {
       status: 'recorded',
       itemId: item.id,
       operationId: item.operationId,
       waitsFor,
       repeated,
+      changed,
     }
   })
 }

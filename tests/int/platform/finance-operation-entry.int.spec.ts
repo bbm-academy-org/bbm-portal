@@ -294,6 +294,44 @@ describe('what waits', () => {
   })
 })
 
+describe('the same key with something changed', () => {
+  it('EARS-927/931: says whether what came now is what was recorded', async () => {
+    await fund(refs)
+    const receipt = await storedReceipt()
+    const first = expense({ documentIds: [receipt], note: 'за июнь' })
+    const made = recorded(await enterOperation(BOTH, first))
+    expect(made).toMatchObject({ repeated: false, changed: false })
+    const again = async (patch: Partial<EnterOperationInput>) =>
+      recorded(await enterOperation(BOTH, { ...first, ...patch }))
+    expect(await again({})).toMatchObject({ repeated: true, changed: false })
+    expect(await again({ note: ' за июнь ' })).toMatchObject({ changed: false })
+    for (const patch of [
+      { amount: 20_000n },
+      { occurredOn: '2026-06-02' },
+      { projectId: refs.fund },
+      { feeAmount: 100n, feeCurrency: 'RUB' },
+      { note: null },
+      { documentIds: [] },
+      { documentIds: [receipt, await storedReceipt()] },
+    ]) {
+      expect(await again(patch)).toMatchObject({
+        repeated: true,
+        changed: true,
+        item: { id: made.item.id, amount: 10_000n },
+      })
+    }
+    const moved = expense({ kind: 'transfer', counterAccountId: refs.reserve })
+    const { kind, entryKey, occurredOn, accountId, counterAccountId, amount, currency } = moved
+    const transfer = { kind, entryKey, occurredOn, accountId, counterAccountId, amount, currency }
+    recorded(await enterOperation(BOTH, transfer))
+    // Booked on the fund, which the form does not ask for: no change of the person's.
+    expect(recorded(await enterOperation(BOTH, transfer))).toMatchObject({
+      repeated: true,
+      changed: false,
+    })
+  })
+})
+
 describe('an operation that looks like the same one', () => {
   const similar = async (patch: Partial<EnterOperationInput>) => {
     const before = await counted()
@@ -608,6 +646,9 @@ describe('filling from the last operation with a payee', () => {
       },
     })
     expect(await ask('income')).toBeNull()
+    // One dated ahead has not happened yet: nothing is taken from it.
+    await spend(refs, '2026-06-20', 3_000n, { purposeId: refs.hosting })
+    expect(await ask()).toMatchObject({ operationId: later.operation })
     await reverseOperation(APPROVER, later.operation, MISTAKE)
     expect(await ask()).toMatchObject({ operationId: old.operation })
     await retireReferenceRow(ADMIN, 'purpose', refs.hosting)

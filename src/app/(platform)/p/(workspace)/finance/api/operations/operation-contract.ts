@@ -10,7 +10,9 @@ import { REGISTER_ENTRY_KINDS } from '@/lib/finance/register/address'
  */
 export const OPERATIONS_API = '/p/finance/api/operations'
 
-const id = z.number().int().positive().nullable()
+/** The largest id a row can have: beyond it the database would fail, not miss. */
+const positiveId = z.number().int().positive().max(2_147_483_647)
+const id = positiveId.nullable()
 const sum = z.string().regex(/^\d{1,18}$/)
 const code = z.string().max(12).nullable()
 
@@ -46,7 +48,7 @@ export const enterOperationSchema = z
     entryKey: z.string().max(200),
     values: operationFieldsSchema,
     counterpartyName,
-    documentIds: z.array(z.number().int().positive()).max(20),
+    documentIds: z.array(positiveId).max(20),
     note: z.string().max(4_000).nullable(),
     confirmSimilar: z.boolean(),
   })
@@ -95,7 +97,16 @@ export type EnteredBody =
       operationId: number | null
       waitsFor: EntryWait[]
       repeated: boolean
+      /** The key was used, and what came now is not what it had recorded. */
+      changed: boolean
     }
+
+/** What became of an operation: read again where the answer to an act was lost. */
+export type OperationStateBody = {
+  reversed: boolean
+  replacedBy: number | null
+  closed: boolean
+}
 
 export type LastOperationBody = {
   operationId: number

@@ -120,12 +120,13 @@ function Acts({ row }: { row: WaitingView }) {
   )
 }
 
-function Waits({ row }: { row: WaitingView }) {
+/** `said`: with no column head over it, the chip says what its word is about. */
+function Waits({ row, said = false }: { row: WaitingView; said?: boolean }) {
   return (
     <span className="flex flex-wrap gap-1">
       {row.waits.map((wait) => (
         <KpiChip key={wait} tone={wait === 'документа' ? 'warn' : 'neutral'}>
-          {wait}
+          {said ? `ждёт ${wait}` : wait}
         </KpiChip>
       ))}
     </span>
@@ -186,7 +187,7 @@ const COLUMNS: ColumnDef<WaitingView>[] = [
             </span>
           </span>
           <span className={cn('mt-1.5 flex flex-col gap-1.5', NARROW_ONLY)}>
-            <Waits row={row} />
+            <Waits row={row} said />
             <Acts row={row} />
           </span>
         </span>

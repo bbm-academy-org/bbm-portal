@@ -173,9 +173,7 @@ test.describe('entering and correcting an operation (spec 736 §B/§C, #389)', (
     await expect(page).toHaveURL(/[?&]view=waiting/)
     const row = waiting(page).getByRole('row').filter({ hasText: corner.vendor.name })
     await expect(row).toHaveCount(1)
-    await expect(
-      row.getByText('документа', { exact: true }).filter({ visible: true }),
-    ).toBeVisible()
+    await expect(row.getByText('документа', { exact: true })).toBeVisible()
     await page.goto(at)
     await settled(page)
     expect(plain(await page.getByRole('group', { name: 'Итоги' }).innerText())).toBe(before)
@@ -610,6 +608,85 @@ test.describe('entering and correcting an operation (spec 736 §B/§C, #389)', (
     await expect(form).toHaveCount(0)
   })
 
+  test('EARS-931/932: an income typed in roubles does not become dollars with its payer', async ({
+    page,
+  }) => {
+    await corner.enter({
+      kind: 'income',
+      occurredOn: '2026-12-01',
+      accountId: corner.foreign.id,
+      amount: 5_000n,
+      currency: corner.code,
+      projectId: corner.project.id,
+      counterpartyId: corner.vendor.id,
+    })
+    await page.goto(`${PATH}?project=${corner.project.id}&new=income`)
+    const form = newForm(page)
+    const sum = form.getByRole('textbox', { name: 'Сумма' })
+    await sum.fill('100000')
+    await pick(form, 'От кого', corner.vendor.name)
+    await expect(sum).toHaveValue('100 000')
+    await says(form, 'Подставлено из операции от 1 декабря 2026: проект.')
+    await expect(form.getByRole('combobox', { name: 'Счёт' })).toHaveText('Выберите')
+
+    await pick(form, 'Счёт', corner.rub.name)
+    await pick(form, 'Счёт', corner.foreign.name)
+    await expect(
+      form.getByText(`Сумма была в ₽, а счёт в ${corner.code}. Впишите сумму в ${corner.code}.`),
+    ).toBeVisible()
+    await attach(form)
+    await form.getByRole('button', { name: 'Провести', exact: true }).click()
+    await expect(sum).toBeFocused()
+    await expect(sum).toHaveValue('100 000')
+    expect(await corner.balance(corner.foreign.id)).toBe(5_000n)
+    await pick(form, 'Счёт', corner.rub.name)
+    await form.getByRole('button', { name: 'Провести', exact: true }).click()
+    await expect(card(page)).toBeVisible()
+    expect(await corner.balance(corner.rub.id)).toBe(10_000_000n)
+  })
+
+  test('EARS-927/942: an answer lost on the way neither drops a change nor hides a correction', async ({
+    page,
+  }) => {
+    await corner.fill()
+    const old = await corner.spend('2026-12-01', 5_000n)
+    /** The server does its part, and the browser never hears of it. */
+    const loseOnce = (address: string) =>
+      page.route(
+        address,
+        async (route) => {
+          await route.fetch()
+          await route.abort()
+        },
+        { times: 1 },
+      )
+    await page.goto(`${PATH}?project=${corner.project.id}&new=expense`)
+    const form = newForm(page)
+    await fill(form, 'Сумма', '432')
+    await pick(form, 'Кому', corner.vendor.name)
+    await expect(form.getByRole('combobox', { name: 'Счёт' })).toContainText(corner.rub.name)
+    await attach(form)
+    await loseOnce(`**${API}`)
+    await form.getByRole('button', { name: 'Провести', exact: true }).click()
+    await expect(form.getByText('вторая операция не появится')).toBeVisible()
+    await fill(form, 'Сумма', '500')
+    await form.getByRole('button', { name: 'Провести', exact: true }).click()
+    await expect(form.getByText('Первая версия уже записана, изменения — нет')).toBeVisible()
+    await expect(form.getByRole('textbox', { name: 'Сумма' })).toHaveValue('500')
+    await form.getByRole('button', { name: /^Исправить операцию №/ }).click()
+    await page
+      .getByRole('alertdialog')
+      .getByRole('button', { name: 'Закрыть без сохранения' })
+      .click()
+    await expect(correcting(page).getByRole('textbox', { name: 'Сумма' })).toHaveValue('432')
+
+    await openCard(page, corner, old)
+    await loseOnce(`**${API}/${old}/actions`)
+    await correctIt(page, (one) => fill(one, 'Сумма', '60'), 'не та сумма')
+    await corrected(page, old)
+    await says(card(page), '−60 ₽')
+  })
+
   test('EARS-932: closing «Исправить» goes back to the card, and a narrow window keeps the form', async ({
     page,
   }) => {
@@ -716,9 +793,7 @@ test.describe('what each role is offered (spec 736 EARS-921, 924, 925, 941)', ()
     await expect(form.getByText('пока её проведёт согласующий')).toBeVisible()
     await form.getByRole('button', { name: 'Сохранить', exact: true }).click()
     const row = waiting(page).getByRole('row').filter({ hasText: corner.vendor.name })
-    await expect(
-      row.getByText('согласования', { exact: true }).filter({ visible: true }),
-    ).toBeVisible()
+    await expect(row.getByText('согласования', { exact: true })).toBeVisible()
     await expect(
       row.getByRole('button', { name: /^(Провести|Согласовать|Отклонить)/ }),
     ).toHaveCount(0)

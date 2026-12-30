@@ -13,6 +13,9 @@ import {
   readForm,
   readSum,
   sumText,
+  unitFaults,
+  unitOf,
+  adoptUnits,
   type EntryForm,
   type EntryOptions,
 } from '@/app/(platform)/p/(workspace)/finance/operations/entry-form-model'
@@ -252,16 +255,143 @@ describe('the parts of the form', () => {
       occurredOn: '2026-05-20',
       values: { accountId: 1, purposeId: 12, projectId: 21, productId: 31 },
     }
-    const all = fillFrom('expense', form(), last, {})
+    const all = fillFrom('expense', form(), last, OPTIONS)
     expect(all).toEqual({ account: '1', purpose: '12', project: '21', product: '31' })
     expect(filledWords(all)).toBe('назначение, проект, счёт и продукт')
-    const typed = fillFrom('expense', form({ account: '3', purpose: '11' }), last, {})
-    expect(typed).toEqual({ project: '21', product: '31' })
-    expect(fillFrom('expense', form({ account: '3' }), last, { account: '3' })).toMatchObject({
-      account: '1',
+    expect(fillFrom('expense', form({ account: '3', purpose: '11' }), last, OPTIONS)).toEqual({
+      project: '21',
+      product: '31',
     })
-    expect(fillFrom('income', form(), last, {})).toEqual({ account: '1', project: '21' })
-    expect(fillFrom('expense', form({ project: '22' }), last, {}).product).toBeUndefined()
+    expect(fillFrom('income', form(), last, OPTIONS)).toEqual({ account: '1', project: '21' })
+    expect(fillFrom('expense', form({ project: '22' }), last, OPTIONS).product).toBeUndefined()
     expect(filledWords({})).toBeNull()
+  })
+})
+
+describe('the currency of a typed sum', () => {
+  const roubles = (sum: 'amount' | 'paid' | 'fee') => ({ [sum]: '100 000', [`${sum}In`]: 'RUB' })
+  /** Every kind, every sum it asks for, on a rouble account, and the move to dollars. */
+  const cases: [
+    Parameters<typeof readForm>[0],
+    'amount' | 'paid' | 'fee',
+    Partial<EntryForm>,
+    Partial<EntryForm>,
+  ][] = [
+    ['income', 'amount', { account: '1' }, { account: '2' }],
+    ['income', 'fee', { account: '1' }, { account: '2' }],
+    ['transfer', 'amount', { account: '1' }, { account: '2' }],
+    ['transfer', 'fee', { account: '1' }, { account: '2' }],
+    ['contribution', 'amount', { account: '1' }, { account: '2' }],
+    ['conversion', 'amount', { account: '1' }, { account: '2' }],
+    ['conversion', 'paid', { account: '4', counterAccount: '1' }, { counterAccount: '2' }],
+    ['conversion', 'fee', { account: '1', counterAccount: '4' }, { account: '2' }],
+    ['expense', 'paid', { account: '1', currency: 'JPY' }, { account: '2' }],
+    ['expense', 'fee', { account: '1' }, { account: '2' }],
+  ]
+  const WITH_YEN: EntryOptions = {
+    ...OPTIONS,
+    accounts: [
+      ...OPTIONS.accounts,
+      { id: 4, name: 'Иеновый', currency: 'JPY', balance: '0', archived: false },
+    ],
+  }
+
+  it.each(cases)('EARS-931/932: %s, %s: the account changed by hand', (kind, sum, on, to) => {
+    const typed = form({ ...on, ...roubles(sum) })
+    expect(unitOf(kind, sum, typed, WITH_YEN)).toBe('RUB')
+    expect(unitFaults(kind, typed, WITH_YEN)).toEqual([])
+    const moved = { ...typed, ...to }
+    const [fault] = unitFaults(kind, moved, WITH_YEN)
+    expect(fault).toEqual({
+      control: sum,
+      message: `${sum === 'fee' ? 'Комиссия была' : 'Сумма была'} в ₽, а счёт в $. Впишите ${sum === 'fee' ? 'её' : 'сумму'} в $.`,
+    })
+    // Not sent like this; typed again, or with the account back, it is.
+    expect(readForm(kind, moved, WITH_YEN).faults).toContainEqual(fault)
+    expect(unitFaults(kind, { ...moved, [`${sum}In`]: 'USD' }, WITH_YEN)).toEqual([])
+    expect(unitFaults(kind, { ...moved, ...on }, WITH_YEN)).toEqual([])
+  })
+
+  it.each(cases.filter(([, , , to]) => 'account' in to))(
+    'EARS-932: %s, %s: filling leaves the account out where it would change the currency',
+    (kind, sum, on) => {
+      const last = {
+        operationId: 7,
+        occurredOn: '2026-05-20',
+        values: { accountId: 2, purposeId: 12, projectId: 21, productId: null },
+      }
+      const typed = form({ ...on, ...roubles(sum), account: '' })
+      expect(fillFrom(kind, typed, last, WITH_YEN).account).toBeUndefined()
+      expect(fillFrom(kind, { ...typed, [sum]: '' }, last, WITH_YEN).account).toBe('2')
+    },
+  )
+
+  it('EARS-932: a sum typed before any currency is shown is not given dollars by filling', () => {
+    const last = (accountId: number) => ({
+      operationId: 7,
+      occurredOn: '2026-05-20',
+      values: { accountId, purposeId: null, projectId: 21, productId: null },
+    })
+    const typed = form({ amount: '100 000' })
+    expect(fillFrom('income', typed, last(2), OPTIONS)).toEqual({ project: '21' })
+    expect(fillFrom('income', typed, last(1), OPTIONS)).toEqual({ project: '21', account: '1' })
+  })
+
+  it('EARS-945: a recorded sum is held to its currency in «Исправить» as well', () => {
+    const values: OperationValues = {
+      occurredOn: '2026-03-12',
+      accountId: 1,
+      counterAccountId: null,
+      amount: 10_000n,
+      currency: 'RUB',
+      paidAmount: null,
+      paidCurrency: null,
+      feeAmount: 500n,
+      feeCurrency: 'RUB',
+      purposeId: null,
+      projectId: 21,
+      productId: null,
+      counterpartyId: null,
+      memberId: null,
+    }
+    const opened = { kind: 'income', values, personalFunds: false } as const
+    const moved = { ...correctionForm(opened, OPTIONS), account: '2' }
+    expect(readForm('income', moved, OPTIONS, opened).faults.map(({ control }) => control)).toEqual(
+      expect.arrayContaining(['amount', 'fee']),
+    )
+  })
+
+  it('EARS-922: with no account chosen there is no currency; the first account gives it, the next asks', () => {
+    for (const kind of ['income', 'transfer', 'conversion', 'contribution'] as const) {
+      expect(unitOf(kind, 'amount', form(), OPTIONS)).toBeNull()
+    }
+    expect(unitOf('expense', 'fee', form(), OPTIONS)).toBeNull()
+    const typed = form({ amount: '5' })
+    const chosen = { ...typed, account: '1' }
+    expect(unitFaults('income', chosen, OPTIONS)).toEqual([])
+    const adopted = { ...chosen, ...adoptUnits('income', chosen, OPTIONS) }
+    expect(adopted.amountIn).toBe('RUB')
+    expect(unitFaults('income', { ...adopted, account: '2' }, OPTIONS)).toHaveLength(1)
+  })
+
+  it('EARS-922: another kind does not turn roubles into dollars either', () => {
+    const typed = form({ amount: '5', amountIn: 'RUB', currency: 'RUB', account: '2' })
+    expect(unitFaults('expense', typed, OPTIONS)).toEqual([])
+    expect(unitFaults('income', typed, OPTIONS)).toHaveLength(1)
+  })
+
+  it('EARS-945: the fee is signed in the currency it is sent in', () => {
+    const values = { paidCurrency: null, currency: 'USD' } as OperationValues
+    const own = { values, personalFunds: true }
+    const typed = form({ currency: 'USD', fee: '5', feeIn: 'USD', amount: '1', amountIn: 'USD' })
+    expect(unitOf('expense', 'fee', typed, OPTIONS, own)).toBe('USD')
+    expect(readForm('expense', typed, OPTIONS, own).values.feeCurrency).toBe('USD')
+  })
+
+  it('EARS-931: a sum is written back as it was understood', () => {
+    expect(sumText(readSum('14200', 2, 'RUB').amount, 2)).toBe('14 200')
+    expect(sumText(readSum('1,250', 6, 'USDT').amount, 6)).toBe('1,25')
+    expect(sumText(readSum('1,5', 6, 'USDT').amount, 6)).toBe('1,50')
+    expect(sumText(1n, 6)).toBe('0,000001')
   })
 })

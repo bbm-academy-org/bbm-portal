@@ -30,10 +30,12 @@ import { SegmentedTabs } from '../SegmentedTabs'
 
 import { DocumentsField, type FormDocument } from './DocumentsField'
 import {
+  adoptUnits,
   changesOf,
   chargedCurrency,
   controlOf,
   correctionForm,
+  currencySign,
   emptyForm,
   entryBody,
   filledWords,
@@ -42,14 +44,19 @@ import {
   rateOf,
   readForm,
   readSum,
+  understood,
+  unfill,
+  unitFaults,
+  unitOf,
   type CorrectionView,
   type EntryControl,
   type EntryForm,
   type EntryOptions,
   type FilledControl,
+  type SumControl,
 } from './entry-form-model'
 import { actOn, enter, lastWith, upload } from './operations-client'
-import { currencySign, KIND_LABELS, similarView, spokenDate } from './operations-view'
+import { KIND_LABELS, similarView, spokenDate } from './operations-view'
 import { OptionPicker, type PickerGroup } from './OptionPicker'
 import { PanelFrame } from './PanelFrame'
 import { RefusalText, type RefusalLinks } from './RefusalText'
@@ -100,7 +107,8 @@ type Props = {
     }
   | {
       correction: CorrectionView
-      onCorrected: (replacementId: number) => void
+      /** `stale`: an earlier send had done it, and what was changed after it is not in. */
+      onCorrected: (replacementId: number, stale: boolean) => void
     }
 )
 
@@ -126,7 +134,15 @@ export function OperationForm(props: Props) {
   const [documentsFault, setDocumentsFault] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [refusal, setRefusal] = useState<RefusalBody | null>(null)
-  const [similar, setSimilar] = useState<SimilarBody[] | null>(null)
+  /** The operations that look the same, and whether «и ввести ещё» was asked for (EARS-932). */
+  const [similar, setSimilar] = useState<{ rows: SimilarBody[]; another: boolean } | null>(null)
+  /** A first version is recorded, and what was changed after its answer was lost is not. */
+  const [firstVersion, setFirstVersion] = useState<{
+    itemId: number
+    operationId: number | null
+  } | null>(null)
+  /** «Исправить» as it was sent when no answer came. */
+  const [lostBody, setLostBody] = useState<string | null>(null)
   // One key for one opened form: a second click or a lost answer records nothing new (EARS-927).
   const [entryKey, setEntryKey] = useState(() => crypto.randomUUID())
   const [shown, setShown] = useState({ fee: typed.fee !== '', note: false })
@@ -150,6 +166,7 @@ export function OperationForm(props: Props) {
         if (name !== undefined) form.clearErrors(name as keyof EntryForm)
         setSimilar(null)
         setRefusal(null)
+        setFirstVersion(null)
       },
     })
   }, [form])
@@ -176,12 +193,25 @@ export function OperationForm(props: Props) {
   const set = (name: keyof EntryForm, value: string) =>
     form.setValue(name, value, { shouldDirty: true })
 
+  /** After anything that may change the currency of a sum: say it at the field, or take it back. */
+  const settleUnits = (of: RegisterEntryKind = kind) => {
+    const now = { ...form.getValues() }
+    for (const [name, unit] of Object.entries(adoptUnits(of, now, options, correction ?? null))) {
+      set(name as keyof EntryForm, unit)
+    }
+    const faults = unitFaults(of, form.getValues(), options, correction ?? null)
+    for (const control of ['amount', 'paid', 'fee'] as const) {
+      const fault = faults.find((one) => one.control === control)
+      if (fault !== undefined) form.setError(control, { type: 'unit', message: fault.message })
+      else if (form.getFieldState(control).error?.type === 'unit') form.clearErrors(control)
+    }
+  }
   const chooseAccount = (value: string) => {
     set('account', value)
     const next = options.accounts.find(({ id }) => String(id) === value)
-    // A sum already typed keeps the currency it was typed in: 14 200 ₽ must not become dollars.
     const untouched = !currencyChosen && form.getValues('amount') === ''
     if (kind === 'expense' && untouched && next) set('currency', next.currency)
+    settleUnits()
   }
   const chooseProject = (value: string) => {
     set('project', value)
@@ -191,12 +221,13 @@ export function OperationForm(props: Props) {
   const chooseParty = async (value: string) => {
     set('party', value)
     if (correction !== undefined) return
-    const before = filled?.by ?? {}
+    const back = unfill(form.getValues(), filled?.by ?? {})
+    for (const name of Object.keys(back)) set(name as keyof EntryForm, '')
     setFilled(null)
     if (!value.startsWith('c:')) return
     const answer = await lastWith(kind, Number(value.slice(2)))
     if (form.getValues('party') !== value || !answer.ok || answer.body === null) return
-    const by = fillFrom(kind, form.getValues(), answer.body, before)
+    const by = fillFrom(kind, form.getValues(), answer.body, options)
     if (by.purpose !== undefined) set('purpose', by.purpose)
     if (by.project !== undefined) chooseProject(by.project)
     if (by.account !== undefined) chooseAccount(by.account)
@@ -229,6 +260,7 @@ export function OperationForm(props: Props) {
     form.clearErrors()
     setAtFault(null)
     setRefusal(null)
+    setFirstVersion(null)
     setDocumentsFault(null)
     const read = readForm(kind, form.getValues(), options, correction ?? null)
     for (const { control, message } of read.faults) {
@@ -237,19 +269,28 @@ export function OperationForm(props: Props) {
       }
     }
     if (read.faults.length > 0) {
+      // Marked as the account's doing, so that changing it back takes the words away.
+      settleUnits()
       setAtFault({ control: read.faults[0]!.control })
       return
     }
     setBusy(true)
     try {
       if (correction !== undefined) {
-        const answer = await actOn(correction.operationId, {
-          act: 'correct',
+        const act = {
+          act: 'correct' as const,
           reason: form.getValues('reason'),
           ...changesOf(correction, read),
-        })
-        if (answer.ok && 'onCorrected' in props) props.onCorrected(answer.body.operationId)
-        else if (!answer.ok) refuse(answer.refusal)
+        }
+        const answer = await actOn(correction.operationId, act, lostBody !== null)
+        if (!answer.ok) {
+          if (answer.lost && lostBody === null) setLostBody(JSON.stringify(act))
+          refuse(answer.refusal)
+        } else if ('onCorrected' in props) {
+          const { operationId, before } = answer.body
+          const sentBefore = lostBody ?? JSON.stringify(act)
+          props.onCorrected(operationId, before && sentBefore !== JSON.stringify(act))
+        }
         return
       }
       const stored: number[] = []
@@ -275,7 +316,11 @@ export function OperationForm(props: Props) {
       )
       if (!answer.ok) return refuse(answer.refusal)
       if (answer.body.status === 'similar') {
-        setSimilar(answer.body.similar)
+        setSimilar({ rows: answer.body.similar, another })
+        return
+      }
+      if (answer.body.repeated && answer.body.changed) {
+        setFirstVersion(answer.body)
         return
       }
       setSimilar(null)
@@ -309,7 +354,7 @@ export function OperationForm(props: Props) {
     <FormField
       control={form.control}
       name={name}
-      render={({ field: one }) => (
+      render={({ field: one, fieldState }) => (
         <FormItem
           data-control={name}
           className={cn('min-w-0 content-start gap-1.5', span && 'col-span-2')}
@@ -319,17 +364,28 @@ export function OperationForm(props: Props) {
             {action}
           </div>
           {control(one)}
-          {hint != null && <FormDescription className={HINT}>{hint}</FormDescription>}
+          {/* A fault takes the place of the hint: one text under a field. */}
+          {hint != null && !fieldState.error && (
+            <FormDescription className={HINT}>{hint}</FormDescription>
+          )}
           <FormMessage className="text-12 text-pretty" />
         </FormItem>
       )}
     />
   )
 
+  const unit = (control: SumControl) =>
+    unitOf(kind, control, form.getValues(), options, correction ?? null)
+  /** Nothing where nothing on the form says a currency yet. */
+  const signOf = (control: SumControl) => {
+    const code = unitOf(kind, control, typed, options, correction ?? null)
+    return code === null ? null : currencySign(code)
+  }
+
   const sumField = (
     name: 'amount' | 'paid' | 'fee',
     label: string,
-    unit: React.ReactNode,
+    sign: React.ReactNode,
     { big = false, ...rest }: { big?: boolean; hint?: React.ReactNode; span?: boolean } = {},
   ) =>
     field(
@@ -340,6 +396,17 @@ export function OperationForm(props: Props) {
           <FormControl>
             <InputGroupInput
               {...one}
+              onChange={(event) => {
+                one.onChange(event)
+                // Typed again, it is in the currency the form shows now.
+                form.setValue(`${name}In`, unit(name) ?? '')
+              }}
+              onBlur={() => {
+                one.onBlur()
+                const read = understood(form.getValues(name), unit(name), options)
+                if (read.fault !== null) form.setError(name, { message: read.fault })
+                else if (read.text !== form.getValues(name)) set(name, read.text)
+              }}
               inputMode="decimal"
               autoComplete="off"
               placeholder="0"
@@ -351,7 +418,7 @@ export function OperationForm(props: Props) {
             />
           </FormControl>
           <InputGroupAddon align="inline-end" className="text-14 font-normal text-ink-3">
-            {unit}
+            {sign}
           </InputGroupAddon>
         </InputGroup>
       ),
@@ -453,7 +520,7 @@ export function OperationForm(props: Props) {
   const sums =
     kind === 'conversion' ? (
       <>
-        {sumField('amount', 'Списано', currencySign(account?.currency ?? 'RUB'), {
+        {sumField('amount', 'Списано', signOf('amount'), {
           big: true,
           span: false,
         })}
@@ -479,6 +546,9 @@ export function OperationForm(props: Props) {
             onValueChange={(value) => {
               setCurrencyChosen(true)
               set('currency', value)
+              // Said beside the sum by the person: that is the currency of the sum.
+              if (form.getValues('amount') !== '') set('amountIn', value)
+              settleUnits()
             }}
           >
             <SelectTrigger
@@ -498,7 +568,7 @@ export function OperationForm(props: Props) {
             </SelectContent>
           </Select>
         ) : (
-          currencySign(account?.currency ?? 'RUB')
+          signOf('amount')
         ),
         { big: true },
       )
@@ -512,6 +582,10 @@ export function OperationForm(props: Props) {
         span: false,
       })}
       {picker('counterAccount', 'Куда', accounts(correction?.values.counterAccountId), {
+        onChange: (value) => {
+          set('counterAccount', value)
+          settleUnits()
+        },
         hint: balance(counter),
         span: false,
       })}
@@ -537,7 +611,11 @@ export function OperationForm(props: Props) {
         <Select
           value={feeCurrencies.includes(typed.feeCurrency) ? typed.feeCurrency : feeCurrencies[0]}
           disabled={busy}
-          onValueChange={(value) => set('feeCurrency', value)}
+          onValueChange={(value) => {
+            set('feeCurrency', value)
+            if (form.getValues('fee') !== '') set('feeIn', value)
+            settleUnits()
+          }}
         >
           <SelectTrigger
             aria-label="Валюта комиссии"
@@ -554,7 +632,7 @@ export function OperationForm(props: Props) {
           </SelectContent>
         </Select>
       ) : (
-        currencySign((kind === 'expense' ? charged : account?.currency) ?? 'RUB')
+        signOf('fee')
       ),
       {
         span: false,
@@ -594,13 +672,14 @@ export function OperationForm(props: Props) {
               </AlertDescription>
             </Alert>
           )}
+          {firstVersion !== null && <FirstVersion {...firstVersion} links={links} />}
           {similar !== null && (
             <SimilarQuestion
-              similar={similar}
+              similar={similar.rows}
               options={options}
               verb={willPost ? 'провести' : 'сохранить'}
               busy={busy}
-              onConfirm={() => void send({ confirmSimilar: true })}
+              onConfirm={() => void send({ confirmSimilar: true, another: similar.another })}
               onBack={() => setSimilar(null)}
             />
           )}
@@ -662,6 +741,7 @@ export function OperationForm(props: Props) {
                     form.clearErrors()
                     setSimilar(null)
                     setRefusal(null)
+                    settleUnits(next)
                     props.onKind(next)
                   }}
                 />
@@ -825,6 +905,31 @@ export function OperationForm(props: Props) {
         </form>
       </Form>
     </PanelFrame>
+  )
+}
+
+/** What an earlier send recorded, where the form has gone on since (EARS-927, 931). */
+function FirstVersion({ operationId, links }: { operationId: number | null; links: RefusalLinks }) {
+  const { onCorrect, onOpen, onWaiting } = links
+  const [label, act] =
+    operationId === null
+      ? ['Открыть «Ждут проведения»', onWaiting]
+      : onCorrect === null
+        ? [`Открыть операцию № ${operationId}`, () => onOpen(operationId)]
+        : [`Исправить операцию № ${operationId}`, () => onCorrect(operationId)]
+  return (
+    <Alert role="alert" className="border-warn/40 bg-warn-bg">
+      <AlertTitle className="text-13">Первая версия уже записана, изменения — нет</AlertTitle>
+      <AlertDescription className="flex flex-col items-start gap-2 text-13 text-ink-1">
+        <p>
+          Ответ на первую отправку не дошёл, но портал её записал. То, что вы изменили после неё,
+          осталось только в этой форме.
+        </p>
+        <Button variant="outline" size="sm" className="max-md:h-11" onClick={act}>
+          {label}
+        </Button>
+      </AlertDescription>
+    </Alert>
   )
 }
 

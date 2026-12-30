@@ -42,7 +42,9 @@ import { rowFacts } from '../register/rows'
 import { checkOperationValues } from './entry-rules'
 import {
   assertFieldOfKind,
+  FIELDS_OF_KIND,
   isCalendarDate,
+  normalizeValues,
   OPERATION_FIELDS,
   shapeFaults,
   type GivenValues,
@@ -100,6 +102,8 @@ export type EnterOperationOutcome =
       waitsFor: EntryWait[]
       /** The key had been used: this is the item it created then. */
       repeated: boolean
+      /** What came this time differs from that item, and the difference is NOT recorded. */
+      changed: boolean
     }
 
 const ENTRY_KEY_MAX = 200
@@ -187,7 +191,8 @@ export async function enterOperation(
     if (known !== undefined) {
       const item = intakeItemToView(known)
       const waitsFor = waitsOf(item.status, await hasReadyDocument(tx, item.id))
-      return { status: 'recorded', item, waitsFor, repeated: true }
+      const changed = await differsFrom(tx, entry, item)
+      return { status: 'recorded', item, waitsFor, repeated: true, changed }
     }
 
     const memberId = await requireActorMemberId(tx, actor)
@@ -210,6 +215,7 @@ export async function enterOperation(
       item,
       waitsFor: waitsOf(item.status, documented),
       repeated: false,
+      changed: false,
     }
   })
 }
@@ -276,6 +282,23 @@ async function assertNotBeforeItsPair(
   const pair = [{ fromCurrency: paidCurrency, toCurrency: currency }]
   const locks = await lockRealizedFxPools(tx, pair)
   await assertRealizedFxWriteOrder(tx, pair, locks, occurredOn, 'manual')
+}
+
+/** Whether a repeated key brought anything but what its item holds: a retry may have been edited. */
+async function differsFrom(
+  tx: PlatformTx,
+  entry: ParsedEntry,
+  item: FinanceIntakeItemView,
+): Promise<boolean> {
+  if (entry.kind !== item.kind || (entry.note?.trim() || null) !== item.note) return true
+  const values = normalizeValues(entry.values)
+  if (FIELDS_OF_KIND[entry.kind].some((field) => values[field] !== item[field])) return true
+  const linked = await tx
+    .select({ id: financeDocumentLink.documentId })
+    .from(financeDocumentLink)
+    .where(eq(financeDocumentLink.intakeItemId, item.id))
+  const sent = new Set(entry.documentIds ?? [])
+  return linked.length !== sent.size || linked.some(({ id }) => !sent.has(id))
 }
 
 async function fileEntry(
