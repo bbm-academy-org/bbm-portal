@@ -48,8 +48,8 @@ export function CardSteps({
 }
 
 /**
- * Every fact of one operation (spec 736 EARS-911), read only: what has a request is
- * settled on the requests page, and the acts on the rest are #389's.
+ * Every fact of one operation (spec 736 EARS-911, 949). The acts stand under it, in
+ * `OperationActs`: this part only reads.
  */
 export function OperationCardBody({
   card,
@@ -187,22 +187,42 @@ export function OperationCardBody({
       {card.history.length > 0 && (
         <section className={BLOCK}>
           <h3 className="mb-1.5 font-semibold">История исправлений</h3>
-          <ol className="flex flex-col gap-1.5">
+          <ol className="flex flex-col gap-2.5">
             {card.history.map((entry) => (
-              <li key={entry.id} className="flex flex-wrap items-baseline gap-x-2">
-                {entry.current ? (
-                  <span aria-current="true" className="font-medium text-ink-1">
-                    {entry.text}
-                  </span>
-                ) : (
-                  <Button variant="link" className={LINK} onClick={() => onOpen(entry.id)}>
-                    {entry.text}
-                  </Button>
+              <li key={entry.id} className="flex flex-col items-start gap-0.5">
+                <span className="flex w-full flex-wrap items-baseline gap-x-2">
+                  {entry.current ? (
+                    <span aria-current="true" className="min-w-0 flex-1 font-medium text-ink-1">
+                      {entry.text} — эта запись
+                    </span>
+                  ) : (
+                    <span className="min-w-0 flex-1">
+                      <Button
+                        variant="link"
+                        className={`${LINK} text-left`}
+                        onClick={() => onOpen(entry.id)}
+                      >
+                        {entry.text}
+                      </Button>
+                    </span>
+                  )}
+                  <span className="shrink-0 text-12 text-ink-3">{entry.date}</span>
+                </span>
+                {entry.reason !== null && (
+                  <span className="break-words text-ink-2">Причина: {entry.reason}</span>
                 )}
-                <span className="text-12 text-ink-3">{entry.date}</span>
+                {entry.by !== null && <span className="text-12 text-ink-3">{entry.by}</span>}
               </li>
             ))}
           </ol>
+        </section>
+      )}
+
+      {card.closed !== null && (
+        <section className={BLOCK}>
+          <h3 className="mb-1 font-semibold">Запись закрыта после сторно</h3>
+          <p className="break-words text-ink-2">Причина: {card.closed.reason}</p>
+          <p className="text-12 text-ink-3">{card.closed.by}</p>
         </section>
       )}
 

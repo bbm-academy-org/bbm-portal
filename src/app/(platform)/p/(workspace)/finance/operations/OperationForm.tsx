@@ -1,0 +1,967 @@
+'use client'
+
+import { ExternalLinkIcon, PlusIcon } from 'lucide-react'
+import Link from 'next/link'
+import { useEffect, useRef, useState } from 'react'
+import { useForm, useWatch, type ControllerRenderProps } from 'react-hook-form'
+
+import type { EntryWait } from '@/lib/finance'
+import { FIELDS_OF_KIND } from '@/lib/finance/intake/entry-shape'
+import { REGISTER_ENTRY_KINDS, type RegisterEntryKind } from '@/lib/finance/register/address'
+import { Alert, AlertDescription, AlertTitle } from '@/ui/alert'
+import { Button } from '@/ui/button'
+import {
+  Form,
+  FormControl,
+  FormDescription,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from '@/ui/form'
+import { Input } from '@/ui/input'
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@/ui/input-group'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/select'
+import { Textarea } from '@/ui/textarea'
+import { cn } from '@/ui/utils'
+
+import type { RefusalBody, SimilarBody } from '../api/operations/operation-contract'
+import { SegmentedTabs } from '../SegmentedTabs'
+
+import { DocumentsField, type FormDocument } from './DocumentsField'
+import {
+  changesOf,
+  chargedCurrency,
+  controlOf,
+  correctionForm,
+  emptyForm,
+  entryBody,
+  filledWords,
+  fillFrom,
+  productAsked,
+  rateOf,
+  readForm,
+  readSum,
+  type CorrectionView,
+  type EntryForm,
+  type EntryOptions,
+  type FilledControl,
+} from './entry-form-model'
+import { actOn, enter, lastWith, upload } from './operations-client'
+import { currencySign, KIND_LABELS, similarView, spokenDate } from './operations-view'
+import { OptionPicker, type PickerGroup } from './OptionPicker'
+import { PanelFrame } from './PanelFrame'
+import { RefusalText, type RefusalLinks } from './RefusalText'
+
+const ENTRY_LABELS: Record<RegisterEntryKind, string> = {
+  expense: 'Расход',
+  income: 'Доход',
+  transfer: 'Перевод',
+  conversion: 'Обмен',
+  contribution: 'Взнос',
+}
+const KIND_OPTIONS = REGISTER_ENTRY_KINDS.map((value) => ({ value, label: ENTRY_LABELS[value] }))
+const DOCUMENT_OF_KIND: Record<RegisterEntryKind, string> = {
+  expense: 'fiscal_receipt',
+  income: 'payment_order',
+  transfer: 'payment_order',
+  conversion: 'payment_order',
+  contribution: 'payment_order',
+}
+const LABEL = 'text-13 font-medium'
+const HINT = 'text-12 text-pretty text-ink-3'
+const FIELD = 'h-9 rounded-md px-2.5 text-13 md:text-13 max-md:h-11'
+
+export type EnteredOperation = {
+  operationId: number | null
+  itemId: number
+  waitsFor: EntryWait[]
+  /** The key had been used: nothing was recorded this time. */
+  repeated: boolean
+  /** «и ввести ещё»: the form stays, empty. */
+  another: boolean
+}
+
+type Props = {
+  wide: boolean
+  options: EntryOptions
+  links: RefusalLinks
+  onDirty: (dirty: boolean) => void
+  onClose: () => void
+} & (
+  | {
+      kind: RegisterEntryKind
+      correction?: undefined
+      /** The reader posts as well, so one act files, approves and posts (EARS-924). */
+      posts: boolean
+      onKind: (kind: RegisterEntryKind) => void
+      onEntered: (entered: EnteredOperation) => void
+    }
+  | {
+      correction: CorrectionView
+      onCorrected: (replacementId: number) => void
+    }
+)
+
+/** The day before, as the date field writes it. */
+const dayBefore = (iso: string) =>
+  new Date(Date.parse(`${iso}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10)
+
+/**
+ * The form of «Новая операция» and of «Исправить» (spec 736 §B/§C, issue #389), as picked
+ * in `design-source/finance/operations/picked-entry.png`. It passes what is typed to the
+ * finance module and shows its refusal at the field it names; what was entered stays.
+ */
+export function OperationForm(props: Props) {
+  const { wide, options, links, onDirty, onClose, correction } = props
+  const kind = props.correction !== undefined ? props.correction.kind : props.kind
+  const posts = props.correction !== undefined || props.posts
+  const form = useForm<EntryForm>({
+    defaultValues:
+      correction === undefined ? emptyForm(options.today) : correctionForm(correction, options),
+  })
+  const typed = useWatch({ control: form.control }) as EntryForm
+  const [documents, setDocuments] = useState<FormDocument[]>([])
+  const [documentsFault, setDocumentsFault] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [refusal, setRefusal] = useState<RefusalBody | null>(null)
+  const [similar, setSimilar] = useState<SimilarBody[] | null>(null)
+  // One key for one opened form: a second click or a lost answer records nothing new (EARS-927).
+  const [entryKey, setEntryKey] = useState(() => crypto.randomUUID())
+  const [shown, setShown] = useState({ fee: typed.fee !== '', note: false })
+  const [filled, setFilled] = useState<{
+    from: string
+    by: Partial<Record<FilledControl, string>>
+  } | null>(null)
+  const [currencyChosen, setCurrencyChosen] = useState(correction !== undefined)
+  const body = useRef<HTMLFormElement>(null)
+
+  const dirty = form.formState.isDirty || documents.length > 0
+  useEffect(() => {
+    onDirty(dirty)
+    return () => onDirty(false)
+  }, [dirty, onDirty])
+  useEffect(() => {
+    return form.subscribe({
+      formState: { values: true },
+      callback: ({ name }) => {
+        if (name !== undefined) form.clearErrors(name as keyof EntryForm)
+        setSimilar(null)
+        setRefusal(null)
+      },
+    })
+  }, [form])
+  // On a phone the focus would open the keyboard over the form before it is read.
+  const first = kind === 'transfer' || kind === 'conversion' ? 'account' : 'amount'
+  const opensFocused = useRef(wide && correction === undefined)
+  useEffect(() => {
+    if (opensFocused.current) form.setFocus(first)
+    opensFocused.current = false
+  }, [form, first])
+
+  const has = (field: (typeof FIELDS_OF_KIND)[RegisterEntryKind][number]) =>
+    FIELDS_OF_KIND[kind].includes(field)
+  const account = options.accounts.find(({ id }) => String(id) === typed.account)
+  const counter = options.accounts.find(({ id }) => String(id) === typed.counterAccount)
+  const charged = chargedCurrency(typed, options, correction?.values ?? null)
+  const foreign = kind === 'expense' && charged !== null && charged !== typed.currency
+  const purpose = options.purposes.find(({ id }) => String(id) === typed.purpose)
+  const comesIn = kind === 'income' || kind === 'contribution'
+  const twoAccounts = kind === 'transfer' || kind === 'conversion'
+
+  // ── acts ───────────────────────────────────────────────────────────────────
+
+  const set = (name: keyof EntryForm, value: string) =>
+    form.setValue(name, value, { shouldDirty: true })
+
+  const chooseAccount = (value: string) => {
+    set('account', value)
+    const next = options.accounts.find(({ id }) => String(id) === value)
+    if (kind === 'expense' && !currencyChosen && next) set('currency', next.currency)
+  }
+  const chooseProject = (value: string) => {
+    set('project', value)
+    const product = options.products.find(({ id }) => String(id) === form.getValues('product'))
+    if (product !== undefined && String(product.projectId) !== value) set('product', '')
+  }
+  const chooseParty = async (value: string) => {
+    set('party', value)
+    if (correction !== undefined) return
+    const before = filled?.by ?? {}
+    setFilled(null)
+    if (!value.startsWith('c:')) return
+    const answer = await lastWith(kind, Number(value.slice(2)))
+    if (form.getValues('party') !== value || !answer.ok || answer.body === null) return
+    const by = fillFrom(kind, form.getValues(), answer.body, before)
+    if (by.purpose !== undefined) set('purpose', by.purpose)
+    if (by.project !== undefined) chooseProject(by.project)
+    if (by.account !== undefined) chooseAccount(by.account)
+    if (by.product !== undefined) set('product', by.product)
+    if (filledWords(by) !== null) setFilled({ from: spokenDate(answer.body.occurredOn), by })
+  }
+
+  /** The refusal stands at the field it names; where the form has no such field, by the acts. */
+  const refuse = (said: RefusalBody) => {
+    const control = controlOf(kind, said.field)
+    if (control === 'documents') setDocumentsFault(links.words(said.message))
+    else if (control !== null && isShown(control)) {
+      form.setError(control, { message: links.words(said.message) })
+      reach(control)
+    } else setRefusal(said)
+  }
+  const isShown = (control: string) =>
+    body.current?.querySelector(`[data-control="${control}"]`) != null
+  const reach = (control: string) => {
+    const place = body.current?.querySelector<HTMLElement>(`[data-control="${control}"]`)
+    place?.scrollIntoView?.({ block: 'nearest' })
+    place?.querySelector<HTMLElement>('input, button, textarea')?.focus({ preventScroll: true })
+  }
+
+  async function send({ another = false, confirmSimilar = false } = {}) {
+    if (busy) return
+    form.clearErrors()
+    setRefusal(null)
+    setDocumentsFault(null)
+    const read = readForm(kind, form.getValues(), options, correction ?? null)
+    for (const { control, message } of read.faults) {
+      if (control !== null && control !== 'documents') {
+        form.setError(control, { message: links.words(message) })
+      }
+    }
+    if (read.faults.length > 0) {
+      reach(read.faults[0]!.control ?? '')
+      return
+    }
+    setBusy(true)
+    try {
+      if (correction !== undefined) {
+        const answer = await actOn(correction.operationId, {
+          act: 'correct',
+          reason: form.getValues('reason'),
+          ...changesOf(correction, read),
+        })
+        if (answer.ok && 'onCorrected' in props) props.onCorrected(answer.body.operationId)
+        else if (!answer.ok) refuse(answer.refusal)
+        return
+      }
+      const stored: number[] = []
+      for (const document of documents) {
+        if (document.id === null) {
+          const answer = await upload(document.file, document.kind)
+          if (!answer.ok) {
+            setDocumentsFault(`«${document.file.name}»: ${links.words(answer.refusal.message)}`)
+            return
+          }
+          const { id } = answer.body
+          setDocuments((all) => all.map((one) => (one.key === document.key ? { ...one, id } : one)))
+          stored.push(id)
+        } else stored.push(document.id)
+      }
+      const answer = await enter(
+        entryBody(kind, read, {
+          entryKey,
+          documentIds: stored,
+          confirmSimilar,
+          note: form.getValues('note'),
+        }),
+      )
+      if (!answer.ok) return refuse(answer.refusal)
+      if (answer.body.status === 'similar') {
+        setSimilar(answer.body.similar)
+        return
+      }
+      setSimilar(null)
+      if (another) {
+        form.reset(emptyForm(options.today))
+        setDocuments([])
+        setFilled(null)
+        setShown({ fee: false, note: false })
+        setCurrencyChosen(false)
+        setEntryKey(crypto.randomUUID())
+        setTimeout(() => form.setFocus(first))
+      }
+      if ('onEntered' in props) props.onEntered({ ...answer.body, another })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  // ── fields ─────────────────────────────────────────────────────────────────
+
+  const field = (
+    name: keyof EntryForm,
+    label: string,
+    control: (field: ControllerRenderProps<EntryForm>) => React.ReactNode,
+    {
+      hint,
+      action,
+      span = true,
+    }: { hint?: React.ReactNode; action?: React.ReactNode; span?: boolean } = {},
+  ) => (
+    <FormField
+      control={form.control}
+      name={name}
+      render={({ field: one }) => (
+        <FormItem
+          data-control={name}
+          className={cn('min-w-0 content-start gap-1.5', span && 'col-span-2')}
+        >
+          <div className="flex min-h-5 items-center gap-2">
+            <FormLabel className={cn(LABEL, 'min-w-0 flex-1')}>{label}</FormLabel>
+            {action}
+          </div>
+          {control(one)}
+          {hint != null && <FormDescription className={HINT}>{hint}</FormDescription>}
+          <FormMessage className="text-12 text-pretty" />
+        </FormItem>
+      )}
+    />
+  )
+
+  const sumField = (
+    name: 'amount' | 'paid' | 'fee',
+    label: string,
+    unit: React.ReactNode,
+    { big = false, ...rest }: { big?: boolean; hint?: React.ReactNode; span?: boolean } = {},
+  ) =>
+    field(
+      name,
+      label,
+      (one) => (
+        <InputGroup className={cn('rounded-md', big ? 'h-12' : 'h-9 max-md:h-11')}>
+          <FormControl>
+            <InputGroupInput
+              {...one}
+              inputMode="decimal"
+              autoComplete="off"
+              placeholder="0"
+              disabled={busy}
+              className={cn(
+                'tabular-nums',
+                big ? 'text-20 font-semibold md:text-20' : 'text-13 md:text-13',
+              )}
+            />
+          </FormControl>
+          <InputGroupAddon align="inline-end" className="text-14 font-normal text-ink-3">
+            {unit}
+          </InputGroupAddon>
+        </InputGroup>
+      ),
+      rest,
+    )
+
+  const picker = (
+    name: keyof EntryForm,
+    label: string,
+    groups: PickerGroup[],
+    {
+      onChange = (value: string) => set(name, value),
+      shown: says,
+      create,
+      ...rest
+    }: {
+      onChange?: (value: string) => void
+      shown?: string | null
+      create?: (typed: string) => string
+      hint?: React.ReactNode
+      span?: boolean
+    } = {},
+  ) =>
+    field(
+      name,
+      label,
+      (one) => (
+        <FormControl>
+          <OptionPicker
+            ref={one.ref}
+            value={one.value}
+            shown={
+              says ??
+              groups.flatMap((group) => group.options).find(({ value }) => value === one.value)
+                ?.label ??
+              null
+            }
+            groups={groups}
+            placeholder="Выберите"
+            search={create === undefined ? 'Найти' : 'Найти или вписать имя'}
+            create={create}
+            disabled={busy}
+            onChange={onChange}
+          />
+        </FormControl>
+      ),
+      rest,
+    )
+
+  /** An archived record is offered only where the operation already names it (EARS-945). */
+  const usable = <T extends { id: number; name: string; archived: boolean }>(
+    list: readonly T[],
+    recorded: number | null | undefined,
+    note?: (one: T) => string | null,
+  ): PickerGroup[] => [
+    {
+      options: list
+        .filter(({ id, archived }) => !archived || id === recorded)
+        .map((one) => ({
+          value: String(one.id),
+          label: one.archived ? `${one.name} (в архиве)` : one.name,
+          note: note?.(one),
+        })),
+    },
+  ]
+  const accounts = (recorded: number | null | undefined) =>
+    usable(options.accounts, recorded, ({ currency }) => currency)
+  const balance = (one: typeof account) =>
+    one === undefined ? undefined : `на счёте ${one.balance}`
+
+  const partyLabel = kind === 'income' ? 'От кого' : kind === 'contribution' ? 'Кто внёс' : 'Кому'
+  const isNewParty = typed.party.startsWith('new:')
+  const counterparties: PickerGroup = {
+    ...(kind === 'contribution' && { title: 'Контрагенты' }),
+    options: options.counterparties.map(({ id, name }) => ({ value: `c:${id}`, label: name })),
+  }
+  const members: PickerGroup = {
+    title: 'Участники',
+    options: options.members.map(({ id, name }) => ({ value: `m:${id}`, label: name })),
+  }
+  const party =
+    has('counterpartyId') &&
+    picker(
+      'party',
+      partyLabel,
+      kind === 'contribution' ? [members, counterparties] : [counterparties],
+      {
+        ...(isNewParty && { shown: typed.party.slice(4) }),
+        create: (name) => `new:${name}`,
+        onChange: (value) => void chooseParty(value),
+        hint: isNewParty
+          ? 'Новое имя: появится в справочнике контрагентов.'
+          : filled !== null
+            ? `Подставлено из операции от ${filled.from}: ${filledWords(filled.by)}.`
+            : undefined,
+      },
+    )
+
+  const sums =
+    kind === 'conversion' ? (
+      <>
+        {sumField('amount', 'Списано', currencySign(account?.currency ?? 'RUB'), {
+          big: true,
+          span: false,
+        })}
+        {sumField(
+          'paid',
+          'Зачислено',
+          counter === undefined ? '' : currencySign(counter.currency),
+          {
+            big: true,
+            span: false,
+          },
+        )}
+        <ExchangeNote typed={typed} from={account} to={counter} options={options} />
+      </>
+    ) : (
+      sumField(
+        'amount',
+        foreign ? 'Сумма по документу' : 'Сумма',
+        kind === 'expense' ? (
+          <Select
+            value={typed.currency}
+            disabled={busy}
+            onValueChange={(value) => {
+              setCurrencyChosen(true)
+              set('currency', value)
+            }}
+          >
+            <SelectTrigger
+              aria-label="Валюта документа"
+              className="-mr-1 h-8 border-0 px-1.5 text-14 text-ink-2"
+            >
+              <SelectValue>{currencySign(typed.currency)}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {options.currencies
+                .filter(({ code, archived }) => !archived || code === correction?.values.currency)
+                .map(({ code }) => (
+                  <SelectItem key={code} value={code}>
+                    {code === currencySign(code) ? code : `${code}, ${currencySign(code)}`}
+                  </SelectItem>
+                ))}
+            </SelectContent>
+          </Select>
+        ) : (
+          currencySign(account?.currency ?? 'RUB')
+        ),
+        { big: true },
+      )
+    )
+
+  const accountFields = twoAccounts ? (
+    <>
+      {picker('account', 'Откуда', accounts(correction?.values.accountId), {
+        onChange: chooseAccount,
+        hint: balance(account),
+        span: false,
+      })}
+      {picker('counterAccount', 'Куда', accounts(correction?.values.counterAccountId), {
+        hint: balance(counter),
+        span: false,
+      })}
+    </>
+  ) : correction?.personalFunds ? null : (
+    picker('account', 'Счёт', accounts(correction?.values.accountId), {
+      onChange: chooseAccount,
+      hint: balance(account),
+      span: !has('projectId'),
+    })
+  )
+
+  const feeCurrencies = [account?.currency, counter?.currency].filter(
+    (code): code is string => code !== undefined,
+  )
+  const fee =
+    has('feeAmount') &&
+    shown.fee &&
+    sumField(
+      'fee',
+      comesIn ? 'Комиссия' : 'Комиссия банка',
+      kind === 'conversion' && new Set(feeCurrencies).size === 2 ? (
+        <Select
+          value={feeCurrencies.includes(typed.feeCurrency) ? typed.feeCurrency : feeCurrencies[0]}
+          disabled={busy}
+          onValueChange={(value) => set('feeCurrency', value)}
+        >
+          <SelectTrigger
+            aria-label="Валюта комиссии"
+            className="-mr-1 h-7 border-0 px-1.5 text-14 text-ink-2"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {feeCurrencies.map((code) => (
+              <SelectItem key={code} value={code}>
+                {currencySign(code)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      ) : (
+        currencySign((kind === 'expense' ? charged : account?.currency) ?? 'RUB')
+      ),
+      {
+        span: false,
+        hint: comesIn
+          ? 'удержана из суммы: на счёт придёт меньше'
+          : 'спишется со счёта сверх суммы',
+      },
+    )
+
+  const more = [
+    ...(has('feeAmount') && !shown.fee ? [['fee', 'Комиссия'] as const] : []),
+    ...(correction === undefined && !shown.note ? [['note', 'Комментарий'] as const] : []),
+  ]
+  const willPost = posts && (correction !== undefined || documents.length > 0)
+
+  return (
+    <PanelFrame
+      wide={wide}
+      busy={busy}
+      label={correction === undefined ? 'Новая операция' : 'Исправление операции'}
+      title={
+        correction === undefined
+          ? 'Новая операция'
+          : `Исправить операцию № ${correction.operationId}`
+      }
+      lead={correction?.lead}
+      onClose={onClose}
+      foot={
+        <div className="flex flex-col gap-3">
+          {refusal !== null && (
+            <Alert variant="destructive" role="alert">
+              <AlertTitle className="text-13">
+                {correction === undefined ? 'Операция не записана' : 'Операция не исправлена'}
+              </AlertTitle>
+              <AlertDescription className="text-13">
+                <RefusalText refusal={refusal} links={links} />
+              </AlertDescription>
+            </Alert>
+          )}
+          {similar !== null && (
+            <SimilarQuestion
+              similar={similar}
+              options={options}
+              verb={willPost ? 'провести' : 'сохранить'}
+              busy={busy}
+              onConfirm={() => void send({ confirmSimilar: true })}
+              onBack={() => setSimilar(null)}
+            />
+          )}
+          {similar === null && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button className="max-md:h-11" disabled={busy} onClick={() => void send()}>
+                {correction !== undefined
+                  ? busy
+                    ? 'Исправляем…'
+                    : 'Исправить'
+                  : busy
+                    ? 'Записываем…'
+                    : willPost
+                      ? 'Провести'
+                      : 'Сохранить'}
+              </Button>
+              {correction === undefined ? (
+                <Button
+                  variant="outline"
+                  className="max-md:h-11"
+                  disabled={busy}
+                  onClick={() => void send({ another: true })}
+                >
+                  {willPost ? 'Провести и ввести ещё' : 'Сохранить и ввести ещё'}
+                </Button>
+              ) : (
+                <Button variant="ghost" className="max-md:h-11" disabled={busy} onClick={onClose}>
+                  Отмена
+                </Button>
+              )}
+              <span className="ml-auto text-12 text-ink-3 max-md:hidden">Ctrl+Enter</span>
+            </div>
+          )}
+        </div>
+      }
+    >
+      <Form {...form}>
+        <form
+          ref={body}
+          noValidate
+          aria-label={correction === undefined ? KIND_LABELS[kind] : 'Исправление'}
+          className="flex flex-col gap-4"
+          onSubmit={(event) => event.preventDefault()}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+              event.preventDefault()
+              if (similar === null) void send()
+            }
+          }}
+        >
+          {'onKind' in props && (
+            <div className="flex flex-col gap-2">
+              <div className="[&_[role=tab]]:flex-1 [&_[role=tablist]]:w-full max-md:[&_[role=tab]]:min-h-10 max-md:[&_[role=tab]]:px-1">
+                <SegmentedTabs
+                  label="Вид операции"
+                  value={kind}
+                  options={KIND_OPTIONS}
+                  onChange={(next) => {
+                    form.clearErrors()
+                    setSimilar(null)
+                    setRefusal(null)
+                    props.onKind(next)
+                  }}
+                />
+              </div>
+              <p className={HINT}>{KIND_NOTES[kind] ?? REQUESTS_NOTE}</p>
+            </div>
+          )}
+          {correction !== undefined && correction.fixed.length > 0 && (
+            <dl className="grid grid-cols-[112px_minmax(0,1fr)] gap-x-3 gap-y-1.5 rounded-md bg-raised px-3 py-2.5 text-13">
+              {correction.fixed.map(({ label, value }) => (
+                <div key={label} className="contents">
+                  <dt className="text-ink-3">{label}</dt>
+                  <dd className="min-w-0 break-words">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+
+          <div className="grid grid-cols-2 items-start gap-x-3 gap-y-4">
+            {twoAccounts && accountFields}
+            {sums}
+            {party}
+            {has('purposeId') &&
+              picker(
+                'purpose',
+                'Назначение',
+                usable(options.purposes, correction?.values.purposeId, ({ article }) => article),
+                {
+                  hint:
+                    purpose === undefined
+                      ? undefined
+                      : `Статья: ${purpose.article ?? 'без статьи'}`,
+                },
+              )}
+            {has('projectId') &&
+              picker('project', 'Проект', usable(options.projects, correction?.values.projectId), {
+                onChange: chooseProject,
+                span: correction?.personalFunds === true,
+              })}
+            {!twoAccounts && accountFields}
+            {foreign &&
+              sumField('paid', 'Списано со счёта', currencySign(charged), {
+                hint: `Документ в другой валюте: впишите, сколько ${currencySign(charged)} ушло на самом деле.`,
+              })}
+            {has('productId') &&
+              productAsked(typed, options) &&
+              picker(
+                'product',
+                'Продукт',
+                [
+                  { options: [{ value: '', label: 'без продукта' }] },
+                  ...usable(
+                    options.products.filter(({ projectId }) => String(projectId) === typed.project),
+                    correction?.values.productId,
+                  ),
+                ],
+                {
+                  shown: typed.product === '' ? 'без продукта' : undefined,
+                },
+              )}
+            {field(
+              'date',
+              'Дата денег',
+              (one) => (
+                <FormControl>
+                  <Input {...one} type="date" disabled={busy} className={FIELD} />
+                </FormControl>
+              ),
+              {
+                span: false,
+                action: correction === undefined && (
+                  <DayButton
+                    today={options.today}
+                    value={typed.date}
+                    onPick={(day) => set('date', day)}
+                  />
+                ),
+              },
+            )}
+            {fee}
+            {more.length > 0 && (
+              <div
+                className={cn(
+                  'flex flex-wrap items-center gap-x-1',
+                  shown.fee && has('feeAmount') ? 'col-span-2' : 'min-h-9 pt-6.5',
+                )}
+              >
+                {more.map(([name, label]) => (
+                  <Button
+                    key={name}
+                    variant="ghost"
+                    size="sm"
+                    className="px-1.5 text-13 text-ink-2 max-md:h-11"
+                    disabled={busy}
+                    onClick={() => {
+                      setShown({ ...shown, [name]: true })
+                      setTimeout(() => form.setFocus(name))
+                    }}
+                  >
+                    <PlusIcon aria-hidden />
+                    {label}
+                  </Button>
+                ))}
+              </div>
+            )}
+            {correction === undefined &&
+              shown.note &&
+              field(
+                'note',
+                'Комментарий',
+                (one) => (
+                  <FormControl>
+                    <Textarea
+                      {...one}
+                      rows={2}
+                      disabled={busy}
+                      className="min-h-16 rounded-md px-2.5 text-13 md:text-13"
+                    />
+                  </FormControl>
+                ),
+                { hint: 'Увидят автор и финансовые роли.' },
+              )}
+          </div>
+
+          {correction === undefined ? (
+            <DocumentsField
+              documents={documents}
+              defaultKind={DOCUMENT_OF_KIND[kind]}
+              hint={documentsHint(posts, documents.length > 0)}
+              error={documentsFault}
+              disabled={busy}
+              onChange={(next) => {
+                setDocumentsFault(null)
+                setSimilar(null)
+                setDocuments(next)
+              }}
+              onRefused={(message) => setDocumentsFault(links.words(message))}
+            />
+          ) : (
+            <div className="border-t border-line pt-4">
+              {field(
+                'reason',
+                'Причина исправления',
+                (one) => (
+                  <FormControl>
+                    <Textarea
+                      {...one}
+                      rows={2}
+                      disabled={busy}
+                      placeholder="Например: лишний ноль в сумме"
+                      className="min-h-16 rounded-md px-2.5 text-13 md:text-13"
+                    />
+                  </FormControl>
+                ),
+                {
+                  hint: 'В реестре останутся три связанные строки: прежняя, её сторно и новая. В итоги войдёт только новая.',
+                },
+              )}
+            </div>
+          )}
+        </form>
+      </Form>
+    </PanelFrame>
+  )
+}
+
+/** The two payments that are not entered here, and where they are (EARS-959). */
+const REQUESTS_NOTE = (
+  <>
+    Расход, который сотрудник оплатил сам, и оплата заявки — на{' '}
+    <Button asChild variant="link" className="h-auto p-0 text-12 font-normal text-brand">
+      <Link href="/p/finance/requests">странице заявок</Link>
+    </Button>
+    .
+  </>
+)
+const KIND_NOTES: Partial<Record<RegisterEntryKind, string>> = {
+  income: 'Статьи у доходов появятся позже: пока доход записывается без статьи.',
+  transfer: 'Между счетами компании в одной валюте. Расходом считается только комиссия.',
+  conversion: 'Между счетами компании в разных валютах. Впишите обе суммы, как они прошли.',
+  contribution: 'Взнос увеличит остаток на счёте, но в доходы не попадёт.',
+}
+
+function documentsHint(posts: boolean, attached: boolean): string {
+  if (!attached) {
+    return 'Без документа операция сохранится, но в реестр не попадёт: она будет ждать его в «Ждут проведения».'
+  }
+  return posts
+    ? 'Файл сохранится вместе с операцией.'
+    : 'Операция сохранится и будет ждать, пока её проведёт согласующий.'
+}
+
+/** «вчера» while the date is today's, and the way back. */
+function DayButton({
+  today,
+  value,
+  onPick,
+}: {
+  today: string
+  value: string
+  onPick: (day: string) => void
+}) {
+  const yesterday = dayBefore(today)
+  const [day, label] = value === yesterday ? [today, 'сегодня'] : [yesterday, 'вчера']
+  return (
+    <Button
+      variant="link"
+      className="h-auto p-0 text-12 font-normal text-brand"
+      onClick={() => onPick(day)}
+    >
+      {label}
+    </Button>
+  )
+}
+
+function ExchangeNote({
+  typed,
+  from,
+  to,
+  options,
+}: {
+  typed: EntryForm
+  from: EntryOptions['accounts'][number] | undefined
+  to: EntryOptions['accounts'][number] | undefined
+  options: EntryOptions
+}) {
+  if (from === undefined || to === undefined || from.currency === to.currency) return null
+  const side = (text: string, code: string) => {
+    const precision = options.currencies.find((one) => one.code === code)?.precision ?? 2
+    return { amount: readSum(text, precision, code).amount ?? 0n, code, precision }
+  }
+  const rate = rateOf(side(typed.amount, from.currency), side(typed.paid, to.currency))
+  if (rate === null) return null
+  return (
+    <p className="col-span-2 rounded-md bg-raised px-3 py-2 text-13 text-ink-2">
+      Курс по этим суммам: {rate.rate} {currencySign(rate.of)} за 1 {currencySign(rate.per)}
+    </p>
+  )
+}
+
+/** The operation that may be the one being entered; it asks and never refuses (EARS-928). */
+function SimilarQuestion({
+  similar,
+  options,
+  verb,
+  busy,
+  onConfirm,
+  onBack,
+}: {
+  similar: readonly SimilarBody[]
+  options: EntryOptions
+  verb: string
+  busy: boolean
+  onConfirm: () => void
+  onBack: () => void
+}) {
+  const precisions = new Map(options.currencies.map(({ code, precision }) => [code, precision]))
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => box.current?.focus(), [])
+  return (
+    <Alert
+      ref={box}
+      tabIndex={-1}
+      role="alertdialog"
+      aria-label="Похожая операция уже есть"
+      className="border-warn/40 bg-warn-bg outline-none"
+    >
+      <AlertTitle className="text-13">
+        {similar.length === 1 ? 'Похожая операция уже есть' : 'Похожие операции уже есть'}
+      </AlertTitle>
+      <AlertDescription className="flex flex-col gap-2 text-13 text-ink-1">
+        <ul className="flex max-h-40 flex-col gap-1.5 overflow-y-auto">
+          {similar.map((one) => {
+            const { title, facts } = similarView(one, precisions)
+            return (
+              <li key={`${one.operationId}/${one.itemId}`}>
+                {one.operationId === null ? (
+                  <b className="font-medium">{title}</b>
+                ) : (
+                  <Button
+                    asChild
+                    variant="link"
+                    className="h-auto gap-1 p-0 text-13 font-medium text-brand"
+                  >
+                    <a
+                      href={`/p/finance/operations?op=${one.operationId}`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      {title}
+                      <ExternalLinkIcon aria-hidden className="size-3.5" />
+                    </a>
+                  </Button>
+                )}
+                <span className="block text-ink-2">{facts}</span>
+              </li>
+            )
+          })}
+        </ul>
+        <div className="flex flex-wrap gap-2">
+          <Button className="max-md:h-11" disabled={busy} onClick={onConfirm}>
+            {busy ? 'Записываем…' : `Это другая, ${verb}`}
+          </Button>
+          <Button variant="outline" className="max-md:h-11" disabled={busy} onClick={onBack}>
+            Вернуться к форме
+          </Button>
+        </div>
+      </AlertDescription>
+    </Alert>
+  )
+}

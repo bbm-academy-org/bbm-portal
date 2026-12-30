@@ -401,13 +401,12 @@ export function fillFrom(
   return filled
 }
 
-/** «Назначение, проект и счёт». */
+/** «назначение, проект и счёт». */
 export function filledWords(filled: Partial<Record<FilledControl, string>>): string | null {
   const words = FILLED.filter((control) => filled[control] !== undefined).map(
     (control) => FILLED_WORDS[control],
   )
-  if (words.length === 0) return null
-  const list =
-    words.length === 1 ? words[0]! : `${words.slice(0, -1).join(', ')} и ${words[words.length - 1]}`
-  return `${list[0]!.toUpperCase()}${list.slice(1)}`
+  return words.length < 2
+    ? (words[0] ?? null)
+    : `${words.slice(0, -1).join(', ')} и ${words[words.length - 1]}`
 }

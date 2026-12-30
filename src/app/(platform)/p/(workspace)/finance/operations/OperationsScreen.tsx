@@ -1,6 +1,6 @@
 'use client'
 
-import { SearchIcon, SlidersHorizontalIcon, XIcon } from 'lucide-react'
+import { PlusIcon, SearchIcon, SlidersHorizontalIcon, XIcon } from 'lucide-react'
 import { usePathname, useRouter } from 'next/navigation'
 import {
   startTransition,
@@ -11,15 +11,17 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react'
+import { toast } from 'sonner'
 
 import {
   EMPTY_REGISTER_FILTERS,
   REGISTER_SIZES,
-  registerCardId,
   serializeRegisterAddress,
   withRegisterFilters,
+  withRegisterPanel,
   withRegisterView,
   type RegisterAddress,
+  type RegisterEntryKind,
   type RegisterFilterName,
   type RegisterFilters,
   type RegisterGroup,
@@ -28,29 +30,44 @@ import {
   type RegisterSort,
   type RegisterSource,
 } from '@/lib/finance/register/address'
+import type { FinanceOperationRights } from '@/lib/finance'
 import { Alert, AlertDescription, AlertTitle } from '@/ui/alert'
 import { Button } from '@/ui/button'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/ui/input-group'
+import { KpiChip } from '@/ui/kpi-tile'
 import { DataTablePagination } from '@/ui/refine-ui/data-table/data-table-pagination'
 import { Skeleton } from '@/ui/skeleton'
+import { Toaster } from '@/ui/sonner'
 import { cn } from '@/ui/utils'
 
 import { FinanceSheet, FinanceSheetBody, FinanceSheetHead, useLastShown } from '../FinanceSheet'
+import { PageBody, PageHead } from '../PageHead'
 import { SegmentedTabs } from '../SegmentedTabs'
 
 import { ArticlePanel } from './ArticlePanel'
+import type { CorrectionView, EntryOptions } from './entry-form-model'
 import { filterClass, FilterPicker, type FilterOption } from './FilterPicker'
 import { KindMark } from './KindMark'
+import { useLeaveGuard } from './leave-guard'
+import { OperationActs } from './OperationActs'
 import { CardSteps, OperationCardBody } from './OperationCardBody'
+import { OperationForm, type EnteredOperation } from './OperationForm'
+import { actOn } from './operations-client'
 import {
   ARTICLE_LINE_LABELS,
   KIND_FILTERS,
+  moduleWords,
+  plural,
   SOURCE_LABELS,
   type CardView,
   type RegisterView,
+  type WaitingView,
 } from './operations-view'
 import { OperationsTable, Sums } from './OperationsTable'
+import { PanelFrame } from './PanelFrame'
 import { PeriodPicker } from './PeriodPicker'
+import type { RefusalLinks } from './RefusalText'
+import { WaitingList, type WaitingDone } from './WaitingList'
 
 const GROUPS: readonly { value: RegisterGroup; label: string }[] = [
   { value: 'none', label: 'нет' },
@@ -96,12 +113,23 @@ export function OperationsScreen({
   register,
   card,
   options,
+  rights,
+  entry,
+  correction,
+  waiting,
 }: {
   address: RegisterAddress
   register: RegisterView
   /** The open operation; null where the address opens none or names one that is not there. */
   card: CardView | null
   options: RegisterOptions
+  rights: FinanceOperationRights
+  /** What a form chooses from; null for a reader who neither enters nor corrects. */
+  entry: EntryOptions | null
+  /** What `correct` of the address opened; null while no form of «Исправить» is served. */
+  correction: CorrectionView | null
+  /** Null for a reader without a finance role (EARS-925). */
+  waiting: readonly WaitingView[] | null
 }) {
   const router = useRouter()
   const pathname = usePathname()
@@ -127,15 +155,88 @@ export function OperationsScreen({
     (patch: Partial<RegisterFilters>) => go(withRegisterFilters(address, patch)),
     [address, go],
   )
-  // Closed, the card goes back to one step of the history; from card to card adds none.
-  const opened = registerCardId(address)
-  const openCard = (id: number | null) =>
-    go({ ...address, op: id, new: null, correct: null }, opened === null ? 'push' : 'replace')
+  const [dirty, setDirty] = useState(false)
+  const { leave, release, question } = useLeaveGuard(dirty)
+  // Closed, a card or a form goes back to one step of the history; from one to another adds none.
+  const opened = address.op
+  const panel = useCallback(
+    (next: Parameters<typeof withRegisterPanel>[1]) => {
+      const stands = address.op ?? address.new ?? address.correct ?? address.view
+      go(withRegisterPanel(address, next), stands === null ? 'push' : 'replace')
+    },
+    [address, go],
+  )
+  const openCard = (id: number) => leave(() => panel({ op: id }))
   const closeCard = () => {
     const row = document.querySelector<HTMLElement>(`[data-op="${opened}"]`)
-    openCard(null)
+    panel({})
     row?.focus()
   }
+  const enter = (kind: RegisterEntryKind) => panel({ new: kind })
+  const closeForm = () =>
+    leave(() => panel(address.correct === null ? {} : { op: address.correct }))
+
+  const links: RefusalLinks = {
+    words: moduleWords,
+    accounts: rights.accounts,
+    onOpen: openCard,
+    onWaiting: () => leave(() => panel({ view: 'waiting' })),
+  }
+  /** The address changes and everything on the page is read again: the ledger has moved. */
+  const recorded = (next: Parameters<typeof withRegisterPanel>[1]) => {
+    release()
+    panel(next)
+    router.refresh()
+  }
+  const entered = ({ operationId, waitsFor, repeated, another }: EnteredOperation) => {
+    const waits = waitsFor.includes('document') ? 'документа' : 'проведения'
+    toast.success(
+      repeated
+        ? 'Эта операция уже была записана, вторая не создана'
+        : operationId !== null
+          ? `Операция № ${operationId} проведена`
+          : `Операция сохранена и ждёт ${waits}`,
+      { description: operationId === null ? 'Она в списке «Ждут проведения».' : undefined },
+    )
+    if (another) router.refresh()
+    else recorded(operationId === null ? { view: 'waiting' } : { op: operationId })
+  }
+  const corrected = (from: number, replacement: number) => {
+    toast.success(`Операция № ${from} исправлена`, {
+      description: `Вместо неё проведена № ${replacement}.`,
+    })
+    recorded({ op: replacement })
+  }
+  const act = async (id: number, name: 'cancel' | 'close', reason: string) => {
+    const answer = await actOn(id, { act: name, reason })
+    if (answer.ok) {
+      toast.success(
+        name === 'cancel' ? `Операция № ${id} сторнирована` : `Запись операции № ${id} закрыта`,
+      )
+      router.refresh()
+    }
+    return answer
+  }
+  const waitingDone = useCallback(
+    (done: WaitingDone) => {
+      const { who, amount } = done.row
+      const said = {
+        attach: 'Документ приложен',
+        approve: 'Запись согласована',
+        refuse: 'Запись отклонена',
+        post: 'Операция проведена',
+      }[done.act]
+      const id = done.act === 'post' ? done.operationId : null
+      toast.success(said, {
+        description: `${who}, ${amount}`,
+        ...(id !== null && {
+          action: { label: 'Открыть', onClick: () => panel({ op: id }) },
+        }),
+      })
+      router.refresh()
+    },
+    [panel, router],
+  )
   const clear = () =>
     go({
       ...address,
@@ -190,7 +291,7 @@ export function OperationsScreen({
   const order = register.groups.flatMap((group) => group.rows.map((row) => row.id))
   const at = opened === null ? -1 : order.indexOf(opened)
   // While another card is on its way, the served one is not the one asked for.
-  const loading = opened !== null && opened !== registerCardId(served)
+  const loading = opened !== null && opened !== served.op
   const cardProps = {
     id: opened,
     card: loading ? null : card,
@@ -203,13 +304,131 @@ export function OperationsScreen({
     next: at >= 0 && at < order.length - 1 ? order[at + 1]! : null,
     onOpen: openCard,
     onCounterparty: (id: number) => filter({ ...EMPTY_REGISTER_FILTERS, counterparty: id }),
+    foot:
+      card === null || loading || !hasActs(card) ? null : (
+        <OperationActs
+          key={card.id}
+          id={card.id}
+          acts={card.acts}
+          links={links}
+          onCorrect={() => panel({ correct: card.id })}
+          onCancel={(reason) => act(card.id, 'cancel', reason)}
+          onClose={(reason) => act(card.id, 'close', reason)}
+        />
+      ),
   }
 
-  return (
+  // On the server the CSS decides: the column is drawn and hidden where it has no room.
+  const forms = { wide: wide !== false, links, onDirty: setDirty, onClose: closeForm }
+  const beside =
+    entry === null ? null : address.new !== null ? (
+      <OperationForm
+        key="new"
+        {...forms}
+        options={entry}
+        kind={address.new}
+        posts={rights.post}
+        onKind={enter}
+        onEntered={entered}
+      />
+    ) : address.correct !== null ? (
+      correction !== null && correction.operationId === address.correct ? (
+        <OperationForm
+          key={`correct-${correction.operationId}`}
+          {...forms}
+          options={entry}
+          correction={correction}
+          onCorrected={(id) => corrected(correction.operationId, id)}
+        />
+      ) : (
+        <PanelFrame
+          wide={wide !== false}
+          busy
+          label="Исправление операции"
+          title={`Исправить операцию № ${address.correct}`}
+          lead="Загружаем"
+          onClose={closeForm}
+          foot={null}
+        >
+          <CardMissing id={address.correct} loading />
+        </PanelFrame>
+      )
+    ) : null
+  const showsWaiting = address.view === 'waiting' && waiting !== null
+  const showsPanel = opened !== null || beside !== null
+
+  const head = (
+    <PageHead
+      title="Операции"
+      titleId="operations-heading"
+      sub={`все движения денег · на ${register.todayText}`}
+      actions={
+        waiting !== null && (
+          <>
+            {!showsWaiting && (
+              <Button
+                variant="ghost"
+                className="max-md:h-11"
+                onClick={() => leave(() => panel({ view: 'waiting' }))}
+              >
+                Ждут проведения
+                {waiting.length > 0 && (
+                  <>
+                    <span aria-hidden>
+                      <KpiChip tone="warn">{waiting.length}</KpiChip>
+                    </span>
+                    <span className="sr-only">
+                      : {waiting.length} {plural(waiting.length, 'запись', 'записи', 'записей')}
+                    </span>
+                  </>
+                )}
+              </Button>
+            )}
+            {(showsWaiting || beside !== null) && (
+              <Button
+                variant="outline"
+                className="max-md:h-11"
+                onClick={() => leave(() => panel({}))}
+              >
+                К списку операций
+              </Button>
+            )}
+            {rights.enter && beside === null && (
+              <Button className="max-md:h-11" onClick={() => enter('expense')}>
+                <PlusIcon aria-hidden />
+                Новая операция
+              </Button>
+            )}
+          </>
+        )
+      }
+    />
+  )
+  const around = (body: React.ReactNode) => (
+    <section aria-labelledby="operations-heading">
+      {head}
+      <PageBody>{body}</PageBody>
+      {question}
+      {/* Above, where it covers neither the acts of a form nor the end of the list. */}
+      <Toaster position="top-center" richColors closeButton />
+    </section>
+  )
+  if (showsWaiting) {
+    return around(
+      <WaitingList
+        rows={waiting}
+        links={links}
+        onDone={waitingDone}
+        onEnter={rights.enter ? enter : null}
+      />,
+    )
+  }
+
+  return around(
     <div
       className={cn(
         'grid items-start gap-3 xl:grid-cols-[264px_minmax(0,1fr)]',
-        opened === null
+        !showsPanel
           ? 'min-[106.25rem]:grid-cols-[300px_minmax(0,1fr)]'
           : 'min-[106.25rem]:grid-cols-[300px_minmax(0,1fr)_440px] min-[137.5rem]:grid-cols-[300px_minmax(0,1fr)_480px]',
       )}
@@ -438,7 +657,7 @@ export function OperationsScreen({
               }
               figure={figure?.status === 'open' ? figure.name : null}
               sort={sort}
-              open={opened}
+              open={opened ?? address.correct}
               onOpen={openCard}
             />
             <div className="border-t border-line px-2 py-2.5 [&_*]:text-13">
@@ -467,10 +686,14 @@ export function OperationsScreen({
       {opened !== null && wide !== false && (
         <CardColumn {...cardProps} id={opened} onClose={closeCard} />
       )}
-      {wide === false && <CardSheet {...cardProps} onClose={() => openCard(null)} />}
-    </div>
+      {wide === false && beside === null && <CardSheet {...cardProps} onClose={() => panel({})} />}
+      {beside}
+    </div>,
   )
 }
+
+const hasActs = ({ acts }: CardView): boolean =>
+  acts.correct || acts.cancel || acts.close || acts.unavailable !== null
 
 /** The text filter writes the address once the typing pauses. */
 function SearchBox({
@@ -645,6 +868,8 @@ type CardProps = {
   onOpen: (id: number) => void
   onCounterparty: (id: number) => void
   onClose: () => void
+  /** The acts of the operation, where this reader has any. */
+  foot: React.ReactNode
 }
 
 /** The lead names the kind; with nobody to name, the title says what it was for. */
@@ -661,14 +886,15 @@ function CardColumn({
   onOpen,
   onCounterparty,
   onClose,
+  foot,
 }: CardProps) {
   return (
     <aside
       aria-label="Карточка операции"
       aria-busy={loading}
-      className="sticky top-3 hidden max-h-[calc(100vh-24px)] overflow-y-auto rounded-lg border border-line bg-panel px-4 pt-3 pb-4 min-[106.25rem]:block"
+      className="sticky top-3 hidden max-h-[calc(100vh-24px)] flex-col rounded-lg border border-line bg-panel min-[106.25rem]:flex"
     >
-      <div className="mb-3 flex items-start gap-1">
+      <div className="flex items-start gap-1 px-4 pt-3 pb-3">
         <div className="min-w-0 flex-1">
           <p className="flex items-center gap-1.5 text-12 text-ink-3">
             {card !== null && <KindMark kind={card.kind} named />}
@@ -683,16 +909,19 @@ function CardColumn({
           <XIcon />
         </Button>
       </div>
-      {card === null ? (
-        <CardMissing id={id} loading={loading} />
-      ) : (
-        <OperationCardBody
-          card={card}
-          outside={outside}
-          onOpen={onOpen}
-          onCounterparty={onCounterparty}
-        />
-      )}
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+        {card === null ? (
+          <CardMissing id={id} loading={loading} />
+        ) : (
+          <OperationCardBody
+            card={card}
+            outside={outside}
+            onOpen={onOpen}
+            onCounterparty={onCounterparty}
+          />
+        )}
+      </div>
+      {foot !== null && <div className="border-t border-line px-4 py-3">{foot}</div>}
     </aside>
   )
 }
@@ -730,6 +959,7 @@ function CardSheet(props: CardProps) {
           />
         )}
       </FinanceSheetBody>
+      {props.foot !== null && <div className="border-t border-line px-5 py-3">{props.foot}</div>}
     </FinanceSheet>
   )
 }

@@ -113,7 +113,10 @@ const CARD: CardView = {
   noteHidden: false,
   documents: { count: 0, files: [] },
   history: [],
+  closed: null,
+  acts: { correct: false, cancel: false, close: false, unavailable: null },
 }
+const NO_RIGHTS = { enter: false, post: false, waiting: false, accounts: false }
 
 const show = (query: string, view: Partial<RegisterView> = {}, card: CardView | null = null) =>
   render(
@@ -128,6 +131,10 @@ const show = (query: string, view: Partial<RegisterView> = {}, card: CardView | 
         counterparties: [],
         currencies: [],
       },
+      rights: NO_RIGHTS,
+      entry: null,
+      correction: null,
+      waiting: null,
     }),
   )
 const went = (how: 'push' | 'replace') => {
@@ -480,8 +487,22 @@ describe('the card beside the list (spec 736 EARS-919)', () => {
         ...CARD,
         request: { id: 90, paymentReversed: true },
         history: [
-          { id: 7, date: '2 декабря 2026', text: 'Операция № 7', current: true },
-          { id: 8, date: '2 декабря 2026', text: 'Сторно № 8, отменяет № 7', current: false },
+          {
+            id: 7,
+            date: '2 декабря 2026',
+            text: '№ 7, первая запись, сторнирована',
+            reason: null,
+            by: null,
+            current: true,
+          },
+          {
+            id: 8,
+            date: '2 декабря 2026',
+            text: '№ 8, сторно операции № 7',
+            reason: null,
+            by: 'Анна Примерова, 03.12.2026 12:00',
+            current: false,
+          },
         ],
       },
     )
@@ -492,7 +513,7 @@ describe('the card beside the list (spec 736 EARS-919)', () => {
     expect(card.getByRole('link', { name: 'Открыть заявку' }).getAttribute('href')).toBe(
       '/p/finance/requests?request=90',
     )
-    fireEvent.click(card.getByRole('button', { name: 'Сторно № 8, отменяет № 7' }))
+    fireEvent.click(card.getByRole('button', { name: '№ 8, сторно операции № 7' }))
     expect(went('replace')).toEqual({ op: '8' })
   })
 

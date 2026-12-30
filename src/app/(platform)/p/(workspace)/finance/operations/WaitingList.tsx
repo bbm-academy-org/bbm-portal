@@ -1,0 +1,387 @@
+'use client'
+
+import { getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table'
+import { PaperclipIcon } from 'lucide-react'
+import { createContext, useContext, useMemo, useRef, useState } from 'react'
+
+import type { RegisterEntryKind } from '@/lib/finance/register/address'
+import { Alert, AlertDescription, AlertTitle } from '@/ui/alert'
+import { Amount } from '@/ui/amount'
+import { Button } from '@/ui/button'
+import { Input } from '@/ui/input'
+import { KpiChip } from '@/ui/kpi-tile'
+import { DataTable } from '@/ui/refine-ui/data-table/data-table'
+import { cn } from '@/ui/utils'
+
+import type { RefusalBody, WaitingActBody } from '../api/operations/operation-contract'
+import { DOCUMENT_UPLOAD_ACCEPT, documentUploadRefusal } from '../requests/request-board-model'
+
+import { KindMark } from './KindMark'
+import { ReasonDialog } from './OperationActs'
+import { actOnWaiting, upload } from './operations-client'
+import type { WaitingView } from './operations-view'
+import { RefusalText, type RefusalLinks } from './RefusalText'
+
+export type WaitingDone =
+  | { act: 'attach' | 'approve' | 'refuse'; row: WaitingView }
+  | { act: 'post'; row: WaitingView; operationId: number | null }
+
+/** What a row's acts need of the screen; a context keeps the columns the same between acts. */
+type RowActs = {
+  busy: { itemId: number; act: string } | null
+  attach: (row: WaitingView, file: File) => void
+  run: (row: WaitingView, act: 'approve' | 'post') => void
+  refuse: (row: WaitingView) => void
+}
+const RowActsContext = createContext<RowActs | null>(null)
+
+const PHONE_ONLY = '@min-[760px]/waiting:hidden'
+const FROM_MID = 'hidden @min-[760px]/waiting:table-cell'
+const WIDE = 'hidden @min-[1180px]/waiting:table-cell'
+
+function Acts({ row }: { row: WaitingView }) {
+  const file = useRef<HTMLInputElement>(null)
+  const acts = useContext(RowActsContext)!
+  const mine = acts.busy?.itemId === row.itemId ? acts.busy.act : null
+  const off = acts.busy !== null
+  const name = `${row.who}, ${row.amount}`
+  const size = 'max-md:h-11'
+  return (
+    <span className="flex flex-wrap items-center gap-1.5 @min-[1180px]/waiting:justify-end">
+      {row.acts.post && (
+        <Button
+          size="sm"
+          className={size}
+          disabled={off}
+          aria-label={`Провести: ${name}`}
+          onClick={() => acts.run(row, 'post')}
+        >
+          {mine === 'post' ? 'Проводим…' : 'Провести'}
+        </Button>
+      )}
+      {row.acts.approve && (
+        <Button
+          size="sm"
+          className={size}
+          disabled={off}
+          aria-label={`Согласовать: ${name}`}
+          onClick={() => acts.run(row, 'approve')}
+        >
+          {mine === 'approve' ? 'Согласуем…' : 'Согласовать'}
+        </Button>
+      )}
+      {row.acts.attach && (
+        <>
+          <Button
+            variant={row.waits.includes('документа') && !row.acts.approve ? 'default' : 'outline'}
+            size="sm"
+            className={size}
+            disabled={off}
+            aria-label={`Приложить документ: ${name}`}
+            onClick={() => file.current?.click()}
+          >
+            <PaperclipIcon aria-hidden />
+            {mine === 'attach'
+              ? 'Загружаем…'
+              : row.waits.includes('документа')
+                ? 'Приложить документ'
+                : 'Ещё документ'}
+          </Button>
+          <Input
+            ref={file}
+            type="file"
+            tabIndex={-1}
+            aria-hidden
+            accept={DOCUMENT_UPLOAD_ACCEPT}
+            className="hidden"
+            onChange={(event) => {
+              const [chosen] = event.target.files ?? []
+              if (chosen !== undefined) acts.attach(row, chosen)
+              event.target.value = ''
+            }}
+          />
+        </>
+      )}
+      {row.acts.refuse && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className={size}
+          disabled={off}
+          aria-label={`Отклонить: ${name}`}
+          onClick={() => acts.refuse(row)}
+        >
+          Отклонить
+        </Button>
+      )}
+    </span>
+  )
+}
+
+function Waits({ row }: { row: WaitingView }) {
+  return (
+    <span className="flex flex-wrap gap-1">
+      {row.waits.map((wait) => (
+        <KpiChip key={wait} tone={wait === 'документа' ? 'warn' : 'neutral'}>
+          {wait}
+        </KpiChip>
+      ))}
+    </span>
+  )
+}
+
+const COLUMNS: ColumnDef<WaitingView>[] = [
+  {
+    id: 'date',
+    size: 90,
+    meta: { className: FROM_MID },
+    header: () => 'Дата денег',
+    cell: ({ row: { original: row } }) => <span className="text-ink-2">{row.date}</span>,
+  },
+  {
+    id: 'who',
+    size: 260,
+    header: () => 'Кому / от кого',
+    cell: ({ row: { original: row } }) => (
+      <span className="flex items-start gap-2" data-waiting={row.itemId}>
+        <span className="mt-0.5 flex">
+          <KindMark kind={row.kind} />
+        </span>
+        <span className="min-w-0 flex-1 whitespace-normal">
+          <span className="block font-medium break-words text-ink-1">{row.who}</span>
+          {row.purpose !== null && <span className="block text-12 text-ink-3">{row.purpose}</span>}
+          {row.note !== null && (
+            <span className="line-clamp-2 text-12 text-ink-3" title={row.note}>
+              «{row.note}»
+            </span>
+          )}
+          <span className={cn('mt-1 flex flex-col gap-1.5', PHONE_ONLY)}>
+            <span className="text-12 text-ink-3">
+              {row.date} · {row.to === null ? row.from : `${row.from} → ${row.to}`}
+            </span>
+            <Waits row={row} />
+            <Acts row={row} />
+          </span>
+        </span>
+      </span>
+    ),
+  },
+  {
+    id: 'account',
+    size: 230,
+    meta: { className: WIDE },
+    header: () => 'Счёт',
+    cell: ({ row: { original: row } }) => (
+      <span className="block break-words whitespace-normal">
+        {row.from}
+        {row.to !== null && <span className="text-ink-3"> → </span>}
+        {row.to}
+      </span>
+    ),
+  },
+  {
+    id: 'project',
+    size: 170,
+    meta: { className: WIDE },
+    header: () => 'Проект',
+    cell: ({ row: { original: row } }) => (
+      <span className="block break-words whitespace-normal text-ink-2">{row.project}</span>
+    ),
+  },
+  {
+    id: 'amount',
+    size: 150,
+    meta: { className: 'text-right [&>div]:justify-end' },
+    header: () => 'Сумма',
+    cell: ({ row: { original: row } }) => (
+      <span className="block whitespace-normal">
+        <Amount text={row.amount} size="s" className="font-medium text-ink-1" />
+        {row.amountTo !== null && (
+          <span className="inline-block whitespace-nowrap">
+            <span className="text-ink-3">&nbsp;→ </span>
+            <Amount text={row.amountTo} size="s" className="font-medium text-ink-1" />
+          </span>
+        )}
+        {row.fee !== null && <span className="block text-11 text-ink-3">{row.fee}</span>}
+      </span>
+    ),
+  },
+  {
+    id: 'filed',
+    size: 170,
+    meta: { className: WIDE },
+    header: () => 'Подал',
+    cell: ({ row: { original: row } }) => (
+      <span className="block whitespace-normal">
+        {row.filed.by}
+        <span className="block text-12 text-ink-3">{row.filed.at}</span>
+      </span>
+    ),
+  },
+  {
+    id: 'waits',
+    size: 150,
+    meta: { className: FROM_MID },
+    header: () => 'Ждёт',
+    cell: ({ row: { original: row } }) => <Waits row={row} />,
+  },
+  {
+    id: 'acts',
+    size: 330,
+    meta: { className: FROM_MID },
+    header: () => <span className="sr-only">Действия</span>,
+    cell: ({ row: { original: row } }) => <Acts row={row} />,
+  },
+]
+
+const WAITING_TABLE = cn(
+  '[&>div>div]:rounded-none [&>div>div]:border-0 [&_table]:text-13',
+  '[&_th]:h-8 [&_th]:text-12 [&_th]:font-normal [&_th]:text-ink-3 [&_td]:py-2 [&_td]:align-top',
+  '[&_:is(th,td):first-child]:pl-4 [&_:is(th,td):last-child]:pr-4',
+  '@max-[759px]/waiting:[&_:is(th,td):nth-child(2)]:pl-4 @max-[759px]/waiting:[&_:is(th,td):nth-child(5)]:pr-4',
+)
+
+/**
+ * «Ждут проведения» (spec 736 EARS-925, issue #389): what was entered and is not an
+ * operation yet, what each waits for, and what this reader may do about it. The first is
+ * the one that has waited longest.
+ */
+export function WaitingList({
+  rows,
+  links,
+  onDone,
+  onEnter,
+}: {
+  rows: readonly WaitingView[]
+  links: RefusalLinks
+  onDone: (done: WaitingDone) => void
+  /** Opens the entry form; null for a reader who does not enter. */
+  onEnter: ((kind: RegisterEntryKind) => void) | null
+}) {
+  const [busy, setBusy] = useState<RowActs['busy']>(null)
+  const [refused, setRefused] = useState<{ row: WaitingView; refusal: RefusalBody } | null>(null)
+  const [asking, setAsking] = useState<WaitingView | null>(null)
+
+  const context = useMemo<RowActs>(() => {
+    const act = async (row: WaitingView, name: string, work: () => Promise<RefusalBody | null>) => {
+      setBusy({ itemId: row.itemId, act: name })
+      setRefused(null)
+      const refusal = await work()
+      if (refusal !== null) setRefused({ row, refusal })
+      setBusy(null)
+    }
+    return {
+      busy,
+      attach: (row, file) =>
+        void act(row, 'attach', async () => {
+          const wrong = documentUploadRefusal(file)
+          if (wrong !== null) return { message: wrong, field: null, breach: null }
+          const kind = row.kind === 'expense' ? 'fiscal_receipt' : 'payment_order'
+          const answer = await upload(file, kind, row.itemId)
+          if (!answer.ok) return answer.refusal
+          onDone({ act: 'attach', row })
+          return null
+        }),
+      run: (row, name) =>
+        void act(row, name, async () => {
+          const answer = await actOnWaiting(row.itemId, { act: name } as WaitingActBody)
+          if (!answer.ok) return answer.refusal
+          onDone(
+            name === 'post'
+              ? { act: name, row, operationId: answer.body.operationId }
+              : { act: name, row },
+          )
+          return null
+        }),
+      refuse: setAsking,
+    }
+  }, [busy, onDone])
+
+  const data = useMemo(() => [...rows], [rows])
+  // eslint-disable-next-line react-hooks/incompatible-library -- TanStack's table is not memoizable, as in every register here
+  const reactTable = useReactTable({
+    data,
+    columns: COLUMNS,
+    getCoreRowModel: getCoreRowModel(),
+    getRowId: (row) => String(row.itemId),
+  })
+  return (
+    <section
+      aria-label="Ждут проведения"
+      aria-busy={busy !== null}
+      className="@container/waiting min-w-0 rounded-lg border border-line bg-panel"
+    >
+      <div className="px-4 pt-3 pb-3">
+        <h2 className="text-16 font-semibold text-ink-1">Ждут проведения</h2>
+        <p className="max-w-[96ch] text-13 text-pretty text-ink-3">
+          Введено, но ещё не операции: в реестре, остатках и тратах их нет. Сначала те, что ждут
+          дольше.
+        </p>
+      </div>
+      {refused !== null && (
+        <div className="px-4 pb-3">
+          <Alert variant="destructive" role="alert" className="max-w-[96ch]">
+            <AlertTitle className="text-13">
+              Не получилось: {refused.row.who}, {refused.row.amount}
+            </AlertTitle>
+            <AlertDescription className="text-13">
+              <RefusalText refusal={refused.refusal} links={links} />
+            </AlertDescription>
+          </Alert>
+        </div>
+      )}
+      {rows.length === 0 ? (
+        <div
+          role="status"
+          className="flex flex-col items-center gap-2 border-t border-line px-6 py-16 text-center"
+        >
+          <p className="text-16 font-semibold text-ink-1">Ничего не ждёт проведения</p>
+          <p className="max-w-[56ch] text-13 text-pretty text-ink-2">
+            Сюда попадает операция, введённая без документа или тем, кто сам не проводит.
+          </p>
+          {onEnter !== null && (
+            <Button variant="outline" size="sm" className="mt-2" onClick={() => onEnter('expense')}>
+              Новая операция
+            </Button>
+          )}
+        </div>
+      ) : (
+        <div className={cn('border-t border-line', WAITING_TABLE)}>
+          <RowActsContext value={context}>
+            <DataTable
+              paginated={false}
+              table={{
+                reactTable,
+                refineCore: {
+                  tableQuery: { isLoading: false, data: { data, total: data.length } },
+                  currentPage: 1,
+                  setCurrentPage: () => undefined,
+                  pageCount: 1,
+                  pageSize: data.length,
+                  setPageSize: () => undefined,
+                },
+              }}
+              rowProps={() => ({ className: 'border-line hover:bg-raised' })}
+            />
+          </RowActsContext>
+        </div>
+      )}
+      <ReasonDialog
+        open={asking !== null}
+        title="Отклонить запись?"
+        description={
+          asking === null
+            ? ''
+            : `${asking.who}, ${asking.amount}, ${asking.date}. Проведена она не будет; запись и её документы останутся в архиве с причиной.`
+        }
+        placeholder="Например: введена дважды"
+        confirm="Отклонить"
+        busyText="Отклоняем…"
+        links={links}
+        onOpenChange={(open) => !open && setAsking(null)}
+        onConfirm={(reason) => actOnWaiting(asking!.itemId, { act: 'refuse', reason })}
+        onDone={() => asking !== null && onDone({ act: 'refuse', row: asking })}
+      />
+    </section>
+  )
+}

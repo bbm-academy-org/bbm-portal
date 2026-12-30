@@ -18,8 +18,8 @@ import { useReturnFocus } from '../../FinanceSheet'
 
 /**
  * An act that asks first. It stays open while the server answers and keeps its refusal:
- * `onConfirm` returns the refusal, null when it was done, and undefined when it was done and
- * the page is being left.
+ * `onConfirm` returns the refusal, null when it was done, undefined when it was done and
+ * the page is being left, and false when it was refused at a field of `children`, which says why.
  */
 export function ConfirmDialog({
   open,
@@ -42,11 +42,11 @@ export function ConfirmDialog({
   busyText: string
   cancel: string
   destructive?: boolean
-  onConfirm: () => Promise<string | null | undefined>
+  onConfirm: () => Promise<React.ReactNode>
 }) {
   const focus = useReturnFocus()
   const [busy, setBusy] = React.useState(false)
-  const [refusal, setRefusal] = React.useState<string | null>(null)
+  const [refusal, setRefusal] = React.useState<React.ReactNode>(null)
   const show = (next: boolean) => {
     if (busy) return
     setRefusal(null)
@@ -59,7 +59,7 @@ export function ConfirmDialog({
     if (said === undefined) return
     setBusy(false)
     if (said === null) onOpenChange(false)
-    else setRefusal(said)
+    else if (said !== false) setRefusal(said)
   }
   return (
     <AlertDialog open={open} onOpenChange={show}>

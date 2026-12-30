@@ -254,7 +254,7 @@ describe('the parts of the form', () => {
     }
     const all = fillFrom('expense', form(), last, {})
     expect(all).toEqual({ account: '1', purpose: '12', project: '21', product: '31' })
-    expect(filledWords(all)).toBe('Назначение, проект, счёт и продукт')
+    expect(filledWords(all)).toBe('назначение, проект, счёт и продукт')
     const typed = fillFrom('expense', form({ account: '3', purpose: '11' }), last, {})
     expect(typed).toEqual({ project: '21', product: '31' })
     expect(fillFrom('expense', form({ account: '3' }), last, { account: '3' })).toMatchObject({

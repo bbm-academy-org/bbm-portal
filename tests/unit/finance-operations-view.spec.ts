@@ -440,8 +440,8 @@ describe('the card (spec 736 EARS-911, 958)', () => {
       value: 'Анна Примерова, 12.12.2026 12:00',
     })
     expect(view.history.map(({ text, current }) => [text, current])).toEqual([
-      ['Операция № 12', true],
-      ['Сторно № 13, отменяет № 12', false],
+      ['№ 12, первая запись, сторнирована', true],
+      ['№ 13, сторно операции № 12', false],
     ])
     expect(cardView({ ...card, history: card.history.slice(0, 1) }, new Map()).history).toEqual([])
   })
