@@ -18,11 +18,20 @@
  * the database constraints behind them are the accident guard, not the UX.
  */
 
-/** The ledger refused the fact as described. */
+/**
+ * The ledger refused the fact as described.
+ *
+ * `field` names the input at fault, by its key in the input of the refused act (spec
+ * 736, issue #389): a form puts the message beside it, an agent asks its person about
+ * it. Null where no single input is at fault, or where an older path does not say.
+ */
 export class FinanceRefusal extends Error {
-  constructor(message: string) {
+  readonly field: string | null
+
+  constructor(message: string, at: { field?: string } = {}) {
     super(message)
     this.name = 'FinanceRefusal'
+    this.field = at.field ?? null
   }
 }
 

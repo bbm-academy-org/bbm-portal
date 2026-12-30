@@ -2,12 +2,7 @@
 import { sql } from 'drizzle-orm'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
-import {
-  getBudgetDashboard,
-  listAccounts,
-  reverseOperation,
-  type BudgetFigure,
-} from '@/lib/finance'
+import { getBudgetDashboard, listAccounts, type BudgetFigure } from '@/lib/finance'
 import { getBudgetDisplayReading } from '@/lib/finance/budget/reading'
 import { activeOperations } from '@/lib/finance/current-money'
 import {
@@ -28,7 +23,7 @@ import type { OwnAmount } from '@/lib/finance/register/rows'
 import type { RegisterSum } from '@/lib/finance/register/values'
 import { closePlatformDb, getPlatformDb } from '@/lib/platform/db/client'
 
-import { APPROVER, ENTRY, MEMBER } from './finance-helpers'
+import { APPROVER, ENTRY, MEMBER, reverseAsBefore736 } from './finance-helpers'
 import {
   cloneOperations,
   direct,
@@ -772,8 +767,8 @@ describe('reversal chains', () => {
     })
     // Reversed as of next week, and that reversal reversed as of last week: until next week
     // the dashboard counts the spend twice, the second time without an intake item.
-    const ahead = await reverseOperation(APPROVER, paid, { occurredOn: NEXT_WEEK })
-    const again = await reverseOperation(APPROVER, ahead.id, { occurredOn: '2026-12-05' })
+    const ahead = await reverseAsBefore736(paid, { occurredOn: NEXT_WEEK })
+    const again = await reverseAsBefore736(ahead.id, { occurredOn: '2026-12-05' })
     const { lines } = (await dashboard()).breakdown.counterparty
     expect(lines.map((line) => line.key).sort()).toEqual(['k0', `k${refs.vendor}`])
     for (const [counterparty, key, id] of [
@@ -808,26 +803,14 @@ describe('reversal chains', () => {
         ...(feeAmount === undefined ? {} : { feeAmount, feeCurrency: 'RUB' }),
       })
     for (const id of [await moved(), await repayPart(refs, NEXT_WEEK, refs.rub, 'RUB', 1_000n)]) {
-      await reverseOperation(APPROVER, id, { occurredOn: TODAY })
+      await reverseAsBefore736(id, { occurredOn: TODAY })
       const { totals } = await read(at())
       expect(totals.own).toEqual(before.own)
       expect(shown(totals.expenses)).toEqual({ amount: 10_000n })
       expect(dashed((await dashboard()).glass.spent)).toEqual({ amount: 10_000n })
     }
-    // Where two currencies meet there is no such reversal: the ledger refuses it.
-    const exchanged = await direct(refs, {
-      kind: 'conversion',
-      amount: 900_000n,
-      paidAmount: 10_000n,
-      paidCurrency: 'USD',
-      counterAccountId: refs.usd,
-      occurredOn: NEXT_WEEK,
-    })
-    await expect(reverseOperation(APPROVER, exchanged, { occurredOn: TODAY })).rejects.toThrow(
-      'не может предшествовать',
-    )
     // With a fee it gives the fee back, and the dashboard withholds its own sums.
-    await reverseOperation(APPROVER, await moved(300n), { occurredOn: TODAY })
+    await reverseAsBefore736(await moved(300n), { occurredOn: TODAY })
     const { totals } = await read(at())
     expect(totals.own.expenses).toEqual([{ currency: 'RUB', amount: 9_700n }])
     expect(shown(totals.expenses)).toEqual(dashed((await dashboard()).glass.spent))
@@ -848,9 +831,9 @@ describe('reversal chains', () => {
         projectId: refs.school,
       })
     await spend(10_000n)
-    await reverseOperation(APPROVER, await spend(4_000n), { occurredOn: TODAY })
-    await reverseOperation(APPROVER, await spend(3_000n), { occurredOn: NEXT_WEEK })
-    await reverseOperation(APPROVER, await spend(2_000n, NEXT_WEEK), { occurredOn: TODAY })
+    await reverseAsBefore736(await spend(4_000n), { occurredOn: TODAY })
+    await reverseAsBefore736(await spend(3_000n), { occurredOn: NEXT_WEEK })
+    await reverseAsBefore736(await spend(2_000n, NEXT_WEEK), { occurredOn: TODAY })
 
     const line = async (filters: Partial<RegisterFilters> = {}) => {
       const { account, totals } = await read(at({ account: refs.rub, ...filters }))
@@ -921,7 +904,7 @@ describe('reversal chains', () => {
         reverses = id
         amount = -amount
         occurredOn = day()
-        id = (await reverseOperation(APPROVER, id, { occurredOn })).id
+        id = (await reverseAsBefore736(id, { occurredOn })).id
         facts.push({ operationId: id, occurredOn, reverses, amount })
       }
     }

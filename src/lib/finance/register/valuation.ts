@@ -69,6 +69,7 @@ const FINGERPRINTED = [
   ['finance_conversion_step', 'id'],
   ['finance_account', 'id'],
   ['finance_intake_item', 'id', 'where operation_id is not null'],
+  ['finance_intake_operation', 'id'],
   ['finance_budget', 'id'],
   ['finance_fx_rate', 'id'],
   ['finance_currency', 'hashtext(code)'],

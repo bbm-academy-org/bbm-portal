@@ -241,3 +241,35 @@ export async function postIntakeItem(itemId: number): Promise<number> {
     return operationId
   })
 }
+
+/** The reason a test gives where what it says does not matter. */
+export const MISTAKE = { reason: 'ошибка ввода' }
+
+/**
+ * A reversal as the ledger holds it from before spec 736: on a day of its own, of any
+ * operation, and with the item behind it left «posted». The module no longer makes one
+ * (EARS-944, 947, 956), and every reading still has to read it.
+ */
+export async function reverseAsBefore736(
+  operationId: number,
+  { occurredOn }: { occurredOn?: string } = {},
+): Promise<{ id: number; occurredOn: string }> {
+  return fixtureWrite(async (tx) => {
+    const reversal = await tx.execute(sql`
+      insert into core.finance_operation
+             (occurred_on, purpose_id, source, source_ref, backdated, reverses, created_by)
+      select coalesce(${occurredOn ?? null}::date, occurred_on), purpose_id, 'reversal', source_ref,
+             backdated, id, (select id from core.member where email = ${APPROVER.email})
+        from core.finance_operation where id = ${operationId}
+      returning id, occurred_on::text as occurred_on`)
+    const row = reversal.rows[0] as { id: number; occurred_on: string }
+    await tx.execute(sql`
+      insert into core.finance_posting
+             (operation_id, account_id, amount, currency, project_id, category_id, product_id,
+              member_id, conversion_step_id)
+      select ${row.id}, account_id, -amount, currency, project_id, category_id, product_id,
+             member_id, conversion_step_id
+        from core.finance_posting where operation_id = ${operationId} order by id`)
+    return { id: Number(row.id), occurredOn: row.occurred_on }
+  })
+}

@@ -38,6 +38,7 @@ import {
   MEMBER,
   seedMember,
   truncateFinanceTables,
+  MISTAKE,
 } from './finance-helpers'
 
 /**
@@ -426,7 +427,7 @@ describe('reversal — сторно (EARS-314, EARS-315)', () => {
       memberId: member,
     })
 
-    const reversal = await reverseOperation(APPROVER, original.id)
+    const reversal = await reverseOperation(APPROVER, original.id, MISTAKE)
     expect(reversal.source).toBe('reversal')
     expect(reversal.reverses).toBe(original.id)
 
@@ -468,10 +469,12 @@ describe('reversal — сторно (EARS-314, EARS-315)', () => {
   it('EARS-315: refuses a SECOND reversal of the same operation, naming the one that exists', async () => {
     const bank = await seedRubBank()
     const original = await recordExpense({ accountId: bank.id, projectId: await fundProjectId() })
-    const reversal = await reverseOperation(APPROVER, original.id)
+    const reversal = await reverseOperation(APPROVER, original.id, MISTAKE)
 
-    await expect(reverseOperation(APPROVER, original.id)).rejects.toBeInstanceOf(FinanceRefusal)
-    await expect(reverseOperation(APPROVER, original.id)).rejects.toThrow(
+    await expect(reverseOperation(APPROVER, original.id, MISTAKE)).rejects.toBeInstanceOf(
+      FinanceRefusal,
+    )
+    await expect(reverseOperation(APPROVER, original.id, MISTAKE)).rejects.toThrow(
       new RegExp(`#${reversal.id}`),
     )
   })
@@ -480,8 +483,8 @@ describe('reversal — сторно (EARS-314, EARS-315)', () => {
     const bank = await seedRubBank()
     const fund = await fundProjectId()
     const original = await recordExpense({ accountId: bank.id, projectId: fund })
-    const reversal = await reverseOperation(APPROVER, original.id)
-    const undo = await reverseOperation(APPROVER, reversal.id)
+    const reversal = await reverseOperation(APPROVER, original.id, MISTAKE)
+    const undo = await reverseOperation(APPROVER, reversal.id, MISTAKE)
 
     expect(undo.reverses).toBe(reversal.id)
     const balances = await accountBalances()
@@ -958,7 +961,9 @@ describe('the write gates against the real tables (EARS-330, EARS-501, EARS-529,
     }
 
     await expect(recordOperation(MEMBER, draft)).rejects.toBeInstanceOf(FinanceAccessRefusal)
-    await expect(reverseOperation(MEMBER, recorded.id)).rejects.toBeInstanceOf(FinanceAccessRefusal)
+    await expect(reverseOperation(MEMBER, recorded.id, MISTAKE)).rejects.toBeInstanceOf(
+      FinanceAccessRefusal,
+    )
   })
 
   it('EARS-529: an admin without `finance-approve` is refused posting and reversal, and nothing lands', async () => {
@@ -978,7 +983,9 @@ describe('the write gates against the real tables (EARS-330, EARS-501, EARS-529,
         ],
       }),
     ).rejects.toBeInstanceOf(FinanceAccessRefusal)
-    await expect(reverseOperation(ADMIN, recorded.id)).rejects.toBeInstanceOf(FinanceAccessRefusal)
+    await expect(reverseOperation(ADMIN, recorded.id, MISTAKE)).rejects.toBeInstanceOf(
+      FinanceAccessRefusal,
+    )
     // The refusal is a refusal, not a half-write: the register is untouched.
     expect(await listRegister()).toHaveLength(before.length)
   })

@@ -1,6 +1,7 @@
 import { FINANCE_MONEY_ACCOUNT_KINDS } from '@/lib/platform/db/schema/finance/finance-account'
 
 import { costBasisAtAverage } from './core/money'
+import { compareDayPlaces, type DayPlaced } from './day-order'
 
 /**
  * EARS-325 is written over MONEY accounts, so the KIND is the predicate.
@@ -77,9 +78,7 @@ export type CurrentMoneyConversionStepFact = {
   toCurrency: string
 }
 
-export type CurrentMoneyOperationFact = {
-  operationId: number
-  occurredOn: string
+export type CurrentMoneyOperationFact = DayPlaced & {
   reverses: number | null
   steps: CurrentMoneyConversionStepFact[]
   postings: CurrentMoneyPostingFact[]
@@ -121,23 +120,18 @@ function compareCodes(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0
 }
 
-type ChainFact = { operationId: number; occurredOn: string; reverses: number | null }
-
-function operationOrder(a: ChainFact, b: ChainFact): number {
-  return compareCodes(a.occurredOn, b.occurredOn) || a.operationId - b.operationId
-}
+type ChainFact = DayPlaced & { reverses: number | null }
 
 /**
  * EARS-325 — what is still standing, resolved along the reversal CHAIN.
  *
  * The rule the spec states is a property of the chain, not of dates: cancel from
  * the reversal nobody has reversed, then downward in pairs, so an odd number of
- * reversals removes the original and an even number restores it. Reading the
- * chain off `(occurred_on, operation_id)` order instead only agrees with that
- * while `resolveRealizedFxReversalOccurredOn` (`./fx-pool-locks.ts`) clamps a
- * reversal's date — an invariant enforced in another module, unstated in the
- * spec, and one that #387's backfill path already carries an exemption from.
- * This walks the `reverses` pointer, the same thing `fx-pool-locks.ts` computes.
+ * reversals removes the original and an even number restores it. A reversal made
+ * before spec 736 may be dated apart from its original, so dates decide nothing
+ * here: this walks the `reverses` pointer, as `fx-pool-locks.ts` does.
+ *
+ * What stands comes back in the order of the day (`./day-order.ts`).
  *
  * Exported for the budget cost-basis replay (spec 338 §D EARS-340 item 1), which
  * removes fully reversed pairs by exactly this walk.
@@ -145,14 +139,14 @@ function operationOrder(a: ChainFact, b: ChainFact): number {
 export function activeOperations<T extends ChainFact>(operations: readonly T[]): T[] {
   const present = new Set(operations.map((operation) => operation.operationId))
   const reversedBy = new Map<number, number>()
-  for (const operation of [...operations].sort(operationOrder)) {
+  for (const operation of [...operations].sort(compareDayPlaces)) {
     if (operation.reverses !== null && !reversedBy.has(operation.reverses)) {
       reversedBy.set(operation.reverses, operation.operationId)
     }
   }
 
   const excluded = new Set<number>()
-  for (const operation of [...operations].sort(operationOrder)) {
+  for (const operation of [...operations].sort(compareDayPlaces)) {
     // A chain is walked from its root: the operation nothing in this set reverses.
     if (operation.reverses !== null && present.has(operation.reverses)) continue
     const chain = [operation.operationId]
@@ -171,7 +165,9 @@ export function activeOperations<T extends ChainFact>(operations: readonly T[]):
       excluded.add(chain[index - 1])
     }
   }
-  return operations.filter((operation) => !excluded.has(operation.operationId)).sort(operationOrder)
+  return operations
+    .filter((operation) => !excluded.has(operation.operationId))
+    .sort(compareDayPlaces)
 }
 
 function pairKey(a: string, b: string): string {

@@ -16,6 +16,8 @@
  */
 import { sql, type SQL } from 'drizzle-orm'
 
+import { dayPlaceSql } from '../day-order'
+
 /**
  * The project a posting gives its operation (spec 736 EARS-905), for the filters,
  * the sums and the row alike: what was spent, earned or contributed says whose the
@@ -103,12 +105,13 @@ export function operationFacts(today: string, root?: number): SQL {
         from amounts group by operation_id
     ),
     ops as materialized (
-      select o.id, o.occurred_on, o.source, o.reverses, s.root_id, s.active, s.ahead, k.kind,
+      select o.id, o.occurred_on, ${dayPlaceSql('o')} as day_place, o.source, o.reverses, s.root_id, s.active, s.ahead, k.kind,
              case when s.depth % 2 = 0 then 1 else -1 end as sign,
              coalesce(o.purpose_id, first.purpose_id) as purpose_id,
-             i.counterparty_id,
+             -- The payee the operation was posted with, not the one its item names now (spec 736 EARS-949).
+             io.counterparty_id,
              -- The dashboard's line: only an operation's own intake item names one (spec 584 EARS-716).
-             case when o.id = s.root_id then i.counterparty_id end as line_counterparty_id,
+             case when o.id = s.root_id then io.counterparty_id end as line_counterparty_id,
              i.note, i.created_by as item_author, w.currencies,
              case when k.kind = 'expense' then k.first_expense end as main_posting,
              case when k.kind = 'expense' then main.category_id end as article_id,
@@ -128,6 +131,7 @@ export function operationFacts(today: string, root?: number): SQL {
         join kinds k on k.operation_id = o.id
         left join own w on w.operation_id = o.id
         left join legs main on main.id = k.first_expense
-        left join core.finance_intake_item i on i.operation_id = s.root_id
+        left join core.finance_intake_operation io on io.operation_id = s.root_id
+        left join core.finance_intake_item i on i.id = io.intake_item_id
     )`
 }

@@ -57,7 +57,9 @@ import {
   assertProjectOnResultPostings,
   type PostingDraft,
 } from './core/invariants'
-import { costBasisAtAverage, parseRate } from './core/money'
+import { FxHoldings } from './core/fx-holdings'
+import { parseRate } from './core/money'
+import { dayPlaceSql } from './day-order'
 import {
   assertNoRetiredAccount,
   insertOperation,
@@ -65,6 +67,8 @@ import {
   resolveConversionStepId,
   type RecordedOperation,
 } from './operations'
+import { lockLedgerForPosting } from './ledger-lock'
+import type { Replacement } from './replacement'
 import {
   assertRealizedFxWriteOrder,
   lockFxSystemAccounts,
@@ -117,15 +121,17 @@ export async function recordConversion(
     )
   }
   assertFinanceLedgerAccess(actor)
-  return platformTransaction(financeAuditContext(actor), (tx) =>
-    recordConversionInTransaction(tx, input),
-  )
+  return platformTransaction(financeAuditContext(actor), async (tx) => {
+    await lockLedgerForPosting(tx)
+    return recordConversionInTransaction(tx, input)
+  })
 }
 
 /** Module-private writer. The audited outer door already bound the actor to `tx`. */
 export async function recordConversionInTransaction(
   tx: PlatformTx,
   input: RecordConversionInput,
+  replacement?: Replacement,
 ): Promise<RecordedOperation> {
   if (!ISO_DATE.test(input.occurredOn)) {
     throw new FinanceRefusal(
@@ -214,13 +220,16 @@ export async function recordConversionInTransaction(
         : []),
     ]),
   )
-  await assertRealizedFxWriteOrder(
-    tx,
-    steps,
-    fxPoolLocks,
-    input.occurredOn,
-    input.source ?? 'manual',
-  )
+  // EARS-930: a correction is not a new operation; EARS-948 judges it instead.
+  if (replacement === undefined) {
+    await assertRealizedFxWriteOrder(
+      tx,
+      steps,
+      fxPoolLocks,
+      input.occurredOn,
+      input.source ?? 'manual',
+    )
+  }
 
   // The chain's two ends: the money actually left one account and arrived in
   // another. Everything between them rests on the conversion account.
@@ -302,11 +311,13 @@ export async function recordConversionInTransaction(
     // is read off step-linked conversion-account legs, and an FX leg is not an
     // exchange leg. Linking it would let this operation's own result silently
     // re-enter the average that prices the next disposal.
-    postings.push(...(await realizedFxPostings(tx, step, fxPoolLocks)))
+    postings.push(
+      ...(await realizedFxPostings(tx, step, fxPoolLocks, input.occurredOn, replacement)),
+    )
   }
 
   const accounts = await loadAccountFacts(tx, postings)
-  assertNoRetiredAccount(accounts)
+  assertNoRetiredAccount(accounts, replacement?.keptAccountIds)
   assertPostingCurrencyMatchesAccount(postings, accounts)
   assertProjectOnResultPostings(postings, accounts)
   assertBalancedPerCurrency(postings)
@@ -324,6 +335,7 @@ export async function recordConversionInTransaction(
       sourceRef: input.sourceRef ?? null,
       backdated: input.backdated ?? false,
       reverses: null,
+      replacement,
       postings: [],
     },
     stepIdByNo,
@@ -381,60 +393,48 @@ export async function recordConversionInTransaction(
  * means nothing is posted at all: without a recorded acquisition there is no
  * cost to compare against, and inventing one is the restatement EARS-319 forbids.
  */
-async function realizedFxResult(tx: PlatformTx, step: ConversionStepInput): Promise<bigint> {
+async function realizedFxResult(
+  tx: PlatformTx,
+  step: ConversionStepInput,
+  before?: { occurredOn: string; place: number },
+): Promise<bigint> {
   // One row per PRIOR step of the pair, in either direction, with its two sides
   // aggregated. `filter (where …)` rather than two subqueries: the sides must
   // come from the same step to be replayed together, and summing (rather than
   // filtering by sign) is what makes a сторно cancel its original.
+  //
+  // Every step already recorded is prior to a new one: the write-order guard lets no
+  // new operation in before a standing one. A replacement stands in the middle of the
+  // ledger, so it names its place.
+  const place = dayPlaceSql('o')
   const steps = await tx.execute(sql`
-    select cs.from_currency,
+    select cs.from_currency, cs.to_currency,
            coalesce(sum(p.amount) filter (where p.currency = cs.from_currency), 0)::text as net_from,
            coalesce(sum(p.amount) filter (where p.currency = cs.to_currency), 0)::text   as net_to
       from core.finance_conversion_step cs
       join core.finance_operation o on o.id = cs.operation_id
       join core.finance_posting p on p.conversion_step_id = cs.id
       join core.finance_account a on a.id = p.account_id and a.kind = 'conversion'
-     where (cs.from_currency = ${step.fromCurrency} and cs.to_currency = ${step.toCurrency})
-        or (cs.from_currency = ${step.toCurrency} and cs.to_currency = ${step.fromCurrency})
-     group by cs.id, cs.from_currency, cs.to_currency, o.occurred_on, o.id, cs.step_no
-     order by o.occurred_on, o.id, cs.step_no
+     where ((cs.from_currency = ${step.fromCurrency} and cs.to_currency = ${step.toCurrency})
+        or (cs.from_currency = ${step.toCurrency} and cs.to_currency = ${step.fromCurrency}))
+       ${
+         before === undefined
+           ? sql``
+           : sql`and (o.occurred_on, ${place}) < (${before.occurredOn}::date, ${before.place}::int)`
+       }
+     group by cs.id, cs.from_currency, cs.to_currency, o.occurred_on, o.day_order_of, o.id, cs.step_no
+     order by o.occurred_on, ${place}, o.id, cs.step_no
   `)
-
-  // The remaining holding of the currency being disposed of now, and the cost it
-  // was acquired at, expressed in the currency now being received.
-  let heldQuantity = 0n
-  let heldCost = 0n
-
+  const holdings = new FxHoldings()
   for (const raw of steps.rows as Record<string, unknown>[]) {
-    const netFrom = BigInt(String(raw.net_from))
-    const netTo = BigInt(String(raw.net_to))
-
-    if (String(raw.from_currency) === step.toCurrency) {
-      // An ACQUISITION of the disposed currency, paid for in the received one.
-      heldQuantity += -netTo
-      heldCost += netFrom
-      continue
-    }
-    // An earlier DISPOSAL: it takes its quantity out of the pool, and with it
-    // the share of the cost that quantity carried at the time.
-    const disposed = netFrom
-    if (disposed <= 0n || heldQuantity <= 0n) continue
-    const consumed =
-      disposed >= heldQuantity ? heldCost : costBasisAtAverage(disposed, heldCost, heldQuantity)
-    heldQuantity -= disposed
-    heldCost -= consumed
-    if (heldQuantity <= 0n) {
-      heldQuantity = 0n
-      heldCost = 0n
-    }
+    holdings.apply({
+      fromCurrency: String(raw.from_currency),
+      toCurrency: String(raw.to_currency),
+      fromAmount: BigInt(String(raw.net_from)),
+      toAmount: -BigInt(String(raw.net_to)),
+    })
   }
-
-  if (heldQuantity <= 0n || heldCost <= 0n) return 0n
-  const basis =
-    step.fromAmount >= heldQuantity
-      ? heldCost
-      : costBasisAtAverage(step.fromAmount, heldCost, heldQuantity)
-  return step.toAmount - basis
+  return holdings.resultOf(step)
 }
 
 /** Module-private realized-FX pair shared by every path that records a conversion step. */
@@ -442,11 +442,19 @@ export async function realizedFxPostings(
   tx: PlatformTx,
   step: ConversionStepInput,
   locks: RealizedFxPoolLocks,
+  occurredOn: string,
+  replacement?: Replacement,
 ): Promise<PostingDraft[]> {
   if (!locks.pairs.has(realizedFxPair(step))) {
     throw new Error('The realized-FX pool must be locked before it is read.')
   }
-  const realized = await realizedFxResult(tx, step)
+  const realized =
+    replacement?.keptResult ??
+    (await realizedFxResult(
+      tx,
+      step,
+      replacement === undefined ? undefined : { occurredOn, place: replacement.dayOrderOf },
+    ))
   if (realized === 0n) return []
   const fund = await requireFundProject(tx)
   const fxAccount = await ensureSystemAccount(tx, 'fx_result', step.toCurrency)

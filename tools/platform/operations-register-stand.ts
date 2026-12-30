@@ -251,7 +251,7 @@ async function main(): Promise<void> {
     },
     186_400,
   )
-  await reverseOperation(actor, wrong, { occurredOn: '2026-12-04' })
+  await reverseOperation(actor, wrong, { reason: 'Счёт занесён дважды' })
   await direct(
     {
       kind: 'expense',
@@ -265,8 +265,8 @@ async function main(): Promise<void> {
     48,
   )
 
-  // Requests: paid from an account, paid from the member's own money, a dollar bill paid in
-  // roubles, and a payment that was reversed.
+  // Requests: paid from an account, paid from the member's own money, and a dollar bill
+  // paid in roubles. A payment cannot be reversed until #742 (spec 736 EARS-956).
   const request = async (
     amount: bigint,
     currency: string,
@@ -298,8 +298,17 @@ async function main(): Promise<void> {
     paidAmount: 845_000n,
     paidCurrency: 'RUB',
   })
-  const undone = await request(3_300_000n, 'RUB', { occurredOn: LAST_DAY, accountId: bank })
-  await reverseOperation(actor, undone, { occurredOn: LAST_DAY })
+  const undone = await direct(
+    {
+      kind: 'expense',
+      occurredOn: LAST_DAY,
+      purposeId: hosting,
+      projectId: portal,
+      counterpartyId: cloud,
+    },
+    33_000,
+  )
+  await reverseOperation(actor, undone, { reason: 'Оплата не состоялась' })
   console.log('the operations are there')
 }
 

@@ -1,25 +1,21 @@
 /**
- * The fact core — recording an operation and reversing one (spec 338 EARS-310…
- * 316, EARS-320…322, EARS-327, EARS-330, EARS-334).
+ * The fact core — recording an operation (spec 338 EARS-310…316, EARS-320…322,
+ * EARS-327, EARS-330, EARS-334).
  *
  * An operation is written ONCE and never touched again (EARS-313). There is no
  * `updateOperation`, no `deleteOperation` and no `reclassify` in this file, and
- * their absence is the design rather than an omission: the only correction is
- * `reverseOperation`, and a database trigger refuses an UPDATE or DELETE even if
- * something managed to try one.
+ * their absence is the design rather than an omission: the only correction is a
+ * reversal, alone or with a replacement (`./correction/acts.ts`), and a database
+ * trigger refuses an UPDATE or DELETE even if something managed to try one.
  *
  * There is likewise no allocation of any kind (EARS-334). An amount reaches a
  * product or a project by having been RECORDED with that dimension on its own
  * posting; no percentage base, absorption rate or allocation run exists here to
  * write one, and F3 computes such views as overlays over what is posted.
  */
-import { eq, inArray } from 'drizzle-orm'
+import { inArray } from 'drizzle-orm'
 
-import {
-  financeAccount,
-  type FinanceSystemAccountKind,
-} from '@/lib/platform/db/schema/finance/finance-account'
-import { financeConversionStep } from '@/lib/platform/db/schema/finance/finance-conversion-step'
+import { financeAccount } from '@/lib/platform/db/schema/finance/finance-account'
 import { financeOperation } from '@/lib/platform/db/schema/finance/finance-operation'
 import type { FinanceOperationSource } from '@/lib/platform/db/schema/finance/finance-operation'
 import { financePosting } from '@/lib/platform/db/schema/finance/finance-posting'
@@ -37,13 +33,9 @@ import {
   type AccountFacts,
   type PostingDraft,
 } from './core/invariants'
-import {
-  lockFxSystemAccounts,
-  lockRealizedFxPools,
-  resolveRealizedFxReversalOccurredOn,
-} from './fx-pool-locks'
+import { lockLedgerForPosting } from './ledger-lock'
 import { requireFundProject, requirePurpose } from './references'
-import { lockReversalRootIntakeItem } from './reversal-chain'
+import type { Replacement } from './replacement'
 
 /** What a caller offers when recording a fact. */
 export type RecordOperationInput = {
@@ -144,15 +136,17 @@ export async function recordOperation(
     )
   }
   assertFinanceLedgerAccess(actor)
-  return platformTransaction(financeAuditContext(actor), (tx) =>
-    recordOperationInTransaction(tx, input),
-  )
+  return platformTransaction(financeAuditContext(actor), async (tx) => {
+    await lockLedgerForPosting(tx)
+    return recordOperationInTransaction(tx, input)
+  })
 }
 
 /** Module-private writer. The audited outer door already bound the actor to `tx`. */
 export async function recordOperationInTransaction(
   tx: PlatformTx,
   input: RecordOperationInput,
+  replacement?: Replacement,
 ): Promise<RecordedOperation> {
   const parsed = parseRecordOperationInput(input)
   if (parsed.source === 'reversal') {
@@ -161,8 +155,8 @@ export async function recordOperationInTransaction(
     )
   }
   const accounts = await loadAccountFacts(tx, parsed.postings)
-  assertNoRetiredAccount(accounts)
-  const postings = await prepareDimensions(tx, parsed, accounts)
+  assertNoRetiredAccount(accounts, replacement?.keptAccountIds)
+  const postings = await prepareDimensions(tx, parsed, accounts, replacement)
   assertPostingCurrencyMatchesAccount(postings, accounts)
   assertBalancedPerCurrency(postings)
   assertProjectOnResultPostings(postings, accounts)
@@ -181,129 +175,8 @@ export async function recordOperationInTransaction(
     sourceRef: parsed.sourceRef ?? null,
     backdated: parsed.backdated ?? false,
     reverses: null,
+    replacement,
     postings,
-  })
-}
-
-/**
- * Reversal — сторно (EARS-314/315).
- *
- * The mirror is EXACT: same accounts, same currencies, same project, category,
- * product, member and conversion step, amounts negated. That is what makes «both
- * operations remain visible and their sum is zero in every cut» true for cuts
- * this module has never heard of, including F3's.
- *
- * A reversal is itself reversible — that is how a mistaken сторно is undone —
- * so the refusal below is about the ORIGINAL already having one, not about the
- * original being a reversal. The unique index on `reverses` is the accident
- * guard behind the readable message.
- */
-export async function reverseOperation(
-  actor: FinanceActor,
-  operationId: number,
-  options: { occurredOn?: string } = {},
-): Promise<RecordedOperation> {
-  assertFinanceLedgerAccess(actor)
-  if (options.occurredOn !== undefined && !ISO_DATE.test(options.occurredOn)) {
-    throw new FinanceRefusal(
-      `Дата сторно «${options.occurredOn}» записана не в формате ГГГГ-ММ-ДД.`,
-    )
-  }
-  return platformTransaction(financeAuditContext(actor), async (tx) => {
-    const [original] = await tx
-      .select()
-      .from(financeOperation)
-      .where(eq(financeOperation.id, operationId))
-    if (original === undefined) {
-      throw new FinanceRefusal(`Операции #${operationId} нет в леджере — сторнировать нечего.`)
-    }
-    await lockReversalRootIntakeItem(tx, operationId)
-    const [already] = await tx
-      .select({ id: financeOperation.id })
-      .from(financeOperation)
-      .where(eq(financeOperation.reverses, operationId))
-    if (already !== undefined) {
-      throw new FinanceRefusal(
-        `Операция #${operationId} уже сторнирована операцией #${already.id} (EARS-315). ` +
-          'Повторное сторно обнулило бы её дважды. Сторно самого сторно — законная операция: ' +
-          `сторнируйте #${already.id}, если сторно было ошибкой.`,
-      )
-    }
-    const originalPostings = await tx
-      .select()
-      .from(financePosting)
-      .where(eq(financePosting.operationId, operationId))
-
-    const conversionStepIds = [
-      ...new Set(
-        originalPostings
-          .map((posting) => posting.conversionStepId)
-          .filter((stepId): stepId is number => stepId !== null),
-      ),
-    ]
-    let reversalOccurredOn = options.occurredOn ?? original.occurredOn
-    if (conversionStepIds.length > 0) {
-      const affectedSteps = await tx
-        .select({
-          fromCurrency: financeConversionStep.fromCurrency,
-          toCurrency: financeConversionStep.toCurrency,
-        })
-        .from(financeConversionStep)
-        .where(inArray(financeConversionStep.id, conversionStepIds))
-      const fxPoolLocks = await lockRealizedFxPools(tx, affectedSteps)
-      const accounts = await loadAccountFacts(tx, originalPostings)
-      await lockFxSystemAccounts(
-        tx,
-        [...accounts.values()]
-          .filter((account) => account.isSystem)
-          .map((account) => ({
-            // `is_system` and `kind` agree by the table constraint.
-            kind: account.kind as FinanceSystemAccountKind,
-            currency: account.currency,
-          })),
-      )
-      reversalOccurredOn = await resolveRealizedFxReversalOccurredOn(
-        tx,
-        affectedSteps,
-        fxPoolLocks,
-        original.id,
-        options.occurredOn,
-      )
-    }
-
-    // The mirror is built COMPLETE, conversion-step link included, and inserted
-    // once. It used to be inserted bare and then patched, which the EARS-313
-    // trigger refused outright — so сторно of any conversion was impossible —
-    // and which was the wrong shape besides: a module that mutates a recorded
-    // fact is exactly what EARS-313 says the module refuses «by having no such
-    // function at all». Building the draft whole also removes the positional
-    // `postings[index]` pairing that silently relied on `.returning()`
-    // preserving input order.
-    //
-    // The step link is COPIED, never re-created: a conversion and its сторно
-    // name the same steps, so they stay one story and no rate is restated
-    // (EARS-319).
-    const mirrored: PostingDraft[] = originalPostings.map((posting) => ({
-      accountId: posting.accountId,
-      amount: -posting.amount,
-      currency: posting.currency,
-      projectId: posting.projectId,
-      categoryId: posting.categoryId,
-      productId: posting.productId,
-      memberId: posting.memberId,
-      conversionStepId: posting.conversionStepId,
-    }))
-    assertBalancedPerCurrency(mirrored)
-
-    return insertOperation(tx, {
-      occurredOn: reversalOccurredOn,
-      source: 'reversal',
-      purposeId: original.purposeId,
-      sourceRef: original.sourceRef,
-      backdated: original.backdated,
-      reverses: operationId,
-      postings: mirrored,
-    })
   })
 }
 
@@ -335,6 +208,9 @@ export type OperationRowDraft = {
   sourceRef: string | null
   backdated: boolean
   reverses: number | null
+  /** Why a reversal was made; a replacement brings its own. */
+  reason?: string
+  replacement?: Replacement
   postings: readonly PostingDraft[]
 }
 
@@ -353,6 +229,9 @@ export async function insertOperation(
       sourceRef: draft.sourceRef,
       backdated: draft.backdated,
       reverses: draft.reverses,
+      reason: draft.replacement?.reason ?? draft.reason ?? null,
+      replaces: draft.replacement?.replaces ?? null,
+      dayOrderOf: draft.replacement?.dayOrderOf ?? null,
     })
     .returning()
 
@@ -428,10 +307,16 @@ export async function loadAccountFacts(
   )
 }
 
-/** EARS-308 — a retired row stops being offered for NEW postings. */
-export function assertNoRetiredAccount(accounts: ReadonlyMap<number, AccountFacts>): void {
+/**
+ * EARS-308 — a retired row stops being offered for NEW postings. A replacement keeps
+ * the accounts its original stood on (spec 736 EARS-946).
+ */
+export function assertNoRetiredAccount(
+  accounts: ReadonlyMap<number, AccountFacts>,
+  kept: ReadonlySet<number> = new Set(),
+): void {
   for (const account of accounts.values()) {
-    if (account.retiredAt !== null) {
+    if (account.retiredAt !== null && !kept.has(account.id)) {
       throw new FinanceRefusal(
         `Счёт #${account.id} выведен из обращения: на уже записанных проводках он остаётся верным, ` +
           'но новые на него не записываются (EARS-308).',
@@ -461,6 +346,7 @@ export async function prepareDimensions(
   tx: PlatformTx,
   input: RecordOperationInput,
   accounts: ReadonlyMap<number, AccountFacts>,
+  replacement?: Replacement,
 ): Promise<PostingDraft[]> {
   const postings = input.postings.map((posting) => ({ ...posting }))
   const namedProducts = postings
@@ -478,22 +364,25 @@ export async function prepareDimensions(
   }
 
   const purpose = await requirePurpose(tx, input.purposeId)
-  if (purpose.retiredAt !== null) {
+  const kept = replacement?.keptPurpose ?? null
+  if (purpose.retiredAt !== null && kept === null) {
     throw new FinanceRefusal(
       `Назначение «${purpose.name}» выведено из обращения и больше не предлагается для новых ` +
         'операций (EARS-308); уже записанные проводки оно по-прежнему описывает верно.',
     )
   }
-  assertProductBinding(purpose.productBinding, namedProducts[0] ?? null, purpose.name)
+  if (kept === null || !kept.sameProduct) {
+    assertProductBinding(purpose.productBinding, namedProducts[0] ?? null, purpose.name)
+  }
 
   for (const posting of postings) {
     const account = accounts.get(posting.accountId)
     if (account === undefined || !RESULT_KINDS.has(account.kind)) continue
-    posting.categoryId = resolvePostingCategory(
-      purpose.categoryId,
-      posting.categoryId,
-      purpose.name,
-    )
+    // EARS-946: what was not changed is copied from the operation, not looked up again.
+    posting.categoryId =
+      kept === null
+        ? resolvePostingCategory(purpose.categoryId, posting.categoryId, purpose.name)
+        : kept.categoryId
   }
   return postings
 }

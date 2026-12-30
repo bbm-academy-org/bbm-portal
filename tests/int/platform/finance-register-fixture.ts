@@ -15,7 +15,6 @@ import {
   markExpenseRequestReimbursed,
   postIntakeItem,
   recordOperation,
-  reverseOperation,
   submitExpenseRequest,
   systemAccount,
   transitionIntakeItem,
@@ -38,6 +37,7 @@ import {
   seedCounterparty,
   seedMember,
   truncateFinanceTables,
+  reverseAsBefore736,
 } from './finance-helpers'
 import { asMigrator, truncateAsFixture } from './privilege-helpers'
 
@@ -493,14 +493,14 @@ export async function seedRichLedger() {
       { on, ...facts },
     )
     if (reversed === undefined) return { id, reversal: 0 }
-    const back = await reverseOperation(APPROVER, id, { occurredOn: reversed })
+    const back = await reverseAsBefore736(id, { occurredOn: reversed })
     tell(back.id, { on: reversed, ...facts, source: 'reversal', counts: false })
     return { id, reversal: back.id }
   }
   const cancelled = await spend('2026-04-02', 11_100n, false, '2026-04-02')
   // Reversed by mistake, and the reversal reversed: the spend stands.
   const restored = await spend('2026-04-02', 22_200n, true, '2026-04-02')
-  const again = await reverseOperation(APPROVER, restored.reversal)
+  const again = await reverseAsBefore736(restored.reversal)
   tell(again.id, {
     on: '2026-04-02',
     kind: 'expense',
@@ -581,7 +581,7 @@ export async function seedRichLedger() {
   }
   const fxPaid = (await fxSpend('2026-06-02', refs.school, 'Школа', true)).operation
   const fxCancelled = await fxSpend('2026-06-03', refs.media, 'Медиа', false)
-  tell((await reverseOperation(APPROVER, fxCancelled.operation)).id, {
+  tell((await reverseAsBefore736(fxCancelled.operation)).id, {
     ...fxCancelled.facts,
     source: 'reversal',
   })

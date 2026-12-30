@@ -5,13 +5,11 @@
  * reversal may itself be reversed. The pairing rule stays in `activeOperations`
  * (EARS-325); this file only feeds it the chain.
  */
-import { eq, sql } from 'drizzle-orm'
+import { sql } from 'drizzle-orm'
 
-import { financeIntakeItem } from '@/lib/platform/db/schema/finance/finance-intake-item'
 import type { PlatformTx } from '@/lib/platform/db/transaction'
 
 import { activeOperations } from './current-money'
-import { reversalChain } from './fx-pool-locks'
 
 /** The reversal that keeps this root operation out of force; null while it is in force. */
 export async function standingReversalOf(
@@ -41,25 +39,4 @@ export async function standingReversalOf(
     (operation) => operation.operationId === rootOperationId,
   )
   return inForce ? null : chain[chain.length - 1].operationId
-}
-
-/**
- * Lock the intake item that recorded the operation at the root of this chain,
- * if one did. A reimbursement holds the same row while it decides whether the
- * debt is in force, so a reversal of that debt and its repayment serialise here.
- *
- * Call it BEFORE any FX lock: every intake act locks its item first and the
- * currency pairs after, and the opposite order would deadlock against them.
- * Reading the root unlocked is safe — `reverses` is never updated (EARS-313).
- */
-export async function lockReversalRootIntakeItem(
-  tx: PlatformTx,
-  operationId: number,
-): Promise<void> {
-  const { root } = await reversalChain(tx, operationId)
-  await tx
-    .select({ id: financeIntakeItem.id })
-    .from(financeIntakeItem)
-    .where(eq(financeIntakeItem.operationId, root.id))
-    .for('update')
 }

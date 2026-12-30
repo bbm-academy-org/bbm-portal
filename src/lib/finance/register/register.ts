@@ -381,7 +381,10 @@ async function readRegister(
       ...(byAmount
         ? [`t.sort_value ${address.sort === 'amount-asc' ? 'asc' : 'desc'} nulls last`]
         : []),
-      ...(oldestFirst ? ['t.occurred_on', 't.id'] : ['t.occurred_on desc', 't.id desc']),
+      // Within a day by place, where a corrected operation keeps its original's (EARS-947).
+      ...(oldestFirst
+        ? ['t.occurred_on', 't.day_place', 't.id']
+        : ['t.occurred_on desc', 't.day_place desc', 't.id desc']),
     ].join(', '),
   )
 

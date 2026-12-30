@@ -1,9 +1,10 @@
-import { sql } from 'drizzle-orm'
+import { sql, type SQL } from 'drizzle-orm'
 
 import type { FinanceSystemAccountKind } from '@/lib/platform/db/schema/finance/finance-account'
 import type { PlatformTx } from '@/lib/platform/db/transaction'
 
 import { FinanceRefusal } from './core/errors'
+import { dayPlaceSql } from './day-order'
 
 export type FxPoolPairInput = {
   fromCurrency: string
@@ -33,10 +34,6 @@ type PairEvent = {
 type ReversalChain = {
   root: PairEvent
   tipDepth: number
-}
-
-type BlockingRoot = PairEvent & {
-  reason: 'earlier_inactive' | 'later_active'
 }
 
 export function realizedFxPair(step: FxPoolPairInput): string {
@@ -93,15 +90,40 @@ function requirePairLock(locks: RealizedFxPoolLocks, pair: FxPair): void {
   }
 }
 
-async function latestPairEvent(tx: PlatformTx, pair: FxPair): Promise<PairEvent | null> {
+/** The currency pair's operations that a chain of reversals starts from, and how long each chain is. */
+function pairStates(pair: FxPair): SQL {
+  return sql`
+    pair_roots as (
+      select distinct o.id, o.occurred_on, ${dayPlaceSql('o')} as place
+        from core.finance_operation o
+        join core.finance_conversion_step cs on cs.operation_id = o.id
+       where (cs.from_currency = ${pair.leftCurrency} and cs.to_currency = ${pair.rightCurrency})
+          or (cs.from_currency = ${pair.rightCurrency} and cs.to_currency = ${pair.leftCurrency})
+    ), chains as (
+      select root.id as root_id, root.occurred_on, root.place, root.id as event_id, 0 as depth
+        from pair_roots root
+      union all
+      select chain.root_id, chain.occurred_on, chain.place, child.id, chain.depth + 1
+        from chains chain
+        join core.finance_operation child on child.reverses = chain.event_id
+    ), states as (
+      select root_id as id, occurred_on, place, mod(max(depth), 2) = 0 as in_force
+        from chains
+       group by root_id, occurred_on, place
+    )`
+}
+
+/**
+ * The latest operation of the pair that is in force. A fully reversed one does not
+ * count, neither by its own date nor by its reversal's (spec 736 EARS-930).
+ */
+async function latestPairOperation(tx: PlatformTx, pair: FxPair): Promise<PairEvent | null> {
   const latest = await tx.execute(sql`
-    select o.id, o.occurred_on::text as occurred_on
-      from core.finance_operation o
-      join core.finance_posting p on p.operation_id = o.id
-      join core.finance_conversion_step cs on cs.id = p.conversion_step_id
-     where ((cs.from_currency = ${pair.leftCurrency} and cs.to_currency = ${pair.rightCurrency})
-        or  (cs.from_currency = ${pair.rightCurrency} and cs.to_currency = ${pair.leftCurrency}))
-     order by o.occurred_on desc, o.id desc
+    with recursive ${pairStates(pair)}
+    select id, occurred_on::text as occurred_on
+      from states
+     where in_force
+     order by states.occurred_on desc, place desc, id desc
      limit 1
   `)
   const row = latest.rows[0] as { id: number; occurred_on: string } | undefined
@@ -122,12 +144,13 @@ export async function assertRealizedFxWriteOrder(
 
   for (const pair of affectedPairs(steps)) {
     requirePairLock(locks, pair)
-    const latest = await latestPairEvent(tx, pair)
+    const latest = await latestPairOperation(tx, pair)
     if (latest !== null && occurredOn < latest.occurredOn) {
       throw new FinanceRefusal(
         `Операция от ${occurredOn} не может быть записана после уже проведённой операции валютной пары ${pair.key} от ${latest.occurredOn}: ` +
           'неизменяемый ledger не пересчитывает уже признанный FX-результат (EARS-319/328, EARS-543) — ' +
           'отметьте более ранние валютные оплаты раньше более поздних.',
+        { field: 'occurredOn' },
       )
     }
   }
@@ -160,95 +183,37 @@ export async function reversalChain(tx: PlatformTx, operationId: number): Promis
   }
 }
 
-async function blockingRoot(
-  tx: PlatformTx,
-  pair: FxPair,
-  root: PairEvent,
-  restoring: boolean,
-): Promise<BlockingRoot | null> {
-  const result = await tx.execute(sql`
-    with recursive pair_roots as (
-      select distinct o.id, o.occurred_on
-        from core.finance_operation o
-        join core.finance_conversion_step cs on cs.operation_id = o.id
-       where (cs.from_currency = ${pair.leftCurrency} and cs.to_currency = ${pair.rightCurrency})
-          or (cs.from_currency = ${pair.rightCurrency} and cs.to_currency = ${pair.leftCurrency})
-    ), chains as (
-      select root.id as root_id, root.occurred_on as root_occurred_on,
-             root.id as event_id, 0 as depth
-        from pair_roots root
-      union all
-      select chain.root_id, chain.root_occurred_on, child.id, chain.depth + 1
-        from chains chain
-        join core.finance_operation child on child.reverses = chain.event_id
-    ), states as (
-      select root_id, root_occurred_on, max(depth) as tip_depth
-        from chains
-       group by root_id, root_occurred_on
-    )
-    select root_id as id, root_occurred_on::text as occurred_on,
-           case when mod(tip_depth, 2) = 0 then 'later_active' else 'earlier_inactive' end as reason
-      from states
-     where (mod(tip_depth, 2) = 0
-        and (root_occurred_on > ${root.occurredOn}
-         or (root_occurred_on = ${root.occurredOn} and root_id > ${root.id})))
-        or (${restoring} and mod(tip_depth, 2) = 1
-        and (root_occurred_on < ${root.occurredOn}
-         or (root_occurred_on = ${root.occurredOn} and root_id < ${root.id})))
-     order by root_occurred_on, root_id
-     limit 1
-  `)
-  const row = result.rows[0] as
-    { id: number; occurred_on: string; reason: BlockingRoot['reason'] } | undefined
-  return row === undefined
-    ? null
-    : { id: Number(row.id), occurredOn: row.occurred_on, reason: row.reason }
-}
-
-/** Resolve an append-only FX reversal after checking the active root stack. */
-export async function resolveRealizedFxReversalOccurredOn(
+/**
+ * Undoing the reversal of an exchange (spec 338 EARS-315) brings its recorded result
+ * back, and that result was computed over the operations before it. So they have to
+ * stand again first. What stands AFTER it is the question of spec 736 EARS-948.
+ */
+export async function assertFxRestoreOrder(
   tx: PlatformTx,
   steps: readonly FxPoolPairInput[],
   locks: RealizedFxPoolLocks,
   targetOperationId: number,
-  requestedOccurredOn?: string,
-): Promise<string> {
-  const childResult = await tx.execute(sql`
-    select id from core.finance_operation where reverses = ${targetOperationId} limit 1
-  `)
-  const existingChild = childResult.rows[0] as { id: number } | undefined
-  if (existingChild !== undefined) {
-    throw new FinanceRefusal(
-      `Операция #${targetOperationId} уже сторнирована операцией #${existingChild.id} (EARS-315).`,
-    )
-  }
-
-  const chain = await reversalChain(tx, targetOperationId)
-  let occurredOn = requestedOccurredOn ?? chain.root.occurredOn
+): Promise<void> {
+  const { root } = await reversalChain(tx, targetOperationId)
   for (const pair of affectedPairs(steps)) {
     requirePairLock(locks, pair)
-    const dependency = await blockingRoot(tx, pair, chain.root, chain.tipDepth % 2 === 1)
-    if (dependency !== null) {
-      if (dependency.reason === 'earlier_inactive') {
-        throw new FinanceRefusal(
-          `Операцию #${targetOperationId} нельзя восстановить, пока отменена более ранняя операция #${dependency.id} от ${dependency.occurredOn} валютной пары ${pair.key}: ` +
-            'сначала восстановите более ранние операции этой пары в прямом хронологическом порядке (EARS-314/328).',
-        )
-      }
-      throw new FinanceRefusal(
-        `Операцию #${targetOperationId} нельзя сторнировать, пока активна более поздняя операция #${dependency.id} от ${dependency.occurredOn} валютной пары ${pair.key}: ` +
-          'неизменяемый ledger не пересчитывает признанный FX-результат (EARS-314/328). ' +
-          'Сначала сторнируйте более поздние операции этой пары в обратном порядке.',
-      )
-    }
-    const frontier = await latestPairEvent(tx, pair)
-    if (frontier === null) continue
-    if (requestedOccurredOn !== undefined && requestedOccurredOn < frontier.occurredOn) {
-      throw new FinanceRefusal(
-        `Сторно операции #${targetOperationId} от ${requestedOccurredOn} не может предшествовать последнему событию валютной пары ${pair.key} от ${frontier.occurredOn} (EARS-314/319/328).`,
-      )
-    }
-    if (occurredOn < frontier.occurredOn) occurredOn = frontier.occurredOn
+    const result = await tx.execute(sql`
+      with recursive ${pairStates(pair)}
+      select earlier.id, earlier.occurred_on::text as occurred_on
+        from states earlier
+        join states mine on mine.id = ${root.id}
+       where not earlier.in_force
+         and (earlier.occurred_on, earlier.place, earlier.id) < (mine.occurred_on, mine.place, mine.id)
+         -- One that was corrected stands again through its replacement.
+         and not exists (select 1 from core.finance_operation r where r.replaces = earlier.id)
+       order by earlier.occurred_on, earlier.place, earlier.id
+       limit 1
+    `)
+    const inactive = result.rows[0] as { id: number; occurred_on: string } | undefined
+    if (inactive === undefined) continue
+    throw new FinanceRefusal(
+      `Операцию #${targetOperationId} нельзя восстановить, пока отменена более ранняя операция #${inactive.id} от ${inactive.occurred_on} валютной пары ${pair.key}: ` +
+        'сначала восстановите более ранние операции этой пары в прямом хронологическом порядке (EARS-314/328).',
+    )
   }
-  return occurredOn
 }

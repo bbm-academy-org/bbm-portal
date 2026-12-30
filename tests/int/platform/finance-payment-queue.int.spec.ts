@@ -33,6 +33,7 @@ import {
   transitionIntakeItem,
   uploadFinanceDocument,
   type CreateExpenseRequestInput,
+  type CreateIntakeItemInput,
   type FinanceActor,
 } from '@/lib/finance'
 import type { FinanceDocumentStorage } from '@/lib/finance/documents/storage'
@@ -43,11 +44,13 @@ import {
   APPROVER,
   ENTRY,
   MEMBER,
+  MISTAKE,
   fixtureWrite,
   fundProjectId,
   seedCounterparty,
   seedMember,
   truncateFinanceTables,
+  reverseAsBefore736,
 } from './finance-helpers'
 import { asMigrator } from './privilege-helpers'
 
@@ -1137,7 +1140,7 @@ describe('a reversed debt is not repaid (EARS-528, issue #743)', () => {
   it('the single act refuses a request whose operation is reversed and writes nothing', async () => {
     const refs = await seedRefs()
     const debt = await postedDebt(refs)
-    const reversal = await reverseOperation(APPROVER, debt.operationId)
+    const reversal = await reverseAsBefore736(debt.operationId)
     const before = await writtenRows()
 
     const refusal = await refusalOf(reimburse(refs, debt.id))
@@ -1154,7 +1157,7 @@ describe('a reversed debt is not repaid (EARS-528, issue #743)', () => {
   it('the bulk act lists such a row as excluded, in preview and for real, and posts the rest', async () => {
     const refs = await seedRefs()
     const reversed = await postedDebt(refs)
-    const reversal = await reverseOperation(APPROVER, reversed.operationId)
+    const reversal = await reverseAsBefore736(reversed.operationId)
     const live = await postedDebt(refs)
     const unposted = await submitted(MEMBER, ownFunds(refs, { occurredOn: '2026-09-03' }))
     const shown = (await listExpenseRequests(APPROVER)).filter((row) => row.stage === 'reimburse')
@@ -1192,12 +1195,12 @@ describe('a reversed debt is not repaid (EARS-528, issue #743)', () => {
     const debt = await postedDebt(refs)
     const other = await postedDebt(refs)
     const undo = async (operationId: number) => {
-      const reversal = await reverseOperation(APPROVER, operationId)
-      return reverseOperation(APPROVER, reversal.id)
+      const reversal = await reverseAsBefore736(operationId)
+      return reverseAsBefore736(reversal.id)
     }
     await undo(debt.operationId)
     const otherUndo = await undo(other.operationId)
-    const otherLast = await reverseOperation(APPROVER, otherUndo.id)
+    const otherLast = await reverseAsBefore736(otherUndo.id)
 
     await reimburse(refs, debt.id)
     expect(await transfersSettling(debt.id)).toEqual([
@@ -1245,7 +1248,7 @@ describe('a reversed debt is not repaid (EARS-528, issue #743)', () => {
    * reads as `transactionid`.
    */
   async function race(
-    table: 'finance_operation' | 'finance_intake_item',
+    table: 'finance_operation' | 'finance_conversion_step',
     first: () => Promise<unknown>,
     second: () => Promise<unknown>,
   ) {
@@ -1284,68 +1287,120 @@ describe('a reversed debt is not repaid (EARS-528, issue #743)', () => {
     })
   }
 
-  it('race: a reimbursement started during the reversal waits for it and is refused', async () => {
+  /** A debt no request stands behind, which may be cancelled, and the transfer that repays it. */
+  async function directDebt(refs: Refs, patch: Partial<CreateIntakeItemInput> = {}) {
+    const item = await createIntakeItem(ENTRY, {
+      source: 'manual',
+      kind: 'expense',
+      occurredOn: '2026-09-03',
+      amount: 120_000n,
+      currency: 'RUB',
+      purposeId: refs.purposeId,
+      projectId: refs.projectId,
+      memberId: refs.memberMemberId,
+      alreadyPaid: true,
+      personalFunds: true,
+      ...patch,
+    })
+    return approvedAndPosted(item.id)
+  }
+
+  async function approve(id: number) {
+    await transitionIntakeItem(ENTRY, id, 'submit')
+    await transitionIntakeItem(APPROVER, id, 'approve')
+    await uploadFinanceDocument(
+      ENTRY,
+      {
+        filename: `receipt-${id}.pdf`,
+        mime: 'application/pdf',
+        bytes: PDF,
+        kind: 'fiscal_receipt',
+        intakeItemIds: [id],
+      },
+      storage,
+    )
+    return id
+  }
+
+  async function approvedAndPosted(id: number) {
+    const posted = await postIntakeItem(APPROVER, await approve(id))
+    return { id: posted.id, operationId: posted.operationId! }
+  }
+
+  const repayment = (refs: Refs, debt: number, patch = {}) =>
+    createReimbursementTransfer(ENTRY, {
+      occurredOn: '2026-09-04',
+      accountId: refs.rubAccountId,
+      amount: 120_000n,
+      currency: 'RUB',
+      memberId: refs.memberMemberId,
+      projectId: refs.projectId,
+      settlesItemId: debt,
+      ...patch,
+    })
+
+  it('race: a reimbursement filed during the reversal waits for it and is refused', async () => {
     const refs = await seedRefs()
-    const debt = await postedDebt(refs)
+    const debt = await directDebt(refs)
 
     const outcome = await race(
       'finance_operation',
-      () => reverseOperation(APPROVER, debt.operationId),
-      () => reimburse(refs, debt.id),
+      () => reverseOperation(APPROVER, debt.operationId, MISTAKE),
+      () => repayment(refs, debt.id),
     )
 
     expect(outcome.firstError).toBeNull()
-    expect(outcome.secondError).toBeInstanceOf(FinanceRefusal)
-    expect(String(outcome.secondError)).toContain('сторнирован')
     expect(outcome.waits).toEqual(['advisory', 'transactionid'])
+    expect(outcome.secondError).toBeInstanceOf(FinanceRefusal)
     expect(await transfersSettling(debt.id)).toEqual([])
   })
 
-  it('race: a reversal started during the reimbursement waits for it, with no deadlock', async () => {
+  it('EARS-948: a reversal started while the reimbursement posts waits for the ledger and is refused', async () => {
     const refs = await seedRefs()
-    const debt = await postedDebt(refs)
+    const debt = await directDebt(refs)
+    const transfer = await approve((await repayment(refs, debt.id)).id)
 
     const outcome = await race(
-      'finance_intake_item',
-      () => reimburse(refs, debt.id),
-      () => reverseOperation(APPROVER, debt.operationId),
+      'finance_operation',
+      () => postIntakeItem(APPROVER, transfer),
+      () => reverseOperation(APPROVER, debt.operationId, MISTAKE),
     )
 
-    expect(outcome.waits).toEqual(['advisory', 'transactionid'])
+    expect(outcome.waits).toEqual(['advisory', 'advisory'])
     expect(outcome.firstError).toBeNull()
-    // Reversing an already reimbursed expense is #742's question, not refused here.
-    expect(outcome.secondError).toBeNull()
+    expect(outcome.secondError).toMatchObject({ breach: { line: 'debts' } })
     expect(await transfersSettling(debt.id)).toEqual([
       expect.objectContaining({ status: 'posted' }),
     ])
   })
 
-  it('race: where both acts need one currency-pair lock, the reversal takes the item first', async () => {
+  it('race: where both acts need one currency-pair lock, neither deadlocks', async () => {
     const refs = await seedRefs()
-    const debt = await postedDebt(refs, {
+    const debt = await directDebt(refs, {
       amount: 10_000n,
       currency: 'USD',
       paidAmount: 900_000n,
       paidCurrency: 'RUB',
     })
-    const snapshot = await snapshotOf(debt.id)
-
-    const outcome = await race(
-      'finance_intake_item',
-      () =>
-        markExpenseRequestReimbursed(APPROVER, debt.id, {
-          snapshot,
-          occurredOn: '2026-09-04',
+    const transfer = await approve(
+      (
+        await repayment(refs, debt.id, {
           accountId: refs.usdAccountId,
-          amount: 10_000n,
-        }),
-      () => reverseOperation(APPROVER, debt.operationId),
+          amount: 900_000n,
+          paidAmount: 10_000n,
+          paidCurrency: 'USD',
+        })
+      ).id,
     )
 
-    expect(outcome.waits).toEqual(['advisory', 'transactionid'])
+    const outcome = await race(
+      'finance_conversion_step',
+      () => postIntakeItem(APPROVER, transfer),
+      () => reverseOperation(APPROVER, debt.operationId, MISTAKE),
+    )
+
+    expect(outcome.waits).toEqual(['advisory', 'advisory'])
     expect(outcome.firstError).toBeNull()
-    // The reimbursement is now the pair's later active operation (EARS-314/328).
-    expect(outcome.secondError).toBeInstanceOf(FinanceRefusal)
-    expect(String(outcome.secondError)).toContain('более поздняя операция')
+    expect(outcome.secondError).toMatchObject({ breach: { line: 'debts' } })
   })
 })

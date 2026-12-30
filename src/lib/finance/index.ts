@@ -29,8 +29,8 @@
  *    amount reaches a cost object only by having been RECORDED with that
  *    dimension. Such views are F3 overlays computed from postings, and there is
  *    no function here that could write one;
- *  - NO edit or delete of a recorded fact (EARS-313): the only correction is
- *    `reverseOperation`.
+ *  - NO edit or delete of a recorded fact (EARS-313): a correction is a reversal,
+ *    alone (`reverseOperation`) or with a replacement (`correctOperation`).
  *
  * The workspace declaration and the schemas shared by the F1b surfaces are
  * exported here too; routes still reach the module through this one door.
@@ -108,6 +108,7 @@ export {
   listProducts,
   listProjects,
   listPurposes,
+  restoreAccount,
   retireReferenceRow,
   systemAccount,
   updateAccount,
@@ -144,8 +145,37 @@ export {
 export type { FinancePurposeProposalStatus, FinancePurposeProposalView } from './purpose-proposals'
 
 // ── the fact core (EARS-310…316, EARS-320…322, EARS-327) ─────────────────────
-export { recordOperation, reverseOperation } from './operations'
+export { recordOperation } from './operations'
 export type { RecordOperationInput, RecordedOperation } from './operations'
+
+// ── correcting and cancelling an operation (spec 736 §C, #389) ───────────────
+export {
+  closeReversedOperation,
+  correctOperation,
+  FinanceLedgerCheckRefusal,
+  reverseOperation,
+} from './correction/acts'
+export type {
+  CorrectOperationInput,
+  OperationChanges,
+  OperationCorrection,
+} from './correction/acts'
+export type { LedgerBreach } from './correction/check'
+export type { OperationActs } from './correction/target'
+
+// ── entering an operation that has no request (spec 736 §B, #389) ────────────
+export { enterOperation, findSimilarOperations, postEnteredOperation } from './intake/entry'
+export type {
+  EnterOperationInput,
+  EnterOperationOutcome,
+  EntryWait,
+  SimilarOperation,
+} from './intake/entry'
+// Which fields each kind asks for, so that a form does not keep a list of its own.
+export { FIELDS_OF_KIND } from './intake/entry-rules'
+export type { OperationField, OperationValues } from './intake/entry-rules'
+export { listWaitingOperations } from './intake/waiting'
+export type { WaitingOperation } from './intake/waiting'
 
 // ── conversions with frozen rates (EARS-318/319/328/329) ─────────────────────
 export { recordConversion } from './conversions'

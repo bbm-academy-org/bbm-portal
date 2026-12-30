@@ -9,8 +9,8 @@ import {
   recordConversion,
   recordOperation,
   retireReferenceRow,
-  reverseOperation,
   systemAccount,
+  reverseOperation,
 } from '@/lib/finance'
 import { closePlatformDb } from '@/lib/platform/db/client'
 
@@ -21,6 +21,7 @@ import {
   fixtureWrite,
   fundProjectId,
   truncateFinanceTables,
+  MISTAKE,
 } from './finance-helpers'
 
 beforeEach(async () => {
@@ -256,7 +257,7 @@ describe('EARS-325: current-money public read model', () => {
       ],
     })
 
-    const undo = await reverseOperation(APPROVER, converted.id, { occurredOn: '2026-09-03' })
+    const undo = await reverseOperation(APPROVER, converted.id, MISTAKE)
     const reversed = await currentMoneyOverview()
     expect(reversed.accounts.map(({ name, balance }) => ({ name, balance }))).toEqual([
       { name: 'Банк RUB', balance: 100_000n },
@@ -268,7 +269,7 @@ describe('EARS-325: current-money public read model', () => {
       availableReportingCurrencies: ['RUB'],
     })
 
-    await reverseOperation(APPROVER, undo.id, { occurredOn: '2026-09-04' })
+    await reverseOperation(APPROVER, undo.id, MISTAKE)
     const restored = await currentMoneyOverview()
     expect(restored.accounts.map(({ name, balance }) => ({ name, balance }))).toEqual([
       { name: 'Банк RUB', balance: 40_000n },

@@ -46,6 +46,7 @@ import {
   recordOperationInTransaction,
   type RecordedOperation,
 } from '../operations'
+import { lockLedgerForPosting } from '../ledger-lock'
 import { assertRequestPurposeReady } from '../purpose-proposals'
 import {
   ensureSystemAccount,
@@ -54,6 +55,7 @@ import {
   requireFundProject,
   type FinanceAccountView,
 } from '../references'
+import type { Replacement } from '../replacement'
 import {
   assertIntakeAccountPlacement,
   assertIntakeSettlement,
@@ -76,10 +78,12 @@ import {
  * but nothing downstream of `postIntakeItem`'s gate may branch on that — the
  * gate refuses first, and every writer below keeps reading one date.
  */
-type PostingItem = Omit<FinanceIntakeItemRow, 'kind' | 'source' | 'occurredOn'> & {
+export type PostingItem = Omit<FinanceIntakeItemRow, 'kind' | 'source' | 'occurredOn'> & {
   kind: FinanceIntakeKind
   source: FinanceIntakeSource
   occurredOn: string
+  /** Set where this posting corrects an operation (spec 736 EARS-942). */
+  replacement?: Replacement
 }
 
 type PostingSnapshotDocument = {
@@ -188,6 +192,11 @@ export function namesIntakePostingMoneyFacts(details: IntakePostingMoneyDetails)
 export type PostIntakeItemOptions = IntakePostingMoneyDetails & {
   /** EARS-510: approve a submitted expense request and post it in this transaction. */
   approveSubmittedRequest?: boolean
+  /**
+   * Spec 736 EARS-924: approve a submitted `manual` item and post it in this
+   * transaction. The caller has checked that the person holds both roles.
+   */
+  approveSubmittedEntry?: boolean
   /** The exact request/document identity approved by the verifier (EARS-510/531). */
   expectedSnapshot?: IntakePostingSnapshot
   /**
@@ -215,16 +224,18 @@ export async function postIntakeItem(
 ): Promise<FinanceIntakeItemView> {
   assertFinanceLedgerAccess(actor)
 
-  return platformTransaction(financeAuditContext(actor), (tx) =>
-    postIntakeItemInTransaction(tx, actor, itemId, options),
-  )
+  return platformTransaction(financeAuditContext(actor), async (tx) => {
+    await lockLedgerForPosting(tx)
+    return postIntakeItemInTransaction(tx, actor, itemId, options)
+  })
 }
 
 /**
  * The posting itself, inside the CALLER's transaction (EARS-505): the refund
  * act posts a request and its reimbursement, and the bulk act posts every row
  * of a batch, each in ONE `platformTransaction` — one `txid` in the journal.
- * The caller has asked `assertFinanceLedgerAccess` already.
+ * The caller has asked `assertFinanceLedgerAccess` and taken the ledger lock
+ * (`../ledger-lock.ts`) already.
  */
 export async function postIntakeItemInTransaction(
   tx: PlatformTx,
@@ -243,7 +254,8 @@ export async function postIntakeItemInTransaction(
         '(EARS-531).',
     )
   }
-  const approveAndPost = options.approveSubmittedRequest === true
+  const approveAndPost =
+    options.approveSubmittedRequest === true || options.approveSubmittedEntry === true
   const expectedStatus = approveAndPost ? 'submitted' : 'approved'
   if (item.status !== expectedStatus) {
     throw new FinanceRefusal(
@@ -252,7 +264,15 @@ export async function postIntakeItemInTransaction(
         '(EARS-505/510).',
     )
   }
-  if (approveAndPost && (item.source !== 'request' || item.kind !== 'expense')) {
+  if (options.approveSubmittedEntry === true && item.source !== 'manual') {
+    throw new FinanceRefusal(
+      'Одним действием согласуется и проводится только операция, введённая напрямую (EARS-924).',
+    )
+  }
+  if (
+    options.approveSubmittedRequest === true &&
+    (item.source !== 'request' || item.kind !== 'expense')
+  ) {
     throw new FinanceRefusal(
       'Одноактное согласование и проведение относится только к заявке на расход ' +
         '(EARS-510). Остальные позиции сначала проходят обычный approved.',
@@ -396,7 +416,7 @@ async function requireReadyDocument(tx: PlatformTx, itemId: number): Promise<voi
   }
 }
 
-async function requireActorMemberId(tx: PlatformTx, actor: FinanceActor): Promise<number> {
+export async function requireActorMemberId(tx: PlatformTx, actor: FinanceActor): Promise<number> {
   const result = await tx.execute(sql`
     select id from core.member where lower(email) = ${actor.email.trim().toLowerCase()} limit 1
   `)
@@ -409,7 +429,10 @@ async function requireActorMemberId(tx: PlatformTx, actor: FinanceActor): Promis
   return Number(row.id)
 }
 
-async function recordItemOperation(tx: PlatformTx, item: PostingItem): Promise<RecordedOperation> {
+export async function recordItemOperation(
+  tx: PlatformTx,
+  item: PostingItem,
+): Promise<RecordedOperation> {
   assertPositiveAmounts(item)
   switch (item.kind) {
     case 'expense':
@@ -459,13 +482,16 @@ async function recordExpense(tx: PlatformTx, item: PostingItem): Promise<Recorde
         ? []
         : [{ kind: 'expense' as const, currency: item.feeCurrency }]),
     ])
-    await assertRealizedFxWriteOrder(
-      tx,
-      [{ fromCurrency: chargedCurrency, toCurrency: item.currency }],
-      fxPoolLocks,
-      item.occurredOn,
-      item.source,
-    )
+    // EARS-930: a correction is not a new operation; EARS-948 judges it instead.
+    if (item.replacement === undefined) {
+      await assertRealizedFxWriteOrder(
+        tx,
+        [{ fromCurrency: chargedCurrency, toCurrency: item.currency }],
+        fxPoolLocks,
+        item.occurredOn,
+        item.source,
+      )
+    }
   }
   const payer = await resolveExpensePayer(tx, item)
   assertAccountCurrency(payer, chargedCurrency, 'счёта списания')
@@ -493,7 +519,7 @@ async function recordExpense(tx: PlatformTx, item: PostingItem): Promise<Recorde
     moneyPosting(item, payer.id, -item.amount),
     ...(await feePostings(tx, item, payer)),
   ]
-  return recordOperationInTransaction(tx, operationInput(item, postings))
+  return recordOperationInTransaction(tx, operationInput(item, postings), item.replacement)
 }
 
 async function recordIncome(tx: PlatformTx, item: PostingItem): Promise<RecordedOperation> {
@@ -518,7 +544,7 @@ async function recordIncome(tx: PlatformTx, item: PostingItem): Promise<Recorded
     moneyPosting(item, money.id, item.amount),
     ...(await feePostings(tx, item, money)),
   ]
-  return recordOperationInTransaction(tx, operationInput(item, postings))
+  return recordOperationInTransaction(tx, operationInput(item, postings), item.replacement)
 }
 
 /**
@@ -551,6 +577,7 @@ async function recordContribution(tx: PlatformTx, item: PostingItem): Promise<Re
         memberId: item.memberId,
       },
     ]),
+    item.replacement,
   )
 }
 
@@ -582,7 +609,7 @@ async function recordTransfer(tx: PlatformTx, item: PostingItem): Promise<Record
     },
     ...(await feePostings(tx, item, source)),
   ]
-  return recordOperationInTransaction(tx, operationInput(item, postings))
+  return recordOperationInTransaction(tx, operationInput(item, postings), item.replacement)
 }
 
 async function recordOwnConversion(tx: PlatformTx, item: PostingItem): Promise<RecordedOperation> {
@@ -602,28 +629,34 @@ async function recordOwnConversion(tx: PlatformTx, item: PostingItem): Promise<R
   }
   const from = await requireCurrency(tx, item.currency)
   const to = await requireCurrency(tx, item.paidCurrency)
-  const rate = deriveRate(item.amount, from.precision, item.paidAmount, to.precision)
-  return recordConversionInTransaction(tx, {
-    occurredOn: item.occurredOn,
-    sourceAccountId: item.accountId,
-    targetAccountId: item.counterAccountId,
-    steps: [
-      {
-        fromCurrency: item.currency,
-        toCurrency: item.paidCurrency,
-        fromAmount: item.amount,
-        toAmount: item.paidAmount,
-        rate,
-        fee:
-          item.feeAmount === null || item.feeCurrency === null
-            ? null
-            : { amount: item.feeAmount, currency: item.feeCurrency, projectId: item.projectId },
-      },
-    ],
-    source: item.source,
-    sourceRef: item.sourceRef,
-    backdated: item.source === 'backfill',
-  })
+  const rate =
+    item.replacement?.keptRate ??
+    deriveRate(item.amount, from.precision, item.paidAmount, to.precision)
+  return recordConversionInTransaction(
+    tx,
+    {
+      occurredOn: item.occurredOn,
+      sourceAccountId: item.accountId,
+      targetAccountId: item.counterAccountId,
+      steps: [
+        {
+          fromCurrency: item.currency,
+          toCurrency: item.paidCurrency,
+          fromAmount: item.amount,
+          toAmount: item.paidAmount,
+          rate,
+          fee:
+            item.feeAmount === null || item.feeCurrency === null
+              ? null
+              : { amount: item.feeAmount, currency: item.feeCurrency, projectId: item.projectId },
+        },
+      ],
+      source: item.source,
+      sourceRef: item.sourceRef,
+      backdated: item.source === 'backfill',
+    },
+    item.replacement,
+  )
 }
 
 type CrossCurrencyResult = {
@@ -648,7 +681,9 @@ async function recordCrossCurrencyResult(
 ): Promise<RecordedOperation> {
   const from = await requireCurrency(tx, cross.fromCurrency)
   const to = await requireCurrency(tx, cross.toCurrency)
-  const rate = deriveRate(cross.fromAmount, from.precision, cross.toAmount, to.precision)
+  const rate =
+    item.replacement?.keptRate ??
+    deriveRate(cross.fromAmount, from.precision, cross.toAmount, to.precision)
   const conversionStep = {
     fromCurrency: cross.fromCurrency,
     toCurrency: cross.toCurrency,
@@ -674,7 +709,13 @@ async function recordCrossCurrencyResult(
       conversionStepNo: 1,
     },
     ...(await feePostings(tx, item, cross.money, 1)),
-    ...(await realizedFxPostings(tx, conversionStep, cross.fxPoolLocks)),
+    ...(await realizedFxPostings(
+      tx,
+      conversionStep,
+      cross.fxPoolLocks,
+      item.occurredOn,
+      item.replacement,
+    )),
   ]
   return insertSingleStepOperation(tx, item, postings, conversionStep)
 }
@@ -780,7 +821,7 @@ async function recordCrossCurrencyReimbursement(
       { accountId: source.id, amount: -fee, currency: paidCurrency, conversionStepNo: 1 },
     )
   }
-  postings.push(...(await realizedFxPostings(tx, conversionStep, fxPoolLocks)))
+  postings.push(...(await realizedFxPostings(tx, conversionStep, fxPoolLocks, item.occurredOn)))
   return insertSingleStepOperation(tx, item, postings, conversionStep)
 }
 
@@ -797,8 +838,8 @@ async function insertSingleStepOperation(
 ): Promise<RecordedOperation> {
   const parsed = parseRecordOperationInput(operationInput(item, postings))
   const accounts = await loadAccountFacts(tx, parsed.postings)
-  assertNoRetiredAccount(accounts)
-  const prepared = await prepareDimensions(tx, parsed, accounts)
+  assertNoRetiredAccount(accounts, item.replacement?.keptAccountIds)
+  const prepared = await prepareDimensions(tx, parsed, accounts, item.replacement)
   assertPostingCurrencyMatchesAccount(prepared, accounts)
   assertProjectOnResultPostings(prepared, accounts)
   assertBalancedPerCurrency(prepared)
@@ -810,6 +851,7 @@ async function insertSingleStepOperation(
     sourceRef: parsed.sourceRef ?? null,
     backdated: parsed.backdated ?? false,
     reverses: null,
+    replacement: item.replacement,
     postings: [],
   })
   const [step] = await tx

@@ -1,7 +1,7 @@
 /**
  * The card of one operation — spec 736 EARS-911 and 958 (issue #737): everything
- * its row says, and what a row has no room for. It only reads; the acts on an
- * operation are #389's.
+ * its row says, and what a row has no room for. It only reads: which acts it may offer
+ * comes as data (EARS-941), and the acts themselves are `../correction/acts.ts`.
  *
  * Two readers may be told different things: the note goes to its author and the
  * finance roles, the documents to those spec 339 EARS-523 admits. Everyone else
@@ -11,7 +11,13 @@ import { sql } from 'drizzle-orm'
 
 import type { PlatformTx } from '@/lib/platform/db/transaction'
 
-import { assertFinancePlatformMember, holdsFinanceFlowRole, type FinanceActor } from '../core/actor'
+import {
+  assertFinancePlatformMember,
+  holdsFinanceFlowRole,
+  holdsFinanceLedgerRole,
+  type FinanceActor,
+} from '../core/actor'
+import { actsOf, findOperationTarget, NO_ACTS, type OperationActs } from '../correction/target'
 import { listFinanceDocumentsByItems, type FinanceDocumentView } from '../documents/documents'
 import type { RegisterKind, RegisterSource } from './address'
 import { operationFacts } from './facts'
@@ -29,12 +35,22 @@ export type OperationCardStep = {
   rate: string
 }
 
-/** One operation of the reversal chain, the first recorded one first. */
+/**
+ * One operation of the correction history, the first recorded one first: every
+ * operation the item has produced, and every reversal of one (EARS-949).
+ */
 export type OperationCardLink = {
   operationId: number
   occurredOn: string
   source: RegisterSource
   reverses: number | null
+  replaces: number | null
+  replacedBy: number | null
+  /** Why the correction or cancellation was made. */
+  reason: string | null
+  author: NamedRef | null
+  /** When it was recorded: its date says only which day it corrects. */
+  recordedAt: Date
 }
 
 export type OperationCard = RowFacts & {
@@ -55,6 +71,10 @@ export type OperationCard = RowFacts & {
   /** `files` is null for a reader who may only know that the documents exist. */
   documents: { count: number; files: FinanceDocumentView[] | null }
   history: OperationCardLink[]
+  /** The item behind it was closed by a reversal: «закрыта после сторно» (EARS-944). */
+  closed: { reason: string; by: NamedRef | null; at: Date } | null
+  /** What this reader may do with it. */
+  acts: OperationActs
 }
 
 type CardWithoutFiles = Omit<OperationCard, 'documents'> & { documentCount: number }
@@ -96,8 +116,7 @@ async function readCard(
   const result = await tx.execute(sql`
     with recursive ${operationFacts(today, Number(root))},
     ${valuedFrom('ops', valuation)}
-    select ops.id, ops.kind, ops.active, ops.ahead, ops.source, ops.reverses,
-           ops.occurred_on::text as occurred_on, ops.currencies = array['RUB'] as roubles,
+    select ops.id, ops.kind, ops.active, ops.ahead, ops.currencies = array['RUB'] as roubles,
            (select ${SUMS} from valued where o = ops.id) as sums
       from ops join standing s on s.id = ops.id
      order by s.depth`)
@@ -112,6 +131,7 @@ async function readCard(
     select coalesce(posted.id, author.id) as author_id, coalesce(posted.name, author.name) as author,
            coalesce(own.posted_at, o.created_at) as posted_at,
            i.source as item_source, i.created_by as item_author, nullif(trim(i.note), '') as note,
+           i.closed_by_reversal, i.refusal_reason, i.decided_at, i.decided_by, closer.name as closer,
            coalesce(i.settles_item_id, case when i.source = 'request' then i.id end) as request_id,
            (select count(*)::int from core.finance_document_link dl
               join core.finance_document d on d.id = dl.document_id and d.storage_state = 'ready'
@@ -120,7 +140,9 @@ async function readCard(
       left join core.finance_intake_item own on own.operation_id = o.id
       left join core.member posted on posted.id = own.posted_by
       left join core.member author on author.id = o.created_by
-      left join core.finance_intake_item i on i.operation_id = ${root}
+      left join core.finance_intake_operation io on io.operation_id = ${root}
+      left join core.finance_intake_item i on i.id = io.intake_item_id
+      left join core.member closer on closer.id = i.decided_by
      where o.id = ${id}`)
   const detail = details.rows[0] as Json
   // A reversal names the steps of the conversion it reverses, so they are read through the postings.
@@ -134,12 +156,30 @@ async function readCard(
      where p.operation_id = ${id}
      group by cs.id order by cs.step_no`)
 
+  const history = await tx.execute(sql`
+    with recursive family as (
+      select o.id from core.finance_operation o
+       where coalesce(o.day_order_of, o.id) =
+             (select coalesce(r.day_order_of, r.id) from core.finance_operation r where r.id = ${root})
+      union all
+      select o.id from family f join core.finance_operation o on o.reverses = f.id
+    )
+    select o.id, o.occurred_on::text as occurred_on, o.source, o.reverses, o.replaces, o.reason,
+           (select n.id from core.finance_operation n where n.replaces = o.id) as replaced_by,
+           m.id as author_id, m.name as author, o.created_at
+      from family f
+      join core.finance_operation o on o.id = f.id
+      left join core.member m on m.id = o.created_by
+     order by o.id`)
+
   const standing = { active: mine.active === true, ahead: mine.ahead === true }
   const sums = mine.sums as SumBodies
   const mayRead =
     holdsFinanceFlowRole(actor) ||
     (detail.item_author !== null &&
       (await readerMemberId(tx, actor)) === Number(detail.item_author))
+  const nullableId = (value: unknown) => (value === null ? null : Number(value))
+  const target = await findOperationTarget(tx, id)
   const note = detail.note === null ? null : String(detail.note)
   return {
     ...facts,
@@ -163,11 +203,25 @@ async function readCard(
     note: mayRead ? note : null,
     noteHidden: note !== null && !mayRead,
     documentCount: Number(detail.documents),
-    history: chain.map((row) => ({
+    history: (history.rows as Json[]).map((row) => ({
       operationId: Number(row.id),
       occurredOn: String(row.occurred_on),
       source: String(row.source) as RegisterSource,
-      reverses: row.reverses === null ? null : Number(row.reverses),
+      reverses: nullableId(row.reverses),
+      replaces: nullableId(row.replaces),
+      replacedBy: nullableId(row.replaced_by),
+      reason: row.reason === null ? null : String(row.reason),
+      author: ref(row.author_id, row.author),
+      recordedAt: new Date(row.created_at as string | Date),
     })),
+    closed:
+      detail.closed_by_reversal === true
+        ? {
+            reason: String(detail.refusal_reason),
+            by: ref(detail.decided_by, detail.closer),
+            at: new Date(detail.decided_at as string | Date),
+          }
+        : null,
+    acts: target === null || !holdsFinanceLedgerRole(actor) ? NO_ACTS : actsOf(target),
   }
 }

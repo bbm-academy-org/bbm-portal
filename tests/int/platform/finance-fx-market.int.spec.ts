@@ -30,6 +30,7 @@ import {
   seedCounterparty,
   seedMember,
   truncateFinanceTables,
+  MISTAKE,
 } from './finance-helpers'
 import { asMigrator, truncateAsFixture } from './privilege-helpers'
 
@@ -142,7 +143,7 @@ describe('the measured set, read from the ledger (EARS-557)', () => {
     // Posted in date order: the ledger refuses an FX-pair write dated before
     // one already posted (EARS-328's write order).
     const reversed = await postedExpense(refs, { paidAmount: 930_000n })
-    await reverseOperation(APPROVER, reversed.operationId!)
+    await reverseOperation(APPROVER, reversed.operationId!, MISTAKE)
     await postedExpense(refs, {
       amount: 120_000n,
       currency: 'RUB',
@@ -292,7 +293,7 @@ describe('conversion chains, read from the ledger (EARS-561)', () => {
         },
       ],
     })
-    await reverseOperation(APPROVER, conversion.id)
+    await reverseOperation(APPROVER, conversion.id, MISTAKE)
     await recordOperation(APPROVER, {
       occurredOn: DAY,
       source: 'manual',

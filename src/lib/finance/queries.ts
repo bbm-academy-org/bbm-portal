@@ -120,7 +120,7 @@ async function currentMoneyOperationFacts(): Promise<CurrentMoneyOperationFact[]
   const db = getPlatformDb()
   const [operationResult, stepResult, postingResult] = await Promise.all([
     db.execute(sql`
-      select id, occurred_on, reverses
+      select id, occurred_on, reverses, day_order_of
         from core.finance_operation
        order by occurred_on, id
     `),
@@ -146,6 +146,7 @@ async function currentMoneyOperationFacts(): Promise<CurrentMoneyOperationFact[]
       operationId,
       occurredOn: String(row.occurred_on).slice(0, 10),
       reverses: row.reverses === null ? null : Number(row.reverses),
+      dayOrderOf: row.day_order_of === null ? null : Number(row.day_order_of),
       steps: [],
       postings: [],
     })

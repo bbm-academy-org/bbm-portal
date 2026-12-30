@@ -43,6 +43,8 @@ const ITEM: FinanceIntakeItemView = {
   postedAt: null,
   operationId: null,
   settlesItemId: null,
+  entryKey: null,
+  closedByReversal: false,
 }
 
 const DOCUMENT = {

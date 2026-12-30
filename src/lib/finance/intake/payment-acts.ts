@@ -31,6 +31,7 @@ import { assertFinanceLedgerAccess, financeAuditContext, type FinanceActor } fro
 import { financeMemberRecordRefusal, FinanceRefusal } from '../core/errors'
 import { linkReadyDocumentsInTransaction } from '../documents/documents'
 import { assertRealizedFxWriteOrder, lockRealizedFxPools } from '../fx-pool-locks'
+import { lockLedgerForPosting } from '../ledger-lock'
 import { assertRequestPurposeReady } from '../purpose-proposals'
 import {
   ensureSystemAccount,
@@ -210,6 +211,7 @@ export async function markExpenseRequestPaid(
   const { documentIds, snapshot, ...details } = input
 
   return platformTransaction(financeAuditContext(actor), async (tx) => {
+    await lockLedgerForPosting(tx)
     const row = await lockIntakeItem(tx, id)
     assertExpenseRequestRow(row)
     assertMarkableStatus(row, 'отметить оплаченной')
@@ -241,6 +243,7 @@ export async function markExpenseRequestReimbursed(
   const memberId = await requireActorMemberId(actor)
 
   return platformTransaction(financeAuditContext(actor), async (tx) => {
+    await lockLedgerForPosting(tx)
     const row = await lockIntakeItem(tx, id)
     assertExpenseRequestRow(row)
     await assertQueueSnapshot(tx, row, input.snapshot)
@@ -603,6 +606,7 @@ export async function bulkMarkExpenseRequestsPaid(
   const memberId = await requireActorMemberId(actor)
 
   return platformTransaction(financeAuditContext(actor), async (tx) => {
+    await lockLedgerForPosting(tx)
     // Lock in id order — two batches over overlapping rows cannot deadlock.
     const rows = new Map<number, IntakeRow>()
     for (const id of [...ids].sort((left, right) => left - right)) {

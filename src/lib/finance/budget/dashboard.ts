@@ -70,6 +70,8 @@ export type BudgetOperationMeta = {
   counterpartyId: number | null
   /** The intake item the row links to: its own, or the one a reimbursement settles. */
   requestItemId: number | null
+  /** Its place in the day (spec 736 EARS-947); its own number when absent. */
+  place?: number
 }
 
 export type BudgetDashboardInput = {
@@ -543,8 +545,9 @@ function buildInOneCurrency(input: BudgetDashboardInput): OneCurrency {
         else own.amount += item.quantity
       }
     }
+    const placeOf = (row: BudgetDrillRow) => metaOf(row.operationId)?.place ?? row.operationId
     const ordered = [...rows.values()].sort(
-      (a, b) => b.occurredOn.localeCompare(a.occurredOn) || b.operationId - a.operationId,
+      (a, b) => b.occurredOn.localeCompare(a.occurredOn) || placeOf(b) - placeOf(a),
     )
     return {
       key,

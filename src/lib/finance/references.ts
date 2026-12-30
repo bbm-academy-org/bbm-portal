@@ -39,6 +39,7 @@ import { platformTransaction, type PlatformTx } from '@/lib/platform/db/transact
 
 import { assertFinanceReferenceAccess, financeAuditContext, type FinanceActor } from './core/actor'
 import { FinanceRefusal } from './core/errors'
+import { lockLedgerForPosting } from './ledger-lock'
 
 export type FinanceCurrencyView = {
   code: string
@@ -611,6 +612,7 @@ async function retireReferenceRowInTransaction(
       return
     }
     case 'account': {
+      await lockLedgerForPosting(tx)
       const account = await requireAccount(tx, Number(id))
       if (account.isSystem) {
         throw new FinanceRefusal(
@@ -663,6 +665,26 @@ async function retireReferenceRowInTransaction(
       return
     }
   }
+}
+
+/**
+ * The way back from archiving an account — spec 736 EARS-963, as far as a correction
+ * needs it (EARS-948, «Archived accounts»; issue #389). Restoring the other references
+ * comes with the directories (#738). An account that is not archived stays as it is.
+ */
+export async function restoreAccount(actor: FinanceActor, id: number): Promise<FinanceAccountView> {
+  assertFinanceReferenceAccess(actor)
+  return platformTransaction(financeAuditContext(actor), async (tx) => {
+    await lockLedgerForPosting(tx)
+    const account = await requireAccount(tx, id)
+    if (account.retiredAt === null) return account
+    const [row] = await tx
+      .update(financeAccount)
+      .set({ retiredAt: null })
+      .where(eq(financeAccount.id, id))
+      .returning()
+    return row as FinanceAccountView
+  })
 }
 
 /**

@@ -24,7 +24,7 @@ async function main() {
     if (f.operationId !== null && !f.operationReversed) ids.add(f.operationId)
   for (const f of await marketChainFacts({ period })) ids.add(f.operationId)
   for (const id of [...ids].sort((a, b) => b - a)) {
-    await reverseOperation(actor, id)
+    await reverseOperation(actor, id, { reason: 'пустой ноябрь для снимка #559' })
     console.log('reversed', id)
   }
   await closePlatformDb()

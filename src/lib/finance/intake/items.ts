@@ -23,7 +23,7 @@
  * transition function refuses it by name so nobody can advance the status
  * without recording the operation atomically.
  */
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, eq, inArray, not } from 'drizzle-orm'
 
 import { findMemberByEmail } from '@/lib/member'
 import {
@@ -108,6 +108,13 @@ export type FinanceIntakeItemView = {
   operationId: number | null
   /** The `personal_funds` item this reimbursement settles (EARS-528/544). */
   settlesItemId: number | null
+  /** The key the entry form was opened with (spec 736 EARS-927). */
+  entryKey: string | null
+  /**
+   * Closed because its operation was reversed (spec 736 EARS-944): it reads «закрыта
+   * после сторно» and never as refused, though `status` is `refused`.
+   */
+  closedByReversal: boolean
 }
 
 /**
@@ -554,11 +561,15 @@ function prepareIntakeInsert(input: CreateIntakeItemInput) {
   return { values, sourceRef }
 }
 
+/** An act may file in one step what a form keeps as a draft first (spec 736 EARS-924/927). */
+type IntakeFiling = { status: 'draft' | 'submitted'; entryKey?: string }
+
 async function insertPreparedIntakeItem(
   tx: PlatformTx,
   { values, sourceRef }: PreparedIntakeInsert,
   createdBy: number,
   duplicate: (existing: FinanceIntakeItemView) => FinanceIntakeDuplicate,
+  filing: IntakeFiling = { status: 'draft' },
 ): Promise<FinanceIntakeItemView> {
   await assertIntakeAccountPlacement(tx, values)
   await assertIntakeSettlement(tx, { ...values, id: null, status: 'draft' })
@@ -568,7 +579,7 @@ async function insertPreparedIntakeItem(
   }
   const [row] = await tx
     .insert(financeIntakeItem)
-    .values({ ...values, sourceRef, status: 'draft', createdBy })
+    .values({ ...values, sourceRef, ...filing, createdBy })
     .returning()
   return intakeItemToView(row)
 }
@@ -584,6 +595,7 @@ export async function createIntakeItemInTransaction(
   tx: PlatformTx,
   input: CreateIntakeItemInput,
   createdBy: number,
+  filing?: IntakeFiling,
 ): Promise<FinanceIntakeItemView> {
   assertCreateInputKeys(input)
   assertKnownSource(input.source)
@@ -592,6 +604,7 @@ export async function createIntakeItemInTransaction(
     prepareIntakeInsert(input),
     createdBy,
     duplicateRefusalFor(input.source, createdBy),
+    filing,
   )
 }
 
@@ -608,7 +621,14 @@ async function findBySourceRef(tx: PlatformTx, source: string, sourceRef: string
   const [row] = await tx
     .select()
     .from(financeIntakeItem)
-    .where(and(eq(financeIntakeItem.source, source), eq(financeIntakeItem.sourceRef, sourceRef)))
+    .where(
+      and(
+        eq(financeIntakeItem.source, source),
+        eq(financeIntakeItem.sourceRef, sourceRef),
+        // A `manual` item closed by a reversal has freed its reference (spec 736 EARS-944).
+        not(and(eq(financeIntakeItem.source, 'manual'), financeIntakeItem.closedByReversal)!),
+      ),
+    )
   return row
 }
 
