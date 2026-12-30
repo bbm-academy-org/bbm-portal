@@ -129,6 +129,7 @@ export function YourTurn({
       {authorLeft && appointees !== null && (
         <AppointAuthor
           budget={board.budget}
+          round={round}
           members={appointees}
           trigger={(open) => (
             <Turn

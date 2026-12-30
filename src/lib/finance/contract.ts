@@ -2,6 +2,7 @@ import { z } from 'zod'
 
 import type { WorkspaceAdminResource, WorkspaceAdminSection } from '@/lib/workspace/contract'
 
+import { approvalSettingsRecordSchema } from './approval/settings-contract'
 import { FINANCE_ENTRY_ROLE } from './core/actor'
 import { participationPageSchema } from './participation/page-contract'
 
@@ -225,15 +226,25 @@ export const financeAdminSection: WorkspaceAdminSection = {
   // module's own gate (`assertFinanceReferenceAccess`) refuses the same set
   // however the URL was reached.
   additionalClaims: [FINANCE_ENTRY_ROLE],
-  resources: Object.entries(financeReferenceContracts).flatMap(
-    ([name, contract]): WorkspaceAdminResource[] => [
-      {
-        name,
-        label: contract.label,
-        operations: ['list', 'show', 'create', 'edit', 'delete'],
-        schema: contract.record,
-      },
-      ...(name === 'projects' ? [participationResource] : []),
-    ],
-  ),
+  resources: [
+    ...Object.entries(financeReferenceContracts).flatMap(
+      ([name, contract]): WorkspaceAdminResource[] => [
+        {
+          name,
+          label: contract.label,
+          operations: ['list', 'show', 'create', 'edit', 'delete'],
+          schema: contract.record,
+        },
+        ...(name === 'projects' ? [participationResource] : []),
+      ],
+    ),
+    {
+      name: 'approval-settings',
+      label: 'Настройки согласования',
+      operations: ['singleton'],
+      // Whoever enters money does not decide how a budget is voted on (spec 746 EARS-1047).
+      workspaceAdminOnly: true,
+      schema: approvalSettingsRecordSchema,
+    },
+  ],
 }

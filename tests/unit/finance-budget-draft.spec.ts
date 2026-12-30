@@ -4,14 +4,14 @@ import { relative, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import * as finance from '@/lib/finance'
-import { UNRELEASED_PATH_PREFIXES } from '@/lib/platform/hostAllowlist'
 
 import { webMentions } from '../helpers/web-mentions'
 
 /**
- * Budgets approved by vote stay hidden until their release (#775): only the addresses
- * on the unreleased list may name the functions of a draft and of a vote (#766…#769).
+ * A draft and a vote have pages and addresses of their own: no other web source may name
+ * their functions (#766…#769).
  */
+const OWN_ADDRESSES = ['/p/finance/budgets', '/p/finance/api/budgets']
 const FUNCTIONS = [
   'createVotedBudget',
   'saveBudgetDraft',
@@ -44,15 +44,15 @@ const addressOf = (path: string) =>
     .filter((segment) => !segment.startsWith('('))
     .join('/')
 
-const isUnreleased = (path: string) =>
-  UNRELEASED_PATH_PREFIXES.some((prefix) => addressOf(path).startsWith(`${prefix}/`))
+const isOwn = (path: string) =>
+  OWN_ADDRESSES.some((prefix) => addressOf(path).startsWith(`${prefix}/`))
 
-describe('a budget and its vote are reached only at unreleased addresses (spec 746, #769)', () => {
-  it.each(FUNCTIONS)('%s is named by unreleased web sources only', (name) => {
+describe('a budget and its vote are reached only at their own addresses (spec 746, #769)', () => {
+  it.each(FUNCTIONS)('%s is named by the web sources of the section only', (name) => {
     expect(finance[name]).toBeTypeOf('function')
     const mentions = webMentions(new RegExp(`\\b${name}\\b`))
     expect(mentions).not.toEqual([])
-    expect(mentions.filter((path) => !isUnreleased(path))).toEqual([])
+    expect(mentions.filter((path) => !isOwn(path))).toEqual([])
   })
 
   it('no web source imports the files of a draft or a vote around the public API', () => {

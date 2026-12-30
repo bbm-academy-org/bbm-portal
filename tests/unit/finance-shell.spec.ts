@@ -128,7 +128,7 @@ describe('the finance sidebar (option A)', () => {
   })
 })
 
-describe('the budgets before their release (spec 746, #767)', () => {
+describe('the budgets in the menu (spec 746, #801)', () => {
   const navAt = async (path: string) => {
     pathname = path
     const { FinanceNav } = await import('@/app/(platform)/p/(workspace)/finance/FinanceNav')
@@ -150,9 +150,16 @@ describe('the budgets before their release (spec 746, #767)', () => {
   )
 
   it.each(['/p/finance', '/p/finance/reports/budget', '/p/finance/operations'])(
-    'the released page %s does not link to them',
+    'EARS-1046: the page %s links to them, after «Бюджет»',
     async (path) => {
-      expect((await navAt(path)).querySelector('a[href^="/p/finance/budgets"]')).toBeNull()
+      const links = [...(await navAt(path)).querySelectorAll('aside a')].map((a) => [
+        a.textContent,
+        a.getAttribute('href'),
+      ])
+      expect(links.slice(1, 3)).toEqual([
+        ['Бюджет', '/p/finance/reports/budget'],
+        ['Бюджеты', '/p/finance/budgets'],
+      ])
     },
   )
 })
@@ -189,12 +196,12 @@ describe('the finance sidebar on a narrow screen (spec 311 EARS-428)', () => {
     expect(within(bar as HTMLElement).getByText('Бюджет')).toBeTruthy()
   })
 
-  it('EARS-901: «Операции» follows «Бюджет» and leads to the register, with no role asked', async () => {
+  it('EARS-901: «Операции» follows the two entries of the budget and leads to the register, with no role asked', async () => {
     const { container } = await renderNav()
     const links = within(container.querySelector('aside')!).getAllByRole('link')
     const names = links.map((link) => link.textContent)
     const at = names.indexOf('Операции')
-    expect(names[at - 1]).toBe('Бюджет')
+    expect(names.slice(at - 2, at)).toEqual(['Бюджет', 'Бюджеты'])
     expect(links[at]!.getAttribute('href')).toBe('/p/finance/operations')
   })
 

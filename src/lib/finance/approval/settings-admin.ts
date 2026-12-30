@@ -1,6 +1,6 @@
 /**
- * Reading and changing the settings of the vote — spec 746 EARS-1047 (issue #771), for
- * `platform-admin` alone. An open vote never notices: it keeps its own copy (EARS-1048).
+ * Reading and changing the settings of the vote — spec 746 EARS-1047 (issue #771). The form is
+ * for `platform-admin` alone; every member reads the values in the rules (EARS-1046). An open vote never notices: it keeps its own copy (EARS-1048).
  */
 import { eq, sql } from 'drizzle-orm'
 import { z } from 'zod'
@@ -19,6 +19,7 @@ import {
 
 import {
   assertFinanceApprovalSettingsAccess,
+  assertVotedBudgetReadAccess,
   financeAuditContext,
   type FinanceActor,
 } from '../core/actor'
@@ -27,7 +28,7 @@ import { eligibleVoters } from '../participation/voters'
 import { parseOrRefuse } from './input'
 import { requireMember } from './locks'
 import { moscowDayOf } from './result'
-import { settingsOf } from './rounds'
+import { readSettings, settingsOf } from './rounds'
 import {
   APPROVAL_SETTING_NAMES,
   settingsProblems,
@@ -61,6 +62,12 @@ export type SaveApprovalSettingsInput = ApprovalSettings & { version: string }
 export async function getApprovalSettings(actor: FinanceActor): Promise<ApprovalSettingsRecord> {
   assertFinanceApprovalSettingsAccess(actor)
   return platformReadTransaction(readRecord)
+}
+
+/** The five values the next vote would open with, and nothing of who set them. */
+export async function getApprovalSettingsInForce(actor: FinanceActor): Promise<ApprovalSettings> {
+  assertVotedBudgetReadAccess(actor)
+  return platformReadTransaction(readSettings)
 }
 
 /** All five at once, or none (EARS-1047 item 2). The same values again are not a change. */

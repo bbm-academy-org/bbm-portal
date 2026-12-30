@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
+import {
+  cabinetResourceClaims,
+  cabinetResources,
+} from '@/app/(platform)/p/(workspace)/admin/resources'
 import { WORKSPACE_REGISTRY } from '@/lib/workspace/registry'
 import type { InternalWorkspaceEntry } from '@/lib/workspace/contract'
 
@@ -35,17 +39,39 @@ describe('the finance workspace declaration (spec 338 EARS-324, CRUD check)', ()
     ).toEqual([])
   })
 
+  it('EARS-1047: declares the settings of the vote last, for the administrator alone', async () => {
+    const { financeWorkspaceEntry } = await import('@/lib/finance')
+    expect(financeWorkspaceEntry.admin?.resources.at(-1)).toMatchObject({
+      name: 'approval-settings',
+      label: 'Настройки согласования',
+      operations: ['singleton'],
+      workspaceAdminOnly: true,
+    })
+    const offered = (claims: string[]) =>
+      cabinetResources(WORKSPACE_REGISTRY, (slug, resource) =>
+        cabinetResourceClaims(WORKSPACE_REGISTRY, slug, resource).some((c) => claims.includes(c)),
+      ).map(({ name, list }) => [name, list])
+    const settings = ['finance.approval-settings', '/p/admin/finance/approval-settings']
+    expect(offered(['platform-admin'])).toContainEqual(settings)
+    expect(offered(['finance-entry'])).toContainEqual([
+      'finance.projects',
+      '/p/admin/finance/projects',
+    ])
+    expect(offered(['finance-entry'])).not.toContainEqual(settings)
+    expect(offered(['platform-user', 'finance-approve'])).toEqual([])
+  })
+
   it('EARS-324: declares all six finance reference resources with the accepted CRUD surface', async () => {
     const finance = (await import('@/lib/finance')) as {
       financeWorkspaceEntry?: InternalWorkspaceEntry
     }
     const resources = finance.financeWorkspaceEntry?.admin?.resources
 
-    expect(resources).toHaveLength(7)
+    expect(resources).toHaveLength(8)
     expect(
-      // «Роли в проектах» beside the projects is not a reference (spec 748 EARS-1140).
+      // «Роли в проектах» and «Настройки согласования» are not references (specs 748, 746).
       resources
-        ?.filter(({ name }) => name !== 'participation')
+        ?.filter(({ name }) => name !== 'participation' && name !== 'approval-settings')
         .map((resource) => [resource.name, resource.label, resource.operations]),
     ).toEqual(EXPECTED_RESOURCES)
     for (const resource of resources ?? []) {

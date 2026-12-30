@@ -226,7 +226,7 @@ async function requireCanceller(
   if (!actor.roles.includes(PLATFORM_ADMIN_ROLE)) {
     throw new FinanceAccessRefusal(
       `Бюджет «${budget.name}»: голосование отменяет его автор, а после обычного срока ещё и ` +
-        'администратор платформы (EARS-1021).',
+        'администратор портала (EARS-1021).',
     )
   }
   if (now < result.usualTermEndsAt!) {
@@ -289,7 +289,7 @@ async function readOpening(
   if (voters.length < settings.minVoters) {
     refuse(
       `Голосовать сегодня могут: ${voters.length}, а нужно не меньше ${settings.minVoters}`,
-      '. Роли участников в проектах назначает администратор платформы (EARS-1043).',
+      '. Роли участников в проектах назначает администратор портала (EARS-1043).',
     )
   }
   if (deadline === null) {

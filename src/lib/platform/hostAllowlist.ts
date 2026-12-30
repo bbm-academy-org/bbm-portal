@@ -183,25 +183,18 @@ function isCmsSurfacePath(pathname: string): boolean {
  * THE RELEASE SWITCH. Paths that are built but not released: production answers
  * 404 for each of them and everything below it on every host, development serves
  * them. The repository has no feature flags; this list is the whole mechanism, and
- * a release is the deletion of its line.
- *
- * Today: the budget vote (spec 746), hidden until #775 releases it.
+ * a release is the deletion of its line. Today nothing is hidden.
  */
-export const UNRELEASED_PATH_PREFIXES = [
-  '/p/finance/budgets',
-  '/p/finance/api/budgets',
-  '/p/admin/finance/approval-settings',
-  '/api/p/finance/admin/approval-settings',
-] as const
+export const UNRELEASED_PATH_PREFIXES: readonly string[] = []
 
 /**
  * Is the path at or below an unreleased prefix? Compared by decoded segments: the
  * router also matches the decoded spelling of a path, and a longer name such as
- * `/p/finance/budgets-archive` is a different path.
+ * `/p/finance/budgets-archive` is not below `/p/finance/budgets`.
  */
-function isUnreleasedPath(pathname: string): boolean {
+function isUnreleasedPath(pathname: string, unreleased: readonly string[]): boolean {
   const path = decodedSegments(pathname)
-  return UNRELEASED_PATH_PREFIXES.some((prefix) =>
+  return unreleased.some((prefix) =>
     decodedSegments(prefix).every((segment, index) => path[index] === segment),
   )
 }
@@ -243,12 +236,13 @@ export function evaluateRequest(
   host: string | null | undefined,
   pathname: string,
   mode: AllowlistMode,
+  unreleased: readonly string[] = UNRELEASED_PATH_PREFIXES,
 ): 'pass' | 'not-found' {
   const platform = isPlatformSurfaceHost(host, mode)
   const cms = isCmsSurfaceHost(host, mode)
   if (!platform && !cms) return 'not-found'
   // Anything but development hides them, so an unknown mode fails closed.
-  if (mode !== 'development' && isUnreleasedPath(pathname)) return 'not-found'
+  if (mode !== 'development' && isUnreleasedPath(pathname, unreleased)) return 'not-found'
   if (isFrameworkPath(pathname, mode)) return 'pass'
   if (platform && isPlatformSurfacePath(pathname)) return 'pass'
   if (cms && isCmsSurfacePath(pathname)) return 'pass'

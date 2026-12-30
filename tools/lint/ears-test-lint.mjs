@@ -235,9 +235,9 @@ const DEFERRALS_BY_ISSUE = {
       'spec 746 — the overall limit by vote; written before any code. #774, a slice of #747, builds these clauses with tests named after these ids and drops them from this list.',
   },
   801: {
-    ids: ['EARS-1046'],
+    ids: [],
     reason:
-      'spec 746 — open the section to the team, with the rules of what works by then on the dashboard; written before any code. #801, a slice of #747, builds this clause with tests named after this id and drops it from this list. #772 and #775 change the text together with their rules.',
+      'spec 746 — open the section to the team, with the rules of what works by then on the dashboard. The list is EMPTY because #801 landed: EARS-1046 is asserted in tests/unit/finance-approval-rules.spec.ts, tests/unit/finance-budget-page-header.spec.ts, tests/unit/finance-budget-board.spec.ts, tests/unit/finance-shell.spec.ts, tests/unit/platform-host-allowlist.spec.ts, tests/int/platform/finance-budget-opening.int.spec.ts and tests/e2e/finance-approval-rules.e2e.spec.ts. #772 and #775 change the text together with their rules.',
   },
   775: {
     ids: ['EARS-1055'],

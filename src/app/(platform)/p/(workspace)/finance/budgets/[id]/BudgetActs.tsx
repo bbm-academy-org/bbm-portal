@@ -19,6 +19,7 @@ import {
   FinanceSheetFoot,
   FinanceSheetHead,
 } from '../../FinanceSheet'
+import type { BudgetBoardBody } from '../../api/budgets/budget-contract'
 import type { BudgetWire } from '../board-view'
 
 import { ConfirmDialog } from './ConfirmDialog'
@@ -62,8 +63,27 @@ export function DeleteDraft({ budget }: { budget: BudgetWire }) {
 const schema = z.object({ memberId: z.string().min(1, 'Выберите нового автора.') })
 type Values = z.infer<typeof schema>
 
-type AppointAuthorProps = {
-  budget: BudgetWire
+type BudgetAndRound = Pick<BudgetBoardBody, 'budget' | 'round'>
+
+/**
+ * What a new author could do with the budget now; null where nothing is left for an author. Until
+ * an approved budget can be changed by a vote (#772), an ended vote leaves work only when it put
+ * nothing in force.
+ */
+function newAuthorMay({ budget, round }: BudgetAndRound): string | null {
+  if (budget.draft !== null) {
+    return 'Черновик перейдёт к новому автору, и менять его сможет только он. Суммы останутся как есть.'
+  }
+  if (round === null) return null
+  if (round.open) {
+    return 'Новый автор будет отвечать на возражения, сможет изменить суммы и отменить голосование. Ответы и суммы останутся как есть.'
+  }
+  return budget.limit === null
+    ? 'Новый автор сможет исправить бюджет и вынести его на голосование снова. Прошлое голосование останется в истории.'
+    : null
+}
+
+type AppointAuthorProps = BudgetAndRound & {
   /** The active members. */
   members: { id: number; name: string }[]
   /** The administrator is the author too and has typed something not yet saved. */
@@ -72,9 +92,11 @@ type AppointAuthorProps = {
   trigger?: (open: () => void) => React.ReactNode
 }
 
-/** «Сменить автора»: `platform-admin` only (EARS-1042). */
-export function AppointAuthor({ trigger, ...props }: AppointAuthorProps) {
+/** «Сменить автора»: `platform-admin` only (EARS-1042), and only while an author has work to do. */
+export function AppointAuthor({ trigger, budget, round, ...props }: AppointAuthorProps) {
   const [open, setOpen] = React.useState(false)
+  const may = newAuthorMay({ budget, round })
+  if (may === null) return null
   return (
     <>
       {trigger?.(() => setOpen(true)) ?? (
@@ -83,7 +105,7 @@ export function AppointAuthor({ trigger, ...props }: AppointAuthorProps) {
         </Button>
       )}
       <FinanceSheet open={open} onOpenChange={setOpen} width="form">
-        {open && <AppointForm {...props} onDone={() => setOpen(false)} />}
+        {open && <AppointForm {...props} budget={budget} may={may} onDone={() => setOpen(false)} />}
       </FinanceSheet>
     </>
   )
@@ -91,10 +113,11 @@ export function AppointAuthor({ trigger, ...props }: AppointAuthorProps) {
 
 function AppointForm({
   budget,
+  may,
   members,
   unsaved = false,
   onDone,
-}: Omit<AppointAuthorProps, 'trigger'> & { onDone: () => void }) {
+}: Omit<AppointAuthorProps, 'trigger' | 'round'> & { may: string; onDone: () => void }) {
   const router = useRouter()
   const [refusal, setRefusal] = React.useState<string | null>(null)
   const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { memberId: '' } })
@@ -148,11 +171,7 @@ function AppointForm({
               </FormItem>
             )}
           />
-          <p className="text-13 text-ink-2">
-            {budget.draft === null
-              ? 'Новый автор будет отвечать на возражения, сможет изменить суммы и отменить голосование. Ответы и суммы останутся как есть.'
-              : 'Черновик перейдёт к новому автору, и менять его сможет только он. Суммы останутся как есть.'}
-          </p>
+          <p className="text-13 text-ink-2">{may}</p>
           {unsaved && (
             <p className="text-13 text-warn">
               У вас есть несохранённые изменения, они пропадут. Сначала сохраните черновик, если они

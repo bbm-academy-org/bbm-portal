@@ -156,7 +156,7 @@ export async function requireBudgetAuthor(
     const author = await getMemberById(budget.authorMemberId!, { db: tx })
     throw new FinanceAccessRefusal(
       `Бюджет «${budget.name}»: ${duty} только его автор — ${author?.name} (EARS-1042). ` +
-        'Другого автора может назначить администратор платформы.',
+        'Другого автора может назначить администратор портала.',
     )
   }
   return member

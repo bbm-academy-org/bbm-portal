@@ -459,5 +459,7 @@ important come first:
 6. A role is given on a whole project, not on a part of it (EARS-1105).
 
 **Needed from the owner before the first real vote:** the list itself, that is who
-has which role on which project and since when. The section of budget approval is not opened (#801) until the roles
-let at least two people vote for BBM as a whole (spec 746 EARS-1055).
+has which role on which project and since when. The owner enters it on the page of section F. The
+section of budget approval opened (#801) without waiting for it, by his word of 2026-12-30; the
+full release (#775) waits until at least two people may vote for BBM as a whole (spec 746
+EARS-1055).

@@ -35,6 +35,10 @@ vi.mock('@/lib/finance', async (importOriginal) => {
     getBudgetDashboard: getBudgetDashboardMock,
     getFirstOperationOn: async () => '2026-01-01',
     listCurrencies: async () => [],
+    getApprovalSettingsInForce: async () => ({
+      ...actual.DEFAULT_APPROVAL_SETTINGS,
+      votingDays: 9,
+    }),
   }
 })
 
@@ -44,7 +48,7 @@ describe('/p/finance/reports/budget header', () => {
     getLiveBudgetMock.mockReset()
   })
 
-  it('leads with a back link to the Finance section', async () => {
+  it('EARS-1046: leads with a back link to the Finance section, and has the rules without a limit', async () => {
     authMock.mockResolvedValue({ user: { email: 'member@bbm.local', roles: ['platform-user'] } })
     getLiveBudgetMock.mockResolvedValue(null)
     const html = renderToStaticMarkup(
@@ -54,13 +58,26 @@ describe('/p/finance/reports/budget header', () => {
     expect(back, 'no back link in the header').not.toBeNull()
     expect(back![0]).toContain('href="/p/finance"')
     expect(back![1]).toContain('Финансы')
+    expectApproval(html)
     // the back link comes before the page title
     expect(html.indexOf('data-testid="budget-back"')).toBeLessThan(html.indexOf('Бюджет BBM'))
   })
 })
 
+/** The links to the budgets and the rules, and the rules as the last block (spec 746, #801). */
+function expectApproval(html: string) {
+  const host = document.createElement('div')
+  host.innerHTML = html
+  const hrefs = [...host.querySelectorAll('header a')].map((link) => link.getAttribute('href'))
+  expect(hrefs).toEqual(expect.arrayContaining(['/p/finance/budgets', '#approval-rules']))
+  const blocks = [...host.querySelectorAll('section > div > section')]
+  expect(blocks.at(-1)!.id).toBe('approval-rules')
+  // The settings in force, not the defaults.
+  expect(blocks.at(-1)!.textContent).toContain('обычно даётся 9 дней')
+}
+
 describe('«Как посчитано»', () => {
-  it('EARS-733: writes «одобрено к оплате» with the kopecks the header shows', async () => {
+  it('EARS-733/1046: writes «одобрено к оплате» with the kopecks the header shows', async () => {
     const known = (amount: bigint): BudgetFigure => ({ status: 'known', amount })
     const spend = {
       kind: 'expense',
@@ -109,6 +126,7 @@ describe('«Как посчитано»', () => {
     host.innerHTML = renderToStaticMarkup(
       await BudgetDashboardPage({ searchParams: Promise.resolve({}) }),
     )
+    expectApproval(host.innerHTML)
     const text = (testId: string) =>
       (host.querySelector(`[data-testid="${testId}"]`)?.textContent ?? '').replace(/\s/g, ' ')
     expect(text('budget-money')).toContain('одобрено к оплате200 000,05')

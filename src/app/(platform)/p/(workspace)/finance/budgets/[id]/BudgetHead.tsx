@@ -4,6 +4,7 @@ import { markedName } from '@/lib/finance/approval/words'
 import { KpiChip } from '@/ui/kpi-tile'
 
 import { PageHead } from '../../PageHead'
+import { RulesLink } from '../../RulesLink'
 import { periodText, STATE_TONES, STATE_WORDS, type BudgetWire } from '../board-view'
 
 const HEADING = 'budget-heading'
@@ -42,6 +43,9 @@ export function BudgetHead({
             {periodText(budget.startsOn, budget.endsOn)}, автор бюджета {markedName(budget.author)}
             {version !== undefined && `, версия ${version}`}
           </span>
+          {/* Not among the actions: their notes change as a field is left, and a link that slides
+              away between the press and the release loses the click. */}
+          <RulesLink underTitle />
         </span>
       }
       actions={actions}

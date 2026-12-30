@@ -378,46 +378,58 @@ describe('evaluateRequest — /api/health is infrastructure, not a surface (#137
   })
 })
 
-describe('unreleased paths — the release switch of the budget vote (#765, lifted by #775)', () => {
+describe('unreleased paths — the release switch (#765, #801)', () => {
   const PORTAL = 'portal.bbm.academy'
 
-  it('lists exactly the addresses of the vote', () => {
-    expect([...UNRELEASED_PATH_PREFIXES]).toEqual([
-      '/p/finance/budgets',
-      '/p/finance/api/budgets',
-      '/p/admin/finance/approval-settings',
-      '/api/p/finance/admin/approval-settings',
-    ])
+  /** An example: a page and an address that are built and not released. */
+  const HIDDEN = ['/p/finance/example', '/api/p/finance/admin/example'] as const
+
+  it('EARS-1046: the opening leaves nothing unreleased', () => {
+    expect(UNRELEASED_PATH_PREFIXES).toEqual([])
   })
 
-  it.each([...UNRELEASED_PATH_PREFIXES])(
-    'production: %s and everything below it is 404',
-    (path) => {
-      for (const spelling of [
-        path,
-        `${path}/`,
-        `${path}/12/vote`,
-        `${path}//12`,
-        path.replace('finance', '%66inance'),
-        path.replace('finance', '%2566inance'),
-        path.replace('/finance/', '%2Ffinance/'),
-        path.replace('/finance/', '//finance/'),
-        `${path}/%E0%A4%A`,
-        `${path}%2F12`,
-      ]) {
-        expect(evaluateRequest(PORTAL, spelling, 'production'), spelling).toBe('not-found')
-      }
-    },
-  )
+  it.each([
+    '/p/finance/budgets',
+    '/p/finance/budgets/12',
+    '/p/finance/api/budgets',
+    '/p/finance/api/budgets/12/votes',
+    '/p/admin/finance/approval-settings',
+    '/api/p/finance/admin/approval-settings',
+  ])('production serves %s on the portal and not on the CMS host', (path) => {
+    expect(evaluateRequest(PORTAL, path, 'production')).toBe('pass')
+    expect(evaluateRequest('cms.bbm.academy', path, 'production')).toBe('not-found')
+  })
 
-  it.each([...UNRELEASED_PATH_PREFIXES])('development: %s is open', (path) => {
-    expect(evaluateRequest('localhost:3000', path, 'development')).toBe('pass')
-    expect(evaluateRequest('localhost:3000', `${path}/12`, 'development')).toBe('pass')
+  it('an empty list hides nothing, the root included', () => {
+    expect(evaluateRequest(PORTAL, '/p', 'production', [])).toBe('pass')
+    expect(evaluateRequest(PORTAL, HIDDEN[0], 'production', [])).toBe('pass')
+  })
+
+  it.each(HIDDEN)('production: %s and everything below it is 404', (path) => {
+    for (const spelling of [
+      path,
+      `${path}/`,
+      `${path}/12/vote`,
+      `${path}//12`,
+      path.replace('finance', '%66inance'),
+      path.replace('finance', '%2566inance'),
+      path.replace('/finance/', '%2Ffinance/'),
+      path.replace('/finance/', '//finance/'),
+      `${path}/%E0%A4%A`,
+      `${path}%2F12`,
+    ]) {
+      expect(evaluateRequest(PORTAL, spelling, 'production', HIDDEN), spelling).toBe('not-found')
+    }
+  })
+
+  it.each(HIDDEN)('development: %s is open', (path) => {
+    expect(evaluateRequest('localhost:3000', path, 'development', HIDDEN)).toBe('pass')
+    expect(evaluateRequest('localhost:3000', `${path}/12`, 'development', HIDDEN)).toBe('pass')
   })
 
   it('decodes a bounded number of layers, so a long address costs no pass per layer', () => {
     const decode = vi.spyOn(globalThis, 'decodeURIComponent')
-    evaluateRequest(PORTAL, `/p/%${'25'.repeat(4000)}62`, 'production')
+    evaluateRequest(PORTAL, `/p/%${'25'.repeat(4000)}62`, 'production', HIDDEN)
     const calls = decode.mock.calls.length
     decode.mockRestore()
     expect(calls).toBeGreaterThan(0)
@@ -426,10 +438,10 @@ describe('unreleased paths — the release switch of the budget vote (#765, lift
 
   it('fails closed: only the development mode opens them', () => {
     const unknown = 'staging' as unknown as 'production'
-    expect(evaluateRequest(PORTAL, '/p/finance/budgets', unknown)).toBe('not-found')
+    expect(evaluateRequest(PORTAL, HIDDEN[0], unknown, HIDDEN)).toBe('not-found')
   })
 
-  it('production: every address of the acts of a vote is 404, development serves it', () => {
+  it('every address of the acts of a vote is served, in production too', () => {
     for (const path of [
       '/7',
       '/7/round',
@@ -445,22 +457,22 @@ describe('unreleased paths — the release switch of the budget vote (#765, lift
       '/objections/9/lift',
       '/objections/9/lift/check',
     ].map((tail) => `/p/finance/api/budgets${tail}`)) {
-      expect(evaluateRequest(PORTAL, path, 'production'), path).toBe('not-found')
+      expect(evaluateRequest(PORTAL, path, 'production'), path).toBe('pass')
       expect(evaluateRequest(PORTAL, path, 'development'), path).toBe('pass')
     }
   })
 
-  it('production: the shipped neighbours still pass', () => {
+  it('production: the neighbours of a hidden path still pass', () => {
     for (const path of [
       '/p/finance/api/budget',
       '/p/finance/api/budget/7',
       '/p/finance/reports/budget',
-      '/p/finance/budgets-archive',
+      '/p/finance/example-archive',
       '/p/finance/%E0%A4%A',
       '/p/admin/finance/projects',
       '/api/p/finance/admin/projects',
     ]) {
-      expect(evaluateRequest(PORTAL, path, 'production'), path).toBe('pass')
+      expect(evaluateRequest(PORTAL, path, 'production', HIDDEN), path).toBe('pass')
     }
   })
 })

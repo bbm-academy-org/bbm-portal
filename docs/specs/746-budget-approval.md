@@ -889,8 +889,9 @@ is 12,000.
 The numbers are shown here with the default settings (EARS-1047). This is the text for one open
 vote, rewritten after the owner's words of 2026-12-21. He was shown the whole of it on 2026-12-22,
 with one full day as the shortest term, and gave the go with two. «Не больше 60 дней» under «Срок»
-was added after that go; on 2026-12-28 he made it a setting (EARS-1047). It stands on the page from
-the full release (#775); until then the page shows the text after it.
+was added after that go; on 2026-12-28 he made it a setting (EARS-1047). The sentence on a new
+amount of zero was proposed to him and accepted on 2026-12-28. The text stands on the page from the
+full release (#775); until then the page shows the text after it.
 
 > **Правила согласования бюджета и лимита**
 >
@@ -939,8 +940,8 @@ the full release (#775); until then the page shows the text after it.
 > времени.
 >
 > **Если меняют сумму.** Автор бюджета может изменить сумму статьи, которая ещё не утверждена, и
-> должен объяснить почему. За эту статью голосуют заново, и срок начинается снова. Остальных
-> статей это не касается.
+> должен объяснить почему. За эту статью голосуют заново, и срок начинается снова. Если
+> новая сумма — ноль, статья уходит из бюджета без голосования. Остальных статей это не касается.
 >
 > **Отмена.** Автор предложения может отменить голосование в любой момент, пока оно идёт.
 > Администратор тоже может, но не раньше чем пройдёт обычный срок голосования. Утверждённые
@@ -952,8 +953,9 @@ the full release (#775); until then the page shows the text after it.
 
 #### The rules from the opening to the full release
 
-The text of #801, `agent-proposed`: the text above without what does not work yet. On 2026-12-28 the
-owner was told what it leaves out, not shown the text itself. «Автор предложения» reads «Автор
+The text of #801: the text above without what does not work yet. The owner read it on the live stand
+and accepted it on 2026-12-28 («принято»), together with the sentence on a new amount of zero,
+which was added to both texts. «Автор предложения» reads «Автор
 бюджета» here, because by then a budget is the only thing put to the vote and its author is who
 replies.
 
@@ -1006,8 +1008,8 @@ replies.
 > утверждена или голосование не отменено. Срок заканчивается в конце дня по московскому времени.
 >
 > **Если меняют сумму.** Автор бюджета может изменить сумму статьи, которая ещё не утверждена, и
-> должен объяснить почему. За эту статью голосуют заново, и срок начинается снова. Остальных
-> статей это не касается.
+> должен объяснить почему. За эту статью голосуют заново, и срок начинается снова. Если
+> новая сумма — ноль, статья уходит из бюджета без голосования. Остальных статей это не касается.
 >
 > **Отмена.** Автор бюджета может отменить голосование в любой момент, пока оно идёт.
 > Администратор тоже может, но не раньше чем пройдёт обычный срок голосования. Утверждённые
@@ -1117,10 +1119,13 @@ one ending in 12 to 14, so 111 to 114 are not there either: those belong to the 
      changed either, by vote or without one. The articles a cancelled vote left out wait for #772
      too: starting over needs nothing in force (EARS-1004), and another budget cannot take the
      same days (EARS-1002). With nothing in force the author starts over; closing without a vote
-     (EARS-1040 item 2) comes with #772.
+     (EARS-1040 item 2) comes with #772. An ended vote with something in force therefore leaves
+     its author nothing to do, and the board does not offer to appoint another one (EARS-1042).
 
-  **The cold start.** The section shall not be opened until the recorded roles let at least
-  two people vote for BBM as a whole. IF after the full release fewer may vote than EARS-1043 asks for, THEN
+  **The cold start.** The section opens without waiting for the roles (owner, 2026-12-30):
+  until two people may vote, members draw budgets up and no vote opens, and the board says why
+  (EARS-1043). The full release (#775), which ends the direct change of the overall limit, shall wait
+  until at least two people may vote for BBM as a whole. IF after the full release fewer may vote than EARS-1043 asks for, THEN
   the limit in force stays unless a proposal already open is accepted, and no role may set
   another; an administrator records roles without any vote (spec 748), so a vote is always
   possible again (`agent-proposed`).
@@ -1608,8 +1613,9 @@ They are the agents', and he may change any of them. The most important come fir
     administrator gives a second person a voting role (EARS-1043). With two voters both have to
     say yes, so there one of them still can stop anything (EARS-1025). Shown on 2026-12-22: with
     two voters both are needed.
-14. The section is not opened until the owner has given the list of who holds which role and
-    it lets at least two people vote for BBM as a whole (EARS-1055, spec 748).
+14. The full release waits until at least two people may vote for BBM as a whole; the section
+    itself opened without waiting for the roles, by the owner's word of 2026-12-30: «Открыть»
+    (EARS-1055, spec 748).
 15. The finance role cannot set a project's limit directly, as #706 planned. The price: the
     project selector he asked for on 2026-12-08 has no project to show until a first budget
     is voted and has begun (EARS-1051, 1055). A part of a project gets its budget by the vote

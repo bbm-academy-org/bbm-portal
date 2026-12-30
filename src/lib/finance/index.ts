@@ -416,6 +416,7 @@ export { APPROVAL_SETTINGS, DEFAULT_APPROVAL_SETTINGS } from './approval/setting
 export {
   FinanceStaleSettingsRefusal,
   getApprovalSettings,
+  getApprovalSettingsInForce,
   saveApprovalSettings,
 } from './approval/settings-admin'
 export type { SaveApprovalSettingsInput } from './approval/settings-admin'
