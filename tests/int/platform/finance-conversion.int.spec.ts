@@ -18,7 +18,14 @@ import {
 } from '@/lib/finance'
 import { closePlatformDb, getPlatformDb } from '@/lib/platform/db/client'
 
-import { ADMIN, APPROVER, fundProjectId, truncateFinanceTables } from './finance-helpers'
+import {
+  ADMIN,
+  APPROVER,
+  fundProjectId,
+  truncateFinanceTables,
+  MISTAKE,
+  reverseAsBefore736,
+} from './finance-helpers'
 import { asMigrator } from './privilege-helpers'
 
 /**
@@ -364,7 +371,7 @@ describe('a conversion is reversible like any other operation (EARS-314, EARS-31
       ],
     })
 
-    const reversal = await reverseOperation(APPROVER, original.id)
+    const reversal = await reverseOperation(APPROVER, original.id, MISTAKE)
     expect(reversal.reverses).toBe(original.id)
 
     // The сторно names the SAME steps — a conversion and its reversal are one
@@ -536,7 +543,7 @@ describe('realized FX on a disposal (EARS-328, EARS-329)', () => {
     // an operation and its сторно do not «sum to zero in every cut» (EARS-314),
     // and the FX average is a cut.
     const wrong = await buyUsdt(wallets, 100_000n, 10_000_000n, '100', '2026-01-10')
-    await reverseOperation(APPROVER, wrong.id)
+    await reverseOperation(APPROVER, wrong.id, MISTAKE)
     await buyUsdt(wallets, 200_000n, 10_000_000n, '200', '2026-01-11')
 
     const sale = await sellUsdt(wallets, 10_000_000n, 250_000n, '250', '2026-02-10')
@@ -553,7 +560,7 @@ describe('realized FX on a disposal (EARS-328, EARS-329)', () => {
     const registerBefore = await listRegister()
     const fxBefore = await fxResultOf(disposal.id, 'THB')
 
-    const refusal = await reverseOperation(APPROVER, acquisition.id).then(
+    const refusal = await reverseOperation(APPROVER, acquisition.id, MISTAKE).then(
       () => null,
       (error: unknown) => error,
     )
@@ -571,8 +578,8 @@ describe('realized FX on a disposal (EARS-328, EARS-329)', () => {
     const acquisition = await buyUsdt(wallets, 300_000n, 10_000_000n, '30', '2026-01-10')
     const disposal = await sellUsdt(wallets, 10_000_000n, 380_000n, '38', '2026-03-10')
 
-    await reverseOperation(APPROVER, disposal.id)
-    await reverseOperation(APPROVER, acquisition.id)
+    await reverseOperation(APPROVER, disposal.id, MISTAKE)
+    await reverseOperation(APPROVER, acquisition.id, MISTAKE)
 
     const balances = await accountBalances()
     expect(await clearingBalances()).toEqual({ THB: 0n, USDT: 0n })
@@ -590,12 +597,12 @@ describe('realized FX on a disposal (EARS-328, EARS-329)', () => {
     const wallets = await seedWallets()
     const acquisition = await buyUsdt(wallets, 300_000n, 10_000_000n, '30', '2026-01-10')
     const disposal = await sellUsdt(wallets, 10_000_000n, 380_000n, '38', '2026-03-10')
-    const disposalReversal = await reverseOperation(APPROVER, disposal.id)
-    await reverseOperation(APPROVER, acquisition.id)
+    const disposalReversal = await reverseOperation(APPROVER, disposal.id, MISTAKE)
+    await reverseOperation(APPROVER, acquisition.id, MISTAKE)
     const balancesBefore = await accountBalances()
     const registerBefore = await listRegister()
 
-    const refusal = await reverseOperation(APPROVER, disposalReversal.id).then(
+    const refusal = await reverseOperation(APPROVER, disposalReversal.id, MISTAKE).then(
       () => null,
       (error: unknown) => error,
     )
@@ -612,11 +619,11 @@ describe('realized FX on a disposal (EARS-328, EARS-329)', () => {
     const acquisition = await buyUsdt(wallets, 300_000n, 10_000_000n, '30', '2026-01-10')
     const disposal = await sellUsdt(wallets, 10_000_000n, 380_000n, '38', '2026-03-10')
     const activeBalances = await accountBalances()
-    const disposalReversal = await reverseOperation(APPROVER, disposal.id)
-    const acquisitionReversal = await reverseOperation(APPROVER, acquisition.id)
+    const disposalReversal = await reverseOperation(APPROVER, disposal.id, MISTAKE)
+    const acquisitionReversal = await reverseOperation(APPROVER, acquisition.id, MISTAKE)
 
-    await reverseOperation(APPROVER, acquisitionReversal.id)
-    await reverseOperation(APPROVER, disposalReversal.id)
+    await reverseOperation(APPROVER, acquisitionReversal.id, MISTAKE)
+    await reverseOperation(APPROVER, disposalReversal.id, MISTAKE)
 
     expect(await accountBalances()).toEqual(activeBalances)
     expect(await fxResultOf(disposal.id, 'THB')).toBe(-80_000n)
@@ -629,47 +636,50 @@ describe('realized FX on a disposal (EARS-328, EARS-329)', () => {
     const acquisition = await buyUsdt(wallets, 300_000n, 10_000_000n, '30', '2026-03-10')
     await sellUsdt(wallets, 10_000_000n, 380_000n, '38', '2026-03-10')
 
-    await expect(reverseOperation(APPROVER, acquisition.id)).rejects.toBeInstanceOf(FinanceRefusal)
+    await expect(reverseOperation(APPROVER, acquisition.id, MISTAKE)).rejects.toBeInstanceOf(
+      FinanceRefusal,
+    )
     expect(await clearingBalances()).toEqual({ THB: 0n, USDT: 0n })
   })
 
   it('EARS-314/315/328: the latest FX reversal may itself be reversed', async () => {
     const wallets = await seedWallets()
     const acquisition = await buyUsdt(wallets, 300_000n, 10_000_000n, '30', '2026-01-10')
-    const reversal = await reverseOperation(APPROVER, acquisition.id)
+    const reversal = await reverseOperation(APPROVER, acquisition.id, MISTAKE)
 
-    await reverseOperation(APPROVER, reversal.id)
+    await reverseOperation(APPROVER, reversal.id, MISTAKE)
     const disposal = await sellUsdt(wallets, 10_000_000n, 380_000n, '38', '2026-03-10')
 
     expect(await fxResultOf(disposal.id, 'THB')).toBe(-80_000n)
     expect(await clearingBalances()).toEqual({ THB: 0n, USDT: 0n })
   })
 
-  it('EARS-314/319/328: a reversal event advances the pair frontier', async () => {
+  it('EARS-314/947: a reversal carries the day of the operation it reverses, a conversion’s too', async () => {
     const wallets = await seedWallets()
     const acquisition = await buyUsdt(wallets, 300_000n, 10_000_000n, '30', '2026-01-10')
-    const reversal = await reverseOperation(APPROVER, acquisition.id, {
-      occurredOn: '2026-08-20',
-    })
-    const balancesAtFrontier = await accountBalances()
-    const registerAtFrontier = await listRegister()
+    await buyUsdt(wallets, 300_000n, 10_000_000n, '30', '2026-08-20')
 
-    const refusal = await sellUsdt(wallets, 10_000_000n, 380_000n, '38', '2026-03-10').then(
+    const reversal = await reverseOperation(APPROVER, acquisition.id, MISTAKE)
+
+    expect(reversal.occurredOn).toBe('2026-01-10')
+  })
+
+  it('EARS-930: a fully reversed operation holds nothing back, neither by its own day nor by its reversal’s', async () => {
+    const wallets = await seedWallets()
+    await buyUsdt(wallets, 300_000n, 10_000_000n, '30', '2026-01-10')
+    const wrong = await buyUsdt(wallets, 300_000n, 10_000_000n, '30', '2026-05-10')
+    await reverseAsBefore736(wrong.id, { occurredOn: '2026-08-20' })
+
+    const disposal = await sellUsdt(wallets, 10_000_000n, 380_000n, '38', '2026-03-10')
+    expect(await fxResultOf(disposal.id, 'THB')).toBe(-80_000n)
+
+    const refusal = await sellUsdt(wallets, 1_000_000n, 38_000n, '38', '2026-03-09').then(
       () => null,
       (error: unknown) => error,
     )
-
     expect(refusal).toBeInstanceOf(FinanceRefusal)
-    expect(String(refusal)).toContain('2026-08-20')
-    expect(await accountBalances()).toEqual(balancesAtFrontier)
-    expect(await listRegister()).toEqual(registerAtFrontier)
-    expect(await clearingBalances()).toEqual({ THB: 0n, USDT: 0n })
-
-    const undo = await reverseOperation(APPROVER, reversal.id)
-    expect(undo.occurredOn).toBe('2026-08-20')
-    const disposal = await sellUsdt(wallets, 10_000_000n, 380_000n, '38', '2026-09-10')
-    expect(await fxResultOf(disposal.id, 'THB')).toBe(-80_000n)
-    expect(await clearingBalances()).toEqual({ THB: 0n, USDT: 0n })
+    expect(String(refusal)).toContain('2026-03-10')
+    expect((refusal as FinanceRefusal).field).toBe('occurredOn')
   })
 
   it('EARS-314/328: a reversal waits for and then refuses an in-flight later disposal', async () => {
@@ -699,7 +709,7 @@ describe('realized FX on a disposal (EARS-328, EARS-329)', () => {
         )
         const disposalPending = sellUsdt(wallets, 10_000_000n, 380_000n, '38', '2026-03-10')
         expect(await hasBlockedTransactions(client, pid, 1, 5_000)).toBe(true)
-        const reversalPending = reverseOperation(APPROVER, acquisition.id)
+        const reversalPending = reverseOperation(APPROVER, acquisition.id, MISTAKE)
         reversalWasBlocked = await hasBlockedTransactions(client, pid, 2)
         await client.query('select pg_advisory_unlock($1::bigint)', [barrierKey])
         lockHeld = false

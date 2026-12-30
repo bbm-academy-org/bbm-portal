@@ -9,6 +9,7 @@ import { sql } from 'drizzle-orm'
 import { getPlatformDb } from '@/lib/platform/db/client'
 
 import { assertFinancePlatformMember, type FinanceActor } from '../core/actor'
+import { dayPlaceSql } from '../day-order'
 import {
   buildBudgetDashboard,
   type BudgetDashboard,
@@ -38,11 +39,11 @@ export async function getBudgetDashboard(
   const db = getPlatformDb()
   const [operationRows, projectRows, categoryRows, counterpartyRows] = await Promise.all([
     db.execute(sql`
-      select o.id, coalesce(ip.name, op.name) as purpose, i.counterparty_id,
+      select o.id, op.name as purpose, io.counterparty_id, ${dayPlaceSql('o')} as place,
              coalesce(i.settles_item_id, i.id) as request_item_id
         from core.finance_operation o
-        left join core.finance_intake_item i on i.operation_id = o.id
-        left join core.finance_purpose ip on ip.id = i.purpose_id
+        left join core.finance_intake_operation io on io.operation_id = o.id
+        left join core.finance_intake_item i on i.id = io.intake_item_id
         left join core.finance_purpose op on op.id = o.purpose_id
     `),
     db.execute(sql`select id, name from core.finance_project`),
@@ -55,6 +56,7 @@ export async function getBudgetDashboard(
     operations.set(Number(row.id), {
       purpose: row.purpose === null ? null : String(row.purpose),
       counterpartyId: nullableNumber(row.counterparty_id),
+      place: Number(row.place),
       requestItemId: nullableNumber(row.request_item_id),
     })
   }

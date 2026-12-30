@@ -1,10 +1,10 @@
 // @vitest-environment node
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
-import { getOperationCard, reverseOperation } from '@/lib/finance'
+import { getOperationCard } from '@/lib/finance'
 import { closePlatformDb } from '@/lib/platform/db/client'
 
-import { APPROVER, ENTRY, MEMBER } from './finance-helpers'
+import { APPROVER, ENTRY, MEMBER, reverseAsBefore736 } from './finance-helpers'
 import {
   pinMoscowDay,
   receipt,
@@ -143,7 +143,7 @@ describe('the operation card', () => {
   it('EARS-958: a request’s payment already reversed says so on both cards and keeps its request', async () => {
     const { subscription, repaidWhole, ownRub } = ledger.ops
     pinMoscowDay(TODAY)
-    const back = await reverseOperation(APPROVER, subscription.operation)
+    const back = await reverseAsBefore736(subscription.operation)
     for (const id of [subscription.operation, back.id]) {
       expect(await card(id)).toMatchObject({
         reversed: true,
@@ -152,7 +152,7 @@ describe('the operation card', () => {
       })
     }
     // A reimbursement reversed: both are marked, and the request's own payment stands.
-    const refund = await reverseOperation(APPROVER, repaidWhole)
+    const refund = await reverseAsBefore736(repaidWhole)
     expect(await card(refund.id)).toMatchObject({
       reversed: true,
       kind: 'reimbursement',

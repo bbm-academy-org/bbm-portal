@@ -26,6 +26,7 @@ import { getPlatformDb, type PlatformDb } from '@/lib/platform/db/client'
 import type { PlatformTx } from '@/lib/platform/db/transaction'
 
 import { assertFinancePlatformMember, type FinanceActor } from '../core/actor'
+import { dayPlaceSql } from '../day-order'
 import { displayRateBasis } from '../fx/display-rate'
 import { addExact, marketQuoteCurrency, pickMarketRate } from '../fx/market'
 import {
@@ -80,14 +81,16 @@ export async function getBudgetReading(actor: FinanceActor): Promise<BudgetReadi
  */
 type ReadingDb = Pick<PlatformDb, 'select' | 'execute'>
 
-async function budgetOperationFacts(
+export async function budgetOperationFacts(
   db: ReadingDb = getPlatformDb(),
 ): Promise<BudgetOperationFact[]> {
   const operationResult = await db.execute(sql`
-      select o.id, o.occurred_on, o.reverses, i.id as intake_item_id, i.settles_item_id
+      select o.id, o.occurred_on, o.reverses, o.day_order_of,
+             i.id as intake_item_id, i.settles_item_id
         from core.finance_operation o
-        left join core.finance_intake_item i on i.operation_id = o.id
-       order by o.occurred_on, o.id
+        left join core.finance_intake_operation io on io.operation_id = o.id
+        left join core.finance_intake_item i on i.id = io.intake_item_id
+       order by o.occurred_on, ${dayPlaceSql('o')}, o.id
     `)
   const stepResult = await db.execute(sql`
       select operation_id, step_no, from_currency, to_currency
@@ -112,6 +115,7 @@ async function budgetOperationFacts(
       operationId,
       occurredOn: String(row.occurred_on).slice(0, 10),
       reverses: nullableNumber(row.reverses),
+      dayOrderOf: nullableNumber(row.day_order_of),
       intakeItemId: nullableNumber(row.intake_item_id),
       settlesItemId: nullableNumber(row.settles_item_id),
       steps: [],
@@ -151,7 +155,7 @@ export const budgetReadingDay = (): string => moscowToday()
  * EARS-551), converted through RUB into minor units of `B` and rounded once;
  * null where no quote or precision exists (item 7 withholds the figure).
  */
-async function provisionalValuer(
+export async function provisionalValuer(
   B: string,
   operations: readonly BudgetOperationFact[],
   db: ReadingDb = getPlatformDb(),

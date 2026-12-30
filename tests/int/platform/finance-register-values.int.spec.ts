@@ -6,10 +6,10 @@ import {
   getBudgetDashboard,
   getLiveBudget,
   recordOperation,
-  reverseOperation,
   systemAccount,
   updateBudget,
   type BudgetFigure,
+  reverseOperation,
 } from '@/lib/finance'
 import {
   DEFAULT_REGISTER_ADDRESS,
@@ -23,7 +23,7 @@ import type { RegisterSum } from '@/lib/finance/register/values'
 import { closePlatformDb } from '@/lib/platform/db/client'
 import type { PlatformTx } from '@/lib/platform/db/transaction'
 
-import { ADMIN, APPROVER, fixtureWrite, MEMBER } from './finance-helpers'
+import { ADMIN, APPROVER, fixtureWrite, MEMBER, MISTAKE } from './finance-helpers'
 import {
   cloneOperations,
   direct,
@@ -505,7 +505,7 @@ describe('a kept rouble value', () => {
     expect(await spent()).toEqual(known(90_000n))
     const id = await spend(refs, 10_000n, '2026-12-06')
     expect(await spent()).toEqual(known(100_000n))
-    await reverseOperation(APPROVER, id)
+    await reverseOperation(APPROVER, id, MISTAKE)
     expect(await spent()).toEqual(known(90_000n))
     await storeRates('2026-12-04', { USD: '91' })
     expect(await spent()).toEqual(known(91_000n))

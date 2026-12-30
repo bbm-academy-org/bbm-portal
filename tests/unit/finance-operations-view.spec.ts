@@ -67,6 +67,8 @@ const ROW: RegisterRow = {
   fee: null,
   reverses: null,
   reversedBy: null,
+  replaces: null,
+  replacedBy: null,
   noReceipt: false,
   documented: true,
   turned: false,
@@ -378,6 +380,13 @@ describe('the totals, the groups and the panel (spec 736 §A)', () => {
 })
 
 describe('the card (spec 736 EARS-911, 958)', () => {
+  const link = {
+    replaces: null,
+    replacedBy: null,
+    reason: null,
+    author: null,
+    recordedAt: new Date('2026-12-12T09:00:00Z'),
+  }
   const card: OperationCard = {
     ...ROW,
     steps: [],
@@ -391,9 +400,11 @@ describe('the card (spec 736 EARS-911, 958)', () => {
     reversedBy: 13,
     reversed: true,
     history: [
-      { operationId: 12, occurredOn: '2026-12-12', source: 'request', reverses: null },
-      { operationId: 13, occurredOn: '2026-12-13', source: 'reversal', reverses: 12 },
+      { ...link, operationId: 12, occurredOn: '2026-12-12', source: 'request', reverses: null },
+      { ...link, operationId: 13, occurredOn: '2026-12-13', source: 'reversal', reverses: 12 },
     ],
+    closed: null,
+    acts: { correct: false, cancel: false, close: false, unavailable: null },
   }
 
   it('EARS-911: a contribution names who contributed, a member or a counterparty', () => {

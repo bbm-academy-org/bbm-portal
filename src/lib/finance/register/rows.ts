@@ -47,6 +47,9 @@ export type RowFacts = {
   fee: OwnAmount | null
   reverses: number | null
   reversedBy: number | null
+  /** The operation this one corrects, and the one that corrects it (EARS-949). */
+  replaces: number | null
+  replacedBy: number | null
   noReceipt: boolean
   /** A stored document stands behind it; its content is the card's question. */
   documented: boolean
@@ -81,7 +84,7 @@ export async function rowFacts(
            (select r.id from core.finance_operation r where r.reverses = o.id) as reversed_by,
            pu.id as purpose_id, pu.name as purpose, i.id as item_id,
            cp.id as counterparty_id, cp.name as counterparty,
-           i.fee_amount::text as fee_amount, i.fee_currency,
+           o.replaces, (select n.id from core.finance_operation n where n.replaces = o.id) as replaced_by,
            (i.source = 'request' or i.settles_item_id is not null) as owes_receipt,
            exists (
              select 1 from core.finance_document_link dl
@@ -91,8 +94,9 @@ export async function rowFacts(
       join core.finance_operation o on o.id = up.id
       join core.finance_operation first on first.id = up.at
       left join core.finance_purpose pu on pu.id = coalesce(o.purpose_id, first.purpose_id)
-      left join core.finance_intake_item i on i.operation_id = up.at
-      left join core.finance_counterparty cp on cp.id = i.counterparty_id
+      left join core.finance_intake_operation io on io.operation_id = up.at
+      left join core.finance_intake_item i on i.id = io.intake_item_id
+      left join core.finance_counterparty cp on cp.id = io.counterparty_id
      where up.reverses is null
   `)
   const postings = await tx.execute(sql`
@@ -168,14 +172,14 @@ function factsOf(head: Json, legs: readonly Json[], kind: RegisterKind): RowFact
   }
   const amounts = [...totals].map(([currency, amount]) => ({ currency, amount: magnitude(amount) }))
 
-  // A fee under a purpose with an article is posted to that article, so the item names it first.
-  const feeLeg = on('expense').find((leg) => leg !== main && leg.category_id === null)
-  const fee =
-    head.fee_amount !== null
-      ? { currency: String(head.fee_currency), amount: BigInt(String(head.fee_amount)) }
-      : feeLeg === undefined
-        ? null
-        : { currency: String(feeLeg.currency), amount: n(feeLeg) }
+  // Read from the postings: the item names the fee of the operation it stands for now,
+  // and this may be one it stood for before a correction. What an intake item posts has at
+  // most two expense legs, the second one the fee, under the article of the purpose; in an
+  // operation recorded without an item only a leg without an article is one.
+  const feeLeg = on('expense').find(
+    (leg) => leg !== main && (head.item_id !== null || leg.category_id === null),
+  )
+  const fee = feeLeg === undefined ? null : { currency: String(feeLeg.currency), amount: n(feeLeg) }
 
   let document: OwnAmount | null = null
   if (main !== undefined) {
@@ -226,6 +230,8 @@ function factsOf(head: Json, legs: readonly Json[], kind: RegisterKind): RowFact
     fee,
     reverses: nullableId(head.reverses),
     reversedBy: nullableId(head.reversed_by),
+    replaces: nullableId(head.replaces),
+    replacedBy: nullableId(head.replaced_by),
     noReceipt: head.owes_receipt === true && head.documented !== true,
     documented: head.documented === true,
     turned,

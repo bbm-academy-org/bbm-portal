@@ -1,8 +1,8 @@
 /**
  * The budget cost-basis replay — spec 338 §D EARS-340…345, as a PURE function.
  *
- * One pass over every operation BBM has, in `(occurred_on, operation_id)` order
- * after fully reversed pairs are removed (EARS-340 item 1), carrying a cost in
+ * One pass over every operation BBM has, by day and by place in the day
+ * (`../day-order.ts`), after fully reversed pairs are removed (EARS-340 item 1), carrying a cost in
  * the budget's currency `B` through every supply and use. It is deliberately NOT
  * the EARS-325 pair-rate graph and NOT EARS-328's per-pair pool: those are built
  * from conversion steps alone, so a spend out of a foreign holding never depletes
@@ -15,6 +15,7 @@
  * stored: every figure is a read model (EARS-344).
  */
 import { activeOperations, isCurrentMoneyAccount } from '../current-money'
+import type { DayPlaced } from '../day-order'
 
 // ── input ────────────────────────────────────────────────────────────────────
 
@@ -35,11 +36,9 @@ export type BudgetPostingFact = {
 
 export type BudgetStepFact = { stepNo: number; fromCurrency: string; toCurrency: string }
 
-export type BudgetOperationFact = {
-  operationId: number
-  occurredOn: string
+export type BudgetOperationFact = DayPlaced & {
   reverses: number | null
-  /** The intake item this operation posted (`finance_intake_item.operation_id`), if any. */
+  /** The intake item that produced this operation (`finance_intake_operation`), if any. */
   intakeItemId: number | null
   /** That item's `settles_item` (spec 339 EARS-528) — the debt it settles. */
   settlesItemId: number | null
@@ -140,6 +139,20 @@ export type BudgetReading = {
    * `B` aggregate is withheld, and so is every aggregate a display currency shows.
    */
   opaque: string[]
+}
+
+/**
+ * What a correction must not add (spec 736 EARS-948), in the order of the replay. No
+ * screen shows it.
+ */
+export type BudgetCostGaps = {
+  /** The operations some of whose money has no known cost. */
+  costGaps: { operationId: number; currencies: string[] }[]
+  /**
+   * The operations that took more of a currency than was held, while that is still open:
+   * once the holding is empty again with nothing owed, the shortage belongs to the past.
+   */
+  openShortages: { operationId: number; currency: string }[]
 }
 
 export type BudgetItem =
@@ -265,7 +278,7 @@ type Use =
   | { kind: 'liability'; postingId: number; quantity: bigint; memberId: number }
   | { kind: 'opaque'; postingId: number; quantity: bigint }
 
-export function replayBudget(input: BudgetReplayInput): BudgetReading {
+export function replayBudget(input: BudgetReplayInput): BudgetReading & BudgetCostGaps {
   const { budget, provisionalValue } = input
   const B = budget.currency
   const recorded = input.operations.filter((operation) => operation.occurredOn <= input.asOf)
@@ -294,6 +307,8 @@ export function replayBudget(input: BudgetReplayInput): BudgetReading {
     cost: Cost
   }
   const rawItems: RawItem[] = []
+  const costGaps: BudgetCostGaps['costGaps'] = []
+  let openShortages: BudgetCostGaps['openShortages'] = []
   /** Currencies of postings the replay does not model — every figure is withheld (item 3). */
   const opaque = new Set<string>()
 
@@ -304,6 +319,10 @@ export function replayBudget(input: BudgetReplayInput): BudgetReading {
       holdingPools.set(currency, found)
     }
     return found
+  }
+  const closeShortages = (currency: string) => {
+    if (pool(currency).quantity !== 0n) return
+    openShortages = openShortages.filter((one) => one.currency !== currency)
   }
   /** The B-currency debts by origin, for spec 584's owed parts only — owedB stays the figure. */
   const owedLotsB = new Map<number, RoubleLot[]>()
@@ -332,8 +351,13 @@ export function replayBudget(input: BudgetReplayInput): BudgetReading {
     const disposed = new Map<number, bigint>()
     const received = new Map<number, bigint>()
     const moneyNet = new Map<string, { net: bigint; firstPostingId: number }>()
+    const unknown = new Set<string>()
+    const noteUnknown = (cost: Cost) => {
+      if (!cost.known) for (const currency of cost.currencies) unknown.add(currency)
+    }
 
     const supply = (currency: string, quantity: bigint, cost: Cost) => {
+      noteUnknown(cost)
       const found = supplies.get(currency) ?? { quantity: 0n, cost: ZERO }
       found.quantity += quantity
       found.cost = addCost(found.cost, cost)
@@ -473,7 +497,14 @@ export function replayBudget(input: BudgetReplayInput): BudgetReading {
         if (currency === B) {
           cashB -= quantity
           supply(currency, quantity, knownCost(quantity))
-        } else supply(currency, quantity, draw(pool(currency), quantity, currency))
+        } else {
+          const held = pool(currency)
+          if (quantity > held.quantity) {
+            openShortages.push({ operationId: operation.operationId, currency })
+          }
+          supply(currency, quantity, draw(held, quantity, currency))
+          closeShortages(currency)
+        }
       } else if (net > 0n) {
         addUse(currency, { kind: 'money', postingId: firstPostingId, quantity: net })
       }
@@ -496,6 +527,7 @@ export function replayBudget(input: BudgetReplayInput): BudgetReading {
       const ordered = [...list].sort((a, b) => a.postingId - b.postingId)
       for (const entry of ordered) {
         const drawn = draw(available, entry.quantity, currency)
+        noteUnknown(drawn)
         // Item 5 — value: own amount in B; the owed-pool draw for a member's debt in X ≠ B;
         // the drawn cost otherwise. Only the first two can differ from the drawn cost.
         let value: Cost = drawn
@@ -515,6 +547,7 @@ export function replayBudget(input: BudgetReplayInput): BudgetReading {
         } else if (currency === B && entry.kind !== 'opaque') {
           value = knownCost(entry.quantity)
         }
+        noteUnknown(value)
         if (value !== drawn)
           operationResult = addCost(operationResult, addCost(drawn, negate(value)))
 
@@ -525,6 +558,7 @@ export function replayBudget(input: BudgetReplayInput): BudgetReading {
             target.quantity += entry.quantity
             target.cost = addCost(target.cost, drawn)
             resetIfEmpty(target)
+            closeShortages(currency)
           }
         } else if (entry.kind === 'expense' && counted) {
           spent = addCost(spent, value)
@@ -545,6 +579,9 @@ export function replayBudget(input: BudgetReplayInput): BudgetReading {
           })
         }
       }
+    }
+    if (unknown.size > 0) {
+      costGaps.push({ operationId: operation.operationId, currencies: [...unknown].sort() })
     }
     if (counted) {
       spent = addCost(spent, operationResult)
@@ -669,6 +706,8 @@ export function replayBudget(input: BudgetReplayInput): BudgetReading {
         ? null
         : { count: provisionalCount, amount: figure(provisionalAmount) },
     opaque: [...opaque].sort(),
+    costGaps,
+    openShortages,
   }
 }
 

@@ -171,7 +171,7 @@ describe('spent and promised of a draft (spec 746 §A)', () => {
     await spend(4_000n, { projectId: refs.media })
     await spend(50_000n, { purposeId: refs.banner })
     const mistake = await spend(700n)
-    await reverseOperation(APPROVER, mistake, { occurredOn: '2026-10-06' })
+    await reverseOperation(APPROVER, mistake, { reason: 'ошибка ввода' })
 
     expect(await getBudgetSpending(MEMBER, budget.id)).toEqual({
       articles: [

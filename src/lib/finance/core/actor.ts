@@ -190,6 +190,11 @@ export function assertFinanceBudgetAccess(actor: FinanceActor): void {
   }
 }
 
+/** One person holding both roles files and posts in one act (spec 736 EARS-924). */
+export function holdsFinanceEntryRole(actor: FinanceActor): boolean {
+  return holds(actor, FINANCE_ENTRY_ROLE)
+}
+
 /** The same question as a boolean — for a READ that shapes itself by role, never for a write. */
 export function holdsFinanceLedgerRole(actor: FinanceActor): boolean {
   return holds(actor, FINANCE_APPROVE_ROLE)

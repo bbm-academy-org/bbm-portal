@@ -35,7 +35,7 @@
 import { createHash } from 'node:crypto'
 import path from 'node:path'
 
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, eq, inArray, sql } from 'drizzle-orm'
 
 import { findMemberByEmail, type MemberDb } from '@/lib/member'
 import {
@@ -511,7 +511,8 @@ async function linkedItems(tx: PlatformTx, documentId: number, lock = false) {
       status: financeIntakeItem.status,
       source: financeIntakeItem.source,
       createdBy: financeIntakeItem.createdBy,
-      operationId: financeIntakeItem.operationId,
+      everPosted: sql<boolean>`exists (
+        select 1 from core.finance_intake_operation io where io.intake_item_id = ${financeIntakeItem.id})`,
     })
     .from(financeDocumentLink)
     .innerJoin(financeIntakeItem, eq(financeDocumentLink.intakeItemId, financeIntakeItem.id))
@@ -535,16 +536,15 @@ function assertLinkMayBeRemoved(
 /**
  * EARS-516: has this document already confirmed a posting?
  *
- * `status = 'posted'` and `operation_id is not null` are the same fact — the
- * `finance_intake_item_posting_shape` CHECK makes them equivalent — so reading
- * either is reading the clause's «linked to a posted operation».
+ * Asked of `finance_intake_operation`, not of the status: an item closed by a reversal
+ * was posted once, and keeps the receipts it was posted with (spec 736, Data model).
  */
 function assertNotPosted(
   documentId: number,
-  items: readonly { status: string; id: number }[],
+  items: readonly { everPosted: boolean; id: number }[],
   act: string,
 ): void {
-  const posted = items.filter((item) => item.status === 'posted')
+  const posted = items.filter((item) => item.everPosted)
   if (posted.length === 0) return
   throw new FinanceRefusal(
     `Документ #${documentId} подтверждает проведённую операцию (позиции ` +
