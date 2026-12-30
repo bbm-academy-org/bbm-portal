@@ -743,8 +743,8 @@ export async function listFinanceDocumentsByItems(
           eq(financeDocument.storageState, 'ready'),
         ),
       )
-      .orderBy(financeDocument.id)
-    for (const row of rows) {
+    // In the order they were stored, so that a list does not reshuffle between two reads.
+    for (const row of rows.sort((a, b) => a.document.id - b.document.id)) {
       const list = byItem.get(row.intakeItemId)
       if (list === undefined) byItem.set(row.intakeItemId, [toView(row.document)])
       else list.push(toView(row.document))

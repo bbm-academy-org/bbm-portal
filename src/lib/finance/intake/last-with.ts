@@ -8,8 +8,8 @@ import { sql } from 'drizzle-orm'
 import type { FinanceIntakeKind } from '@/lib/platform/db/schema/finance/finance-intake-item'
 import { platformReadTransaction } from '@/lib/platform/db/transaction'
 
+import { budgetReadingDay } from '../budget/reading'
 import { assertFinanceIntakeAccess, type FinanceActor } from '../core/actor'
-import { moscowToday } from '../fx/rates'
 import type { OperationValues } from './entry-shape'
 
 export type LastOperationWith = {
@@ -33,7 +33,7 @@ export async function lastOperationWith(
         left join core.finance_project pr on pr.id = i.project_id and pr.retired_at is null
         left join core.finance_product pd on pd.id = i.product_id and pd.retired_at is null
        where i.kind = ${kind} and i.counterparty_id = ${counterpartyId}
-         and i.occurred_on <= ${moscowToday()}::date
+         and i.occurred_on <= ${budgetReadingDay()}::date
          and i.status = 'posted' and core.finance_operation_in_force(i.operation_id)
        order by i.occurred_on desc, i.operation_id desc
        limit 1`),
