@@ -405,6 +405,27 @@ describe('the kinds', () => {
     expect(await fieldOf({ ...given, memberId: 9_999 })).toBe('memberId')
   })
 
+  it('EARS-922: the fee of an income is less than its amount', async () => {
+    const income: EnterOperationInput = {
+      kind: 'income',
+      entryKey: randomUUID(),
+      occurredOn: '2026-06-01',
+      accountId: refs.rub,
+      amount: 5_000n,
+      currency: 'RUB',
+      feeAmount: 5_000n,
+      feeCurrency: 'RUB',
+      projectId: refs.school,
+    }
+    await expect(enterOperation(BOTH, income)).rejects.toMatchObject({
+      field: 'feeAmount',
+      message: expect.stringContaining('Комиссия дохода должна быть меньше его суммы'),
+    })
+    expect(await enterOperation(BOTH, { ...income, feeAmount: 4_999n })).toMatchObject({
+      status: 'recorded',
+    })
+  })
+
   it('EARS-959: neither a request’s payment, a reimbursement nor a spend of a member’s own money', async () => {
     expect(await fieldOf({ ...expense(), kind: 'reimbursement' as never })).toBe('kind')
     expect(await fieldOf({ ...expense(), personalFunds: true } as never)).toBe('personalFunds')

@@ -425,6 +425,25 @@ describe('what a correction leaves behind', () => {
     })
   })
 
+  it('EARS-922/945: the fee of an income stays below its amount, whichever of the two is corrected', async () => {
+    const income = await enter({
+      kind: 'income',
+      occurredOn: '2026-03-10',
+      accountId: refs.rub,
+      amount: 5_000n,
+      currency: 'RUB',
+      feeAmount: 200n,
+      feeCurrency: 'RUB',
+      projectId: refs.school,
+    })
+    for (const changes of [{ feeAmount: 5_000n }, { amount: 200n }]) {
+      const refusal = await refused(() => correct(income.operation, changes))
+      expect(refusal).toMatchObject({ field: 'feeAmount' })
+      expect(refusal.message).toContain('Комиссия дохода должна быть меньше его суммы')
+    }
+    await correct(income.operation, { feeAmount: 4_999n })
+  })
+
   it('EARS-945: a new value follows the rules of its directory, an unchanged one is let be', async () => {
     const { operation } = await spend(refs, '2026-03-10', 1_000n, {
       purposeId: refs.course,
@@ -953,6 +972,49 @@ describe('the check', () => {
       expect(breach.message).toContain('Сначала исправьте или сторнируйте её')
       await cancel(lunch.operation)
       await cancel(changed.operation)
+    })
+
+    /** 10 dollars spent on 1 February with none there, and bought the day after: long made good. */
+    const madeGood = async () => {
+      await fund(refs)
+      const old = await dollars(1_000n, '2026-02-01')
+      await exchange(refs, '2026-02-02', [90_000n, 'RUB'], 1_000n)
+      return old.operation
+    }
+    it.each<[string, (income: number) => Promise<unknown>]>([
+      ['cancelled', (income) => cancel(income)],
+      ['corrected down', (income) => correct(income, { amount: 4_000n })],
+    ])(
+      'EARS-948: a shortage made good before it refuses nothing: the spent income is %s',
+      async (_, act) => {
+        await madeGood()
+        const income = await inflow('income', 5_000n)
+        await dollars(5_000n)
+        await act(income.operation)
+      },
+    )
+
+    it('EARS-948: a shortage made good before it is not named: the purchase beside the income is cancelled', async () => {
+      const old = await madeGood()
+      await inflow('income', 5_000n)
+      const bought = await exchange(refs, '2026-03-02', [270_000n, 'RUB'], 3_000n)
+      const use = await dollars(8_000n)
+      const breach = await breachOf(() => cancel(bought.operation))
+      expect(breach).toMatchObject({ line: 'cost', cause: 'later', operationId: use.operation })
+      expect(breach.message).toContain(`операция #${use.operation} от 2026-03-05 осталась бы`)
+      expect(breach.message).toContain('Сначала исправьте или сторнируйте её')
+      expect(breach.message).not.toContain(`#${old} `)
+    })
+
+    it('EARS-948: a shortage made good before it is not named: the spend itself is corrected up', async () => {
+      const old = await madeGood()
+      await inflow('income', 5_000n)
+      const use = await dollars(5_000n)
+      const breach = await breachOf(() => correct(use.operation, { amount: 6_000n }))
+      expect(breach).toMatchObject({ line: 'cost', cause: 'own' })
+      expect(breach.message).toContain(`у операции #${use.operation} не осталось бы`)
+      expect(breach.message).toContain(REENTER)
+      expect(breach.message).not.toContain(`#${old} `)
     })
 
     it('EARS-948: the controls go through as before: a part spent, and dollars bought for roubles', async () => {

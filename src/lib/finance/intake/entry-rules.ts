@@ -153,6 +153,14 @@ function assertShape(kind: FinanceIntakeKind, values: OperationValues, own: bool
       `Сумма и её валюта называются вместе: не хватает поля «${FIELD_LABELS[missing]}».`,
     )
   }
+  if (
+    kind === 'income' &&
+    values.feeAmount !== null &&
+    values.feeCurrency === values.currency &&
+    values.feeAmount >= values.amount
+  ) {
+    refuse('feeAmount', 'Комиссия дохода должна быть меньше его суммы.')
+  }
   if (values.currency.trim() === '') refuse('currency', 'Укажите валюту.')
   if (values.accountId === null && !own) {
     refuse(

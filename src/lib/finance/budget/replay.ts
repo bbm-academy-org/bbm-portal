@@ -66,12 +66,6 @@ export type BudgetReplayInput = {
    * after it is planned, not spent, so the replay skips it as if it were not recorded yet.
    */
   asOf: string
-  /**
-   * Read income and contributions in a currency other than `B` as if they had cost
-   * nothing instead of an unknown sum. For the check of spec 736 EARS-948 only, which
-   * asks what else is unknown; no figure is ever shown from it.
-   */
-  foreignInflowsCostNothing?: boolean
 }
 
 // ── output ───────────────────────────────────────────────────────────────────
@@ -148,10 +142,18 @@ export type BudgetReading = {
 }
 
 /**
- * The operations some of whose money has no known cost, in the order of the replay. No
- * screen shows it: a correction must not add one (spec 736 EARS-948).
+ * What a correction must not add (spec 736 EARS-948), in the order of the replay. No
+ * screen shows it.
  */
-export type BudgetCostGaps = { costGaps: { operationId: number; currencies: string[] }[] }
+export type BudgetCostGaps = {
+  /** The operations some of whose money has no known cost. */
+  costGaps: { operationId: number; currencies: string[] }[]
+  /**
+   * The operations that took more of a currency than was held, while that is still open:
+   * once the holding is empty again with nothing owed, the shortage belongs to the past.
+   */
+  openShortages: { operationId: number; currency: string }[]
+}
 
 export type BudgetItem =
   | {
@@ -306,6 +308,7 @@ export function replayBudget(input: BudgetReplayInput): BudgetReading & BudgetCo
   }
   const rawItems: RawItem[] = []
   const costGaps: BudgetCostGaps['costGaps'] = []
+  let openShortages: BudgetCostGaps['openShortages'] = []
   /** Currencies of postings the replay does not model — every figure is withheld (item 3). */
   const opaque = new Set<string>()
 
@@ -316,6 +319,10 @@ export function replayBudget(input: BudgetReplayInput): BudgetReading & BudgetCo
       holdingPools.set(currency, found)
     }
     return found
+  }
+  const closeShortages = (currency: string) => {
+    if (pool(currency).quantity !== 0n) return
+    openShortages = openShortages.filter((one) => one.currency !== currency)
   }
   /** The B-currency debts by origin, for spec 584's owed parts only — owedB stays the figure. */
   const owedLotsB = new Map<number, RoubleLot[]>()
@@ -415,12 +422,7 @@ export function replayBudget(input: BudgetReplayInput): BudgetReading & BudgetCo
             continue
           }
           // Item 3 — a credit on equity or income costs its own amount in B; in X ≠ B it is unknown.
-          const cost =
-            currency === B
-              ? knownCost(-amount)
-              : input.foreignInflowsCostNothing === true
-                ? ZERO
-                : unknownCost(currency)
+          const cost = currency === B ? knownCost(-amount) : unknownCost(currency)
           supply(currency, -amount, cost)
           if (counted) {
             if (posting.accountKind === 'equity') contributed = addCost(contributed, cost)
@@ -495,7 +497,14 @@ export function replayBudget(input: BudgetReplayInput): BudgetReading & BudgetCo
         if (currency === B) {
           cashB -= quantity
           supply(currency, quantity, knownCost(quantity))
-        } else supply(currency, quantity, draw(pool(currency), quantity, currency))
+        } else {
+          const held = pool(currency)
+          if (quantity > held.quantity) {
+            openShortages.push({ operationId: operation.operationId, currency })
+          }
+          supply(currency, quantity, draw(held, quantity, currency))
+          closeShortages(currency)
+        }
       } else if (net > 0n) {
         addUse(currency, { kind: 'money', postingId: firstPostingId, quantity: net })
       }
@@ -549,6 +558,7 @@ export function replayBudget(input: BudgetReplayInput): BudgetReading & BudgetCo
             target.quantity += entry.quantity
             target.cost = addCost(target.cost, drawn)
             resetIfEmpty(target)
+            closeShortages(currency)
           }
         } else if (entry.kind === 'expense' && counted) {
           spent = addCost(spent, value)
@@ -697,6 +707,7 @@ export function replayBudget(input: BudgetReplayInput): BudgetReading & BudgetCo
         : { count: provisionalCount, amount: figure(provisionalAmount) },
     opaque: [...opaque].sort(),
     costGaps,
+    openShortages,
   }
 }
 

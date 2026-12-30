@@ -211,7 +211,7 @@ function costBreach(before: LedgerState, after: LedgerState, act: LedgerAct): Le
           : stoodBefore.has(operationId)
             ? operationId
             : null
-      const breachOf = ({ operationId, currencies }: Gap): LedgerBreach => ({
+      const breachOf = ({ operationId, currencies }: Omit<Gap, 'kind'>): LedgerBreach => ({
         line: 'cost',
         cause: operationId === act.replacementId ? 'own' : 'later',
         operationId,
@@ -227,12 +227,14 @@ function costBreach(before: LedgerState, after: LedgerState, act: LedgerAct): Le
       })
       if (lost !== undefined) return breachOf(lost)
 
-      // «Cash at cost» alone may lose its value with no operation losing any: a spend of
-      // money that was not there is made good by a later purchase, and the act takes the
-      // purchase away. The spend is then what has to be put right first.
+      // «Cash at cost» alone may lose its value with no operation losing any. Where the
+      // act corrects or cancels foreign income or a foreign contribution itself, that is
+      // the state before the money was used. Otherwise nobody may be left having spent
+      // money that is not there: that operation has to be put right first.
       if (was.cashAtCost.status === 'withheld' || is.cashAtCost.status === 'known') continue
-      const uncovered = uncoveredSpend(before, after, act, currency, asOf, wasNumbered)
-      if (uncovered !== undefined) return breachOf(uncovered)
+      if (isForeignInflow(before, act.operationId, currency)) continue
+      const short = is.openShortages.find(({ operationId }) => wasNumbered(operationId) !== null)
+      if (short !== undefined) return breachOf({ ...short, currencies: [short.currency] })
     }
   }
   return null
@@ -251,40 +253,6 @@ function gapsOf(reading: Reading): Gap[] {
   ]
 }
 
-/**
- * Foreign money that came in as income or a contribution never had a known cost, and an
- * act that leaves some of it on the accounts, or takes it from under what it paid for,
- * may withhold «cash at cost» again (EARS-948). So both ledgers are read once more as if
- * that money had cost nothing. What is short of money even then spent money nobody has.
- * That is let be only where the act undoes or corrects such an inflow itself, and the
- * operation was not short before it.
- */
-function uncoveredSpend(
-  before: LedgerState,
-  after: LedgerState,
-  act: LedgerAct,
-  currency: string,
-  asOf: string,
-  wasNumbered: (operationId: number) => number | null,
-): Gap | undefined {
-  const is = readingOf(after, currency, asOf, true)
-  if (is.cashAtCost.status === 'known') return undefined
-  const { currencies } = is.cashAtCost
-  const shortBefore = new Set(
-    readingOf(before, currency, asOf, true).costGaps.map(({ operationId }) => operationId),
-  )
-  const ofInflow = isForeignInflow(before, act.operationId, currency)
-  const gap = is.costGaps.find(({ operationId, currencies: mine }) => {
-    const number = wasNumbered(operationId)
-    return (
-      number !== null &&
-      (shortBefore.has(number) || !ofInflow) &&
-      mine.some((one) => currencies.includes(one))
-    )
-  })
-  return gap === undefined ? undefined : { ...gap, kind: 'money' }
-}
-
 /** Income or a contribution in a currency other than the budget's. */
 function isForeignInflow(state: LedgerState, operationId: number, currency: string): boolean {
   const operation = state.operations.find((one) => one.operationId === operationId)
@@ -298,12 +266,7 @@ function isForeignInflow(state: LedgerState, operationId: number, currency: stri
   )
 }
 
-function readingOf(
-  state: LedgerState,
-  currency: string,
-  asOf: string,
-  foreignInflowsCostNothing = false,
-): Reading {
+function readingOf(state: LedgerState, currency: string, asOf: string): Reading {
   const budget = state.budgets.find((one) => one.currency === currency)
   if (budget === undefined) throw new Error(`No budget in ${currency} on both sides of the act.`)
   return replayBudget({
@@ -311,7 +274,6 @@ function readingOf(
     operations: state.operations,
     provisionalValue: budget.provisionalValue,
     asOf,
-    foreignInflowsCostNothing,
   })
 }
 
