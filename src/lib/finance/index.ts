@@ -43,11 +43,17 @@ export {
   assertFinancePlatformMember,
   assertFinanceReferenceAccess,
   financeAuditContext,
+  financeOperationRights,
   FINANCE_APPROVE_ROLE,
   FINANCE_ENTRY_ROLE,
   FINANCE_FLOW_ROLES,
 } from './core/actor'
-export type { FinanceActor, FinanceFlowRole, FinanceIntakeAct } from './core/actor'
+export type {
+  FinanceActor,
+  FinanceFlowRole,
+  FinanceIntakeAct,
+  FinanceOperationRights,
+} from './core/actor'
 export { FinanceAccessRefusal, FinanceRefusal } from './core/errors'
 export type { AuditContext, AuditSource } from '@/lib/platform/db/transaction'
 
@@ -173,11 +179,14 @@ export type {
   EntryWait,
   SimilarOperation,
 } from './intake/entry'
-// Which fields each kind asks for, so that a form does not keep a list of its own.
-export { FIELDS_OF_KIND } from './intake/entry-rules'
-export type { OperationField, OperationValues } from './intake/entry-rules'
+// Which fields each kind asks for and what is missing of them. The form imports
+// `@/lib/finance/intake/entry-shape`, which is pure, and keeps no list of its own.
+export { FIELDS_OF_KIND } from './intake/entry-shape'
+export type { OperationField, OperationValues } from './intake/entry-shape'
+export { lastOperationWith } from './intake/last-with'
+export type { LastOperationWith } from './intake/last-with'
 export { listWaitingOperations } from './intake/waiting'
-export type { WaitingOperation } from './intake/waiting'
+export type { WaitingActs, WaitingOperation } from './intake/waiting'
 
 // ── conversions with frozen rates (EARS-318/319/328/329) ─────────────────────
 export { recordConversion } from './conversions'

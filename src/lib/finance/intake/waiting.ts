@@ -14,12 +14,26 @@ import { platformReadTransaction } from '@/lib/platform/db/transaction'
 import {
   FINANCE_APPROVE_ROLE,
   FINANCE_ENTRY_ROLE,
+  holdsFinanceEntryRole,
   holdsFinanceFlowRole,
+  holdsFinanceLedgerRole,
   type FinanceActor,
 } from '../core/actor'
 import { FinanceAccessRefusal } from '../core/errors'
 import { ref, type NamedRef, type OwnAmount } from '../register/rows'
 import { waitsOf, type EntryWait } from './entry'
+
+/** What this reader may do with a waiting item now; the acts refuse by the same rules. */
+export type WaitingActs = {
+  /** Attach a document: filling the intake is `finance-entry`'s. */
+  attach: boolean
+  /** Approve it, where the reader may not approve and post in one act (EARS-924). */
+  approve: boolean
+  /** Post it, approving it in the same act where that is still to be done. */
+  post: boolean
+  /** Refuse it with a reason: it is not to be posted at all. */
+  refuse: boolean
+}
 
 export type WaitingOperation = {
   itemId: number
@@ -42,6 +56,7 @@ export type WaitingOperation = {
   filedBy: NamedRef
   filedAt: Date
   waitsFor: EntryWait[]
+  acts: WaitingActs
 }
 
 /** The oldest first: the one that has waited longest. */
@@ -99,5 +114,23 @@ export async function listWaitingOperations(actor: FinanceActor): Promise<Waitin
     filedBy: { id: Number(row.author_id), name: String(row.author) },
     filedAt: new Date(row.created_at as string | Date),
     waitsFor: waitsOf(String(row.status), row.documented === true),
+    acts: actsFor(actor, String(row.source), String(row.status), row.documented === true),
   }))
+}
+
+function actsFor(
+  actor: FinanceActor,
+  source: string,
+  status: string,
+  documented: boolean,
+): WaitingActs {
+  const enters = holdsFinanceEntryRole(actor)
+  const posts = holdsFinanceLedgerRole(actor)
+  const inOneAct = enters && source === 'manual'
+  return {
+    attach: enters,
+    approve: posts && status === 'submitted' && !inOneAct,
+    post: posts && documented && (status === 'approved' || inOneAct),
+    refuse: posts,
+  }
 }

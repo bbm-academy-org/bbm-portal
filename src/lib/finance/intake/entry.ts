@@ -39,14 +39,16 @@ import { lockLedgerForPosting } from '../ledger-lock'
 import type { RegisterKind } from '../register/address'
 import { operationFacts } from '../register/facts'
 import { rowFacts } from '../register/rows'
+import { checkOperationValues } from './entry-rules'
 import {
   assertFieldOfKind,
-  checkOperationValues,
   isCalendarDate,
   OPERATION_FIELDS,
+  shapeFaults,
+  type GivenValues,
   type OperationField,
   type OperationValues,
-} from './entry-rules'
+} from './entry-shape'
 import {
   createIntakeItemInTransaction,
   FinanceIntakeDuplicate,
@@ -145,13 +147,12 @@ function parseEntry(input: EnterOperationInput): ParsedEntry {
       { field: 'entryKey' },
     )
   }
-  for (const [field, message] of [
-    ['amount', 'Укажите сумму.'],
-    ['currency', 'Укажите валюту.'],
-    ['occurredOn', 'Укажите дату, когда прошли деньги.'],
-  ] as const) {
-    if (values[field] === null) throw new FinanceRefusal(message, { field })
-  }
+  // What the similar search and the exchange order need too; the rest is judged by
+  // `checkOperationValues`.
+  const missing = shapeFaults(input.kind, values as GivenValues).find(
+    ({ field }) => ['amount', 'currency', 'occurredOn'].includes(field) && values[field] === null,
+  )
+  if (missing !== undefined) throw new FinanceRefusal(missing.message, { field: missing.field })
   const { kind, documentIds, note, sourceRef, confirmSimilar } = input
   return {
     kind,

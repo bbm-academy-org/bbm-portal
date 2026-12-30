@@ -11,9 +11,11 @@ import {
   FinanceAccessRefusal,
   FinanceRefusal,
   findSimilarOperations,
+  financeOperationRights,
   getBudgetDashboard,
   getOperationCard,
   getOperationsRegister,
+  lastOperationWith,
   listWaitingOperations,
   postEnteredOperation,
   recordConversion,
@@ -213,6 +215,66 @@ describe('what waits', () => {
     const after = await read()
     expect(after.rest).toEqual(before.rest)
     expect(after.committed! - before.committed!).toBe(10_000n)
+  })
+
+  it('EARS-924/925: each item says what this reader may do with it, and the acts agree', async () => {
+    await fund(refs)
+    const bare = recorded(await enterOperation(ENTRY, expense())).item.id
+    const documented = recorded(
+      await enterOperation(
+        ENTRY,
+        expense({ amount: 20_000n, documentIds: [await storedReceipt()] }),
+      ),
+    ).item.id
+    const actsFor = async (actor: FinanceActor) =>
+      Object.fromEntries(
+        (await listWaitingOperations(actor)).map(({ itemId, acts }) => [itemId, acts]),
+      )
+    const none = { attach: false, approve: false, post: false, refuse: false }
+    expect(await actsFor(ENTRY)).toEqual({
+      [bare]: { ...none, attach: true },
+      [documented]: { ...none, attach: true },
+    })
+    // One role alone: first the approval, then the posting, and no document of its own.
+    expect(await actsFor(APPROVER)).toEqual({
+      [bare]: { ...none, approve: true, refuse: true },
+      [documented]: { ...none, approve: true, refuse: true },
+    })
+    expect(await actsFor(BOTH)).toEqual({
+      [bare]: { ...none, attach: true, refuse: true },
+      [documented]: { ...none, attach: true, post: true, refuse: true },
+    })
+    await transitionIntakeItem(APPROVER, documented, 'approve')
+    await transitionIntakeItem(APPROVER, bare, 'approve')
+    expect(await actsFor(APPROVER)).toEqual({
+      [bare]: { ...none, refuse: true },
+      [documented]: { ...none, post: true, refuse: true },
+    })
+    expect((await postEnteredOperation(APPROVER, documented)).status).toBe('posted')
+    await transitionIntakeItem(APPROVER, bare, 'refuse', { reason: 'введена дважды' })
+    expect(await actsFor(BOTH)).toEqual({})
+  })
+
+  it('EARS-921/925: what the register offers follows the roles', () => {
+    expect(financeOperationRights(MEMBER)).toEqual({
+      enter: false,
+      post: false,
+      waiting: false,
+      accounts: false,
+    })
+    expect(financeOperationRights(ENTRY)).toEqual({
+      enter: true,
+      post: false,
+      waiting: true,
+      accounts: true,
+    })
+    expect(financeOperationRights(APPROVER)).toEqual({
+      enter: false,
+      post: true,
+      waiting: true,
+      accounts: false,
+    })
+    expect(financeOperationRights(ADMIN)).toMatchObject({ enter: false, post: false })
   })
 
   it('EARS-927: the same key records nothing the second time, a double click included', async () => {
@@ -521,5 +583,37 @@ describe('an earlier foreign payment', () => {
       } else await reverseOperation(APPROVER, row.operationId, MISTAKE)
     }
     recorded(await enterOperation(BOTH, early))
+  })
+})
+
+describe('filling from the last operation with a payee', () => {
+  it('EARS-932: answers with the latest one in force of that kind, and with nothing archived', async () => {
+    await fund(refs)
+    const ask = (kind: 'expense' | 'income' = 'expense') =>
+      lastOperationWith(ENTRY, { kind, counterpartyId: refs.vendor })
+    expect(await ask()).toBeNull()
+    const old = await spend(refs, '2026-05-02', 1_000n)
+    const later = await spend(refs, '2026-05-20', 2_000n, {
+      purposeId: refs.course,
+      productId: refs.lesson,
+    })
+    expect(await ask()).toEqual({
+      operationId: later.operation,
+      occurredOn: '2026-05-20',
+      values: {
+        accountId: refs.rub,
+        purposeId: refs.course,
+        projectId: refs.school,
+        productId: refs.lesson,
+      },
+    })
+    expect(await ask('income')).toBeNull()
+    await reverseOperation(APPROVER, later.operation, MISTAKE)
+    expect(await ask()).toMatchObject({ operationId: old.operation })
+    await retireReferenceRow(ADMIN, 'purpose', refs.hosting)
+    expect((await ask())!.values).toMatchObject({ purposeId: null, projectId: refs.school })
+    await expect(
+      lastOperationWith(MEMBER, { kind: 'expense', counterpartyId: refs.vendor }),
+    ).rejects.toThrow(FinanceAccessRefusal)
   })
 })

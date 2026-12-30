@@ -99,6 +99,8 @@ export type LedgerBreach =
       cause: 'later' | 'own'
       operationId: number
       currencies: string[]
+      /** It spent money that was not there yet, and the act would lay that open again. */
+      shortage: boolean
     }
   | {
       line: 'debts'
@@ -211,11 +213,15 @@ function costBreach(before: LedgerState, after: LedgerState, act: LedgerAct): Le
           : stoodBefore.has(operationId)
             ? operationId
             : null
-      const breachOf = ({ operationId, currencies }: Omit<Gap, 'kind'>): LedgerBreach => ({
+      const breachOf = (
+        { operationId, currencies }: Omit<Gap, 'kind'>,
+        shortage: boolean,
+      ): LedgerBreach => ({
         line: 'cost',
         cause: operationId === act.replacementId ? 'own' : 'later',
         operationId,
         currencies,
+        shortage,
       })
 
       // An operation loses what was known of it: the cost of its money, or one of the
@@ -225,7 +231,7 @@ function costBreach(before: LedgerState, after: LedgerState, act: LedgerAct): Le
         const operationId = wasNumbered(gap.operationId)
         return operationId !== null && !unknownBefore.has(keyOf({ ...gap, operationId }))
       })
-      if (lost !== undefined) return breachOf(lost)
+      if (lost !== undefined) return breachOf(lost, false)
 
       // «Cash at cost» alone may lose its value with no operation losing any. Where the
       // act corrects or cancels foreign income or a foreign contribution itself, that is
@@ -234,10 +240,23 @@ function costBreach(before: LedgerState, after: LedgerState, act: LedgerAct): Le
       if (was.cashAtCost.status === 'withheld' || is.cashAtCost.status === 'known') continue
       if (isForeignInflow(before, act.operationId, currency)) continue
       const short = is.openShortages.find(({ operationId }) => wasNumbered(operationId) !== null)
-      if (short !== undefined) return breachOf({ ...short, currencies: [short.currency] })
+      if (short !== undefined) {
+        const old = wasShort(before, currency, wasNumbered(short.operationId) as number)
+        return breachOf({ ...short, currencies: [short.currency] }, old)
+      }
     }
   }
   return null
+}
+
+/** Whether the operation, as it was recorded, spent more than its account held at its place. */
+function wasShort(before: LedgerState, currency: string, operationId: number): boolean {
+  const standing = activeOperations(before.operations)
+  const at = standing.findIndex((one) => one.operationId === operationId)
+  const upToIt = { ...before, operations: standing.slice(0, at + 1) }
+  return readingOf(upToIt, currency, END_OF_LEDGER).openShortages.some(
+    (one) => one.operationId === operationId,
+  )
 }
 
 type Gap = { operationId: number; kind: string; currencies: string[] }

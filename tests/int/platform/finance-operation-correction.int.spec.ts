@@ -444,6 +444,28 @@ describe('what a correction leaves behind', () => {
     await correct(income.operation, { feeAmount: 4_999n })
   })
 
+  it('EARS-922/945: a fee as large as an older income stops no correction that leaves the sums alone', async () => {
+    const item = await createIntakeItem(ENTRY, {
+      source: 'manual',
+      kind: 'income',
+      occurredOn: '2026-03-10',
+      accountId: refs.rub,
+      amount: 5_000n,
+      currency: 'RUB',
+      feeAmount: 5_000n,
+      feeCurrency: 'RUB',
+      projectId: refs.school,
+    })
+    const old = await posted(item.id)
+    const { replacementId } = await correct(old.operation, { projectId: refs.fund })
+    for (const changes of [{ amount: 4_000n }, { feeAmount: 6_000n }]) {
+      expect(await refused(() => correct(replacementId, changes))).toMatchObject({
+        field: 'feeAmount',
+      })
+    }
+    await correct(replacementId, { amount: 6_000n })
+  })
+
   it('EARS-945: a new value follows the rules of its directory, an unchanged one is let be', async () => {
     const { operation } = await spend(refs, '2026-03-10', 1_000n, {
       purposeId: refs.course,
@@ -1015,6 +1037,23 @@ describe('the check', () => {
       expect(breach.message).toContain(`у операции #${use.operation} не осталось бы`)
       expect(breach.message).toContain(REENTER)
       expect(breach.message).not.toContain(`#${old} `)
+    })
+
+    it('EARS-948: an old shortage covered with money to spare is named for what it was, not as one to come', async () => {
+      await fund(refs)
+      const old = await dollars(1_000n, '2026-03-01')
+      await exchange(refs, '2026-03-02', [270_000n, 'RUB'], 3_000n)
+      const last = await dollars(2_000n, '2026-03-05')
+      const breach = await breachOf(() => cancel(last.operation))
+      expect(breach).toMatchObject({ line: 'cost', cause: 'later', operationId: old.operation })
+      expect(breach.message).toContain(
+        `на операцию #${old.operation} от 2026-03-01 не хватило валюты счёта (USD)`,
+      )
+      expect(breach.message).toContain('Сначала исправьте или сторнируйте её')
+      // The account holds enough after the act: nothing would be left without money.
+      expect(breach.message).not.toContain('осталась бы без денег')
+      await correct(old.operation, { occurredOn: '2026-03-03' })
+      await cancel(last.operation)
     })
 
     it('EARS-948: the controls go through as before: a part spent, and dollars bought for roubles', async () => {

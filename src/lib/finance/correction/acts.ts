@@ -23,15 +23,15 @@ import {
 import { assertFinanceLedgerAccess, financeAuditContext, type FinanceActor } from '../core/actor'
 import { FinanceRefusal } from '../core/errors'
 import { assertFxRestoreOrder, lockRealizedFxPools } from '../fx-pool-locks'
+import { checkOperationValues } from '../intake/entry-rules'
 import {
   assertFieldOfKind,
-  checkOperationValues,
   FIELDS_OF_KIND,
   normalizeValues,
   OPERATION_FIELDS,
   type OperationField,
   type OperationValues,
-} from '../intake/entry-rules'
+} from '../intake/entry-shape'
 import { intakeItemToView, lockIntakeItem, type FinanceIntakeItemView } from '../intake/items'
 import { recordItemOperation, requireActorMemberId, type PostingItem } from '../intake/posting'
 import { lockLedgerForCorrection } from '../ledger-lock'
@@ -461,9 +461,14 @@ async function breachReason(
   switch (breach.line) {
     case 'cost': {
       const spent = await target(breach.operationId)
-      const lost =
-        `${named(spent)} осталась бы без денег, из которых она оплачена ` +
-        `(${breach.currencies.join(', ')}), и бюджет не знал бы, чего она стоила`
+      const currencies = breach.currencies.join(', ')
+      // Money may be there in plenty and an old shortage still make its cost unknown.
+      const lost = breach.shortage
+        ? `на операцию #${spent.operationId} от ${spent.occurredOn} не хватило валюты счёта ` +
+          `(${currencies}): она пришла позже. Нехватка снова стала бы незакрытой, и бюджет не ` +
+          'знал бы, чего стоит валюта на счёте'
+        : `${named(spent)} осталась бы без денег, из которых она оплачена (${currencies}), и ` +
+          'бюджет не знал бы, чего она стоила'
       if (stuck) return `${lost}. ${NO_WAY_OUT}`
       return (
         `${lost}. Сначала ` +
