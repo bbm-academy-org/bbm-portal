@@ -6,9 +6,11 @@
  *
  *   pnpm exec tsx tools/platform/operations-register-stand.ts
  *
- * Every name and amount is invented (EARS-338). It writes only through `@/lib/finance`
- * and refuses to run twice: over a finished run, and over one that stopped half-way.
+ * Every name and amount is invented (EARS-338). It writes through `@/lib/finance`, but for
+ * one old fact the module no longer makes, and refuses to run twice: over a finished run, and over one that stopped half-way.
  */
+import { sql } from 'drizzle-orm'
+
 import {
   createAccount,
   createCategory,
@@ -40,6 +42,7 @@ import { parseRegisterAddress } from '@/lib/finance/register/address'
 import { findMemberByEmail } from '@/lib/member'
 import { PLATFORM_ADMIN_ROLE, PLATFORM_USER_ROLE } from '@/lib/platform/authGate'
 import { closePlatformDb } from '@/lib/platform/db/client'
+import { platformTransaction } from '@/lib/platform/db/transaction'
 
 import { DEV_SEED_APPROVER_SLUG, DEV_SEED_MEMBERS } from './dev-seed-plan'
 import { loadPlatformToolEnv } from './load-env.mjs'
@@ -48,6 +51,31 @@ import { loadPlatformToolEnv } from './load-env.mjs'
 const FIRST_PROJECT = 'Портал'
 /** The day of the last operation, a reversal; no other reversal is dated so. */
 const LAST_DAY = '2026-12-02'
+
+/**
+ * The reversal of a request's payment, as the ledger may hold it from before spec 736. The
+ * module refuses to make one until #742 (EARS-956), and scenario 15 has to be seen.
+ */
+async function reverseBefore736(actor: FinanceActor, operationId: number): Promise<void> {
+  await platformTransaction(
+    { actorEmail: actor.email, source: 'cli:register-stand' },
+    async (tx) => {
+      const made = await tx.execute(sql`
+      insert into core.finance_operation (occurred_on, purpose_id, source, source_ref, backdated, reverses)
+      select occurred_on, purpose_id, 'reversal', source_ref, backdated, id
+        from core.finance_operation where id = ${operationId}
+      returning id`)
+      const { id } = made.rows[0] as { id: number }
+      await tx.execute(sql`
+      insert into core.finance_posting
+             (operation_id, account_id, amount, currency, project_id, category_id, product_id,
+              member_id, conversion_step_id)
+      select ${id}, account_id, -amount, currency, project_id, category_id, product_id, member_id,
+             conversion_step_id
+        from core.finance_posting where operation_id = ${operationId} order by id`)
+    },
+  )
+}
 
 async function main(): Promise<void> {
   loadPlatformToolEnv()
@@ -265,8 +293,8 @@ async function main(): Promise<void> {
     48,
   )
 
-  // Requests: paid from an account, paid from the member's own money, and a dollar bill
-  // paid in roubles. A payment cannot be reversed until #742 (spec 736 EARS-956).
+  // Requests: paid from an account, paid from the member's own money, a dollar bill paid in
+  // roubles, and a payment that was reversed before spec 736 (its scenario 15).
   const request = async (
     amount: bigint,
     currency: string,
@@ -298,17 +326,8 @@ async function main(): Promise<void> {
     paidAmount: 845_000n,
     paidCurrency: 'RUB',
   })
-  const undone = await direct(
-    {
-      kind: 'expense',
-      occurredOn: LAST_DAY,
-      purposeId: hosting,
-      projectId: portal,
-      counterpartyId: cloud,
-    },
-    33_000,
-  )
-  await reverseOperation(actor, undone, { reason: 'Оплата не состоялась' })
+  const undone = await request(3_300_000n, 'RUB', { occurredOn: LAST_DAY, accountId: bank })
+  await reverseBefore736(actor, undone)
   console.log('the operations are there')
 }
 

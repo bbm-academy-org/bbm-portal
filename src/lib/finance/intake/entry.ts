@@ -36,6 +36,9 @@ import { FinanceAccessRefusal, FinanceRefusal } from '../core/errors'
 import { linkReadyDocumentsInTransaction } from '../documents/documents'
 import { assertRealizedFxWriteOrder, lockRealizedFxPools } from '../fx-pool-locks'
 import { lockLedgerForPosting } from '../ledger-lock'
+import type { RegisterKind } from '../register/address'
+import { operationFacts } from '../register/facts'
+import { rowFacts } from '../register/rows'
 import {
   assertFieldOfKind,
   checkOperationValues,
@@ -72,7 +75,8 @@ export type EntryWait = 'document' | 'approval' | 'posting'
 
 /** An operation, recorded or waiting, that may be the one being entered (EARS-928). */
 export type SimilarOperation = {
-  itemId: number
+  /** Null for an operation recorded without an intake item. */
+  itemId: number | null
   operationId: number | null
   source: string
   occurredOn: string
@@ -374,7 +378,7 @@ async function similarTo(
             or (i.status = 'posted' and core.finance_operation_in_force(i.operation_id)))
      order by abs(i.occurred_on - ${occurredOn}::date), i.id desc
      limit ${SIMILAR_LIMIT}`)
-  return (result.rows as Record<string, unknown>[]).map((row) => ({
+  const filed = (result.rows as Record<string, unknown>[]).map((row) => ({
     itemId: Number(row.id),
     operationId: row.operation_id === null ? null : Number(row.operation_id),
     source: String(row.source),
@@ -386,4 +390,69 @@ async function similarTo(
     counterparty: row.counterparty === null ? null : String(row.counterparty),
     note: row.note === null ? null : String(row.note),
   }))
+  return [...filed, ...(await similarWithoutItem(tx, kind, values, charged))]
+    .sort((a, b) => daysApart(a.occurredOn, occurredOn) - daysApart(b.occurredOn, occurredOn))
+    .slice(0, SIMILAR_LIMIT)
+}
+
+const daysApart = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(b)) / 86_400_000
+
+/**
+ * The same among the operations recorded without an intake item. Their kind and sums are
+ * read from the postings, by the register's own rule (EARS-903/904).
+ */
+async function similarWithoutItem(
+  tx: PlatformTx,
+  kind: FinanceIntakeKind,
+  { occurredOn, accountId, amount, currency }: OperationValues,
+  charged: { amount: bigint; currency: string | null },
+): Promise<SimilarOperation[]> {
+  const candidates = await tx.execute(sql`
+    select o.id from core.finance_operation o
+     where o.reverses is null
+       and o.occurred_on between ${occurredOn}::date - ${SIMILAR_DAYS}::int
+                             and ${occurredOn}::date + ${SIMILAR_DAYS}::int
+       and exists (select 1 from core.finance_posting p
+                    where p.operation_id = o.id and p.account_id = ${accountId})
+       and not exists (select 1 from core.finance_intake_operation io where io.operation_id = o.id)
+       and core.finance_operation_in_force(o.id)
+     order by o.id desc`)
+  const found: SimilarOperation[] = []
+  for (const { id } of candidates.rows as { id: number }[]) {
+    const kinds = await tx.execute(sql`
+      with recursive ${operationFacts(occurredOn, Number(id))}
+      select kind from ops where id = ${id}`)
+    const itsKind = (kinds.rows[0] as { kind: RegisterKind }).kind
+    if (itsKind !== kind) continue
+    const facts = (await rowFacts(tx, new Map([[Number(id), itsKind]]))).get(Number(id))
+    // The money leaves the account first named, or reaches it.
+    const comesIn = kind === 'income' || kind === 'contribution'
+    const side = facts?.accounts.find(
+      (one) => one.accountId === accountId && one.amount > 0n === comesIn,
+    )
+    if (facts === undefined || side === undefined) continue
+    const fee = facts.fee?.currency === side.currency ? facts.fee.amount : 0n
+    const moved = comesIn ? side.amount + fee : -side.amount - fee
+    const { document } = facts
+    const same =
+      (moved === charged.amount && side.currency === charged.currency) ||
+      (document?.amount === amount && document.currency === currency)
+    if (!same) continue
+    const arrived =
+      kind === 'conversion' ? facts.accounts.find((one) => one.accountId !== accountId) : undefined
+    const paid = document !== null ? { amount: moved, currency: side.currency } : (arrived ?? null)
+    found.push({
+      itemId: null,
+      operationId: Number(id),
+      source: facts.source,
+      occurredOn: facts.occurredOn,
+      amount: document?.amount ?? moved,
+      currency: document?.currency ?? side.currency,
+      paidAmount: paid?.amount ?? null,
+      paidCurrency: paid?.currency ?? null,
+      counterparty: null,
+      note: null,
+    })
+  }
+  return found
 }

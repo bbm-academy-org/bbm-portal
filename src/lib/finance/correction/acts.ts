@@ -36,7 +36,14 @@ import { intakeItemToView, lockIntakeItem, type FinanceIntakeItemView } from '..
 import { recordItemOperation, requireActorMemberId, type PostingItem } from '../intake/posting'
 import { lockLedgerForCorrection } from '../ledger-lock'
 import type { RecordedOperation } from '../operations'
-import { findBreach, loadLedgerState, type LedgerAct, type LedgerBreach } from './check'
+import {
+  findBreach,
+  hasWayOut,
+  loadLedgerState,
+  type LedgerAct,
+  type LedgerBreach,
+  type LedgerState,
+} from './check'
 import { readRecordedOperation } from './recorded'
 import { insertReversal } from './reversal'
 import {
@@ -381,16 +388,54 @@ async function correctedItem(
 
 async function assertNothingElseBroken(
   tx: PlatformTx,
-  before: Awaited<ReturnType<typeof loadLedgerState>>,
+  before: LedgerState,
   act: LedgerAct,
 ): Promise<void> {
-  const breach = findBreach(before, await loadLedgerState(tx), act)
+  const after = await loadLedgerState(tx)
+  const breach = findBreach(before, after, act)
   if (breach === null) return
-  throw new FinanceLedgerCheckRefusal(await breachMessage(tx, breach, act), breach)
+  const message =
+    breach.line === 'cost' && breach.cause === 'own'
+      ? await ownCostMessage(tx, before, after, act, breach.currencies)
+      : `Отказано: ${await breachReason(tx, before, breach, act)} (EARS-948).`
+  throw new FinanceLedgerCheckRefusal(message, breach)
 }
 
-async function breachMessage(
+/**
+ * The corrected operation itself would lose its cost. «Cancel it and enter it again» is
+ * said only where cancelling it would pass; otherwise what stands in the way is named.
+ */
+async function ownCostMessage(
   tx: PlatformTx,
+  before: LedgerState,
+  after: LedgerState,
+  act: LedgerAct,
+  currencies: readonly string[],
+): Promise<string> {
+  const cancelled = {
+    ...after,
+    operations: after.operations.filter(({ operationId }) => operationId !== act.replacementId),
+  }
+  const cancelling = { ...act, replacementId: null }
+  const inTheWay = findBreach(before, cancelled, cancelling)
+  const lost =
+    `Отказано: у операции #${act.operationId} не осталось бы известной себестоимости ` +
+    `(${currencies.join(', ')}): на этом месте книги нет денег, из которых она оплачена, или ` +
+    'неизвестно, чего они стоили.'
+  return inTheWay === null
+    ? `${lost} Сторнируйте её и введите заново (EARS-948).`
+    : `${lost} Сторнировать её сейчас тоже нельзя: ${await breachReason(tx, before, inTheWay, cancelling)} (EARS-948).`
+}
+
+/** Said instead of a way out that would only lead round: see `hasWayOut`. */
+const NO_WAY_OUT =
+  'Начать с неё тоже нельзя: валюты на счёте не хватало ещё раньше, и такие операции держат ' +
+  'друг друга. Исправить это здесь пока нечем, сообщите администратору'
+
+/** What would become untrue and the way out, without the full stop. */
+async function breachReason(
+  tx: PlatformTx,
+  before: LedgerState,
   breach: LedgerBreach,
   act: LedgerAct,
 ): Promise<string> {
@@ -401,51 +446,52 @@ async function breachMessage(
   }
   const named = ({ operationId, occurredOn }: OperationTarget) =>
     `операция #${operationId} от ${occurredOn}`
+  const later = REQUEST_ACTS_LATER.replace(/\.$/, '')
   const notYet = (one: OperationTarget) =>
-    one.boundary ? ` Но это оплата заявки или возврат сотруднику. ${REQUEST_ACTS_LATER}` : ''
+    one.boundary ? `. Но это оплата заявки или возврат сотруднику. ${later}` : ''
+
+  const stuck = !hasWayOut(before, breach, act)
 
   switch (breach.line) {
     case 'cost': {
-      const money = breach.currencies.join(', ')
-      if (breach.own) {
-        return (
-          `Отказано: у операции #${act.operationId} не осталось бы известной себестоимости (${money}): ` +
-          'на этом месте книги нет денег, из которых она оплачена, или неизвестно, чего они стоили. ' +
-          'Сторнируйте её и введите заново (EARS-948).'
-        )
-      }
-      const later = await target(breach.operationId)
+      const spent = await target(breach.operationId)
+      const lost =
+        `${named(spent)} осталась бы без денег, из которых она оплачена ` +
+        `(${breach.currencies.join(', ')}), и бюджет не знал бы, чего она стоила`
+      if (stuck) return `${lost}. ${NO_WAY_OUT}`
       return (
-        `Отказано: ${named(later)} потеряла бы деньги, из которых она оплачена (${money}), и ` +
-        'бюджет не знал бы, чего она стоила. Сначала исправьте или сторнируйте её либо введите ' +
-        `недостающий обмен (EARS-948).${notYet(later)}`
+        `${lost}. Сначала ` +
+        `исправьте или сторнируйте её либо введите недостающий обмен${notYet(spent)}`
       )
     }
     case 'debts': {
       if (breach.operationId === null) {
         return (
-          `Отказано: этот долг возмещает запись #${breach.itemId}, которая ждёт проведения. ` +
-          'Сначала отклоните её (EARS-948).'
+          `этот долг возмещает запись #${breach.itemId}, которая ждёт проведения. ` +
+          'Сначала отклоните её'
         )
       }
       const repaid = await target(breach.operationId)
       return (
-        `Отказано: этот долг уже возмещён сотруднику, ${named(repaid)}. Сначала нужно отменить ` +
-        `возмещение. ${REQUEST_ACTS_LATER} (EARS-948)`
+        `этот долг уже возмещён сотруднику, ${named(repaid)}. Сначала нужно отменить ` +
+        `возмещение. ${later}`
       )
     }
     case 'exchange-results': {
-      const later = await target(breach.operationId)
+      const next = await target(breach.operationId)
+      const changed =
+        'у более поздней операции той же валютной пары записан курсовой результат, и он стал бы ' +
+        `другим: ${named(next)}`
+      if (stuck) return `${changed}. ${NO_WAY_OUT}`
       return (
-        `Отказано: у более поздней операции той же валютной пары записан курсовой результат, и он ` +
-        `стал бы другим: ${named(later)}. Сторнируйте более поздние операции этой пары, начиная с ` +
-        `последней, исправьте эту и введите их заново (EARS-948).${notYet(later)}`
+        `${changed}. Сторнируйте более поздние операции этой пары, начиная с ` +
+        `последней, исправьте эту и введите их заново${notYet(next)}`
       )
     }
     case 'archived-accounts':
       return (
-        `Отказано: изменился бы остаток счёта «${breach.name}», а он в архиве. Верните счёт из ` +
-        'архива, исправьте операцию, переведите с него деньги и снова отправьте в архив (EARS-948).'
+        `изменился бы остаток счёта «${breach.name}», а он в архиве. Верните счёт из архива, ` +
+        'исправьте операцию, переведите с него деньги и снова отправьте в архив'
       )
   }
 }

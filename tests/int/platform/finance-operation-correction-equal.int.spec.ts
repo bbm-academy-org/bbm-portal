@@ -94,6 +94,12 @@ const billed = (refs: CorrectionRefs): Values => ({
   paidCurrency: 'RUB',
 })
 
+/** Into roubles: the other way a known value would become unknown, which EARS-948 refuses. */
+const INTO_ROUBLES: Case = [
+  'the currency, with the account',
+  (refs) => ({ accountId: refs.rub, amount: 90_000n, currency: 'RUB' }),
+]
+
 const KINDS: [string, (refs: CorrectionRefs) => Values, Case[]][] = [
   [
     'an expense',
@@ -171,6 +177,30 @@ const KINDS: [string, (refs: CorrectionRefs) => Values, Case[]][] = [
     ],
   ],
   [
+    'an income in dollars',
+    (refs) => ({
+      kind: 'income',
+      occurredOn: '2026-03-10',
+      accountId: refs.usd,
+      amount: 1_000n,
+      currency: 'USD',
+      projectId: refs.school,
+    }),
+    [INTO_ROUBLES],
+  ],
+  [
+    'a contribution in dollars',
+    (refs) => ({
+      kind: 'contribution',
+      occurredOn: '2026-03-10',
+      accountId: refs.usd,
+      amount: 1_000n,
+      currency: 'USD',
+      memberId: refs.memberId,
+    }),
+    [INTO_ROUBLES],
+  ],
+  [
     'a transfer',
     (refs) => ({
       kind: 'transfer',
@@ -187,6 +217,17 @@ const KINDS: [string, (refs: CorrectionRefs) => Values, Case[]][] = [
       ['the amount', () => ({ amount: 8_000n })],
       ['both accounts', (refs) => ({ accountId: refs.reserve, counterAccountId: refs.rub })],
       ['the fee', () => ({ feeAmount: 1_500n })],
+      [
+        'the currency, with the accounts',
+        (refs) => ({
+          accountId: refs.usd,
+          counterAccountId: refs.usdReserve,
+          amount: 1_000n,
+          currency: 'USD',
+          feeAmount: 100n,
+          feeCurrency: 'USD',
+        }),
+      ],
     ],
   ],
   [

@@ -2,12 +2,23 @@
 import { readFileSync } from 'node:fs'
 
 import { sql } from 'drizzle-orm'
+import type { Client } from 'pg'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
+import {
+  accountBalances,
+  currentMoneyOverview,
+  getBudgetDashboard,
+  getLiveBudget,
+} from '@/lib/finance'
+import { buildBudgetDashboard, type BudgetOperationMeta } from '@/lib/finance/budget/dashboard'
+import { getBudgetDisplayReading, provisionalValuer } from '@/lib/finance/budget/reading'
+import { replayBudget, type BudgetOperationFact } from '@/lib/finance/budget/replay'
+import { evaluateCurrentMoney, selectCurrentMoneyAccounts } from '@/lib/finance/current-money'
 import { closePlatformDb, getPlatformDb } from '@/lib/platform/db/client'
 
 import { everyFigure } from './finance-correction-fixture'
-import { fixtureWrite } from './finance-helpers'
+import { fixtureWrite, MEMBER } from './finance-helpers'
 import {
   pinMoscowDay,
   resetRegisterLedger,
@@ -30,6 +41,162 @@ const BACKFILL = /-- data-step:begin\n([\s\S]*?)-- data-step:end/.exec(MIGRATION
 
 const rowsOf = async (query: ReturnType<typeof sql>) =>
   (await getPlatformDb().execute(query)).rows as Record<string, unknown>[]
+
+const plain = (value: unknown): unknown =>
+  JSON.parse(
+    JSON.stringify(value, (_, one) =>
+      typeof one === 'bigint' ? `${one}n` : one instanceof Map ? [...one] : one,
+    ),
+  )
+
+const CURRENCIES = ['RUB', 'USD', 'EUR']
+const everyDashboard = async () =>
+  Promise.all(
+    CURRENCIES.map(async (currency) => {
+      const view = (await getBudgetDashboard(MEMBER, { period: 'all', currency }))!
+      return plain({ ...view, candidates: null, precisions: null })
+    }),
+  )
+
+/** The function `name` as migration `file` last wrote it. */
+const functionOf = (file: string, name: string) => {
+  const text = readFileSync(`src/lib/platform/db/migrations/${file}.sql`, 'utf8')
+  const start = text.indexOf(`CREATE OR REPLACE FUNCTION "core"."${name}"`)
+  return text.slice(start, text.indexOf('$$;', start) + 3)
+}
+const triggerOf = (file: string, name: string) => {
+  const text = readFileSync(`src/lib/platform/db/migrations/${file}.sql`, 'utf8')
+  const start = text.indexOf(`CREATE OR REPLACE TRIGGER "${name}"`)
+  return text.slice(start, text.indexOf(';', start) + 1)
+}
+
+/** Back to the schema of `0026`. */
+async function undo0027(client: Client): Promise<void> {
+  await client.query(`
+    drop trigger finance_intake_operation_recorded on core.finance_intake_item;
+    drop table core.finance_intake_operation;
+    drop function core.finance_intake_operation_record();
+    drop function core.finance_intake_operation_immutable();
+    ${functionOf('0011_finance_document_lifecycle', 'finance_intake_document_retained')}
+    ${functionOf('0012_finance_document_content_digest', 'finance_document_retained')}
+    ${functionOf('0019_finance_settles_item', 'finance_document_link_retained')}
+    ${triggerOf('0019_finance_settles_item', 'finance_intake_item_audit')}
+    ${triggerOf('0016_audit_columns', 'finance_operation_audit')}
+    drop function core.finance_operation_in_force(integer);
+    alter table core.finance_intake_item drop column entry_key, drop column closed_by_reversal;
+    alter table core.finance_operation drop column replaces, drop column day_order_of, drop column reason;
+    create unique index finance_intake_item_source_ref_unique
+      on core.finance_intake_item (source, source_ref) where source_ref is not null`)
+}
+
+/** What the readings were made of before `0027`: their own queries, copied from that release. */
+async function readAsOf0026(client: Client) {
+  const rows = async (text: string) => (await client.query(text)).rows as Record<string, unknown>[]
+  const nullable = (value: unknown) => (value === null ? null : Number(value))
+  const operations = new Map<number, BudgetOperationFact>()
+  for (const row of await rows(`
+    select o.id, o.occurred_on::text as occurred_on, o.reverses, i.id as item, i.settles_item_id
+      from core.finance_operation o left join core.finance_intake_item i on i.operation_id = o.id
+     order by o.occurred_on, o.id`)) {
+    operations.set(Number(row.id), {
+      operationId: Number(row.id),
+      occurredOn: String(row.occurred_on),
+      reverses: nullable(row.reverses),
+      intakeItemId: nullable(row.item),
+      settlesItemId: nullable(row.settles_item_id),
+      steps: [],
+      postings: [],
+    })
+  }
+  for (const row of await rows(`
+    select * from core.finance_conversion_step order by operation_id, step_no`)) {
+    operations.get(Number(row.operation_id))!.steps.push({
+      stepNo: Number(row.step_no),
+      fromCurrency: String(row.from_currency),
+      toCurrency: String(row.to_currency),
+    })
+  }
+  for (const row of await rows(`
+    select p.*, a.kind, a.is_system, cs.step_no
+      from core.finance_posting p join core.finance_account a on a.id = p.account_id
+      left join core.finance_conversion_step cs on cs.id = p.conversion_step_id
+     order by p.operation_id, p.id`)) {
+    operations.get(Number(row.operation_id))!.postings.push({
+      postingId: Number(row.id),
+      accountId: Number(row.account_id),
+      accountKind: String(row.kind),
+      isSystem: row.is_system === true,
+      currency: String(row.currency),
+      amount: BigInt(String(row.amount)),
+      projectId: nullable(row.project_id),
+      memberId: nullable(row.member_id),
+      categoryId: nullable(row.category_id),
+      conversionStepNo: nullable(row.step_no),
+    })
+  }
+  const metas = new Map<number, BudgetOperationMeta>()
+  for (const row of await rows(`
+    select o.id, coalesce(ip.name, op.name) as purpose, i.counterparty_id,
+           coalesce(i.settles_item_id, i.id) as request_item_id
+      from core.finance_operation o
+      left join core.finance_intake_item i on i.operation_id = o.id
+      left join core.finance_purpose ip on ip.id = i.purpose_id
+      left join core.finance_purpose op on op.id = o.purpose_id`)) {
+    metas.set(Number(row.id), {
+      purpose: row.purpose === null ? null : String(row.purpose),
+      counterpartyId: nullable(row.counterparty_id),
+      requestItemId: nullable(row.request_item_id),
+    })
+  }
+  const balances = await rows(`
+    select a.id, coalesce(sum(p.amount), 0)::text as balance
+      from core.finance_account a left join core.finance_posting p on p.account_id = a.id
+     group by a.id order by a.id`)
+  return {
+    operations: [...operations.values()],
+    metas,
+    balances: balances.map((row) => [Number(row.id), BigInt(String(row.balance))]),
+  }
+}
+
+/** The dashboard of those facts. Its rates and names are not the migration's to touch. */
+async function oldDashboards(old: Awaited<ReturnType<typeof readAsOf0026>>) {
+  const names = async (table: string) =>
+    new Map(
+      (await rowsOf(sql`select id, name from ${sql.raw(`core.${table}`)}`)).map((row) => [
+        Number(row.id),
+        String(row.name),
+      ]),
+    )
+  const [projects, categories, counterparties] = [
+    await names('finance_project'),
+    await names('finance_category'),
+    await names('finance_counterparty'),
+  ]
+  const budget = (await getLiveBudget(MEMBER))!
+  const provisionalValue = await provisionalValuer(budget.currency, old.operations)
+  return Promise.all(
+    CURRENCIES.map(async (currency) => {
+      const now = (await getBudgetDisplayReading(MEMBER, currency))!
+      const reading = replayBudget({
+        budget,
+        operations: old.operations,
+        provisionalValue,
+        asOf: now.today,
+      })
+      const dashboard = buildBudgetDashboard({
+        reading,
+        committed: now.committed,
+        today: now.today,
+        display: now.display,
+        period: 'all',
+        operations: old.metas,
+        names: { projects, categories, counterparties },
+      })
+      return plain({ ...dashboard, candidates: null, precisions: null })
+    }),
+  )
+}
 
 beforeAll(async () => {
   pinMoscowDay(TODAY)
@@ -65,6 +232,41 @@ describe('0027_finance_operation_correction', () => {
           from core.finance_intake_operation order by operation_id`),
     ).toEqual(expected)
     expect(await everyFigure()).toEqual(figures)
+  }, 60_000)
+
+  it('EARS-942/947: across 0026 and 0027 every balance and every figure stays, read before by the queries of 0026', async () => {
+    const figures = await everyFigure()
+    const shown = await everyDashboard()
+    await asMigrator(async (client) => {
+      await client.query('begin')
+      try {
+        await undo0027(client)
+        const old = await readAsOf0026(client)
+        await client.query(MIGRATION)
+        await client.query('commit')
+        // The readers of 0026 and today's, each over its own schema.
+        expect(await oldDashboards(old)).toEqual(shown)
+        expect(old.balances).toEqual(
+          (await accountBalances()).map(({ accountId, balance }) => [accountId, balance]),
+        )
+        for (const reportingCurrency of ['RUB', 'USD']) {
+          expect(
+            plain(
+              evaluateCurrentMoney({
+                reportingCurrency,
+                accounts: selectCurrentMoneyAccounts(await accountBalances()),
+                operations: old.operations,
+              }),
+            ),
+          ).toEqual(plain(await currentMoneyOverview(reportingCurrency)))
+        }
+      } catch (error) {
+        await client.query('rollback')
+        throw error
+      }
+    })
+    expect(await everyFigure()).toEqual(figures)
+    expect(await everyDashboard()).toEqual(shown)
   }, 60_000)
 
   it('EARS-947: operations recorded before it keep their order by number and carry no reason', async () => {

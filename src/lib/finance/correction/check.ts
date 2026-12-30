@@ -18,7 +18,6 @@ import { budgetOperationFacts, budgetReadingDay, provisionalValuer } from '../bu
 import {
   replayBudget,
   type BudgetCostGaps,
-  type BudgetFigure,
   type BudgetOperationFact,
   type BudgetReading,
   type ProvisionalValuer,
@@ -93,11 +92,13 @@ export type LedgerAct = { operationId: number; replacementId: number | null }
 export type LedgerBreach =
   | {
       line: 'cost'
-      /** The first operation whose money would no longer have a known cost. */
+      /**
+       * `later`: another operation would lose what is known of its cost, or has to be put
+       * right first. `own`: the corrected operation itself would.
+       */
+      cause: 'later' | 'own'
       operationId: number
       currencies: string[]
-      /** It is the corrected operation itself: it would land before its funding. */
-      own: boolean
     }
   | {
       line: 'debts'
@@ -126,21 +127,74 @@ export function findBreach(
   )
 }
 
+/**
+ * Whether the way out a refusal names leads anywhere. Spends of money nobody had, later
+ * made good to the last cent, hold each other: cancelling any of them leaves another
+ * uncovered. A refusal must not send a person round that circle, so the advice is
+ * followed here step by step, as a person would.
+ */
+export function hasWayOut(state: LedgerState, breach: LedgerBreach, act: LedgerAct): boolean {
+  if (act.replacementId === null) return withoutOperation(state, act.operationId, []) !== null
+  // Of a correction only the first step is known: what comes after it is another act.
+  const first = adviceOf(state, breach, act.operationId)
+  return first === null || withoutOperation(state, first, [act.operationId]) !== null
+}
+
+/** The operation the refusal says to cancel next; null where it names another way out. */
+function adviceOf(state: LedgerState, breach: LedgerBreach, operationId: number): number | null {
+  if (breach.line === 'cost') return breach.operationId
+  if (breach.line !== 'exchange-results') return null
+  // «Later operations of the pair, latest first.»
+  const pairsOf = (one: BudgetOperationFact) =>
+    one.steps.map(({ fromCurrency, toCurrency }) => [fromCurrency, toCurrency].sort().join('/'))
+  const standing = activeOperations(state.operations)
+  const named = standing.find((one) => one.operationId === breach.operationId)
+  const pairs = named === undefined ? [] : pairsOf(named)
+  const last = [...standing]
+    .reverse()
+    .find(
+      (one) => one.operationId !== operationId && pairsOf(one).some((pair) => pairs.includes(pair)),
+    )
+  return last?.operationId ?? null
+}
+
+/** The ledger once `operationId` is cancelled by following every refusal; null in a circle. */
+function withoutOperation(
+  state: LedgerState,
+  operationId: number,
+  waiting: readonly number[],
+): LedgerState | null {
+  if (waiting.includes(operationId)) return null
+  let left = state
+  for (;;) {
+    const without = {
+      ...left,
+      operations: left.operations.filter((one) => one.operationId !== operationId),
+    }
+    const breach = findBreach(left, without, { operationId, replacementId: null })
+    if (breach === null) return without
+    const next = adviceOf(left, breach, operationId)
+    // Debts and archived accounts name ways out of their own.
+    if (next === null) return without
+    const freed = withoutOperation(left, next, [...waiting, operationId])
+    if (freed === null) return null
+    left = freed
+  }
+}
+
 // ── cost ─────────────────────────────────────────────────────────────────────
 
 /** Every operation there is, and those of today: a reversal dated ahead makes the two differ. */
 const END_OF_LEDGER = '9999-12-31'
 const START_OF_LEDGER = '0001-01-01'
 
-const FIGURES = ['spent', 'contributed', 'income', 'owed', 'cashAtCost'] as const
+type Reading = BudgetReading & BudgetCostGaps
 
 function costBreach(before: LedgerState, after: LedgerState, act: LedgerAct): LedgerBreach | null {
-  const actual = act.replacementId ?? act.operationId
   for (const { currency } of after.budgets) {
     for (const asOf of [END_OF_LEDGER, after.today]) {
       const was = readingOf(before, currency, asOf)
       const is = readingOf(after, currency, asOf)
-      const unknownBefore = new Set(was.costGaps.map(({ operationId }) => operationId))
       const stoodBefore = new Set(
         activeOperations(before.operations.filter(({ occurredOn }) => occurredOn <= asOf)).map(
           ({ operationId }) => operationId,
@@ -153,39 +207,81 @@ function costBreach(before: LedgerState, after: LedgerState, act: LedgerAct): Le
           : stoodBefore.has(operationId)
             ? operationId
             : null
-      const lost = is.costGaps.find(({ operationId }) => {
-        const number = wasNumbered(operationId)
-        return number !== null && !unknownBefore.has(number)
+      const breachOf = ({ operationId, currencies }: Gap): LedgerBreach => ({
+        line: 'cost',
+        cause: operationId === act.replacementId ? 'own' : 'later',
+        operationId,
+        currencies,
       })
-      if (lost !== undefined) {
-        return { line: 'cost', ...lost, own: lost.operationId === act.replacementId }
-      }
-      // What came back with a cost nobody knows is a fact of before, not of this act.
-      if (is.costGaps.some(({ operationId }) => wasNumbered(operationId) === null)) continue
-      // Money of unknown cost that would have been used up, and now is not, is in no
-      // operation yet: only the figure shows it.
-      const figures = (reading: BudgetReading): BudgetFigure[] => [
-        ...FIGURES.map((name) => reading[name]),
-        reading.breakdown.exchangeResult,
-      ]
-      const known = figures(was)
-      const withheld = figures(is).find(
-        (figure, index) => figure.status === 'withheld' && known[index].status === 'known',
-      )
-      if (withheld?.status === 'withheld') {
-        const { currencies } = withheld
-        return { line: 'cost', operationId: actual, currencies, own: true }
-      }
+
+      // An operation loses what was known of it: the cost of its money, or one of the
+      // values it gives the budget.
+      const unknownBefore = new Set(gapsOf(was).map(keyOf))
+      const lost = gapsOf(is).find((gap) => {
+        const operationId = wasNumbered(gap.operationId)
+        return operationId !== null && !unknownBefore.has(keyOf({ ...gap, operationId }))
+      })
+      if (lost !== undefined) return breachOf(lost)
+
+      // «Cash at cost» alone may lose its value with no operation losing any: a spend of
+      // money that was not there is made good by a later purchase, and the act takes the
+      // purchase away. The spend is then what has to be put right first.
+      if (was.cashAtCost.status === 'withheld' || is.cashAtCost.status === 'known') continue
+      const uncovered = uncoveredSpend(before, after, currency, asOf, wasNumbered)
+      if (uncovered !== undefined) return breachOf(uncovered)
     }
   }
   return null
+}
+
+type Gap = { operationId: number; kind: string; currencies: string[] }
+const keyOf = ({ operationId, kind }: Gap) => `${operationId}/${kind}`
+
+/** What is not known of each operation, in the order of the replay. */
+function gapsOf(reading: Reading): Gap[] {
+  return [
+    ...reading.costGaps.map((gap) => ({ ...gap, kind: 'money' })),
+    ...reading.items.flatMap(({ operationId, kind, value }) =>
+      value.status === 'withheld' ? [{ operationId, kind, currencies: value.currencies }] : [],
+    ),
+  ]
+}
+
+/**
+ * Foreign money that came in as income or a contribution never had a known cost, and an
+ * act that leaves some of it on the accounts, or takes it from under what it paid for,
+ * may withhold «cash at cost» again (EARS-948). So both ledgers are read once more as if
+ * that money had cost nothing. What is still short of money then, and was short before,
+ * is another matter: it spent money nobody had.
+ */
+function uncoveredSpend(
+  before: LedgerState,
+  after: LedgerState,
+  currency: string,
+  asOf: string,
+  wasNumbered: (operationId: number) => number | null,
+): Gap | undefined {
+  const is = readingOf(after, currency, asOf, true)
+  if (is.cashAtCost.status === 'known') return undefined
+  const { currencies } = is.cashAtCost
+  const shortBefore = new Set(
+    readingOf(before, currency, asOf, true).costGaps.map(({ operationId }) => operationId),
+  )
+  const gap = is.costGaps.find(({ operationId, currencies: mine }) => {
+    const number = wasNumbered(operationId)
+    return (
+      number !== null && shortBefore.has(number) && mine.some((one) => currencies.includes(one))
+    )
+  })
+  return gap === undefined ? undefined : { ...gap, kind: 'money' }
 }
 
 function readingOf(
   state: LedgerState,
   currency: string,
   asOf: string,
-): BudgetReading & BudgetCostGaps {
+  foreignInflowsCostNothing = false,
+): Reading {
   const budget = state.budgets.find((one) => one.currency === currency)
   if (budget === undefined) throw new Error(`No budget in ${currency} on both sides of the act.`)
   return replayBudget({
@@ -193,6 +289,7 @@ function readingOf(
     operations: state.operations,
     provisionalValue: budget.provisionalValue,
     asOf,
+    foreignInflowsCostNothing,
   })
 }
 
@@ -286,6 +383,18 @@ function debtBreach(before: LedgerState, after: LedgerState): LedgerBreach | nul
     const held = conditions(reimbursement, was.debts.get(reimbursement.settlesItemId))
     const holds = conditions(reimbursement, is.debts.get(reimbursement.settlesItemId))
     if (held.some((condition, index) => condition && !holds[index])) return breachOf(reimbursement)
+  }
+
+  // A debt does not get smaller than what has been repaid of it, nor smaller still.
+  for (const [itemId, debt] of is.debts) {
+    const naming = is.reimbursements.filter(
+      (one) =>
+        one.settlesItemId === itemId && one.operationId !== null && one.currency === debt.currency,
+    )
+    const repaid = naming.reduce((sum, one) => sum + one.amount, 0n)
+    const had = was.debts.get(itemId)
+    if (had === undefined || had.currency !== debt.currency) continue
+    if (debt.amount < repaid && debt.amount < had.amount) return breachOf(naming[0])
   }
 
   // A reimbursement that names no debt is covered by what the member is owed at the time.

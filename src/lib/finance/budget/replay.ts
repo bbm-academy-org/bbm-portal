@@ -66,6 +66,12 @@ export type BudgetReplayInput = {
    * after it is planned, not spent, so the replay skips it as if it were not recorded yet.
    */
   asOf: string
+  /**
+   * Read income and contributions in a currency other than `B` as if they had cost
+   * nothing instead of an unknown sum. For the check of spec 736 EARS-948 only, which
+   * asks what else is unknown; no figure is ever shown from it.
+   */
+  foreignInflowsCostNothing?: boolean
 }
 
 // ── output ───────────────────────────────────────────────────────────────────
@@ -409,7 +415,12 @@ export function replayBudget(input: BudgetReplayInput): BudgetReading & BudgetCo
             continue
           }
           // Item 3 — a credit on equity or income costs its own amount in B; in X ≠ B it is unknown.
-          const cost = currency === B ? knownCost(-amount) : unknownCost(currency)
+          const cost =
+            currency === B
+              ? knownCost(-amount)
+              : input.foreignInflowsCostNothing === true
+                ? ZERO
+                : unknownCost(currency)
           supply(currency, -amount, cost)
           if (counted) {
             if (posting.accountKind === 'equity') contributed = addCost(contributed, cost)

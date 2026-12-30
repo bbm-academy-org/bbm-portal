@@ -5,16 +5,21 @@ import { sql } from 'drizzle-orm'
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
+  accountBalances,
   attachFinanceDocument,
   enterOperation,
   FinanceAccessRefusal,
   FinanceRefusal,
   findSimilarOperations,
+  getBudgetDashboard,
   getOperationCard,
   getOperationsRegister,
   listWaitingOperations,
   postEnteredOperation,
+  recordConversion,
+  recordOperation,
   retireReferenceRow,
+  reverseOperation,
   systemAccount,
   transitionIntakeItem,
   type EnterOperationInput,
@@ -191,6 +196,25 @@ describe('what waits', () => {
     expect(await listWaitingOperations(ENTRY)).toEqual([])
   })
 
+  it('EARS-925: approved and not posted, it is in no total, spending or balance, and in «одобрено к оплате»', async () => {
+    await fund(refs)
+    const read = async () => {
+      const dashboard = (await getBudgetDashboard(MEMBER, { period: 'all', currency: 'RUB' }))!
+      const { committed } = dashboard.runway
+      return {
+        committed: committed.status === 'known' ? committed.amount : null,
+        rest: [await totals(), await accountBalances(), dashboard.glass.spent, dashboard.months],
+      }
+    }
+    const before = await read()
+    const { item } = recorded(await enterOperation(ENTRY, expense()))
+    expect(await read()).toEqual(before)
+    await transitionIntakeItem(APPROVER, item.id, 'approve')
+    const after = await read()
+    expect(after.rest).toEqual(before.rest)
+    expect(after.committed! - before.committed!).toBe(10_000n)
+  })
+
   it('EARS-927: the same key records nothing the second time, a double click included', async () => {
     const input = expense({ documentIds: [await storedReceipt()] })
     const [one, two] = await Promise.all([
@@ -254,6 +278,66 @@ describe('an operation that looks like the same one', () => {
       { occurredOn: '2026-05-20', accountId: refs.rub, paidAmount: 92_000n, paidCurrency: 'RUB' },
     )
     expect(await similar({ occurredOn: '2026-05-21', amount: 92_000n })).toEqual([request.item])
+  })
+})
+
+describe('an operation recorded without an item', () => {
+  it('EARS-928: it is found as well, by its kind, account and sum without the fee', async () => {
+    const spent = await systemAccount(ADMIN, 'expense', 'RUB')
+    const { id } = await recordOperation(APPROVER, {
+      occurredOn: '2026-06-01',
+      source: 'manual',
+      postings: [
+        { accountId: spent.id, amount: 10_000n, currency: 'RUB', projectId: refs.fund },
+        { accountId: refs.rub, amount: -10_000n, currency: 'RUB' },
+      ],
+    })
+    const exchanged = await recordConversion(APPROVER, {
+      occurredOn: '2026-06-01',
+      sourceAccountId: refs.rub,
+      targetAccountId: refs.usd,
+      steps: [
+        {
+          fromCurrency: 'RUB',
+          toCurrency: 'USD',
+          fromAmount: 9_000n,
+          toAmount: 100n,
+          rate: '0.0111',
+          fee: { amount: 50n, currency: 'RUB' },
+        },
+      ],
+    })
+    const found = async (input: Partial<EnterOperationInput>) =>
+      (await findSimilarOperations(ENTRY, expense(input))).map(({ itemId, operationId }) => [
+        itemId,
+        operationId,
+      ])
+    expect(await found({})).toEqual([[null, id]])
+    expect(await enterOperation(BOTH, expense())).toMatchObject({
+      status: 'similar',
+      similar: [{ itemId: null, operationId: id, amount: 10_000n, currency: 'RUB' }],
+    })
+    const conversion = {
+      kind: 'conversion' as const,
+      purposeId: null,
+      projectId: null,
+      counterpartyId: null,
+      counterAccountId: refs.usd,
+      amount: 9_000n,
+      paidAmount: 100n,
+      paidCurrency: 'USD',
+    }
+    expect(await found(conversion)).toEqual([[null, exchanged.id]])
+    for (const other of [
+      { amount: 9_000n },
+      { occurredOn: '2026-06-05' },
+      { accountId: refs.reserve },
+      { ...conversion, amount: 9_050n },
+    ]) {
+      expect(await found(other)).toEqual([])
+    }
+    await reverseOperation(APPROVER, id, MISTAKE)
+    expect(await found({})).toEqual([])
   })
 })
 
@@ -406,7 +490,6 @@ describe('an earlier foreign payment', () => {
     await expect(enterOperation(BOTH, early)).rejects.toThrow('2026-05-20')
     // The same day is fine, and so is any day once the later one is fully reversed.
     await bill(refs, '2026-05-20', 1_000n, 91_000n)
-    const { reverseOperation } = await import('@/lib/finance')
     const { rows } = await getOperationsRegister(MEMBER, {
       ...DEFAULT_REGISTER_ADDRESS,
       filters: EMPTY_REGISTER_FILTERS,
