@@ -6,9 +6,9 @@ import {
   EMPTY_REGISTER_FILTERS,
   parseRegisterAddress,
   REGISTER_SOURCES,
-  registerCardId,
   serializeRegisterAddress,
   withRegisterFilters,
+  withRegisterPanel,
   withRegisterView,
 } from '@/lib/finance/register/address'
 import { FINANCE_OPERATION_SOURCES } from '@/lib/platform/db/schema/finance/finance-operation'
@@ -65,13 +65,29 @@ describe('the register address (spec 736 EARS-908)', () => {
     expect(parse('group=none').group).toBe('none')
   })
 
-  it('EARS-908: op, new and correct are never open together; correct opens the card for now', () => {
+  it('EARS-908: op, new, correct and the waiting view are never open together', () => {
     expect(parse('op=1&new=expense')).toMatchObject({ op: null, new: 'expense', correct: null })
-    const both = parse('op=1&new=expense&correct=5')
-    expect(both).toMatchObject({ op: null, new: null, correct: 5 })
-    expect(registerCardId(both)).toBe(5)
-    expect(registerCardId(parse('op=1'))).toBe(1)
+    expect(parse('op=1&new=expense&correct=5&view=waiting')).toMatchObject({
+      op: null,
+      new: null,
+      correct: 5,
+      view: null,
+    })
+    expect(parse('op=1&view=waiting')).toMatchObject({ op: 1, view: null })
     expect(parse('new=reimbursement').new).toBeNull()
+  })
+
+  it('EARS-908/925: the waiting view has an address, and what opens replaces what stood there', () => {
+    const waiting = parse('view=waiting&project=3')
+    expect(waiting.view).toBe('waiting')
+    expect(serializeRegisterAddress(waiting).toString()).toBe('project=3&view=waiting')
+    expect(parse('view=other').view).toBeNull()
+    const entering = withRegisterPanel(waiting, { new: 'income' })
+    expect(serializeRegisterAddress(entering).toString()).toBe('project=3&new=income')
+    expect(serializeRegisterAddress(withRegisterPanel(entering, { correct: 7 })).toString()).toBe(
+      'project=3&correct=7',
+    )
+    expect(serializeRegisterAddress(withRegisterPanel(entering, {})).toString()).toBe('project=3')
   })
 
   it('EARS-910: a filter changed by hand leaves figure mode, grouping and sorting do not', () => {

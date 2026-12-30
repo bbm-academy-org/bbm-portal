@@ -1,0 +1,116 @@
+import { z } from 'zod'
+
+import type { EntryWait, LedgerBreach } from '@/lib/finance'
+import { REGISTER_ENTRY_KINDS } from '@/lib/finance/register/address'
+
+/**
+ * What the screens of an operation send and are answered with — spec 736 §B/§C (issue
+ * #389). Only the types of the fields are read here: a sum travels as minor units in a
+ * string. What the values may be is the finance module's to say, and it says it in words.
+ */
+export const OPERATIONS_API = '/p/finance/api/operations'
+
+const id = z.number().int().positive().nullable()
+const sum = z.string().regex(/^\d{1,18}$/)
+const code = z.string().max(12).nullable()
+
+/** The fields of an operation; one left out is not touched, and null is an empty one. */
+export const operationFieldsSchema = z
+  .object({
+    occurredOn: z.string().max(10).nullable(),
+    accountId: id,
+    counterAccountId: id,
+    amount: sum.nullable(),
+    currency: code,
+    paidAmount: sum.nullable(),
+    paidCurrency: code,
+    feeAmount: sum.nullable(),
+    feeCurrency: code,
+    purposeId: id,
+    projectId: id,
+    productId: id,
+    counterpartyId: id,
+    memberId: id,
+  })
+  .partial()
+  .strict()
+export type OperationFieldsBody = z.infer<typeof operationFieldsSchema>
+
+/** A payee typed in, not picked: it joins the directory with the operation (EARS-971). */
+const counterpartyName = z.string().trim().min(1).max(200).optional()
+const reason = z.string().max(2_000)
+
+export const enterOperationSchema = z
+  .object({
+    kind: z.enum(REGISTER_ENTRY_KINDS),
+    entryKey: z.string().max(200),
+    values: operationFieldsSchema,
+    counterpartyName,
+    documentIds: z.array(z.number().int().positive()).max(20),
+    note: z.string().max(4_000).nullable(),
+    confirmSimilar: z.boolean(),
+  })
+  .strict()
+export type EnterOperationBody = z.infer<typeof enterOperationSchema>
+
+export const operationActSchema = z.discriminatedUnion('act', [
+  z
+    .object({
+      act: z.literal('correct'),
+      reason,
+      changes: operationFieldsSchema,
+      counterpartyName,
+    })
+    .strict(),
+  z.object({ act: z.literal('cancel'), reason }).strict(),
+  z.object({ act: z.literal('close'), reason }).strict(),
+])
+export type OperationActBody = z.infer<typeof operationActSchema>
+
+export const waitingActSchema = z.discriminatedUnion('act', [
+  z.object({ act: z.literal('approve') }).strict(),
+  z.object({ act: z.literal('post') }).strict(),
+  z.object({ act: z.literal('refuse'), reason }).strict(),
+])
+export type WaitingActBody = z.infer<typeof waitingActSchema>
+
+export type SimilarBody = {
+  itemId: number | null
+  operationId: number | null
+  source: string
+  occurredOn: string
+  amount: string
+  currency: string
+  paidAmount: string | null
+  paidCurrency: string | null
+  counterparty: string | null
+  note: string | null
+}
+
+export type EnteredBody =
+  | { status: 'similar'; similar: SimilarBody[] }
+  | {
+      status: 'recorded'
+      itemId: number
+      operationId: number | null
+      waitsFor: EntryWait[]
+      repeated: boolean
+    }
+
+export type LastOperationBody = {
+  operationId: number
+  occurredOn: string
+  values: {
+    accountId: number | null
+    purposeId: number | null
+    projectId: number | null
+    productId: number | null
+  }
+} | null
+
+/** A refusal of the module: its words, the field at fault, and what the act would break. */
+export type RefusalBody = {
+  message: string
+  field: string | null
+  breach: LedgerBreach | null
+}

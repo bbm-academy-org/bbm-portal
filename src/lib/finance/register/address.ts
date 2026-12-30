@@ -86,10 +86,12 @@ export type RegisterAddress = {
   sort: RegisterSort
   page: number
   size: RegisterSize
-  /** At most one of the three is set: `correct` wins over `new`, `new` over `op`. */
+  /** At most one of the four is set: `correct` wins over `new`, `new` over `op`, `op` over `view`. */
   op: number | null
   new: RegisterEntryKind | null
   correct: number | null
+  /** «Ждут проведения» in the place of the list (EARS-925). */
+  view: 'waiting' | null
   /** Figure mode (EARS-909); null outside it. */
   figure: RegisterFigure | null
   cur: string | null
@@ -119,6 +121,7 @@ export const DEFAULT_REGISTER_ADDRESS: RegisterAddress = {
   op: null,
   new: null,
   correct: null,
+  view: null,
   figure: null,
   cur: null,
   invalid: [],
@@ -215,6 +218,7 @@ export function parseRegisterAddress(source: AddressSource): RegisterAddress {
   }
   const correct = view('correct', idOf)
   const entry = correct === null ? view('new', oneOf(REGISTER_ENTRY_KINDS)) : null
+  const op = correct === null && entry === null ? view('op', idOf) : null
   const size = view('size', idOf)
   return {
     filters,
@@ -222,9 +226,13 @@ export function parseRegisterAddress(source: AddressSource): RegisterAddress {
     sort: view('sort', oneOf(REGISTER_SORTS)) ?? DEFAULT_REGISTER_ADDRESS.sort,
     page: view('page', idOf) ?? 1,
     size: REGISTER_SIZES.find((candidate) => candidate === size) ?? DEFAULT_REGISTER_ADDRESS.size,
-    op: correct === null && entry === null ? view('op', idOf) : null,
+    op,
     new: entry,
     correct,
+    view:
+      correct === null && entry === null && op === null
+        ? view('view', oneOf(['waiting'] as const))
+        : null,
     figure,
     cur: figure === null ? null : read('cur'),
     invalid,
@@ -250,8 +258,17 @@ export function serializeRegisterAddress(address: RegisterAddress): URLSearchPar
   set('size', address.size, DEFAULT_REGISTER_ADDRESS.size)
   if (address.correct !== null) set('correct', address.correct)
   else if (address.new !== null) set('new', address.new)
-  else set('op', address.op)
+  else if (address.op !== null) set('op', address.op)
+  else set('view', address.view)
   return params
+}
+
+/** What stands beside the list or in its place, and nothing else of the four. */
+export function withRegisterPanel(
+  address: RegisterAddress,
+  panel: Partial<Pick<RegisterAddress, 'op' | 'new' | 'correct' | 'view'>>,
+): RegisterAddress {
+  return { ...address, op: null, new: null, correct: null, view: null, ...panel }
 }
 
 /** A filter changed by hand: first page, and out of figure mode (EARS-910). */
@@ -277,12 +294,4 @@ export function withRegisterView(
   patch: Partial<Pick<RegisterAddress, 'group' | 'sort' | 'size'>>,
 ): RegisterAddress {
   return { ...address, ...patch, page: 1 }
-}
-
-/**
- * The operation whose card stands on the right. Until #389 builds the correction
- * form no operation can be corrected, so `correct` opens the card (EARS-908).
- */
-export function registerCardId(address: RegisterAddress): number | null {
-  return address.correct ?? address.op
 }

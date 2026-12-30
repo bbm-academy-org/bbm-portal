@@ -65,7 +65,14 @@ export const financeAccountRecordSchema = z
 export const financeAccountCreateSchema = z
   .object({ name: requiredText, kind: financeMoneyAccountKindSchema, currency: requiredText })
   .strict()
-export const financeAccountUpdateSchema = patch({ name: requiredText.optional() })
+/** `restore` is the way back from the archive (spec 736 EARS-948); the other references get theirs with #738. */
+export const financeAccountUpdateSchema = patch({
+  name: requiredText.optional(),
+  restore: z.literal(true).optional(),
+}).refine(
+  (value) => value.restore === undefined || Object.keys(value).length === 1,
+  'Счёт возвращают из архива отдельным действием.',
+)
 
 export const financeProjectRecordSchema = z
   .object({
