@@ -55,7 +55,8 @@ test.describe('the operations register (spec 736 §A, #737)', () => {
       const all = await totals(page).innerText()
 
       await page.getByRole('button', { name: /^Счёт/ }).click()
-      await page.getByRole('option').nth(1).click()
+      // By name: another spec may leave an account with no operations first in the list.
+      await page.getByRole('option', { name: 'Основной банк' }).click()
       await expect(page).toHaveURL(/[?&]account=\d+/)
       await settled(page)
       await expect(totals(page)).toContainText('движение')
