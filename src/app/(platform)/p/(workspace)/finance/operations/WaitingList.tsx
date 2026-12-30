@@ -35,9 +35,11 @@ type RowActs = {
 }
 const RowActsContext = createContext<RowActs | null>(null)
 
-const PHONE_ONLY = '@min-[760px]/waiting:hidden'
-const FROM_MID = 'hidden @min-[760px]/waiting:table-cell'
-const WIDE = 'hidden @min-[1180px]/waiting:table-cell'
+/** The widths of the columns: every one from 1560 px, the acts in their own from 1000 px. */
+const NARROW_ONLY = '@min-[1000px]/waiting:hidden'
+const BELOW_WIDE = '@min-[1560px]/waiting:hidden'
+const FROM_MID = 'hidden @min-[1000px]/waiting:table-cell'
+const WIDE = 'hidden @min-[1560px]/waiting:table-cell'
 
 function Acts({ row }: { row: WaitingView }) {
   const file = useRef<HTMLInputElement>(null)
@@ -47,7 +49,7 @@ function Acts({ row }: { row: WaitingView }) {
   const name = `${row.who}, ${row.amount}`
   const size = 'max-md:h-11'
   return (
-    <span className="flex flex-wrap items-center gap-1.5 @min-[1180px]/waiting:justify-end">
+    <span className="flex flex-wrap items-center gap-1.5 @min-[1000px]/waiting:justify-end">
       {row.acts.post && (
         <Button
           size="sm"
@@ -130,6 +132,21 @@ function Waits({ row }: { row: WaitingView }) {
   )
 }
 
+function Sum({ row }: { row: WaitingView }) {
+  return (
+    <span className="block whitespace-normal">
+      <Amount text={row.amount} size="s" className="font-medium text-ink-1" />
+      {row.amountTo !== null && (
+        <span className="inline-block whitespace-nowrap">
+          <span className="text-ink-3">&nbsp;→ </span>
+          <Amount text={row.amountTo} size="s" className="font-medium text-ink-1" />
+        </span>
+      )}
+      {row.fee !== null && <span className="block text-11 text-ink-3">{row.fee}</span>}
+    </span>
+  )
+}
+
 const COLUMNS: ColumnDef<WaitingView>[] = [
   {
     id: 'date',
@@ -141,6 +158,7 @@ const COLUMNS: ColumnDef<WaitingView>[] = [
   {
     id: 'who',
     size: 260,
+    meta: { className: 'w-full! @min-[1000px]/waiting:w-auto!' },
     header: () => 'Кому / от кого',
     cell: ({ row: { original: row } }) => (
       <span className="flex items-start gap-2" data-waiting={row.itemId}>
@@ -148,17 +166,26 @@ const COLUMNS: ColumnDef<WaitingView>[] = [
           <KindMark kind={row.kind} />
         </span>
         <span className="min-w-0 flex-1 whitespace-normal">
-          <span className="block font-medium break-words text-ink-1">{row.who}</span>
+          <span className="flex items-baseline gap-3 font-medium text-ink-1">
+            <span className="min-w-0 flex-1 break-words">{row.who}</span>
+            <span className={cn('max-w-1/2 text-right', NARROW_ONLY)}>
+              <Sum row={row} />
+            </span>
+          </span>
           {row.purpose !== null && <span className="block text-12 text-ink-3">{row.purpose}</span>}
           {row.note !== null && (
             <span className="line-clamp-2 text-12 text-ink-3" title={row.note}>
               «{row.note}»
             </span>
           )}
-          <span className={cn('mt-1 flex flex-col gap-1.5', PHONE_ONLY)}>
-            <span className="text-12 text-ink-3">
-              {row.date} · {row.to === null ? row.from : `${row.from} → ${row.to}`}
+          <span className={cn('block text-12 text-ink-3', BELOW_WIDE)}>
+            <span className={NARROW_ONLY}>{row.date} · </span>
+            {row.to === null ? row.from : `${row.from} → ${row.to}`} · {row.project}
+            <span className="block">
+              подал {row.filed.by}, {row.filed.at}
             </span>
+          </span>
+          <span className={cn('mt-1.5 flex flex-col gap-1.5', NARROW_ONLY)}>
             <Waits row={row} />
             <Acts row={row} />
           </span>
@@ -190,21 +217,10 @@ const COLUMNS: ColumnDef<WaitingView>[] = [
   },
   {
     id: 'amount',
-    size: 150,
-    meta: { className: 'text-right [&>div]:justify-end' },
+    size: 170,
+    meta: { className: cn(FROM_MID, 'text-right [&>div]:justify-end') },
     header: () => 'Сумма',
-    cell: ({ row: { original: row } }) => (
-      <span className="block whitespace-normal">
-        <Amount text={row.amount} size="s" className="font-medium text-ink-1" />
-        {row.amountTo !== null && (
-          <span className="inline-block whitespace-nowrap">
-            <span className="text-ink-3">&nbsp;→ </span>
-            <Amount text={row.amountTo} size="s" className="font-medium text-ink-1" />
-          </span>
-        )}
-        {row.fee !== null && <span className="block text-11 text-ink-3">{row.fee}</span>}
-      </span>
-    ),
+    cell: ({ row: { original: row } }) => <Sum row={row} />,
   },
   {
     id: 'filed',
@@ -227,7 +243,7 @@ const COLUMNS: ColumnDef<WaitingView>[] = [
   },
   {
     id: 'acts',
-    size: 330,
+    size: 370,
     meta: { className: FROM_MID },
     header: () => <span className="sr-only">Действия</span>,
     cell: ({ row: { original: row } }) => <Acts row={row} />,
@@ -238,7 +254,7 @@ const WAITING_TABLE = cn(
   '[&>div>div]:rounded-none [&>div>div]:border-0 [&_table]:text-13',
   '[&_th]:h-8 [&_th]:text-12 [&_th]:font-normal [&_th]:text-ink-3 [&_td]:py-2 [&_td]:align-top',
   '[&_:is(th,td):first-child]:pl-4 [&_:is(th,td):last-child]:pr-4',
-  '@max-[759px]/waiting:[&_:is(th,td):nth-child(2)]:pl-4 @max-[759px]/waiting:[&_:is(th,td):nth-child(5)]:pr-4',
+  '@max-[999px]/waiting:[&_:is(th,td):nth-child(2)]:px-4',
 )
 
 /**

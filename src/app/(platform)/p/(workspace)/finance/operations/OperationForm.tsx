@@ -179,7 +179,9 @@ export function OperationForm(props: Props) {
   const chooseAccount = (value: string) => {
     set('account', value)
     const next = options.accounts.find(({ id }) => String(id) === value)
-    if (kind === 'expense' && !currencyChosen && next) set('currency', next.currency)
+    // A sum already typed keeps the currency it was typed in: 14 200 ₽ must not become dollars.
+    const untouched = !currencyChosen && form.getValues('amount') === ''
+    if (kind === 'expense' && untouched && next) set('currency', next.currency)
   }
   const chooseProject = (value: string) => {
     set('project', value)
@@ -702,7 +704,7 @@ export function OperationForm(props: Props) {
             {!twoAccounts && accountFields}
             {foreign &&
               sumField('paid', 'Списано со счёта', currencySign(charged), {
-                hint: `Документ в другой валюте: впишите, сколько ${currencySign(charged)} ушло на самом деле.`,
+                hint: `Счёт в другой валюте: впишите, сколько ${currencySign(charged)} ушло на самом деле. Если и документ в ${currencySign(charged)}, смените валюту рядом с суммой.`,
               })}
             {has('productId') &&
               productAsked(typed, options) &&

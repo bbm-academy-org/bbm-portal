@@ -1,4 +1,12 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import {
+  cleanup,
+  configure,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import { createElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -20,6 +28,9 @@ vi.mock('next/navigation', () => ({
   useRouter: () => router,
   usePathname: () => '/p/finance/operations',
 }))
+
+// A query by role over the whole page takes jsdom a good part of the default second.
+configure({ asyncUtilTimeout: 5_000 })
 
 const REGISTER: RegisterView = {
   today: '2026-06-10',
@@ -50,6 +61,7 @@ const ENTRY: EntryOptions = {
   ],
   accounts: [
     { id: 1, name: 'Основной', currency: 'RUB', balance: '100 ₽', archived: false },
+    { id: 3, name: 'Долларовый', currency: 'USD', balance: '10 $', archived: false },
     { id: 2, name: 'Старый', currency: 'RUB', balance: '0 ₽', archived: true },
   ],
   purposes: [
@@ -161,10 +173,16 @@ const sent = (index = -1) => {
 const amount = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Сумма' })
 const type = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } })
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }))
-const pick = async (label: string, name: string) => {
-  fireEvent.click(screen.getByRole('combobox', { name: label }))
-  fireEvent.click(await screen.findByRole('option', { name: new RegExp(name) }))
-}
+/** The focus a closed overlay gives back a moment later can close the list just opened. */
+const pick = (label: string, name: string) =>
+  waitFor(() => {
+    const field = screen.getByRole('combobox', { name: label })
+    if (field.textContent !== name) {
+      fireEvent.click(field)
+      fireEvent.click(screen.getByRole('option', { name: new RegExp(name) }))
+    }
+    expect(screen.getByRole('combobox', { name: label }).textContent).toBe(name)
+  })
 const refusal = (message: string, field: string | null = null, breach: unknown = null) => ({
   message,
   field,
@@ -192,6 +210,8 @@ afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
+
+vi.setConfig({ testTimeout: 20_000 })
 
 describe('«Новая операция» (spec 736 EARS-921, 927, 928, 931, 932)', () => {
   async function filled() {
@@ -320,6 +340,18 @@ describe('«Новая операция» (spec 736 EARS-921, 927, 928, 931, 932
     press('Сохранить')
     await waitFor(() => expect(router.replace).toHaveBeenCalled())
     expect(sent().body.entryKey).not.toBe(entryKey)
+  })
+
+  it('EARS-932: an account changes no currency under a typed sum, and gives its own to an empty one', async () => {
+    show('new=expense')
+    await pick('Счёт', 'Долларовый')
+    expect(screen.queryByRole('textbox', { name: 'Списано со счёта' })).toBeNull()
+    cleanup()
+    show('new=expense')
+    type(amount(), '14 200')
+    await pick('Счёт', 'Долларовый')
+    expect(screen.getByRole('textbox', { name: 'Списано со счёта' })).toBeTruthy()
+    expect(screen.getByRole('combobox', { name: 'Валюта документа' }).textContent).toContain('₽')
   })
 
   it('EARS-932: an empty form closes at once, a filled one asks', () => {

@@ -37,6 +37,8 @@ import { DEV_SEED_APPROVER_SLUG, DEV_SEED_MEMBERS } from '../../../tools/platfor
  *
  * The ledger is immutable, so what a test records STAYS there. It is written only where
  * the database is one session's own: a branch database, or the stand of a cloud machine.
+ * `finance-f1b.e2e.spec.ts` asserts every exchange of the seed, so on one database it runs
+ * before these tests, as the alphabet has it, and not after them.
  */
 const url = process.env.PLATFORM_DATABASE_URL
 const database = url === undefined ? null : new URL(url)

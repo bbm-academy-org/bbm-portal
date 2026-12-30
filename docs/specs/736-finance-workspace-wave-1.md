@@ -1,7 +1,7 @@
 ---
 status: In dev
 issue: 736
-updated: 2026-12-14
+updated: 2026-12-30
 ---
 
 # Finance workspace, wave 1: operations register, entry and correction, directories — spec (issue #736)
@@ -351,20 +351,21 @@ Ids take the free block 901–999.
   shall live in the address, so that a reload or a copied link gives the same view. The
   contract other screens link into is:
 
-  | Parameter                                       | Value                                                                                                                       |
-  | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-  | `from`, `to`                                    | inclusive dates, `YYYY-MM-DD`                                                                                               |
-  | `kind`                                          | `expense` `income` `transfer` `conversion` `contribution` `reimbursement`                                                   |
-  | `article`                                       | an article or group id, or a line of EARS-905: `none` («Без статьи»), `income` («Доходы»), `internal` («Переводы и взносы») |
-  | `project`, `product`, `counterparty`, `account` | the record's id; `none` for `project` and `counterparty`                                                                    |
-  | `currency`, `source`                            | a currency code; a source of spec 338 EARS-316                                                                              |
-  | `q`                                             | text                                                                                                                        |
-  | `group`                                         | `none`, `month` or `article` (EARS-915); absent means `month`                                                               |
-  | `sort`, `page`, `size`                          | by date or by amount; default: date descending, then number descending; size 50, 100 or 200                                 |
-  | `op`                                            | the operation whose card is open                                                                                            |
-  | `new`                                           | the kind whose entry form is open (EARS-932); never together with `op`                                                      |
-  | `correct`                                       | the operation whose «Исправить» form is open (EARS-932); never together with `op` or `new`                                  |
-  | `figure`, `cur`                                 | a figure of EARS-909; the currency the dashboard was showing it in                                                          |
+  | Parameter                                       | Value                                                                                                                                                                 |
+  | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `from`, `to`                                    | inclusive dates, `YYYY-MM-DD`                                                                                                                                         |
+  | `kind`                                          | `expense` `income` `transfer` `conversion` `contribution` `reimbursement`                                                                                             |
+  | `article`                                       | an article or group id, or a line of EARS-905: `none` («Без статьи»), `income` («Доходы»), `internal` («Переводы и взносы»)                                           |
+  | `project`, `product`, `counterparty`, `account` | the record's id; `none` for `project` and `counterparty`                                                                                                              |
+  | `currency`, `source`                            | a currency code; a source of spec 338 EARS-316                                                                                                                        |
+  | `q`                                             | text                                                                                                                                                                  |
+  | `group`                                         | `none`, `month` or `article` (EARS-915); absent means `month`                                                                                                         |
+  | `sort`, `page`, `size`                          | by date or by amount; default: date descending, then number descending; size 50, 100 or 200                                                                           |
+  | `op`                                            | the operation whose card is open                                                                                                                                      |
+  | `new`                                           | the kind whose entry form is open (EARS-932); never together with `op`                                                                                                |
+  | `correct`                                       | the operation whose «Исправить» form is open (EARS-932); never together with `op` or `new`                                                                            |
+  | `view`                                          | `waiting`: «Ждут проведения» in the place of the list (EARS-925), for the two finance roles; never together with `op`, `new` or `correct` _(agent, 2026-12-30, #389)_ |
+  | `figure`, `cur`                                 | a figure of EARS-909; the currency the dashboard was showing it in                                                                                                    |
 
   Sorting by amount compares roubles: the amount itself, or the value of
   EARS-912; rows without one come last. Changing a filter or the grouping shall

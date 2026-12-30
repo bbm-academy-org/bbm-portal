@@ -1,7 +1,8 @@
 /**
  * Synthetic operations for the acceptance stand of the operations register (spec 736
  * §A, issue #737): every kind, a second and a third currency, reversals, an exchange, an
- * income whose rouble value is unknown, a spend dated ahead, enough rows for two pages.
+ * income whose rouble value is unknown, a spend dated ahead, enough rows for two pages; and
+ * of §B/§C (#389), a corrected slip and two operations that wait.
  * Run after `pnpm dev:seed` on a branch database:
  *
  *   pnpm exec tsx tools/platform/operations-register-stand.ts
@@ -12,6 +13,7 @@
 import { sql } from 'drizzle-orm'
 
 import {
+  correctOperation,
   createAccount,
   createCategory,
   createCounterparty,
@@ -20,6 +22,7 @@ import {
   createIntakeItem,
   createProject,
   createPurpose,
+  enterOperation,
   FINANCE_APPROVE_ROLE,
   FINANCE_ENTRY_ROLE,
   getOperationsRegister,
@@ -36,6 +39,7 @@ import {
   transitionIntakeItem,
   uploadFinanceDocument,
   type CreateIntakeItemInput,
+  type EnterOperationInput,
   type FinanceActor,
 } from '@/lib/finance'
 import { parseRegisterAddress } from '@/lib/finance/register/address'
@@ -291,6 +295,58 @@ async function main(): Promise<void> {
       currency: 'USD',
     },
     48,
+  )
+
+  // A slip in the amount put right, and what waits for a document or for its posting
+  // (spec 736 §B/§C, #389).
+  const slip = await direct(
+    {
+      kind: 'expense',
+      occurredOn: '2026-11-20',
+      purposeId: hosting,
+      projectId: portal,
+      counterpartyId: cloud,
+      note: 'Продление на год',
+    },
+    24_000,
+  )
+  await correctOperation(actor, slip, {
+    reason: 'Лишний ноль в сумме',
+    changes: { amount: 240_000n },
+  })
+  const waits = async (input: Omit<EnterOperationInput, 'entryKey' | 'currency'>, key: string) => {
+    await enterOperation(actor, {
+      currency: 'RUB',
+      projectId: portal,
+      confirmSimilar: true,
+      ...input,
+      entryKey: `register-stand-${key}`,
+    })
+  }
+  await waits(
+    {
+      kind: 'expense',
+      occurredOn: '2026-12-14',
+      accountId: bank,
+      amount: 640_000n,
+      purposeId: hosting,
+      counterpartyId: cloud,
+      note: 'Счёт обещали прислать в понедельник',
+    },
+    'no-document',
+  )
+  await waits(
+    {
+      kind: 'conversion',
+      occurredOn: '2026-12-16',
+      accountId: bank,
+      counterAccountId: usd,
+      projectId: null,
+      amount: 8_190_000n,
+      paidAmount: 100_000n,
+      paidCurrency: 'USD',
+    },
+    'exchange',
   )
 
   // Requests: paid from an account, paid from the member's own money, a dollar bill paid in

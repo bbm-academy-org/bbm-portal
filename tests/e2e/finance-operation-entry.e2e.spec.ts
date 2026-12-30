@@ -141,6 +141,11 @@ test.describe('entering and correcting an operation (spec 736 §B/§C, #389)', (
       await pick(form, 'Назначение', corner.hosting.name)
       await pick(form, 'Проект', corner.project.name)
       await pick(form, 'Счёт', corner.foreign.name)
+      // The sum typed keeps its currency until the person says it is the account's.
+      await expect(form.getByRole('textbox', { name: 'Списано со счёта' })).toBeVisible()
+      await form.getByRole('combobox', { name: 'Валюта документа' }).click()
+      await page.getByRole('option', { name: corner.code }).click()
+      await expect(form.getByRole('textbox', { name: 'Списано со счёта' })).toHaveCount(0)
       await setDate(form, '2026-12-10')
     }
     await expense()

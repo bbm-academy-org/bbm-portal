@@ -945,6 +945,8 @@ export function waitingView(
 ): WaitingView {
   const named = item.counterparty ?? item.member
   const exchange = item.kind === 'conversion'
+  // «Согласования» says nothing to a person whose one act approves and posts (EARS-924).
+  const inOneAct = item.acts.refuse && item.acts.attach && !item.acts.approve
   const sum = ({ amount, currency }: { amount: bigint; currency: string }) =>
     money(amount, currency, precisions)
   return {
@@ -966,11 +968,10 @@ export function waitingView(
       ].join(', ') || null,
     filed: { by: item.filedBy.name, at: formatDateTime(item.filedAt.toISOString()) },
     note: item.note,
-    // «Согласования» says nothing to a person whose one act approves and posts.
-    waits: item.waitsFor
-      .filter((wait) => wait === 'document' || !(item.acts.post && wait === 'approval'))
-      .map((wait) => WAITS[wait])
-      .concat(item.acts.post && item.waitsFor.includes('approval') ? [WAITS.posting] : []),
+    waits: item.waitsFor.flatMap((wait) => {
+      if (wait !== 'approval' || !inOneAct) return [WAITS[wait]]
+      return item.waitsFor.includes('document') ? [] : [WAITS.posting]
+    }),
     acts: item.acts,
   }
 }

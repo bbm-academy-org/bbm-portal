@@ -20,7 +20,7 @@ export function RefusalText({ refusal, links }: { refusal: RefusalBody; links: R
   const { paragraphs, target } = refusalView(refusal)
   const LINK = 'h-auto justify-start p-0 text-13 font-medium whitespace-normal text-brand'
   return (
-    <div className="flex flex-col items-start gap-1.5 text-pretty text-ink-1">
+    <div className="flex flex-col items-start gap-1.5 text-pretty text-ink-1 [&_p]:mb-0!">
       {paragraphs.map((text) => (
         <p key={text}>{text}</p>
       ))}
