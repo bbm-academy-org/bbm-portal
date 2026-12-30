@@ -22,6 +22,7 @@ import { assertFxRestoreOrder, lockRealizedFxPools } from '../fx-pool-locks'
 import {
   assertFieldOfKind,
   checkOperationValues,
+  FIELDS_OF_KIND,
   normalizeValues,
   OPERATION_FIELDS,
   type OperationField,
@@ -155,13 +156,10 @@ export async function correctOperation(
     const before = await loadLedgerState(tx)
     const reversal = await insertReversal(tx, operationId, reason)
     const replacement = await recordItemOperation(tx, item)
-    const { memberId, projectId, ...facts } = values
     const [updated] = await tx
       .update(financeIntakeItem)
       .set({
-        ...facts,
-        ...(row.kind === 'contribution' ? { memberId } : {}),
-        ...(row.kind === 'expense' || row.kind === 'income' ? { projectId } : {}),
+        ...itemFacts(row.kind as FinanceIntakeKind, values),
         operationId: replacement.id,
         postedBy,
         postedAt: new Date(),
@@ -219,6 +217,15 @@ async function lockStandingItem(
     )
   }
   return row
+}
+
+/** What the item says of its new operation: the fields of its kind, which is what its guard admits. */
+function itemFacts<T extends OperationValues>(kind: FinanceIntakeKind, values: T): Partial<T> {
+  const facts = Object.fromEntries(
+    FIELDS_OF_KIND[kind].map((field) => [field, values[field]]),
+  ) as Partial<T>
+  // An income may have been filed with its one amount said twice.
+  return kind === 'income' ? { ...facts, paidAmount: null, paidCurrency: null } : facts
 }
 
 async function closeItem(
