@@ -63,7 +63,7 @@ type Sum = {
 }
 /**
  * A sum of the form (EARS-932). `text` and `unit` are what is shown and what is sent; the
- * unit is given with the number and is never replaced under it. Where the form comes to be
+ * unit is given with the number and only a person replaces it (`saidIn`). Where the form comes to be
  * in another currency, the sum leaves the field for `held` and the field, empty, asks: an
  * empty field cannot be sent, whatever keys are pressed in it.
  */
@@ -238,6 +238,15 @@ export function typeInto(sum: TypedSum, text: string, asked: string | null): Typ
 }
 
 /**
+ * The one act that gives a number another currency: a person says, in the list that belongs
+ * to the sum, what it is in. It answers for a sum that had to leave its field as well.
+ */
+export const saidIn = (sum: TypedSum, unit: string): TypedSum =>
+  sum.text === '' && sum.held === null
+    ? sum
+    : { text: sum.text === '' ? sum.held!.text : sum.text, unit, held: null }
+
+/**
  * The sums after anything that may change what currency they are asked in: one in another
  * currency leaves its field and is held, a held one comes back with its own, and one typed
  * before there was any currency takes the first. Only what changes is returned.
@@ -281,13 +290,9 @@ export function askedAgain(
   const asked = unitOf(kind, control, form, options, correction)
   if (text !== '' || held === null || asked === null) return null
   const sign = currencySign(asked)
-  // The document's currency and that of an exchange's fee are chosen beside the sum.
-  const chosen =
-    (kind === 'expense' && control === 'amount') ||
-    (kind === 'conversion' && control === 'fee' && form.feeCurrency === asked)
   return (
-    `Было ${held.text} ${currencySign(held.unit)}, а ${chosen ? 'валюта теперь' : 'счёт в'} ` +
-    `${sign}. Впишите ${control === 'fee' ? 'комиссию' : 'сумму'} в ${sign}.`
+    `Было ${held.text} ${currencySign(held.unit)}, а счёт в ${sign}. ` +
+    `Впишите ${control === 'fee' ? 'комиссию' : 'сумму'} в ${sign}.`
   )
 }
 

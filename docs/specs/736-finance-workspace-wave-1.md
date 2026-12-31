@@ -579,14 +579,16 @@ Ids take the free block 901–999.
   in force with it, passing over operations dated ahead, and shall say from
   which; it shall never change a field the person has filled. A typed or recorded
   sum is one value, the number with its currency, and shall never change its
-  currency, in any kind and any field. WHEN an account, a currency chosen beside
-  the sum or the kind asks for another one, the form shall empty the field, name
-  the old sum and ask for the new one — «Было 100 ₽, а счёт в €. Впишите сумму в
-  €.» — and send nothing until then; a fee may be answered by removing it. WHEN
-  the old currency is asked for again and nothing was typed meanwhile, the old sum
-  shall return. The fee of an exchange keeps its currency while one of the two
-  accounts has it _(lead, 2026-12-31, #389)_. _(the place: owner's pick, 2026-12-14; the second button
-  and the filling are drawn on the picked screen and are agent-proposed)_
+  currency by itself, in any kind and any field; a person who chooses a currency
+  in the sum's own list says what its number is in, and the number stays. WHEN an
+  account or the kind asks for another currency, the form shall empty the field,
+  name the old sum and ask for the new one — «Было 100 ₽, а счёт в €. Впишите
+  сумму в €.» — and send nothing until then; a fee may be answered by removing it.
+  WHEN the old currency is asked for again and nothing was typed meanwhile, the
+  old sum shall return. The fee of an exchange keeps its currency while one of the
+  two accounts has it _(lead, 2026-12-31, #389)_. _(the place: owner's pick,
+  2026-12-14; the second button and the filling are drawn on the picked screen and
+  are agent-proposed)_
 
 ### C. Correction (#389)
 

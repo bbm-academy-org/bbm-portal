@@ -52,6 +52,7 @@ import {
   rateOf,
   readForm,
   readSum,
+  saidIn,
   settle,
   shownUnit,
   stillFilled,
@@ -228,6 +229,12 @@ export function OperationForm(props: Props) {
     if (fault !== null) form.setError(name, { message: fault })
     // A number that reads is the answer: what stood here before it is let go.
     else if (text !== sum.text || sum.held !== null) setSum(name, { ...sum, text, held: null })
+  }
+  /** Chosen by hand in the sum's own list; the other sums keep to their rule. */
+  const sayIn = (name: SumControl, code: string) => {
+    setSum(name, saidIn(form.getValues(name), code))
+    settleSums()
+    writeBack(name)
   }
   const chooseAccount = (value: string) => {
     set('account', value)
@@ -608,11 +615,13 @@ export function OperationForm(props: Props) {
             value={typed.currency}
             disabled={busy}
             onValueChange={(value) => {
-              // The kit calls this by itself, with '', when the list and the value change at once.
+              // The kit calls this by itself, with '', when the list and the value change at once:
+              // only another currency of the list is a person's choice.
+              if (value === typed.currency) return
               if (!options.currencies.some(({ code }) => code === value)) return
               setCurrencyChosen(true)
               set('currency', value)
-              settleSums()
+              sayIn('amount', value)
             }}
           >
             <SelectTrigger
@@ -668,6 +677,7 @@ export function OperationForm(props: Props) {
   const feeCurrencies = [account?.currency, counter?.currency].filter(
     (code): code is string => code !== undefined,
   )
+  const feeUnit = shownUnit(typed.fee, unitOf(kind, 'fee', typed, options, correction ?? null))
   const fee =
     has('feeAmount') &&
     shown.fee &&
@@ -676,19 +686,12 @@ export function OperationForm(props: Props) {
       comesIn ? 'Комиссия' : 'Комиссия банка',
       kind === 'conversion' && new Set(feeCurrencies).size === 2 ? (
         <Select
-          value={
-            shownUnit(typed.fee, unitOf(kind, 'fee', typed, options, correction ?? null)) ?? ''
-          }
+          value={feeUnit ?? ''}
           disabled={busy}
           onValueChange={(value) => {
-            if (!feeCurrencies.includes(value)) return
-            // Chosen beside a fee already typed, it is another currency for it: it asks.
-            const { text, unit: typedIn } = form.getValues('fee')
+            if (!feeCurrencies.includes(value) || value === feeUnit) return
             set('feeCurrency', value)
-            if (text !== '' && typedIn !== value) {
-              setSum('fee', { text: '', unit: '', held: { text, unit: typedIn } })
-            }
-            settleSums()
+            sayIn('fee', value)
           }}
         >
           <SelectTrigger

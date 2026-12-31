@@ -583,6 +583,18 @@ describe('«Новая операция» (spec 736 EARS-921, 927, 928, 931, 932
     expect(screen.queryByText('У JPY нет дробной части.')).toBeNull()
   })
 
+  it('EARS-931/932: a number the chosen currency cannot hold stays, with the fault', async () => {
+    const currencies = WITH_YEN.currencies.map((one) => ({ ...one, archived: false }))
+    show('new=expense', { entry: { ...WITH_YEN, currencies } })
+    type(amount(), '100,50')
+    fireEvent.click(screen.getByRole('combobox', { name: 'Валюта документа' }))
+    fireEvent.click(await screen.findByRole('option', { name: 'JPY' }))
+    expect(amount().value).toBe('100,50')
+    expect(screen.getByText('У JPY нет дробной части.')).toBeTruthy()
+    press('Сохранить')
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
   it('EARS-931: an account in an archived currency is refused for that, not for a missing currency', async () => {
     show('new=expense', { entry: WITH_YEN })
     await pick('Счёт', 'Иеновый')

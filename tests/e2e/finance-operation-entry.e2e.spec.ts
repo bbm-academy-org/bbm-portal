@@ -151,9 +151,9 @@ test.describe('entering and correcting an operation (spec 736 §B/§C, #389)', (
       await form.getByRole('combobox', { name: 'Валюта документа' }).click()
       await page.getByRole('option', { name: corner.code }).click()
       await expect(form.getByRole('textbox', { name: 'Списано со счёта' })).toHaveCount(0)
-      // Another currency is another sum, chosen by hand or not: it is typed in it (EARS-932).
-      await expect(form.getByText(/^Было 100 ₽, а валюта теперь/)).toBeVisible()
-      await fill(form, 'Сумма', '100')
+      // Chosen by hand beside the sum, it says what the number is in (EARS-932).
+      await expect(form.getByText(/^Было /)).toHaveCount(0)
+      await expect(form.getByRole('textbox', { name: 'Сумма' })).toHaveValue('100')
       await setDate(form, '2026-12-10')
     }
     await expense()
@@ -224,12 +224,12 @@ test.describe('entering and correcting an operation (spec 736 §B/§C, #389)', (
     await expect(form.getByRole('textbox', { name: 'Сумма' })).toBeFocused()
 
     // A bill in the corner's currency paid in roubles: the module asks what was charged.
-    await form.getByRole('combobox', { name: 'Валюта документа' }).click()
-    await page.getByRole('option', { name: corner.code }).click()
     await fill(form, 'Сумма', '1 250,50')
     await pick(form, 'Кому', corner.vendor.name)
     await pick(form, 'Назначение', corner.hosting.name)
     await pick(form, 'Проект', corner.project.name)
+    await form.getByRole('combobox', { name: 'Валюта документа' }).click()
+    await page.getByRole('option', { name: corner.code }).click()
     await pick(form, 'Счёт', corner.rub.name)
     await attach(form)
     await form.getByRole('button', { name: 'Провести', exact: true }).click()

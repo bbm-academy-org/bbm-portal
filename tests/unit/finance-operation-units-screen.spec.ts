@@ -286,26 +286,45 @@ describe('no key lets the old number through (EARS-932)', () => {
     await holds('paid', CORRECT, 'Было 90 $, а счёт в ₽. Впишите сумму в ₽.')
   })
 
-  it('a currency chosen beside a number asks for the number in it', async () => {
+  it('a currency chosen by hand in the sum’s own list says what the number is in', async () => {
     render(screenAt('new=expense'))
+    await from('Рублёвый')
+    await pick('purpose', 'Хостинг')
+    await pick('project', 'Школа')
     type('amount', '100')
+    fireEvent.click(screen.getByRole('button', { name: 'Комиссия' }))
+    type('fee', '5')
     await choose('Валюта документа', 'USD')
-    expect([value('amount'), question('amount')]).toEqual([
-      '',
-      'Было 100 ₽, а валюта теперь $. Впишите сумму в $.',
-    ])
-    await choose('Валюта документа', 'RUB')
-    expect([value('amount'), sign('amount')]).toEqual(['100', '₽'])
+    expect([value('amount'), sign('amount'), question('amount')]).toEqual(['100', '$', undefined])
+    // Only this sum: what the account was charged is asked, and the fee stays the account's.
+    expect([value('paid'), value('fee'), sign('fee')]).toEqual(['', '5', '₽'])
+    type('paid', '9000')
+    expect(await send(SAVE)).toMatchObject({
+      amount: '10000',
+      currency: 'USD',
+      paidAmount: '900000',
+      paidCurrency: 'RUB',
+      feeAmount: '500',
+      feeCurrency: 'RUB',
+    })
     cleanup()
 
     correcting('conversion', EXCHANGED)
     await choose('Валюта комиссии', '$')
-    expect([value('fee'), question('fee')]).toEqual([
-      '',
-      'Было 5 ₽, а валюта теперь $. Впишите комиссию в $.',
-    ])
-    await choose('Валюта комиссии', '₽')
-    expect([value('fee'), sign('fee')]).toEqual(['5', '₽'])
+    expect([value('fee'), sign('fee'), question('fee')]).toEqual(['5', '$', undefined])
+    expect(await send(CORRECT)).toEqual({ feeCurrency: 'USD' })
+  })
+
+  it('and answers for a sum that had to leave its field', async () => {
+    correcting('conversion', EXCHANGED)
+    await from('Евровый')
+    expect(question('fee')).toBe('Было 5 ₽, а счёт в €. Впишите комиссию в €.')
+    // The kit sends an empty value by itself as the lists change: no answer of the person's.
+    expect(value('fee')).toBe('')
+    await choose('Валюта комиссии', '$')
+    expect([value('fee'), sign('fee'), question('fee')]).toEqual(['5', '$', undefined])
+    type('amount', '9')
+    expect(await send(CORRECT)).toMatchObject({ currency: 'EUR', feeCurrency: 'USD' })
   })
 
   it('an account taken back with its payee takes the question with it', async () => {
@@ -367,6 +386,12 @@ describe('every kind and every sum, answered and sent (EARS-932)', () => {
           [['feeCurrency', 'USD']],
           [['account', 'Рублёвый'], ['look'], ['account', 'Евровый']],
           [['feeCurrency', 'EUR']],
+          // The fee is asked for in the account's currency, and answered with the other one.
+          [
+            ['account', 'Рублёвый'],
+            ['feeCurrency', 'USD'],
+          ],
+          [['account', 'Евровый']],
           [['counterAccount', 'Запасной']],
           [
             ['account', 'Рублёвый'],
@@ -426,6 +451,11 @@ describe('every kind and every sum, answered and sent (EARS-932)', () => {
       type(sum, number)
       if (this.next % 2 === 1) type(sum, `${number},`)
       this.sums[sum] = { number, code }
+    }
+    /** Chosen by hand in the sum's own list: the number is said to be in it. */
+    say(sum: Sum, code: Code) {
+      const typed = this.sums[sum]
+      if (typed !== undefined) this.sums[sum] = { ...typed, code }
     }
     /** What stands on the form is what was typed, or its field is empty and names it. */
     look(at: string) {
@@ -511,6 +541,8 @@ describe('every kind and every sum, answered and sent (EARS-932)', () => {
       for (const one of step) {
         await move(one, rerender)
         if (one[0] === 'look') walk.look(at)
+        if (one[0] === 'currency') walk.say('amount', one[1])
+        if (one[0] === 'feeCurrency') walk.say('fee', one[1])
       }
       // Coming back, an exchange is left with one account twice unless the other moves too.
       const [one, other] = ['account', 'counterAccount'].map(
@@ -550,6 +582,8 @@ describe('every kind and every sum, answered and sent (EARS-932)', () => {
       for (const one of step) {
         await move(one, () => undefined)
         if (one[0] === 'look') walk.look(at)
+        if (one[0] === 'currency') walk.say('amount', one[1])
+        if (one[0] === 'feeCurrency') walk.say('fee', one[1])
       }
       await walk.settle(at)
     }
