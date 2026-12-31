@@ -20,8 +20,9 @@ import { parseRegisterAddress, type RegisterEntryKind } from '@/lib/finance/regi
 
 /**
  * A sum keeps the currency it was typed or recorded in — spec 736 EARS-932 (issue #389).
- * The rule, not its cases: whatever changes on the form, the sign beside a number is the
- * currency it is sent in and the one it was typed in, or the field asks and nothing is sent.
+ * The rule, not its cases: a number is sent in the currency it was typed or recorded in, and
+ * that is the sign beside it. Where the form comes to ask for another one, the number leaves
+ * its field, and nothing is sent until the empty field is answered.
  */
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }))
 vi.mock('next/navigation', () => ({
@@ -54,7 +55,10 @@ const ENTRY: EntryOptions = {
   ],
   projects: [{ id: 21, name: 'Школа', archived: false }],
   products: [],
-  counterparties: [{ id: 41, name: 'Сервис' }],
+  counterparties: [
+    { id: 41, name: 'Сервис' },
+    { id: 42, name: 'Другой' },
+  ],
   members: [{ id: 51, name: 'Участник' }],
 }
 const line = { value: '', name: '', sum: '0', reason: null, marks: [] }
@@ -101,7 +105,9 @@ const sign = (sum: Sum) => {
   return (group.querySelector('[role=combobox]') ?? group).textContent
 }
 const type = (sum: Sum, value: string) => fireEvent.change(input(sum)!, { target: { value } })
-const asks = (sum: Sum) => /была в .+ Впишите/.test(place(sum)!.textContent ?? '')
+/** The question of an empty field: «Было 100 ₽, а счёт в €. Впишите сумму в €.» */
+const question = (sum: Sum) => /Было .+\. Впишите .+\./.exec(place(sum)!.textContent ?? '')?.[0]
+const value = (sum: Sum) => input(sum)!.value
 
 const pick = (control: string, name: string) =>
   waitFor(() => {
@@ -116,12 +122,13 @@ const from = (name: Account) => pick('account', name)
 const to = (name: Account) => pick('counterAccount', name)
 
 /** Sends the form; null where it asked instead. The refusal keeps it open. */
-async function send(button: RegExp): Promise<Record<string, unknown> | null> {
+async function send(button: RegExp, byKeys = false): Promise<Record<string, unknown> | null> {
   const before = vi.mocked(fetch).mock.calls.length
   vi.mocked(fetch).mockResolvedValueOnce(
     new Response(JSON.stringify({ message: 'Отказ.', field: null, breach: null }), { status: 422 }),
   )
-  fireEvent.click(screen.getByRole('button', { name: button }))
+  if (byKeys) fireEvent.keyDown(input('amount')!, { key: 'Enter', ctrlKey: true })
+  else fireEvent.click(screen.getByRole('button', { name: button }))
   if (vi.mocked(fetch).mock.calls.length === before) {
     vi.mocked(fetch).mockReset()
     return null
@@ -155,6 +162,7 @@ afterEach(() => {
 })
 
 const SAVE = /^Сохранить$/
+const CORRECT = /^Исправить$/
 const KIND_NAMES: Record<RegisterEntryKind, string> = {
   expense: 'Расход',
   income: 'Доход',
@@ -162,220 +170,389 @@ const KIND_NAMES: Record<RegisterEntryKind, string> = {
   conversion: 'Обмен',
   contribution: 'Взнос',
 }
+type Values = CorrectionView['values']
+const EMPTY: Values = {
+  occurredOn: '2026-06-01',
+  accountId: 1,
+  counterAccountId: null,
+  amount: 0n,
+  currency: 'RUB',
+  paidAmount: null,
+  paidCurrency: null,
+  feeAmount: null,
+  feeCurrency: null,
+  purposeId: null,
+  projectId: null,
+  productId: null,
+  counterpartyId: null,
+  memberId: null,
+}
+const correctionOf = (kind: RegisterEntryKind, values: Partial<Values>): CorrectionView => ({
+  operationId: 7,
+  kind,
+  lead: '',
+  personalFunds: false,
+  fixed: [],
+  values: { ...EMPTY, ...values },
+})
+const correcting = (kind: RegisterEntryKind, values: Partial<Values>) => {
+  render(screenAt('correct=7', correctionOf(kind, values)))
+  fireEvent.change(screen.getByLabelText('Причина исправления'), { target: { value: 'счёт' } })
+}
+/** Chooses in a list beside a number. */
+const choose = async (label: string, option: string) => {
+  fireEvent.click(screen.getByRole('combobox', { name: label }))
+  fireEvent.click(
+    await screen.findByRole('option', { name: (name) => name.split(',')[0] === option }),
+  )
+}
+const EXCHANGED = {
+  amount: 90_000n,
+  counterAccountId: 2,
+  paidAmount: 1_000n,
+  paidCurrency: 'USD',
+  feeAmount: 500n,
+  feeCurrency: 'RUB',
+}
 
-describe('the fee of an exchange (spec 736 EARS-932)', () => {
-  async function exchange() {
-    const view = render(screenAt('new=conversion'))
-    await from('Рублёвый')
-    await to('Долларовый')
-    type('amount', '900')
-    type('paid', '10')
-    fireEvent.click(screen.getByRole('button', { name: 'Комиссия' }))
-    type('fee', '5')
-    expect(sign('fee')).toBe('₽')
-    return view
+describe('no key lets the old number through (EARS-932)', () => {
+  /** Whatever is pressed in the asking field, it is still empty, still asks, and sends nothing. */
+  async function holds(sum: Sum, button: RegExp, words: string) {
+    expect([value(sum), question(sum)]).toEqual(['', words])
+    type(sum, ' ')
+    fireEvent.blur(input(sum)!)
+    expect([value(sum), question(sum)]).toEqual(['', words])
+    expect(await send(button)).toBeNull()
+    expect(await send(button, true)).toBeNull()
+    // Typed and taken away again, it is no answer either.
+    type(sum, '7')
+    type(sum, '')
+    expect([value(sum), question(sum)]).toEqual(['', words])
+    expect(await send(button)).toBeNull()
   }
 
-  it('EARS-932: with the accounts swapped it stays as it was typed, and typed anew it is what it shows', async () => {
-    await exchange()
-    await from('Долларовый')
-    await to('Рублёвый')
-    expect([sign('fee'), asks('fee')]).toEqual(['₽', false])
-    type('amount', '10')
-    type('paid', '900')
-    expect(await send(SAVE)).toMatchObject({ feeAmount: '500', feeCurrency: 'RUB' })
-
-    type('fee', '')
-    const shown = sign('fee')
-    type('fee', '7')
-    expect(sign('fee')).toBe(shown)
-    expect(await send(SAVE)).toMatchObject({
-      feeAmount: '700',
-      feeCurrency: shown === '$' ? 'USD' : 'RUB',
-    })
-  })
-
-  it('EARS-932: a transfer turned into an exchange keeps the dollars of its fee', async () => {
-    const { rerender } = render(screenAt('new=transfer'))
-    await from('Долларовый')
-    fireEvent.click(screen.getByRole('button', { name: 'Комиссия' }))
-    type('fee', '5')
-    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Обмен' }))
-    rerender(screenAt('new=conversion'))
+  it('an income, its account changed', async () => {
+    render(screenAt('new=income'))
     await from('Рублёвый')
-    await to('Долларовый')
-    type('amount', '900')
-    type('paid', '10')
-    expect([sign('fee'), asks('fee')]).toEqual(['$', false])
-    expect(await send(SAVE)).toMatchObject({ feeAmount: '500', feeCurrency: 'USD' })
-  })
-
-  it('EARS-932: a third currency asks, and nothing is sent until the fee is typed again', async () => {
-    await exchange()
+    await pick('project', 'Школа')
+    type('amount', '100')
     await from('Евровый')
-    type('amount', '9')
-    expect(asks('fee')).toBe(true)
-    expect(await send(SAVE)).toBeNull()
-    type('fee', '6')
-    expect(sign('fee')).toBe('€')
-    expect(await send(SAVE)).toMatchObject({ feeAmount: '600', feeCurrency: 'EUR' })
+    await holds('amount', SAVE, 'Было 100 ₽, а счёт в €. Впишите сумму в €.')
+    // Its account back, the sum is back; and an edit that ends on the same number is the same sum.
+    await from('Рублёвый')
+    expect([value('amount'), sign('amount'), question('amount')]).toEqual(['100', '₽', undefined])
+    type('amount', '1001')
+    type('amount', '100')
+    expect(await send(SAVE)).toMatchObject({ amount: '10000', currency: 'RUB' })
+    await from('Евровый')
+    type('amount', '100')
+    expect(await send(SAVE)).toMatchObject({ amount: '10000', currency: 'EUR' })
   })
 
-  it('EARS-932/945: a recorded fee is held the same way in «Исправить»', async () => {
-    const correction: CorrectionView = {
-      operationId: 7,
-      kind: 'conversion',
-      lead: 'Обмен валюты',
-      personalFunds: false,
-      fixed: [],
-      values: {
-        occurredOn: '2026-06-01',
-        accountId: 1,
-        counterAccountId: 2,
-        amount: 90_000n,
-        currency: 'RUB',
-        paidAmount: 1_000n,
-        paidCurrency: 'USD',
-        feeAmount: 500n,
-        feeCurrency: 'RUB',
-        purposeId: null,
-        projectId: null,
-        productId: null,
-        counterpartyId: null,
-        memberId: null,
-      },
+  it('«Исправить», a recorded sum', async () => {
+    correcting('income', { amount: 1_420_000n, projectId: 21 })
+    await from('Евровый')
+    await holds('amount', CORRECT, 'Было 14 200 ₽, а счёт в €. Впишите сумму в €.')
+    type('amount', '150')
+    expect(await send(CORRECT)).toMatchObject({ amount: '15000', currency: 'EUR', accountId: 3 })
+  })
+
+  it('the fee of an exchange, and one that is not there any more is said to be', async () => {
+    for (const correction of [false, true]) {
+      if (correction) correcting('conversion', EXCHANGED)
+      else {
+        render(screenAt('new=conversion'))
+        await from('Рублёвый')
+        await to('Долларовый')
+        type('amount', '900')
+        type('paid', '10')
+        fireEvent.click(screen.getByRole('button', { name: 'Комиссия' }))
+        type('fee', '5')
+      }
+      const button = correction ? CORRECT : SAVE
+      await from('Евровый')
+      type('amount', '9')
+      await holds('fee', button, 'Было 5 ₽, а счёт в €. Впишите комиссию в €.')
+      fireEvent.click(screen.getByRole('button', { name: 'Убрать комиссию' }))
+      expect(await send(button)).toMatchObject({ feeAmount: null, feeCurrency: null })
+      cleanup()
     }
-    render(screenAt('correct=7', correction))
-    fireEvent.change(screen.getByLabelText('Причина исправления'), { target: { value: 'счёт' } })
-    await from('Евровый')
-    type('amount', '9')
-    expect(asks('fee')).toBe(true)
-    expect(await send(/^Исправить$/)).toBeNull()
+  })
+
+  it('what a dollar bill took from the account', async () => {
+    const bill = { amount: 1_000n, currency: 'EUR', paidAmount: 9_000n, paidCurrency: 'USD' }
+    correcting('expense', { ...bill, accountId: 2, purposeId: 11, projectId: 21 })
+    await from('Рублёвый')
+    await holds('paid', CORRECT, 'Было 90 $, а счёт в ₽. Впишите сумму в ₽.')
+  })
+
+  it('a currency chosen beside a number asks for the number in it', async () => {
+    render(screenAt('new=expense'))
+    type('amount', '100')
+    await choose('Валюта документа', 'USD')
+    expect([value('amount'), question('amount')]).toEqual([
+      '',
+      'Было 100 ₽, а валюта теперь $. Впишите сумму в $.',
+    ])
+    await choose('Валюта документа', 'RUB')
+    expect([value('amount'), sign('amount')]).toEqual(['100', '₽'])
     cleanup()
 
-    render(screenAt('correct=7', correction))
-    fireEvent.change(screen.getByLabelText('Причина исправления'), { target: { value: 'счёт' } })
-    await from('Долларовый')
-    await to('Рублёвый')
-    type('amount', '10')
-    type('paid', '900')
-    expect([sign('fee'), asks('fee')]).toEqual(['₽', false])
-    const changes = await send(/^Исправить$/)
-    expect(changes).toMatchObject({ currency: 'USD', paidCurrency: 'RUB' })
-    // Not touched, it is not among the changes.
-    expect(changes).not.toHaveProperty('feeCurrency')
+    correcting('conversion', EXCHANGED)
+    await choose('Валюта комиссии', '$')
+    expect([value('fee'), question('fee')]).toEqual([
+      '',
+      'Было 5 ₽, а валюта теперь $. Впишите комиссию в $.',
+    ])
+    await choose('Валюта комиссии', '₽')
+    expect([value('fee'), sign('fee')]).toEqual(['5', '₽'])
+  })
+
+  it('an account taken back with its payee takes the question with it', async () => {
+    render(screenAt('new=income'))
+    const last = (accountId: number) =>
+      vi.mocked(fetch).mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            operationId: 9,
+            occurredOn: '2026-05-20',
+            values: { accountId, purposeId: null, projectId: 21, productId: null },
+          }),
+        ),
+      )
+    last(3)
+    await pick('party', 'Сервис')
+    await waitFor(() => expect(sign('amount')).toBe('€'))
+    type('amount', '40')
+    vi.mocked(fetch).mockResolvedValueOnce(new Response('null'))
+    await pick('party', 'Другой')
+    expect([value('amount'), sign('amount'), question('amount')]).toEqual(['40', '€', undefined])
+    // Filling does not choose an account that would send the sum away.
+    last(2)
+    await pick('party', 'Сервис')
+    await screen.findByText(/^Подставлено/)
+    expect(place('account')!.querySelector('[role=combobox]')!.textContent).toBe('Выберите')
+    last(3)
+    await pick('party', 'Другой')
+    await waitFor(() =>
+      expect(place('account')!.querySelector('[role=combobox]')!.textContent).toBe('Евровый'),
+    )
+    expect(await send(SAVE)).toMatchObject({ amount: '4000', currency: 'EUR', accountId: 3 })
   })
 })
 
-describe('every kind and every sum', () => {
+/**
+ * The walk: every kind through every account, list and kind there is. Each question is
+ * answered and each step ends in a request, whose sums are what was typed, in the currency
+ * it was typed in.
+ */
+describe('every kind and every sum, answered and sent (EARS-932)', () => {
   type Move =
-    | ['account', Account]
-    | ['counterAccount', Account]
+    | ['account' | 'counterAccount', Account]
+    | ['currency' | 'feeCurrency', Code]
     | ['kind', RegisterEntryKind]
-    | ['retype', Sum]
-  const START: Record<RegisterEntryKind, Move[]> = {
-    expense: [['account', 'Рублёвый']],
-    income: [['account', 'Рублёвый']],
-    contribution: [['account', 'Рублёвый']],
-    transfer: [
-      ['account', 'Рублёвый'],
-      ['counterAccount', 'Запасной'],
-    ],
-    conversion: [
-      ['account', 'Рублёвый'],
-      ['counterAccount', 'Долларовый'],
-    ],
-  }
-  const ONE_ACCOUNT: Move[] = [
-    ['account', 'Долларовый'],
-    ['account', 'Евровый'],
-    ['retype', 'amount'],
-    ['account', 'Рублёвый'],
-    ['account', 'Евровый'],
-  ]
-  const TWO_ACCOUNTS: Move[] = [
-    ['account', 'Долларовый'],
-    ['counterAccount', 'Рублёвый'],
-    ['account', 'Евровый'],
-    ['retype', 'fee'],
-    ['counterAccount', 'Евровый'],
-    ['account', 'Долларовый'],
-    ['retype', 'amount'],
-    ['counterAccount', 'Рублёвый'],
-    ['account', 'Рублёвый'],
-    ['counterAccount', 'Долларовый'],
-  ]
-  const KINDS = Object.keys(START) as RegisterEntryKind[]
+    /** Leaves the questions of the moves before it unanswered up to here. */
+    | ['look']
+  const TWO: RegisterEntryKind[] = ['transfer', 'conversion']
+  const KINDS = Object.keys(KIND_NAMES) as RegisterEntryKind[]
+  const stepsOf = (kind: RegisterEntryKind): Move[][] =>
+    kind === 'conversion'
+      ? [
+          [
+            ['account', 'Долларовый'],
+            ['counterAccount', 'Рублёвый'],
+          ],
+          [['account', 'Евровый']],
+          [['counterAccount', 'Долларовый']],
+          [['feeCurrency', 'USD']],
+          [['account', 'Рублёвый'], ['look'], ['account', 'Евровый']],
+          [['feeCurrency', 'EUR']],
+          [['counterAccount', 'Запасной']],
+          [
+            ['account', 'Рублёвый'],
+            ['counterAccount', 'Долларовый'],
+          ],
+        ]
+      : kind === 'transfer'
+        ? [
+            [['account', 'Долларовый']],
+            [['counterAccount', 'Евровый']],
+            [['account', 'Рублёвый'], ['look'], ['account', 'Долларовый']],
+            [['account', 'Рублёвый']],
+          ]
+        : [
+            [['account', 'Долларовый']],
+            ...(kind === 'expense'
+              ? ([
+                  [['currency', 'USD']],
+                  [['account', 'Евровый']],
+                  [['currency', 'EUR']],
+                  [['account', 'Рублёвый'], ['look'], ['account', 'Евровый']],
+                ] satisfies Move[][])
+              : ([
+                  [['account', 'Рублёвый'], ['look'], ['account', 'Долларовый']],
+                  [['account', 'Евровый']],
+                ] satisfies Move[][])),
+            [['account', 'Рублёвый']],
+          ]
 
-  /** The fee is the least of them: an income cannot be all fee. */
-  const NUMBER: Record<Sum, string> = { amount: '100', paid: '90', fee: '5' }
-
-  it.each(KINDS)('EARS-932: %s: the sign is what is sent, or the field asks', async (start) => {
-    let kind = start
-    const typedIn: Partial<Record<Sum, Code>> = {}
-    const { rerender } = render(screenAt(`new=${kind}`))
-    const codeOf = (sum: Sum) =>
-      (Object.keys(SIGNS) as Code[]).find((code) => SIGNS[code] === sign(sum))
-    const write = (sum: Sum, value: string) => {
-      type(sum, value)
-      typedIn[sum] = codeOf(sum)
+  class Walk {
+    readonly sums: Partial<Record<Sum, { number: string; code: Code }>> = {}
+    sent = 0
+    private next = 0
+    constructor(
+      private readonly button: RegExp,
+      private readonly recorded: Values | null = null,
+    ) {
+      if (recorded === null) return
+      for (const sum of SUMS) {
+        const amount = recorded[AMOUNT_OF[sum]]
+        const code = recorded[CURRENCY_OF[sum]] as Code | null
+        if (amount !== null && code !== null) {
+          this.sums[sum] = { number: String(amount / 100n), code }
+        }
+      }
     }
-    const complete = async () => {
-      if (place('purpose') !== null) await pick('purpose', 'Хостинг')
-      if (place('project') !== null) await pick('project', 'Школа')
-      if (kind === 'contribution') await pick('party', 'Участник')
+    private code(sum: Sum): Code {
+      const shown = sign(sum)
+      return (Object.keys(SIGNS) as Code[]).find((code) => SIGNS[code] === shown)!
+    }
+    write(sum: Sum) {
+      // An income has to be more than its fee.
+      const number = String({ amount: 1000, paid: 500, fee: 10 }[sum] + ++this.next)
+      const code = this.code(sum)
+      if (this.next % 2 === 0) type(sum, '8')
+      if (this.next % 3 === 0) type(sum, '')
+      type(sum, number)
+      if (this.next % 2 === 1) type(sum, `${number},`)
+      this.sums[sum] = { number, code }
+    }
+    /** What stands on the form is what was typed, or its field is empty and names it. */
+    look(at: string) {
+      for (const sum of SUMS) {
+        const typed = this.sums[sum]
+        if (input(sum) === null || typed === undefined) continue
+        const { number, code } = typed
+        if (value(sum) !== '') {
+          const plain = value(sum).replace(/\s|,$/g, '')
+          expect([plain, sign(sum)], `${at}: ${sum}`).toEqual([number, SIGNS[code]])
+        } else {
+          const asked = question(sum)?.replace(/(\d)\s(?=\d)/g, '$1')
+          expect(asked, `${at}: ${sum}`).toContain(`Было ${number} ${SIGNS[code]},`)
+        }
+      }
+    }
+    async settle(at: string) {
+      this.look(at)
+      if (SUMS.some((sum) => input(sum) !== null && question(sum) !== undefined)) {
+        expect(await send(this.button), `${at}: sent while asking`).toBeNull()
+      }
+      for (const [control, name] of [
+        ['purpose', 'Хостинг'],
+        ['project', 'Школа'],
+      ] as const) {
+        if (place(control) !== null) await pick(control, name)
+      }
+      if (/Кто внёс/.test(place('party')?.textContent ?? '')) await pick('party', 'Участник')
       const more = screen.queryByRole('button', { name: 'Комиссия' })
       if (more !== null) fireEvent.click(more)
-      for (const sum of SUMS) if (input(sum)?.value === '') write(sum, NUMBER[sum])
-    }
-    const check = async (after: string) => {
-      const shown = SUMS.filter((sum) => input(sum) !== null && input(sum)!.value !== '')
-      for (const sum of shown) {
-        expect(asks(sum) || codeOf(sum) === typedIn[sum], `${after}: ${sum} ${sign(sum)}`).toBe(
-          true,
-        )
-      }
-      const body = await send(SAVE)
-      if (shown.some(asks)) expect(body, `${after}: sent while asking`).toBeNull()
-      if (body === null) return false
-      for (const sum of shown) {
-        expect([body[CURRENCY_OF[sum]], body[AMOUNT_OF[sum]]], `${after}: ${sum}`).toEqual([
-          typedIn[sum],
-          `${NUMBER[sum]}00`,
+      for (const sum of SUMS) if (input(sum)?.value === '') this.write(sum)
+      const body = await send(this.button, this.next % 2 === 0)
+      expect(body, `${at}: not sent`).not.toBeNull()
+      this.sent += 1
+      const inForce = { ...plainly(this.recorded), ...body }
+      for (const sum of SUMS) {
+        if (input(sum) === null) continue
+        const { number, code } = this.sums[sum]!
+        expect([inForce[AMOUNT_OF[sum]], inForce[CURRENCY_OF[sum]]], `${at}: ${sum}`).toEqual([
+          `${number}00`,
+          code,
         ])
       }
-      return true
+      this.look(`${at}, sent`)
     }
-    const make = async ([what, value]: Move) => {
-      if (what === 'kind') {
-        fireEvent.mouseDown(screen.getByRole('tab', { name: KIND_NAMES[value] }))
-        rerender(screenAt(`new=${value}`))
-        kind = value
-      } else if (what === 'retype') {
-        if (input(value) !== null) {
-          write(value, '1')
-          write(value, NUMBER[value])
-        }
-      } else if (place(what) !== null) await pick(what, value)
-    }
-
-    for (const move of START[kind]) await make(move)
-    await complete()
-    expect(await check('at the start')).toBe(true)
-    const moves: Move[] = [
-      ...(START[kind].length === 1 ? ONE_ACCOUNT : TWO_ACCOUNTS),
-      ...KINDS.filter((next) => next !== start).flatMap((next): Move[] => [
-        ['kind', next],
-        ['account', 'Рублёвый'],
-        ['counterAccount', 'Долларовый'],
+  }
+  const plainly = (values: Values | null): Record<string, unknown> =>
+    Object.fromEntries(
+      Object.entries(values ?? {}).map(([field, one]) => [
+        field,
+        typeof one === 'bigint' ? one.toString() : one,
       ]),
-      ['kind', start],
+    )
+  const move = async ([what, to]: Move, rerender: (ui: React.ReactElement) => void) => {
+    if (what === 'kind') {
+      fireEvent.mouseDown(screen.getByRole('tab', { name: KIND_NAMES[to] }))
+      rerender(screenAt(`new=${to}`))
+    } else if (what === 'currency') await choose('Валюта документа', to)
+    else if (what === 'feeCurrency') await choose('Валюта комиссии', SIGNS[to])
+    else if (what !== 'look') await pick(what, to)
+  }
+
+  it.each(KINDS)('entering: %s, then every other kind and back', async (start) => {
+    const { rerender } = render(screenAt(`new=${start}`))
+    const walk = new Walk(SAVE)
+    await from('Рублёвый')
+    if (TWO.includes(start)) await to(start === 'transfer' ? 'Запасной' : 'Долларовый')
+    await walk.settle('at the start')
+    const steps: Move[][] = [
+      ...stepsOf(start),
+      ...KINDS.filter((next) => next !== start).flatMap((next): Move[][] => [
+        [
+          ['kind', next],
+          ['look'],
+          ['account', 'Евровый'],
+          ...(TWO.includes(next) ? ([['counterAccount', 'Рублёвый']] satisfies Move[]) : []),
+        ],
+        [['kind', start], ['look'], ['account', 'Рублёвый']],
+      ]),
     ]
-    for (const move of moves) {
-      await make(move)
-      if (move[0] === 'kind') await complete()
-      await check(`${start} → ${move.join(' ')}`)
+    for (const step of steps) {
+      const at = step.map((one) => one.join(' ')).join(', ')
+      for (const one of step) {
+        await move(one, rerender)
+        if (one[0] === 'look') walk.look(at)
+      }
+      // Coming back, an exchange is left with one account twice unless the other moves too.
+      const [one, other] = ['account', 'counterAccount'].map(
+        (control) => place(control)?.querySelector('[role=combobox]')?.textContent,
+      )
+      if (one === other) await to('Долларовый')
+      await walk.settle(at)
     }
-    expect(within(document.body).getByRole('button', { name: SAVE })).toBeTruthy()
+    expect(walk.sent).toBe(steps.length + 1)
+  })
+
+  const RECORDED: Record<RegisterEntryKind, Partial<Values>> = {
+    expense: {
+      amount: 1_000n,
+      currency: 'USD',
+      paidAmount: 90_000n,
+      paidCurrency: 'RUB',
+      feeAmount: 500n,
+      feeCurrency: 'RUB',
+      purposeId: 11,
+      projectId: 21,
+    },
+    income: { amount: 1_420_000n, feeAmount: 500n, feeCurrency: 'RUB', projectId: 21 },
+    transfer: { amount: 80_000n, counterAccountId: 4, feeAmount: 500n, feeCurrency: 'RUB' },
+    conversion: EXCHANGED,
+    contribution: { amount: 300_000n, memberId: 51 },
+  }
+
+  it.each(KINDS)('«Исправить»: %s', async (kind) => {
+    const { values } = correctionOf(kind, RECORDED[kind])
+    correcting(kind, RECORDED[kind])
+    const walk = new Walk(CORRECT, values)
+    walk.look('as recorded')
+    const steps = stepsOf(kind)
+    for (const step of steps) {
+      const at = step.map((one) => one.join(' ')).join(', ')
+      for (const one of step) {
+        await move(one, () => undefined)
+        if (one[0] === 'look') walk.look(at)
+      }
+      await walk.settle(at)
+    }
+    expect(walk.sent).toBe(steps.length)
   })
 })

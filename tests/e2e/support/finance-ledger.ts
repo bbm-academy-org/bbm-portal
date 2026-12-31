@@ -161,6 +161,21 @@ export async function freshCorner() {
     ...corner,
     enter,
     spend,
+    /** An expense filed without a document: it waits. */
+    wait: async (occurredOn: string, amount: bigint) => {
+      await enterOperation(ENTRY, {
+        kind: 'expense',
+        entryKey: randomUUID(),
+        occurredOn,
+        accountId: corner.rub.id,
+        amount,
+        currency: 'RUB',
+        purposeId: corner.hosting.id,
+        projectId: corner.project.id,
+        counterpartyId: corner.vendor.id,
+        confirmSimilar: true,
+      })
+    },
     /** Roubles on the account, contributed before anything else. */
     fill: (amount = 10_000_000n) =>
       enter({

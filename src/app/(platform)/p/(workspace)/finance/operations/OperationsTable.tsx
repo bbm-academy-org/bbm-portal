@@ -165,7 +165,9 @@ function Article({ row }: { row: RowView }) {
   return row.article === null ? (
     <Dash />
   ) : (
-    <span className={row.article === 'без статьи' ? 'text-ink-3' : undefined}>{row.article}</span>
+    <span className={row.article === 'без статьи' ? 'text-ink-3' : undefined} title={row.article}>
+      {row.article}
+    </span>
   )
 }
 
@@ -224,8 +226,8 @@ export function operationColumns(valueHead: string, figure: string | null): Colu
   return [
     {
       id: 'date',
-      size: 92,
-      meta: { className: cn(MID_COLUMN, 'w-[92px]!') },
+      size: 112,
+      meta: { className: cn(MID_COLUMN, 'w-[112px]! min-w-[112px]') },
       header: () => <SortHead by="date">Дата</SortHead>,
       cell: ({ row: { original: row } }) => (
         <>
@@ -236,10 +238,10 @@ export function operationColumns(valueHead: string, figure: string | null): Colu
     },
     {
       id: 'who',
-      size: 222,
+      size: 214,
       meta: {
         className:
-          'w-[60%]! @min-[640px]/ops:w-[196px]! @min-[1240px]/ops:w-[192px]! @min-[1364px]/ops:w-[222px]!',
+          'w-[60%]! @min-[640px]/ops:w-[180px]! @min-[1240px]/ops:w-[184px]! @min-[1364px]/ops:w-[214px]!',
       },
       header: () => (
         <>
@@ -260,6 +262,7 @@ export function operationColumns(valueHead: string, figure: string | null): Colu
                 variant="link"
                 data-op={row.id}
                 aria-label={`Операция № ${row.id}: ${row.who}`}
+                title={row.who}
                 className={cn(
                   'block h-auto min-w-0 max-w-full justify-start truncate rounded-sm border-0 p-0 text-left text-13 font-normal text-ink-1 focus-visible:ring-0',
                   row.unnamed && 'text-ink-2',
@@ -289,11 +292,11 @@ export function operationColumns(valueHead: string, figure: string | null): Colu
     },
     {
       id: 'purpose',
-      size: 164,
+      size: 158,
       meta: {
         className: cn(
           MID_COLUMN,
-          'w-[150px]! @min-[1240px]/ops:w-[134px]! @min-[1364px]/ops:w-[164px]!',
+          'w-[146px]! @min-[1240px]/ops:w-[128px]! @min-[1364px]/ops:w-[158px]!',
         ),
       },
       header: () => (
@@ -337,11 +340,11 @@ export function operationColumns(valueHead: string, figure: string | null): Colu
     },
     {
       id: 'account',
-      size: 190,
+      size: 184,
       meta: {
         className: cn(
           MID_COLUMN,
-          'w-[150px]! @min-[1240px]/ops:w-[160px]! @min-[1364px]/ops:w-[190px]!',
+          'w-[150px]! @min-[1240px]/ops:w-[154px]! @min-[1364px]/ops:w-[184px]!',
         ),
       },
       header: () => (

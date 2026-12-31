@@ -212,7 +212,7 @@ export function OperationCardBody({
                   <span className="break-words text-ink-2">Причина: {entry.reason}</span>
                 )}
                 {entry.by !== null && (
-                  <span className="text-12 text-ink-3">Исправление записано: {entry.by}</span>
+                  <span className="text-12 text-ink-3">Записано: {entry.by}</span>
                 )}
               </li>
             ))}

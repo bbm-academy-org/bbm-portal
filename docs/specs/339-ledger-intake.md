@@ -893,8 +893,8 @@ a declared clause.
   database commit failed; a different byte sequence shall be refused. A
   conditional S3 conflict shall be retried, while an already-present object
   shall be compared with the retry bytes before the upload is finalized. The
-  same bytes uploaded again by the same person for the same items, as after an
-  answer lost before it gave the id, shall be the document already there and not
+  same bytes uploaded again by the same person, as after an answer lost before it
+  gave the id, shall be the document already on every one of these items and not
   a second one, on the requests page as well. Another kind replaces the first
   while no item it confirms has posted; after that the kind is fixed (EARS-516),
   and the same bytes under another kind are a second document _(lead,

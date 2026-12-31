@@ -89,13 +89,26 @@ export type SimilarBody = {
   note: string | null
 }
 
+/** `reversed`: closed because its operation was, which is never to read as refused (EARS-944). */
+export type ItemStatusBody = FinanceIntakeStatus | 'reversed'
+/** The recorded facts a person compares the form with. */
+export type RecordBody = {
+  occurredOn: string | null
+  amount: string
+  currency: string
+  /** What an exchange brought, or what a bill in another currency took from the account. */
+  paidAmount: string | null
+  paidCurrency: string | null
+}
+
 export type EnteredBody =
   | { status: 'similar'; similar: SimilarBody[] }
   | {
       status: 'recorded'
       itemId: number
       /** What the record is by now: a repeated key may find it refused or cancelled. */
-      itemStatus: FinanceIntakeStatus
+      itemStatus: ItemStatusBody
+      record: RecordBody
       operationId: number | null
       waitsFor: EntryWait[]
       repeated: boolean
@@ -107,12 +120,14 @@ export type EnteredBody =
 export type OperationStateBody = {
   reversed: boolean
   replacedBy: number | null
+  /** The replacement is this reader's own, and not a colleague's of the same time. */
+  byReader: boolean
   closed: boolean
 }
 
 /** What became of a waiting item, and the files it has: read again for the same reason. */
 export type WaitingStateBody = {
-  status: FinanceIntakeStatus
+  status: ItemStatusBody
   operationId: number | null
   documents: { id: number; name: string; size: number; kind: string }[]
 }

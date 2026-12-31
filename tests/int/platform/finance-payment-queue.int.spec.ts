@@ -52,6 +52,7 @@ import {
   truncateFinanceTables,
   reverseAsBefore736,
 } from './finance-helpers'
+import { untilSomebodyWaits } from './finance-vote-fixture'
 import { asMigrator } from './privilege-helpers'
 
 /**
@@ -636,6 +637,39 @@ describe('the refund act books the debt and settles it at once (EARS-544/528)', 
       select count(*)::int as n from core.finance_document_link where document_id = ${receipt.id}
     `)
     expect((links.rows[0] as { n: number }).n).toBe(0)
+  })
+
+  it('EARS-514: both payment acts hold the receipt before the request, as every act on a document does', async () => {
+    const refs = await seedRefs()
+    const receipt = await upload(ENTRY, [])
+    const paid = { occurredOn: '2026-09-04', accountId: refs.rubAccountId }
+    for (const act of [markExpenseRequestPaid, markExpenseRequestReimbursed]) {
+      const own = act === markExpenseRequestReimbursed
+      const request = own
+        ? await submitted(MEMBER, ownFunds(refs))
+        : await submitted(MEMBER, preSpend(refs))
+      const snapshot = await snapshotOf(request.id)
+      let acting: Promise<PromiseSettledResult<unknown>[]> | undefined
+      await fixtureWrite(async (tx) => {
+        await tx.execute(
+          sql`select id from core.finance_document where id = ${receipt.id} for update`,
+        )
+        acting = Promise.allSettled([
+          act(APPROVER, request.id, {
+            ...paid,
+            snapshot,
+            documentIds: [receipt.id],
+            ...(own && { amount: 120_000n }),
+          } as never),
+        ])
+        await untilSomebodyWaits()
+        // Taken first, the request would be locked now, and the two would wait for each other.
+        await tx.execute(
+          sql`select id from core.finance_intake_item where id = ${request.id} for update nowait`,
+        )
+      })
+      expect(await acting).toMatchObject([{ status: 'fulfilled' }])
+    }
   })
 
   it('EARS-544: a role-less member cannot mark a refund', async () => {

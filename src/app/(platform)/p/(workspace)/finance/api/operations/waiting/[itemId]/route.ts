@@ -2,7 +2,7 @@ import { getIntakeItem, listFinanceDocuments } from '@/lib/finance'
 
 import { budgetIdOf } from '../../../budgets/budget-utils'
 import type { WaitingStateBody } from '../../operation-contract'
-import { missing, operationCall } from '../../operation-utils'
+import { itemStatusOf, missing, operationCall } from '../../operation-utils'
 
 export const dynamic = 'force-dynamic'
 
@@ -18,7 +18,7 @@ export async function GET(
     if (id === null || item === null) throw missing(`Записи № ${itemId}`)
     const documents = await listFinanceDocuments(actor, { intakeItemId: id })
     return {
-      status: item.status,
+      status: itemStatusOf(item),
       operationId: item.operationId,
       documents: documents.map(({ id, filename, size, kind }) => ({
         id,

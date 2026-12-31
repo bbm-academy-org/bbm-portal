@@ -142,6 +142,23 @@ export function hasWayOut(state: LedgerState, breach: LedgerBreach, act: LedgerA
   return first === null || withoutOperation(state, first, [act.operationId]) !== null
 }
 
+/** The operations of the pair whose result would change that come after this one, in order. */
+export function laterOfPair(
+  state: LedgerState,
+  breach: Extract<LedgerBreach, { line: 'exchange-results' }>,
+  operationId: number,
+): number[] {
+  const pairsOf = (one: BudgetOperationFact) =>
+    one.steps.map(({ fromCurrency, toCurrency }) => [fromCurrency, toCurrency].sort().join('/'))
+  const standing = activeOperations(state.operations)
+  const named = standing.find((one) => one.operationId === breach.operationId)
+  const pairs = named === undefined ? [] : pairsOf(named)
+  return standing
+    .slice(standing.findIndex((one) => one.operationId === operationId) + 1)
+    .filter((one) => pairsOf(one).some((pair) => pairs.includes(pair)))
+    .map((one) => one.operationId)
+}
+
 /** The operation the refusal says to cancel next; null where it names another way out. */
 export function firstToCancel(
   state: LedgerState,
@@ -151,17 +168,7 @@ export function firstToCancel(
   if (breach.line === 'cost') return breach.operationId
   if (breach.line !== 'exchange-results') return null
   // «Later operations of the pair, latest first.»
-  const pairsOf = (one: BudgetOperationFact) =>
-    one.steps.map(({ fromCurrency, toCurrency }) => [fromCurrency, toCurrency].sort().join('/'))
-  const standing = activeOperations(state.operations)
-  const named = standing.find((one) => one.operationId === breach.operationId)
-  const pairs = named === undefined ? [] : pairsOf(named)
-  const last = [...standing]
-    .reverse()
-    .find(
-      (one) => one.operationId !== operationId && pairsOf(one).some((pair) => pairs.includes(pair)),
-    )
-  return last?.operationId ?? null
+  return laterOfPair(state, breach, operationId).at(-1) ?? null
 }
 
 /** The ledger once `operationId` is cancelled by following every refusal; null in a circle. */

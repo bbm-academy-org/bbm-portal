@@ -1,7 +1,7 @@
 import { enterOperation } from '@/lib/finance'
 
 import { enterOperationSchema, type EnteredBody } from './operation-contract'
-import { operationCall, operationFields, readBody } from './operation-utils'
+import { itemStatusOf, operationCall, operationFields, readBody } from './operation-utils'
 
 export const dynamic = 'force-dynamic'
 
@@ -27,7 +27,14 @@ export async function POST(request: Request): Promise<Response> {
     return {
       status: 'recorded',
       itemId: item.id,
-      itemStatus: item.status,
+      itemStatus: itemStatusOf(item),
+      record: {
+        occurredOn: item.occurredOn,
+        amount: item.amount.toString(),
+        currency: item.currency,
+        paidAmount: item.paidAmount?.toString() ?? null,
+        paidCurrency: item.paidCurrency,
+      },
       operationId: item.operationId,
       waitsFor,
       repeated,

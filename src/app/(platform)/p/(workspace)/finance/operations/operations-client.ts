@@ -79,6 +79,8 @@ export type ActDone = {
   operationId: number
   /** Learnt by reading the operation again: an earlier send had done it. */
   before: boolean
+  /** Done by somebody else in the meantime, so what was sent is not in it. */
+  byOther?: boolean
 }
 
 /**
@@ -96,10 +98,10 @@ export async function actOn(
   if (!answer.lost && !lostBefore) return answer
   const state = await call<OperationStateBody>(url)
   if (state.ok) {
-    const { reversed, replacedBy, closed } = state.body
+    const { reversed, replacedBy, byReader, closed } = state.body
     // Put right instead of cancelled, by whoever it was: the replacement is what is true.
     if (body.act !== 'close' && replacedBy !== null) {
-      return { ok: true, body: { operationId: replacedBy, before: true } }
+      return { ok: true, body: { operationId: replacedBy, before: true, byOther: !byReader } }
     }
     if (body.act === 'close' ? closed : body.act === 'cancel' && reversed) {
       return { ok: true, body: { operationId, before: true } }
@@ -118,6 +120,7 @@ const CLOSED_WORDS: Partial<Record<WaitingStateBody['status'], string>> = {
   posted: 'проведена',
   refused: 'отклонена',
   cancelled: 'отозвана',
+  reversed: 'проведена и сторнирована',
 }
 
 /** An act on a waiting item; after a lost answer the item itself says whether it was done. */
@@ -139,7 +142,7 @@ export async function actOnWaiting(
       return { ok: false, refusal: answer.lost ? refusal : answer.refusal, moved: true }
     }
   }
-  return answer.lost ? { ...answer, refusal: refusalOf(WAITING_LOST) } : answer
+  return answer.lost ? { ...answer, refusal: refusalOf(WAITING_LOST), unknown: true } : answer
 }
 
 export const lastWith = (kind: string, counterpartyId: number) =>

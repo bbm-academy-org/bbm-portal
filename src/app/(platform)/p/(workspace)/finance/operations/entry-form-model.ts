@@ -55,24 +55,34 @@ export type CorrectionView = {
 
 // ── what is typed ────────────────────────────────────────────────────────────
 
+/** A number and the currency it was typed or recorded in: one value, never one without the other. */
+type Sum = {
+  text: string
+  /** '' only for what was typed before the form had a currency to show. */
+  unit: string
+}
+/**
+ * A sum of the form (EARS-932). `text` and `unit` are what is shown and what is sent; the
+ * unit is given with the number and is never replaced under it. Where the form comes to be
+ * in another currency, the sum leaves the field for `held` and the field, empty, asks: an
+ * empty field cannot be sent, whatever keys are pressed in it.
+ */
+export type TypedSum = Sum & { held: Sum | null }
+export const NO_SUM: TypedSum = { text: '', unit: '', held: null }
+const sumIn = (text: string, unit: string): TypedSum =>
+  text === '' ? NO_SUM : { text, unit, held: null }
+
 /** Ids are kept as text, as a list of options gives them; '' is «not chosen». */
 export type EntryForm = {
-  amount: string
+  amount: TypedSum
   /** The document's currency of an expense; every other kind is in its account's. */
   currency: string
   account: string
   counterAccount: string
-  paid: string
-  fee: string
+  paid: TypedSum
+  fee: TypedSum
   /** Asked for an exchange alone: its fee may be in either of the two currencies. */
   feeCurrency: string
-  /**
-   * The currency each sum was typed or recorded in, '' while the form showed none. A sum
-   * keeps it whatever account is chosen later: 100 000 ₽ never become dollars unsaid.
-   */
-  amountIn: string
-  paidIn: string
-  feeIn: string
   /** «c:5» a counterparty, «m:3» a member, «new:Имя» a payee to be added. */
   party: string
   purpose: string
@@ -86,16 +96,13 @@ export type SumControl = 'amount' | 'paid' | 'fee'
 export type EntryControl = keyof EntryForm | 'documents'
 
 export const emptyForm = (today: string): EntryForm => ({
-  amount: '',
+  amount: NO_SUM,
   currency: 'RUB',
   account: '',
   counterAccount: '',
-  paid: '',
-  fee: '',
+  paid: NO_SUM,
+  fee: NO_SUM,
   feeCurrency: '',
-  amountIn: '',
-  paidIn: '',
-  feeIn: '',
   party: '',
   purpose: '',
   project: '',
@@ -121,25 +128,28 @@ export function sumText(amount: bigint | null, precision: number): string {
   return `${grouped},${part.slice(0, 2)}${part.slice(2).replace(/0+$/, '')}`
 }
 
+/** «1 250,50 ₽»: a sum of the module in the words of the form. */
+export const sumWords = (amount: bigint, code: string, options: EntryOptions): string =>
+  `${sumText(amount, precisionOf(options, code))} ${currencySign(code)}`
+
 /** What «Исправить» opens with (EARS-945). */
 export function correctionForm(
   { kind, values }: Pick<CorrectionView, 'kind' | 'values'>,
   options: EntryOptions,
 ): EntryForm {
-  const text = (amount: bigint | null, code: string | null) =>
-    sumText(amount, precisionOf(options, code ?? values.currency))
+  const recorded = (amount: bigint | null, code: string | null) =>
+    amount === null || code === null
+      ? NO_SUM
+      : sumIn(sumText(amount, precisionOf(options, code)), code)
   return {
     ...emptyForm(options.today),
-    amount: text(values.amount, values.currency),
+    amount: recorded(values.amount, values.currency),
     currency: values.currency,
     account: idText(values.accountId),
     counterAccount: idText(values.counterAccountId),
-    paid: text(values.paidAmount, values.paidCurrency),
-    fee: text(values.feeAmount, values.feeCurrency),
+    paid: recorded(values.paidAmount, values.paidCurrency),
+    fee: recorded(values.feeAmount, values.feeCurrency),
     feeCurrency: values.feeCurrency ?? '',
-    amountIn: values.currency,
-    paidIn: values.paidCurrency ?? '',
-    feeIn: values.feeCurrency ?? '',
     party:
       kind === 'contribution' && values.memberId !== null
         ? `m:${values.memberId}`
@@ -179,8 +189,8 @@ export function readSum(text: string, precision: number, code: string): ReadSum 
 type Recorded = Pick<CorrectionView, 'values' | 'personalFunds'>
 
 /**
- * The currency a sum of the form is in; null while nothing on the form says. The one answer
- * for the sign beside the number and for what is sent: nothing else may decide either.
+ * The currency the form asks a sum in; null while nothing on it says. What is typed next
+ * is in it, and a sum already there that is in another one has to leave (`settle`).
  */
 export function unitOf(
   kind: RegisterEntryKind,
@@ -200,75 +210,106 @@ export function unitOf(
     return kind === 'expense' && charged !== form.currency ? charged : null
   }
   if (kind === 'conversion') {
-    // What was typed keeps its currency while an account has it; an empty field, the chosen one.
-    const typedIn = form.fee.trim() === '' ? '' : form.feeIn
-    return [typedIn, form.feeCurrency].find((one) => one !== '' && [from, to].includes(one)) ?? from
+    // A fee keeps its currency while an account has it; an empty field, the chosen one.
+    const { text, unit, held } = form.fee
+    const wanted = [text === '' ? '' : unit, form.feeCurrency, held?.unit ?? '']
+    return wanted.find((one) => one !== '' && [from, to].includes(one)) ?? from
   }
   // A member's own payment has no account: its fee is in the currency it was recorded in.
   if (kind === 'expense') return charged ?? (correction?.personalFunds ? form.currency : null)
   return from
 }
 
-const SUMS: readonly { control: SumControl; field: OperationField; was: string; it: string }[] = [
-  { control: 'amount', field: 'amount', was: 'Сумма была', it: 'сумму' },
-  { control: 'paid', field: 'paidAmount', was: 'Сумма была', it: 'сумму' },
-  { control: 'fee', field: 'feeAmount', was: 'Комиссия была', it: 'её' },
-]
-const inOf = (control: SumControl) => `${control}In` as const
-
-/** The sums whose account is now in another currency than they were typed in. */
-export function unitFaults(
-  kind: RegisterEntryKind,
-  form: EntryForm,
-  options: EntryOptions,
-  correction: Recorded | null = null,
-): { control: SumControl; message: string }[] {
-  return SUMS.flatMap(({ control, field, was, it }) => {
-    const before = form[inOf(control)]
-    const now = unitOf(kind, control, form, options, correction)
-    if (!FIELDS_OF_KIND[kind].includes(field) || form[control].trim() === '') return []
-    if (before === '' || now === null || before === now) return []
-    const [old, sign] = [currencySign(before), currencySign(now)]
-    return [{ control, message: `${was} в ${old}, а счёт в ${sign}. Впишите ${it} в ${sign}.` }]
-  })
+export const SUM_CONTROLS = ['amount', 'paid', 'fee'] as const satisfies readonly SumControl[]
+const FIELD_OF_SUM: Record<SumControl, OperationField> = {
+  amount: 'amount',
+  paid: 'paidAmount',
+  fee: 'feeAmount',
 }
 
-/** A sum typed before any currency was shown takes the first one the form comes to show. */
-export function adoptUnits(
+/** The currency beside a number: its own; beside an empty field, the one asked for. */
+export const shownUnit = (sum: TypedSum, asked: string | null): string | null =>
+  sum.text === '' || sum.unit === '' ? asked : sum.unit
+
+/** What is typed into a sum: more of the same number, or a new one in the currency asked for. */
+export function typeInto(sum: TypedSum, text: string, asked: string | null): TypedSum {
+  if (text.trim() === '') return { text: '', unit: '', held: sum.held }
+  return { ...sum, text, unit: sum.text === '' ? (asked ?? '') : sum.unit }
+}
+
+/**
+ * The sums after anything that may change what currency they are asked in: one in another
+ * currency leaves its field and is held, a held one comes back with its own, and one typed
+ * before there was any currency takes the first. Only what changes is returned.
+ */
+export function settle(
   kind: RegisterEntryKind,
   form: EntryForm,
   options: EntryOptions,
   correction: Recorded | null = null,
-): Partial<EntryForm> {
+): Partial<Record<SumControl, TypedSum>> {
+  const settled = (control: SumControl): TypedSum => {
+    const sum = form[control]
+    if (!FIELDS_OF_KIND[kind].includes(FIELD_OF_SUM[control])) return sum
+    const asked = unitOf(kind, control, form, options, correction)
+    if (sum.text !== '') {
+      if (asked === null || sum.unit === asked) return sum
+      const { text, unit } = sum
+      if (unit === '') return { ...sum, unit: asked }
+      return { text: '', unit: '', held: { text: understood({ text, unit }, options).text, unit } }
+    }
+    const back = sum.held !== null && (asked === null || asked === sum.held.unit)
+    return back ? { ...sum.held!, held: null } : sum
+  }
   return Object.fromEntries(
-    SUMS.flatMap(({ control }) => {
-      const now = unitOf(kind, control, form, options, correction)
-      const open = form[control].trim() !== '' && form[inOf(control)] === '' && now !== null
-      return open ? [[inOf(control), now]] : []
-    }),
+    SUM_CONTROLS.map((control) => [control, settled(control)] as const).filter(
+      ([control, sum]) => sum !== form[control],
+    ),
+  )
+}
+
+/** The words of an empty field that a sum in another currency had to leave; null where none did. */
+export function askedAgain(
+  kind: RegisterEntryKind,
+  control: SumControl,
+  form: EntryForm,
+  options: EntryOptions,
+  correction: Recorded | null = null,
+): string | null {
+  if (!FIELDS_OF_KIND[kind].includes(FIELD_OF_SUM[control])) return null
+  const { text, held } = form[control]
+  const asked = unitOf(kind, control, form, options, correction)
+  if (text !== '' || held === null || asked === null) return null
+  const sign = currencySign(asked)
+  // The document's currency and that of an exchange's fee are chosen beside the sum.
+  const chosen =
+    (kind === 'expense' && control === 'amount') ||
+    (kind === 'conversion' && control === 'fee' && form.feeCurrency === asked)
+  return (
+    `Было ${held.text} ${currencySign(held.unit)}, а ${chosen ? 'валюта теперь' : 'счёт в'} ` +
+    `${sign}. Впишите ${control === 'fee' ? 'комиссию' : 'сумму'} в ${sign}.`
   )
 }
 
 /** A typed sum as it was understood (EARS-931): `14200` is written 14 200, `1,250` is 1,25. */
 export function understood(
-  text: string,
-  unit: string | null,
+  { text, unit }: Sum,
   options: EntryOptions,
 ): { text: string; fault: string | null } {
   // With no currency yet nothing limits the digits after the comma.
-  const precision = unit === null ? 18 : precisionOf(options, unit)
-  const { amount, fault } = readSum(text, precision, unit === null ? '' : currencySign(unit))
+  const precision = unit === '' ? 18 : precisionOf(options, unit)
+  const { amount, fault } = readSum(text, precision, unit === '' ? '' : currencySign(unit))
   return { text: amount === null ? text : sumText(amount, precision), fault }
 }
 
 /** Everything the form holds, a sum by its number: `14200` and 14 200 are one form (EARS-931). */
 export function heldBy(form: EntryForm): string {
-  const plain = (text: string) =>
-    text
+  const plain = ({ text, unit }: Sum) =>
+    `${text
       .replace(/\s/g, '')
       .replace(',', '.')
       .replace(/(\.\d*?)0+$/, '$1')
-      .replace(/\.$/, '')
+      .replace(/\.$/, '')} ${unit}`
   return JSON.stringify({
     ...form,
     amount: plain(form.amount),
@@ -355,31 +396,35 @@ export function readForm(
   const id = (field: OperationField, text: string) =>
     has(field) && text !== '' ? Number(text) : null
   const faults: FormFault[] = []
-  const sum = (control: SumControl, code: string) => {
-    const { amount, fault } = readSum(form[control], precisionOf(options, code), currencySign(code))
-    if (fault !== null) faults.push({ control, message: fault })
-    return amount
+  for (const control of SUM_CONTROLS) {
+    const message = askedAgain(kind, control, form, options, correction)
+    if (message !== null) faults.push({ control, message })
   }
-  const unit = (control: SumControl) => unitOf(kind, control, form, options, correction)
-  faults.push(...unitFaults(kind, form, options, correction))
-  // With no account chosen yet the module asks for the account, not for its currency.
-  const currency = unit('amount') ?? 'RUB'
-  const second = unit('paid')
-  const paid = second === null ? null : sum('paid', second)
-  const feeCurrency = unit('fee') ?? currency
-  const fee = has('feeAmount') ? sum('fee', feeCurrency) : null
+  /** The number and the currency, both from the one value (EARS-932). */
+  const sum = (control: SumControl): { amount: bigint | null; code: string } => {
+    const { text, unit } = form[control]
+    // With no account chosen yet the module asks for the account, not for its currency.
+    const code = unit || (unitOf(kind, control, form, options, correction) ?? 'RUB')
+    const { amount, fault } = readSum(text, precisionOf(options, code), currencySign(code))
+    if (fault !== null) faults.push({ control, message: fault })
+    return { amount, code }
+  }
+  const none = { amount: null, code: '' }
+  const amount = sum('amount')
+  const paid = unitOf(kind, 'paid', form, options, correction) === null ? none : sum('paid')
+  const fee = has('feeAmount') ? sum('fee') : none
   const [party, name] = [form.party.slice(0, 2), form.party.slice(4)]
 
   const values: GivenValues = normalizeValues({
     occurredOn: form.date === '' ? null : form.date,
     accountId: id('accountId', form.account),
     counterAccountId: id('counterAccountId', form.counterAccount),
-    amount: sum('amount', currency),
-    currency,
-    paidAmount: paid,
-    paidCurrency: paid === null ? null : second,
-    feeAmount: fee,
-    feeCurrency: fee === null ? null : feeCurrency,
+    amount: amount.amount,
+    currency: amount.code,
+    paidAmount: paid.amount,
+    paidCurrency: paid.amount === null ? null : paid.code,
+    feeAmount: fee.amount,
+    feeCurrency: fee.amount === null ? null : fee.code,
     purposeId: id('purposeId', form.purpose),
     projectId: id('projectId', form.project),
     productId: id('productId', form.product),
@@ -511,10 +556,15 @@ export function fillFrom(
     // A sum typed before the form showed a currency is taken for roubles here: another
     // currency is for the person to choose, with the sum in sight.
     const presumed = { ...form }
-    for (const { control } of SUMS) presumed[inOf(control)] ||= 'RUB'
-    const before = new Set(unitFaults(kind, presumed, options).map(({ control }) => control))
-    const after = unitFaults(kind, { ...presumed, account: filled.account }, options)
-    if (after.some(({ control }) => !before.has(control))) delete filled.account
+    for (const control of SUM_CONTROLS) {
+      const sum = form[control]
+      if (sum.text !== '' && sum.unit === '') presumed[control] = { ...sum, unit: 'RUB' }
+    }
+    const moved = settle(kind, { ...presumed, account: filled.account }, options)
+    const leaves = SUM_CONTROLS.some(
+      (control) => presumed[control].text !== '' && moved[control]?.text === '',
+    )
+    if (leaves) delete filled.account
   }
   // A product belongs to the project of that operation and to no other.
   const project = filled.project ?? form.project

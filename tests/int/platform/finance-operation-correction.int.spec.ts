@@ -792,11 +792,18 @@ describe('the check', () => {
     )
     const breach = await breachOf(() => correct(bought.operation, { amount: 950_000n }))
     expect(breach).toMatchObject({ line: 'exchange-results', operationId: sold.operation })
-    expect(breach.message).toContain('начиная с последней')
+    // Cancelling the others would lead nowhere, so it is not advised.
+    expect(breach.message).not.toContain('Сторнируйте')
     expect(breach.message).toContain(
-      `последняя из них, операция #${paid.operation} от 2026-04-05, — оплата заявки или возврат`,
+      `среди них операция #${paid.operation} от 2026-04-05, — оплата заявки или возврат`,
     )
     expect(breach.message).toContain('пока нельзя ни исправить, ни сторнировать')
+
+    // The same with an exchange after the payment: the last of the pair is free, one before it is not.
+    await exchange(refs, '2026-04-10', [1_000n, 'USD'], 100_000n)
+    const between = await breachOf(() => correct(bought.operation, { amount: 950_000n }))
+    expect(between.message).not.toContain('Сторнируйте')
+    expect(between.message).toContain(`операция #${paid.operation} от 2026-04-05`)
   })
 
   it('EARS-948: the way out of an archived account is there: it is restored, and the correction passes', async () => {

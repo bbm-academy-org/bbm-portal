@@ -10,6 +10,7 @@ const finance = vi.hoisted(() => ({
   item: vi.fn(),
   documents: vi.fn(),
   enter: vi.fn(),
+  member: vi.fn(),
 }))
 vi.mock('@/auth', () => ({
   auth: async () => ({
@@ -22,6 +23,10 @@ vi.mock('@/lib/finance', async (importOriginal) => ({
   getIntakeItem: finance.item,
   listFinanceDocuments: finance.documents,
   enterOperation: finance.enter,
+}))
+vi.mock('@/lib/member', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/member')>()),
+  findMemberByEmail: finance.member,
 }))
 const API = '@/app/(platform)/p/(workspace)/finance/api/operations'
 const request = new Request('http://portal.test/p/finance/api/operations')
@@ -36,6 +41,31 @@ describe('what became of a record', () => {
       const response = await GET(request, { params: Promise.resolve({ id }) })
       expect([id, response.status]).toEqual([id, 404])
       expect(((await response.json()) as { message: string }).message).toMatch(/не существует/)
+    }
+  })
+
+  it('EARS-942: says whether the replacement is the reader’s own', async () => {
+    const { GET } = await import(`${API}/[id]/route`)
+    const by = (id: number) => ({
+      closed: null,
+      history: [
+        { operationId: 8, reverses: 7, replaces: null, author: { id, name: '' } },
+        { operationId: 9, reverses: null, replaces: 7, author: { id, name: '' } },
+      ],
+    })
+    finance.member.mockResolvedValue({ id: 3 })
+    for (const [author, byReader] of [
+      [3, true],
+      [4, false],
+    ] as const) {
+      finance.card.mockResolvedValue(by(author))
+      const response = await GET(request, { params: Promise.resolve({ id: '7' }) })
+      expect(await response.json()).toEqual({
+        reversed: true,
+        replacedBy: 9,
+        byReader,
+        closed: false,
+      })
     }
   })
 
@@ -73,13 +103,27 @@ describe('entering', () => {
     const { POST } = await import(`${API}/route`)
     finance.enter.mockResolvedValue({
       status: 'recorded',
-      item: { id: 5, status: 'refused', operationId: null },
+      item: {
+        id: 5,
+        status: 'refused',
+        closedByReversal: true,
+        operationId: 12,
+        occurredOn: '2026-06-01',
+        amount: 10_000n,
+        currency: 'RUB',
+        paidAmount: null,
+        paidCurrency: null,
+      },
       waitsFor: [],
       repeated: true,
       changed: false,
     })
     const init = { method: 'POST', body: JSON.stringify(body) }
     const response = await POST(new Request(request.url, init))
-    expect(await response.json()).toMatchObject({ itemStatus: 'refused', repeated: true })
+    expect(await response.json()).toMatchObject({
+      itemStatus: 'reversed',
+      record: { occurredOn: '2026-06-01', amount: '10000', currency: 'RUB' },
+      repeated: true,
+    })
   })
 })

@@ -13,9 +13,10 @@ import {
   readForm,
   readSum,
   sumText,
-  unitFaults,
+  askedAgain,
+  settle,
+  typeInto,
   unitOf,
-  adoptUnits,
   type EntryForm,
   type EntryOptions,
 } from '@/app/(platform)/p/(workspace)/finance/operations/entry-form-model'
@@ -45,10 +46,20 @@ const OPTIONS: EntryOptions = {
   counterparties: [{ id: 41, name: 'Пример сервиса' }],
   members: [{ id: 51, name: 'Участник' }],
 }
-const form = (patch: Partial<EntryForm> = {}): EntryForm => ({
-  ...emptyForm(OPTIONS.today),
-  ...patch,
-})
+type Patch = Partial<Omit<EntryForm, 'amount' | 'paid' | 'fee'>> & {
+  amount?: string
+  paid?: string
+  fee?: string
+}
+/** A sum as `text`, in the currency of the accounts, or as «100 USD». */
+const form = ({ amount = '', paid = '', fee = '', ...patch }: Patch = {}): EntryForm => {
+  const sum = (typed: string) => {
+    const [, text = typed, unit = ''] = /^(.*) ([A-Z]{3})$/.exec(typed) ?? []
+    return { text, unit, held: null }
+  }
+  const sums = { amount: sum(amount), paid: sum(paid), fee: sum(fee) }
+  return { ...emptyForm(OPTIONS.today), ...patch, ...sums }
+}
 const EXPENSE = {
   amount: '1 250,50',
   account: '1',
@@ -138,7 +149,7 @@ describe('the form, read', () => {
   })
 
   it('EARS-931: every fault stands at a field of the form, in the module’s words', () => {
-    const at = (kind: Parameters<typeof readForm>[0], patch: Partial<EntryForm> = {}) =>
+    const at = (kind: Parameters<typeof readForm>[0], patch: Patch = {}) =>
       readForm(kind, form(patch), OPTIONS).faults.map(({ control }) => control)
     expect(at('expense')).toEqual(['amount', 'account', 'purpose', 'project'])
     expect(at('income')).toEqual(['amount', 'account', 'project'])
@@ -192,6 +203,7 @@ describe('«Исправить»', () => {
     memberId: null,
   }
   const opened = { kind: 'expense', values: recorded, personalFunds: false } as const
+  const typed = (text: string, unit: string) => ({ text, unit, held: null })
   const changed = (patch: Partial<EntryForm>) =>
     changesOf(
       opened,
@@ -201,12 +213,14 @@ describe('«Исправить»', () => {
   it('EARS-945/946: opens with what was posted, and sends only what was changed', () => {
     expect(changed({})).toEqual({ changes: {} })
     expect(changed({ purpose: '12' })).toEqual({ changes: { purposeId: 12 } })
-    expect(changed({ date: '2026-03-10', paid: '950' })).toEqual({
+    expect(changed({ date: '2026-03-10', paid: typed('950', 'RUB') })).toEqual({
       changes: { occurredOn: '2026-03-10', paidAmount: '95000' },
     })
-    expect(changed({ fee: '' })).toEqual({ changes: { feeAmount: null, feeCurrency: null } })
+    expect(changed({ fee: typed('', '') })).toEqual({
+      changes: { feeAmount: null, feeCurrency: null },
+    })
     // Paid from the dollars after all: one sum is left.
-    expect(changed({ account: '2', fee: '' })).toEqual({
+    expect(changed({ account: '2', fee: typed('', '') })).toEqual({
       changes: {
         accountId: 2,
         paidAmount: null,
@@ -232,7 +246,7 @@ describe('«Исправить»', () => {
 
 describe('the parts of the form', () => {
   it('EARS-945: a product is asked where the purpose takes one', () => {
-    const asked = (patch: Partial<EntryForm>) => productAsked(form(patch), OPTIONS)
+    const asked = (patch: Patch) => productAsked(form(patch), OPTIONS)
     expect(asked({ purpose: '11', project: '21' })).toBe(false)
     expect(asked({ purpose: '12', project: '21' })).toBe(true)
     expect(asked({ purpose: '12' })).toBe(false)
@@ -268,127 +282,89 @@ describe('the parts of the form', () => {
   })
 })
 
-describe('the currency of a typed sum', () => {
-  const roubles = (sum: 'amount' | 'paid' | 'fee') => ({ [sum]: '100 000', [`${sum}In`]: 'RUB' })
-  /** Every kind, every sum it asks for, on a rouble account, and the move to dollars. */
-  const cases: [
-    Parameters<typeof readForm>[0],
-    'amount' | 'paid' | 'fee',
-    Partial<EntryForm>,
-    Partial<EntryForm>,
-  ][] = [
-    ['income', 'amount', { account: '1' }, { account: '2' }],
-    ['income', 'fee', { account: '1' }, { account: '2' }],
-    ['transfer', 'amount', { account: '1' }, { account: '2' }],
-    ['transfer', 'fee', { account: '1' }, { account: '2' }],
-    ['contribution', 'amount', { account: '1' }, { account: '2' }],
-    ['conversion', 'amount', { account: '1' }, { account: '2' }],
-    ['conversion', 'paid', { account: '4', counterAccount: '1' }, { counterAccount: '2' }],
-    ['conversion', 'fee', { account: '1', counterAccount: '4' }, { account: '2' }],
-    ['expense', 'paid', { account: '1', currency: 'JPY' }, { account: '2' }],
-    ['expense', 'fee', { account: '1' }, { account: '2' }],
-  ]
-  const WITH_YEN: EntryOptions = {
-    ...OPTIONS,
-    accounts: [
-      ...OPTIONS.accounts,
-      { id: 4, name: 'Иеновый', currency: 'JPY', balance: '0', archived: false },
-    ],
-  }
-
-  it.each(cases)('EARS-931/932: %s, %s: the account changed by hand', (kind, sum, on, to) => {
-    const typed = form({ ...on, ...roubles(sum) })
-    expect(unitOf(kind, sum, typed, WITH_YEN)).toBe('RUB')
-    expect(unitFaults(kind, typed, WITH_YEN)).toEqual([])
-    const moved = { ...typed, ...to }
-    const [fault] = unitFaults(kind, moved, WITH_YEN)
-    expect(fault).toEqual({
-      control: sum,
-      message: `${sum === 'fee' ? 'Комиссия была' : 'Сумма была'} в ₽, а счёт в $. Впишите ${sum === 'fee' ? 'её' : 'сумму'} в $.`,
-    })
-    // Not sent like this; typed again, or with the account back, it is.
-    expect(readForm(kind, moved, WITH_YEN).faults).toContainEqual(fault)
-    expect(unitFaults(kind, { ...moved, [`${sum}In`]: 'USD' }, WITH_YEN)).toEqual([])
-    expect(unitFaults(kind, { ...moved, ...on }, WITH_YEN)).toEqual([])
+describe('a sum is one value, the number with its currency (EARS-932)', () => {
+  const at = (account: string, patch: Patch = {}) => form({ account, ...patch })
+  const settled = (kind: Parameters<typeof settle>[0], one: EntryForm) => ({
+    ...one,
+    ...settle(kind, one, OPTIONS),
   })
 
-  it.each(cases.filter(([, , , to]) => 'account' in to))(
-    'EARS-932: %s, %s: filling leaves the account out where it would change the currency',
-    (kind, sum, on) => {
-      const last = {
-        operationId: 7,
-        occurredOn: '2026-05-20',
-        values: { accountId: 2, purposeId: 12, projectId: 21, productId: null },
-      }
-      const typed = form({ ...on, ...roubles(sum), account: '' })
-      expect(fillFrom(kind, typed, last, WITH_YEN).account).toBeUndefined()
-      expect(fillFrom(kind, { ...typed, [sum]: '' }, last, WITH_YEN).account).toBe('2')
-    },
-  )
+  it('leaves its field for an account in another currency, asks, and comes back with its own', () => {
+    const typed = at('1', { amount: '14200 RUB' })
+    expect(settle('income', typed, OPTIONS)).toEqual({})
+    const moved = settled('income', { ...typed, account: '2' })
+    expect(moved.amount).toEqual({ text: '', unit: '', held: { text: '14 200', unit: 'RUB' } })
+    const words = 'Было 14 200 ₽, а счёт в $. Впишите сумму в $.'
+    expect(askedAgain('income', 'amount', moved, OPTIONS)).toBe(words)
+    expect(readForm('income', moved, OPTIONS).faults).toContainEqual({
+      control: 'amount',
+      message: words,
+    })
+    expect(settled('income', { ...moved, account: '3' }).amount).toEqual({
+      text: '14 200',
+      unit: 'RUB',
+      held: null,
+    })
+    // No account at all contradicts nothing.
+    expect(settled('income', { ...moved, account: '' }).amount.text).toBe('14 200')
+  })
 
-  it('EARS-932: a sum typed before any currency is shown is not given dollars by filling', () => {
+  it('what is typed into the empty field is a new sum; more of a number is the same one', () => {
+    const { amount } = settled('income', at('2', { amount: '100 RUB' }))
+    expect(typeInto(amount, ' ', 'USD')).toEqual(amount)
+    const typed = typeInto(amount, '7', 'USD')
+    expect(typed).toMatchObject({ text: '7', unit: 'USD' })
+    expect(typeInto(typed, '', 'USD')).toEqual(amount)
+    expect(typeInto({ text: '10', unit: 'RUB', held: null }, '100', 'USD').unit).toBe('RUB')
+  })
+
+  it('is sent in its own currency', () => {
+    const { values } = readForm('income', at('1', { amount: '5 RUB', fee: '1 RUB' }), OPTIONS)
+    expect(values).toMatchObject({ currency: 'RUB', amount: 500n, feeCurrency: 'RUB' })
+  })
+
+  it('typed before there was a currency, it takes the first one there is', () => {
+    for (const kind of ['income', 'transfer', 'conversion', 'contribution'] as const) {
+      expect(unitOf(kind, 'amount', form(), OPTIONS)).toBeNull()
+    }
+    expect(unitOf('expense', 'fee', form(), OPTIONS)).toBeNull()
+    const first = settled('income', at('1', { amount: '5' }))
+    expect(first.amount).toMatchObject({ text: '5', unit: 'RUB' })
+    expect(settled('income', { ...first, account: '2' }).amount.text).toBe('')
+  })
+
+  it('a kind without the field leaves it alone', () => {
+    const typed = at('2', { fee: '5 RUB' })
+    expect(settle('contribution', typed, OPTIONS)).toEqual({})
+    expect(
+      readForm('contribution', { ...typed, party: 'm:51' }, OPTIONS).values.feeAmount,
+    ).toBeNull()
+  })
+
+  it('filling leaves the account out where a typed sum would have to go', () => {
     const last = (accountId: number) => ({
       operationId: 7,
       occurredOn: '2026-05-20',
       values: { accountId, purposeId: null, projectId: 21, productId: null },
     })
-    const typed = form({ amount: '100 000' })
-    expect(fillFrom('income', typed, last(2), OPTIONS)).toEqual({ project: '21' })
-    expect(fillFrom('income', typed, last(1), OPTIONS)).toEqual({ project: '21', account: '1' })
-  })
-
-  it('EARS-945: a recorded sum is held to its currency in «Исправить» as well', () => {
-    const values: OperationValues = {
-      occurredOn: '2026-03-12',
-      accountId: 1,
-      counterAccountId: null,
-      amount: 10_000n,
-      currency: 'RUB',
-      paidAmount: null,
-      paidCurrency: null,
-      feeAmount: 500n,
-      feeCurrency: 'RUB',
-      purposeId: null,
-      projectId: 21,
-      productId: null,
-      counterpartyId: null,
-      memberId: null,
+    // Typed before the form shows a currency, it is taken for roubles here.
+    for (const amount of ['100 000', '100 000 RUB']) {
+      expect(fillFrom('income', form({ amount }), last(2), OPTIONS)).toEqual({ project: '21' })
+      expect(fillFrom('income', form({ amount }), last(1), OPTIONS).account).toBe('1')
     }
-    const opened = { kind: 'income', values, personalFunds: false } as const
-    const moved = { ...correctionForm(opened, OPTIONS), account: '2' }
-    expect(readForm('income', moved, OPTIONS, opened).faults.map(({ control }) => control)).toEqual(
-      expect.arrayContaining(['amount', 'fee']),
-    )
+    expect(fillFrom('income', form(), last(2), OPTIONS).account).toBe('2')
+    expect(fillFrom('expense', form({ fee: '5 RUB' }), last(2), OPTIONS).account).toBeUndefined()
   })
 
-  it('EARS-922: with no account chosen there is no currency; the first account gives it, the next asks', () => {
-    for (const kind of ['income', 'transfer', 'conversion', 'contribution'] as const) {
-      expect(unitOf(kind, 'amount', form(), OPTIONS)).toBeNull()
-    }
-    expect(unitOf('expense', 'fee', form(), OPTIONS)).toBeNull()
-    const typed = form({ amount: '5' })
-    const chosen = { ...typed, account: '1' }
-    expect(unitFaults('income', chosen, OPTIONS)).toEqual([])
-    const adopted = { ...chosen, ...adoptUnits('income', chosen, OPTIONS) }
-    expect(adopted.amountIn).toBe('RUB')
-    expect(unitFaults('income', { ...adopted, account: '2' }, OPTIONS)).toHaveLength(1)
-  })
-
-  it('EARS-922: another kind does not turn roubles into dollars either', () => {
-    const typed = form({ amount: '5', amountIn: 'RUB', currency: 'RUB', account: '2' })
-    expect(unitFaults('expense', typed, OPTIONS)).toEqual([])
-    expect(unitFaults('income', typed, OPTIONS)).toHaveLength(1)
-  })
-
-  it('EARS-945: the fee is signed in the currency it is sent in', () => {
+  it('EARS-945: the fee of a member’s own payment is in the currency it was recorded in', () => {
     const values = { paidCurrency: null, currency: 'USD' } as OperationValues
     const own = { values, personalFunds: true }
-    const typed = form({ currency: 'USD', fee: '5', feeIn: 'USD', amount: '1', amountIn: 'USD' })
+    const typed = form({ currency: 'USD', fee: '5 USD', amount: '1 USD' })
     expect(unitOf('expense', 'fee', typed, OPTIONS, own)).toBe('USD')
     expect(readForm('expense', typed, OPTIONS, own).values.feeCurrency).toBe('USD')
   })
 
-  it('EARS-931: a sum is written back as it was understood', () => {
+  it('EARS-931: is written back as it was understood', () => {
     expect(sumText(readSum('14200', 2, 'RUB').amount, 2)).toBe('14 200')
     expect(sumText(readSum('1,250', 6, 'USDT').amount, 6)).toBe('1,25')
     expect(sumText(readSum('1,5', 6, 'USDT').amount, 6)).toBe('1,50')

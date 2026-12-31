@@ -372,23 +372,6 @@ describe('«Новая операция» (spec 736 EARS-921, 927, 928, 931, 932
     cleanup()
   })
 
-  it('EARS-931/932: an account changed by hand asks for the sum again, and nothing is sent until then', async () => {
-    show('new=transfer')
-    await pick('Откуда', 'Основной')
-    type(amount(), '100 000')
-    await pick('Откуда', 'Долларовый')
-    expect(screen.getByText('Сумма была в ₽, а счёт в $. Впишите сумму в $.')).toBeTruthy()
-    expect(amount().value).toBe('100 000')
-    press('Сохранить')
-    expect(fetch).not.toHaveBeenCalled()
-    // With the account back, or the sum typed again, it is a sum like any other.
-    await pick('Откуда', 'Основной')
-    expect(screen.queryByText(/^Сумма была/)).toBeNull()
-    await pick('Откуда', 'Долларовый')
-    type(amount(), '1 200')
-    expect(screen.queryByText(/^Сумма была/)).toBeNull()
-  })
-
   it('EARS-932: another payee takes back what nobody touched, and leaves what the person chose', async () => {
     show('new=expense', {
       entry: { ...ENTRY, counterparties: [...ENTRY.counterparties, { id: 42, name: 'Другой' }] },
@@ -446,6 +429,14 @@ describe('«Новая операция» (spec 736 EARS-921, 927, 928, 931, 932
       answer(200, {
         status: 'recorded',
         itemId: 5,
+        itemStatus: 'posted',
+        record: {
+          occurredOn: '2026-06-01',
+          amount: '10000',
+          currency: 'RUB',
+          paidAmount: null,
+          paidCurrency: null,
+        },
         operationId: 12,
         waitsFor: [],
         repeated: true,
@@ -454,6 +445,10 @@ describe('«Новая операция» (spec 736 EARS-921, 927, 928, 931, 932
       press(button)
       const said = within(await screen.findByRole('alert'))
       expect(said.getByText('Операция уже записана, но отличается от формы')).toBeTruthy()
+      // Something to compare the form with, and the way that is there.
+      expect(
+        said.getByText(/операция № 12: 1 июня 2026, 100 ₽\. .*откройте исправление/),
+      ).toBeTruthy()
       // Sending again records nothing, so it is not offered beside the way on.
       expect(screen.queryByRole('button', { name: /^(Сохранить|Провести)/ })).toBeNull()
       expect(amount().value).toBe('250')
@@ -471,6 +466,13 @@ describe('«Новая операция» (spec 736 EARS-921, 927, 928, 931, 932
       status: 'recorded',
       itemId: 5,
       itemStatus: 'submitted',
+      record: {
+        occurredOn: '2026-06-01',
+        amount: '10000',
+        currency: 'RUB',
+        paidAmount: null,
+        paidCurrency: null,
+      },
       operationId: null,
       waitsFor: ['document', 'approval'],
       repeated: true,
@@ -480,8 +482,8 @@ describe('«Новая операция» (spec 736 EARS-921, 927, 928, 931, 932
 
   it('EARS-927: a record that waits is refused and entered anew, by whoever may refuse it', async () => {
     for (const [post, words] of [
-      [true, /отклоните её в «Ждут проведения» и введите операцию заново/],
-      [false, /попросите согласующего отклонить её/],
+      [true, /1 июня 2026, 100 ₽.*отклоните запись в «Ждут проведения».*«Новая операция»/],
+      [false, /попросите согласующего отклонить запись/],
     ] as const) {
       show('new=expense', { rights: { ...ALL, post } })
       type(amount(), '100')
@@ -506,6 +508,7 @@ describe('«Новая операция» (spec 736 EARS-921, 927, 928, 931, 932
     press('Сохранить')
     const said = within(await screen.findByRole('alert'))
     expect(said.getByText('Запись уже закрыта')).toBeTruthy()
+    expect(said.getByText(/с тех пор её отклонили/)).toBeTruthy()
     expect(router.replace).not.toHaveBeenCalled()
     const first = sent().body.entryKey
     repeated({ itemId: 6, repeated: false, changed: false })
@@ -570,23 +573,14 @@ describe('«Новая операция» (spec 736 EARS-921, 927, 928, 931, 932
     ],
   }
 
-  it('EARS-931: a fault of one account goes when the other is back', async () => {
-    show('new=income', { entry: WITH_YEN })
-    await pick('Счёт', 'Основной')
-    type(amount(), '100,50')
-    await pick('Счёт', 'Иеновый')
-    fireEvent.blur(amount())
-    expect(screen.getByText(/^Сумма была в ₽/)).toBeTruthy()
-    await pick('Счёт', 'Основной')
-    fireEvent.blur(amount())
-    expect(amount().getAttribute('aria-invalid')).not.toBe('true')
-    // Typed under no account at all, it is judged by the one chosen.
-    cleanup()
+  it('EARS-931: a fault of one account goes with the sum it was about', async () => {
     show('new=income', { entry: WITH_YEN })
     await pick('Счёт', 'Иеновый')
     type(amount(), '100,50')
     fireEvent.blur(amount())
     expect(screen.getByText('У JPY нет дробной части.')).toBeTruthy()
+    await pick('Счёт', 'Основной')
+    expect(screen.queryByText('У JPY нет дробной части.')).toBeNull()
   })
 
   it('EARS-931: an account in an archived currency is refused for that, not for a missing currency', async () => {
@@ -606,13 +600,57 @@ describe('«Новая операция» (spec 736 EARS-921, 927, 928, 931, 932
     show('new=expense')
     const file = (name: string, type: string) => new File(['x'], name, { type })
     fireEvent.change(screen.getByLabelText(/^Документ/), {
-      target: { files: [file('акт.pdf', 'application/pdf'), file('таблица.xlsx', 'text/plain')] },
+      target: {
+        files: [
+          file('акт.pdf', 'application/pdf'),
+          file('таблица.xlsx', 'text/plain'),
+          file('архив.zip', 'text/plain'),
+        ],
+      },
     })
     expect(screen.getByTitle('акт.pdf')).toBeTruthy()
-    expect(document.querySelector('[data-control=documents] .text-neg')).toBeTruthy()
+    const documents = document.querySelector('[data-control=documents]')!
+    expect(documents.querySelector('.text-neg')).toBeTruthy()
+    for (const name of ['таблица.xlsx', 'архив.zip']) expect(documents.textContent).toContain(name)
     expect(document.querySelector('[data-control=documents]')!.textContent).not.toContain(
       'Без документа',
     )
+  })
+
+  it('EARS-927: taking away the file that made the difference gives the send back', async () => {
+    await filled()
+    const file = new File(['%PDF-1.7'], 'акт.pdf', { type: 'application/pdf' })
+    fireEvent.change(screen.getByLabelText(/^Документ/), { target: { files: [file] } })
+    answer(201, { id: 6 })
+    repeated({})
+    press('Провести')
+    await screen.findByRole('alert')
+    press('Убрать акт.pdf')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Сохранить' })).toBeTruthy()
+  })
+
+  it('EARS-927/944: a record whose operation was reversed since is not called refused', async () => {
+    await filled()
+    repeated({ itemStatus: 'reversed', operationId: 12, waitsFor: [], changed: false })
+    press('Сохранить')
+    const said = await screen.findByRole('alert')
+    expect(said.textContent).toContain('операцию сторнировали')
+    expect(said.textContent).not.toContain('отклонили')
+  })
+
+  it('EARS-932: the last operation of a payee that comes after «и ввести ещё» fills nothing', async () => {
+    await filled()
+    let give = (_: Response) => {}
+    vi.mocked(fetch).mockReturnValueOnce(new Promise((resolve) => (give = resolve)))
+    await pick('Кому', 'Пример сервиса')
+    repeated({ repeated: false, changed: false })
+    press('Сохранить и ввести ещё')
+    await waitFor(() => expect(amount().value).toBe(''))
+    give(new Response(JSON.stringify(last(1))))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect([field('Счёт'), field('Проект')]).toEqual(['Выберите', 'Выберите'])
+    expect(screen.queryByText(/^Подставлено/)).toBeNull()
   })
 
   it('EARS-931: a lost answer is not titled «не записана»', async () => {
@@ -758,7 +796,7 @@ describe('«Исправить» and «Сторнировать» (spec 736 EARS
 describe('an act whose answer was lost (spec 736 EARS-942, 944)', () => {
   const lost = () => vi.mocked(fetch).mockRejectedValueOnce(new TypeError('network'))
   const state = (patch: object) =>
-    answer(200, { reversed: false, replacedBy: null, closed: false, ...patch })
+    answer(200, { reversed: false, replacedBy: null, byReader: true, closed: false, ...patch })
 
   it('EARS-942: «Исправить» reads the operation again and opens the replacement that is there', async () => {
     show('correct=7', { correction: CORRECTION })
@@ -803,6 +841,18 @@ describe('an act whose answer was lost (spec 736 EARS-942, 944)', () => {
     state({ reversed: true, replacedBy: 9 })
     press('Исправить')
     expect(await screen.findByText('Операция № 7 была исправлена раньше')).toBeTruthy()
+  })
+
+  it('EARS-942: a colleague’s correction of the same time is not told as one’s own', async () => {
+    // Toasts of the tests before stay on the page: this one has a number of its own.
+    show('correct=17', { correction: { ...CORRECTION, operationId: 17 } })
+    type(amount(), '90')
+    type(screen.getByLabelText('Причина исправления'), 'ошибка')
+    lost()
+    state({ reversed: true, replacedBy: 9, byReader: false })
+    press('Исправить')
+    expect(await screen.findByText('Операция № 17 была исправлена раньше')).toBeTruthy()
+    expect(screen.queryByText('Операция № 17 исправлена')).toBeNull()
   })
 
   it('EARS-942: the title does not say «не исправлена» where that is not known', async () => {
@@ -862,7 +912,7 @@ describe('the words of the acts', () => {
       },
     })
     expect(screen.getByText('Дата денег: 2 июня 2026')).toBeTruthy()
-    expect(screen.getByText('Исправление записано: Участник, 03.06.2026 12:00')).toBeTruthy()
+    expect(screen.getByText('Записано: Участник, 03.06.2026 12:00')).toBeTruthy()
   })
 })
 
@@ -958,6 +1008,14 @@ describe('«Ждут проведения» (spec 736 EARS-925)', () => {
   const send = (dialog: ReturnType<typeof within>) =>
     fireEvent.click(dialog.getByRole('button', { name: 'Приложить' }))
 
+  it('EARS-925: a file that is not taken is refused without the number of a clause', async () => {
+    const dialog = await choose()
+    const file = new File(['x'], 'таблица.xlsx', { type: 'text/plain' })
+    fireEvent.change(dialog.getByLabelText(/^Документ/), { target: { files: [file] } })
+    const said = dialog.getByText(/«таблица.xlsx» не принимается/).textContent
+    expect(said).not.toContain('EARS')
+  })
+
   it('EARS-515/925: a document is attached as the kind the person chose', async () => {
     const dialog = await choose()
     fireEvent.click(dialog.getByRole('combobox', { name: 'Вид документа акт.pdf' }))
@@ -1013,7 +1071,8 @@ describe('«Ждут проведения» (spec 736 EARS-925)', () => {
     post()
     const said = (await screen.findByRole('alert')).textContent!
     expect(said).toContain('Портал не ответил')
-    expect(said).not.toMatch(/в форме|вторая операция/)
+    expect(said).not.toMatch(/в форме|вторая операция|Не получилось/)
+    expect(said).toContain('Пока не видно, сделано ли это: Пример сервиса')
     answer(422, refusal('Позиция #90 уже проведена.'))
     state({ status: 'posted', operationId: 12 })
     post()

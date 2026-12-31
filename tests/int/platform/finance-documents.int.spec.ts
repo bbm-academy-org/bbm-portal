@@ -39,6 +39,7 @@ import {
   seedIntakeReferences,
   truncateFinanceTables,
 } from './finance-helpers'
+import { untilSomebodyWaits } from './finance-vote-fixture'
 import { asMigrator, assertSplitWhereMandatory, privilegeSplitState } from './privilege-helpers'
 
 async function expectTriggerRefusal(work: Promise<unknown>, pattern: RegExp): Promise<void> {
@@ -1098,6 +1099,59 @@ describe('a repeated upload (spec 339 EARS-514, issue #389)', () => {
       id,
       kind: 'fiscal_receipt',
     })
+  })
+
+  it('EARS-514/515: of two copies under two kinds the one of the kind sent is the repeat', async () => {
+    const refs = await seedIntakeReferences()
+    const item = await seedIntakeItemFor(ENTRY, refs)
+    const bill = await uploadFor(ENTRY, [], 'ru_invoice')
+    const receipt = await uploadFor(ENTRY, [], 'fiscal_receipt')
+    for (const { id } of [bill, receipt]) {
+      await attachFinanceDocument(ENTRY, { documentId: id, intakeItemId: item.id })
+    }
+    expect((await uploadFor(ENTRY, [item.id], 'fiscal_receipt')).id).toBe(receipt.id)
+    const attached = await listFinanceDocuments(ENTRY, { intakeItemId: item.id })
+    expect(attached.map(({ id, kind }) => [id, kind]).sort()).toEqual([
+      [bill.id, 'ru_invoice'],
+      [receipt.id, 'fiscal_receipt'],
+    ])
+  })
+
+  it('EARS-502/514: a document on somebody else’s item too is not renamed by a repeat', async () => {
+    const refs = await seedIntakeReferences()
+    const mine = await seedIntakeItemFor(MEMBER, refs, { source: 'request' })
+    const other = await seedIntakeItemFor(ENTRY, refs)
+    const document = await uploadFor(MEMBER, [mine.id])
+    await attachFinanceDocument(ENTRY, { documentId: document.id, intakeItemId: other.id })
+    await expect(uploadFor(MEMBER, [mine.id], 'fiscal_receipt')).rejects.toThrow(
+      FinanceAccessRefusal,
+    )
+    expect(await listFinanceDocuments(ENTRY, { intakeItemId: other.id })).toMatchObject([
+      { id: document.id, kind: 'ru_invoice' },
+    ])
+  })
+
+  it('EARS-514/516: every item of the document is held while its kind changes', async () => {
+    const refs = await seedIntakeReferences()
+    const item = await seedIntakeItemFor(ENTRY, refs)
+    const other = await seedIntakeItemFor(ENTRY, refs)
+    const document = await uploadFor(ENTRY, [item.id, other.id])
+    let sending: Promise<unknown> | undefined
+    // Somebody holds the other item: the kind is not touched until that is over.
+    await fixtureWrite(async (tx) => {
+      await tx.execute(
+        sql`select id from core.finance_intake_item where id = ${other.id} for update`,
+      )
+      sending = uploadFor(ENTRY, [item.id], 'fiscal_receipt')
+      await untilSomebodyWaits()
+      expect(await listFinanceDocuments(ENTRY, { intakeItemId: other.id })).toMatchObject([
+        { kind: 'ru_invoice' },
+      ])
+    })
+    await sending
+    expect(await listFinanceDocuments(ENTRY, { intakeItemId: other.id })).toMatchObject([
+      { id: document.id, kind: 'fiscal_receipt' },
+    ])
   })
 
   it('EARS-514: a repeat finishes the upload the storage had refused', async () => {

@@ -51,7 +51,7 @@ export function DocumentsField({
   const [over, setOver] = useState(false)
   const add = (files: FileList | null) => {
     const added = [...(files ?? [])]
-    const refusal = added.map(documentUploadRefusal).find((one) => one !== null)
+    const refusals = added.map(documentUploadRefusal).filter((one) => one !== null)
     const fine = added.filter((file) => documentUploadRefusal(file) === null)
     if (fine.length > 0) {
       onChange([
@@ -60,7 +60,7 @@ export function DocumentsField({
       ])
     }
     // After the change, which takes the words of the time before away.
-    if (refusal != null) onRefused(refusal)
+    if (refusals.length > 0) onRefused(refusals.join(' '))
   }
   return (
     <div className="flex flex-col gap-1.5" data-control="documents">

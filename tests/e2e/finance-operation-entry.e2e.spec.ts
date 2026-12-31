@@ -642,15 +642,21 @@ test.describe('entering and correcting an operation (spec 736 §B/§C, #389)', (
 
     await pick(form, 'Счёт', corner.rub.name)
     await pick(form, 'Счёт', corner.foreign.name)
-    await expect(
-      form.getByText(`Сумма была в ₽, а счёт в ${corner.code}. Впишите сумму в ${corner.code}.`),
-    ).toBeVisible()
+    // The number leaves its field, and no key brings it back in the other currency.
+    const asks = `Было 100 000 ₽, а счёт в ${corner.code}. Впишите сумму в ${corner.code}.`
+    await expect(form.getByText(asks)).toBeVisible()
+    await expect(sum).toHaveValue('')
+    await sum.press('Space')
+    await sum.press('Tab')
+    await expect(form.getByText(asks)).toBeVisible()
     await attach(form)
     await form.getByRole('button', { name: 'Провести', exact: true }).click()
     await expect(sum).toBeFocused()
-    await expect(sum).toHaveValue('100 000')
+    await sum.press('Control+Enter')
+    await expect(sum).toHaveValue('')
     expect(await corner.balance(corner.foreign.id)).toBe(5_000n)
     await pick(form, 'Счёт', corner.rub.name)
+    await expect(sum).toHaveValue('100 000')
     await form.getByRole('button', { name: 'Провести', exact: true }).click()
     await expect(card(page)).toBeVisible()
     expect(await corner.balance(corner.rub.id)).toBe(10_000_000n)
@@ -709,9 +715,9 @@ test.describe('entering and correcting an operation (spec 736 §B/§C, #389)', (
     await form.getByRole('button', { name: 'Комиссия' }).click()
     await fill(form, 'Комиссия банка', '5')
     await pick(form, 'Откуда', corner.foreign.name)
-    await expect(form.getByText(/^Комиссия была в ₽/)).toBeVisible()
+    await expect(form.getByText(/^Было 5 ₽/)).toBeVisible()
     await pick(form, 'Куда', corner.rub.name)
-    await expect(form.getByText(/^Комиссия была в ₽/)).toHaveCount(0)
+    await expect(form.getByText(/^Было 5 ₽/)).toHaveCount(0)
     await expect(form.getByRole('combobox', { name: 'Валюта комиссии' })).toContainText('₽')
     await fill(form, 'Списано', '10')
     await fill(form, 'Зачислено', '900')
@@ -724,6 +730,52 @@ test.describe('entering and correcting an operation (spec 736 §B/§C, #389)', (
       feeAmount: '500',
       feeCurrency: 'RUB',
     })
+  })
+
+  test('EARS-902/925: a date with its year is whole at every width, in the register and in «Ждут проведения»', async ({
+    page,
+  }) => {
+    // June is the widest of the months, and two digits the widest day.
+    const day = '2025-06-28'
+    const operation = await corner.spend(day, 1_000n)
+    await corner.wait(day, 2_000n)
+    const cut = (rows: Locator) =>
+      rows.evaluateAll((all) =>
+        all.flatMap((row) => {
+          const cell = row.querySelector('td')
+          const text = [...(cell?.querySelectorAll('span') ?? [])].find((one) =>
+            /28\sиюн\s2025/.test(one.textContent ?? ''),
+          )
+          if (cell === null || text === undefined || cell.offsetWidth === 0) return []
+          const range = document.createRange()
+          range.selectNodeContents(text)
+          const room =
+            cell.getBoundingClientRect().right - parseFloat(getComputedStyle(cell).paddingRight)
+          return [Math.max(0, Math.round(range.getBoundingClientRect().right - room))]
+        }),
+      )
+    const project = `project=${corner.project.id}`
+    for (const [query, rows] of [
+      [project, list(page).locator('tbody tr')],
+      [`${project}&op=${operation}`, list(page).locator('tbody tr')],
+      ['view=waiting', waiting(page).locator('tbody tr')],
+    ] as const) {
+      await page.setViewportSize({ width: 2560, height: 1000 })
+      await page.goto(`${PATH}?${query}`)
+      await expect(rows.first()).toBeVisible()
+      let measured = 0
+      for (let width = 700; width <= 2560; width += 20) {
+        await page.setViewportSize({ width, height: 1000 })
+        // An open card stands over the list on a narrow window; the list keeps its layout.
+        const over = await cut(rows)
+        measured += over.length
+        expect(
+          over.filter((px) => px > 0),
+          `${query} at ${width}`,
+        ).toEqual([])
+      }
+      expect(measured, query).toBeGreaterThan(40)
+    }
   })
 
   test('EARS-932: closing «Исправить» goes back to the card, and a narrow window keeps the form', async ({

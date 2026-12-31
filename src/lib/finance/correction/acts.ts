@@ -38,7 +38,7 @@ import { lockLedgerForCorrection } from '../ledger-lock'
 import type { RecordedOperation } from '../operations'
 import {
   findBreach,
-  firstToCancel,
+  laterOfPair,
   hasWayOut,
   loadLedgerState,
   type LedgerAct,
@@ -468,9 +468,9 @@ async function breachReason(
       const lost = breach.shortage
         ? `на операцию #${spent.operationId} от ${spent.occurredOn} не хватило валюты счёта ` +
           `(${currencies}): она пришла позже. Нехватка снова стала бы незакрытой, и бюджет не ` +
-          'знал бы, чего стоит валюта на счёте'
+          'знал бы, сколько стоит валюта на счёте'
         : `${named(spent)} осталась бы без денег, из которых она оплачена (${currencies}), и ` +
-          'бюджет не знал бы, чего она стоила'
+          'бюджет не знал бы, сколько она стоила'
       if (stuck) return `${lost}. ${NO_WAY_OUT}`
       return (
         `${lost}. Сначала ` +
@@ -496,16 +496,20 @@ async function breachReason(
         'у более поздней операции той же валютной пары записан курсовой результат, и он стал бы ' +
         `другим: ${named(next)}`
       if (stuck) return `${changed}. ${NO_WAY_OUT}`
-      const latest = await target(
-        firstToCancel(before, breach, act.operationId) ?? breach.operationId,
-      )
-      const wait =
-        !next.boundary && latest.boundary
-          ? `. Но последняя из них, ${named(latest)}, — оплата заявки или возврат сотруднику: такую операцию пока нельзя ни исправить, ни сторнировать`
-          : notYet(next)
+      // One that cannot be cancelled anywhere among them closes the whole way: a person must
+      // not cancel the others first and only then learn it.
+      for (const id of laterOfPair(before, breach, act.operationId)) {
+        const one = await target(id)
+        if (!one.boundary) continue
+        return (
+          `${changed}. Для этого пришлось бы отменить все более поздние операции этой пары, а ` +
+          `среди них ${named(one)}, — оплата заявки или возврат сотруднику: такую операцию пока ` +
+          'нельзя ни исправить, ни сторнировать'
+        )
+      }
       return (
         `${changed}. Сторнируйте более поздние операции этой пары, начиная с ` +
-        `последней, исправьте эту и введите их заново${wait}`
+        'последней, исправьте эту и введите их заново'
       )
     }
     case 'archived-accounts':

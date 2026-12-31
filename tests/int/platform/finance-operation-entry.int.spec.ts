@@ -345,6 +345,7 @@ describe('the same key with something changed', () => {
       { documentIds: [receipt, await storedReceipt()] },
       // The form sends no link; the entry through the agent does (#815).
       { sourceRef: 'https://chat.example/1' },
+      { sourceRef: 'https://chat.example/2 ' },
     ]) {
       expect(await again(patch)).toMatchObject({
         repeated: true,
@@ -352,6 +353,11 @@ describe('the same key with something changed', () => {
         item: { id: made.item.id, amount: 10_000n },
       })
     }
+    // Compared as it is stored: trimmed, and an empty one as none.
+    expect(await again({ sourceRef: '  ' })).toMatchObject({ changed: false })
+    const linked = expense({ amount: 30_000n, sourceRef: ' https://chat.example/3 ' })
+    recorded(await enterOperation(ENTRY, linked))
+    expect(recorded(await enterOperation(ENTRY, linked))).toMatchObject({ changed: false })
     const moved = expense({ kind: 'transfer', counterAccountId: refs.reserve })
     const { kind, entryKey, occurredOn, accountId, counterAccountId, amount, currency } = moved
     const transfer = { kind, entryKey, occurredOn, accountId, counterAccountId, amount, currency }
@@ -377,6 +383,20 @@ describe('the same key after the record was closed', () => {
     })
     const anew = recorded(await enterOperation(ENTRY, { ...input, entryKey: randomUUID() }))
     expect(anew).toMatchObject({ repeated: false, item: { status: 'submitted' } })
+  })
+
+  it('EARS-927/944: posted and reversed since, it is told from a refused one and is entered anew', async () => {
+    await fund(refs)
+    const input = expense({ documentIds: [await storedReceipt()] })
+    const { item } = recorded(await enterOperation(BOTH, input))
+    await reverseOperation(BOTH, item.operationId!, { reason: 'не было' })
+    expect(recorded(await enterOperation(BOTH, input))).toMatchObject({
+      repeated: true,
+      item: { id: item.id, status: 'refused', closedByReversal: true },
+    })
+    const anew = recorded(await enterOperation(BOTH, { ...input, entryKey: randomUUID() }))
+    expect(anew).toMatchObject({ repeated: false, item: { status: 'posted' } })
+    expect(anew.item.id).not.toBe(item.id)
   })
 })
 

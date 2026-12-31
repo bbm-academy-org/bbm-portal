@@ -156,10 +156,12 @@ function Sum({ row }: { row: WaitingView }) {
 const COLUMNS: ColumnDef<WaitingView>[] = [
   {
     id: 'date',
-    size: 90,
-    meta: { className: FROM_MID },
+    size: 112,
+    meta: { className: cn(FROM_MID, 'w-[112px]! min-w-[112px]') },
     header: () => 'Дата денег',
-    cell: ({ row: { original: row } }) => <span className="text-ink-2">{row.date}</span>,
+    cell: ({ row: { original: row } }) => (
+      <span className="whitespace-nowrap text-ink-2">{row.date}</span>
+    ),
   },
   {
     id: 'who',
@@ -285,7 +287,11 @@ export function WaitingList({
   onEnter: ((kind: RegisterEntryKind) => void) | null
 }) {
   const [busy, setBusy] = useState<RowActs['busy']>(null)
-  const [refused, setRefused] = useState<{ row: WaitingView; refusal: RefusalBody } | null>(null)
+  const [refused, setRefused] = useState<{
+    row: WaitingView
+    refusal: RefusalBody
+    unknown: boolean
+  } | null>(null)
   const [asking, setAsking] = useState<WaitingView | null>(null)
 
   const [attaching, setAttaching] = useState<WaitingView | null>(null)
@@ -312,7 +318,8 @@ export function WaitingList({
           setBusy({ itemId: row.itemId, act: name })
           setRefused(null)
           const answer = await actOnce(row, { act: name })
-          if (!answer.ok) setRefused({ row, refusal: answer.refusal })
+          if (!answer.ok)
+            setRefused({ row, refusal: answer.refusal, unknown: answer.unknown === true })
           else if (name === 'approve') onDone({ act: name, row })
           else onDone({ act: name, row, operationId: answer.body.operationId })
           setBusy(null)
@@ -349,7 +356,8 @@ export function WaitingList({
         <div className="px-4 pb-3">
           <Alert variant="destructive" role="alert" className="max-w-[96ch]">
             <AlertTitle className="text-13">
-              Не получилось: {refused.row.who}, {refused.row.amount}
+              {refused.unknown ? 'Пока не видно, сделано ли это' : 'Не получилось'}:{' '}
+              {refused.row.who}, {refused.row.amount}
             </AlertTitle>
             <AlertDescription className="text-13">
               <RefusalText refusal={refused.refusal} links={links} />
@@ -486,7 +494,7 @@ function AttachDialog({
             setFault(null)
             setDocuments(next)
           }}
-          onRefused={setFault}
+          onRefused={(message) => setFault(links.words(message))}
         />
       </div>
     </ConfirmDialog>

@@ -291,7 +291,7 @@ async function differsFrom(
   item: FinanceIntakeItemView,
 ): Promise<boolean> {
   if (entry.kind !== item.kind || (entry.note?.trim() || null) !== item.note) return true
-  if ((entry.sourceRef ?? null) !== item.sourceRef) return true
+  if ((entry.sourceRef?.trim() || null) !== item.sourceRef) return true
   const values = normalizeValues(entry.values)
   if (FIELDS_OF_KIND[entry.kind].some((field) => values[field] !== item[field])) return true
   const linked = await tx

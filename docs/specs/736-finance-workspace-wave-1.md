@@ -578,10 +578,13 @@ Ids take the free block 901–999.
   counterparty is chosen, the form may fill empty fields from the last operation
   in force with it, passing over operations dated ahead, and shall say from
   which; it shall never change a field the person has filled. A typed or recorded
-  sum shall never change its currency silently, in any kind and any field: the
-  sign beside it is the currency it is sent in, and WHEN an account or the kind
-  changes it, the form shall ask for the sum in the new currency and send nothing
-  until then. The fee of an exchange keeps its currency while one of the two
+  sum is one value, the number with its currency, and shall never change its
+  currency, in any kind and any field. WHEN an account, a currency chosen beside
+  the sum or the kind asks for another one, the form shall empty the field, name
+  the old sum and ask for the new one — «Было 100 ₽, а счёт в €. Впишите сумму в
+  €.» — and send nothing until then; a fee may be answered by removing it. WHEN
+  the old currency is asked for again and nothing was typed meanwhile, the old sum
+  shall return. The fee of an exchange keeps its currency while one of the two
   accounts has it _(lead, 2026-12-31, #389)_. _(the place: owner's pick, 2026-12-14; the second button
   and the filling are drawn on the picked screen and are agent-proposed)_
 

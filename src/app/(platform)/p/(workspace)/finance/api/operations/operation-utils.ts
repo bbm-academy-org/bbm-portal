@@ -5,6 +5,7 @@ import {
   FinanceLedgerCheckRefusal,
   FinanceRefusal,
   type FinanceActor,
+  type FinanceIntakeItemView,
   type OperationChanges,
 } from '@/lib/finance'
 
@@ -14,7 +15,7 @@ import {
   jsonResponse,
   resolveRequestCounterpartyId,
 } from '../requests/request-utils'
-import type { OperationFieldsBody, RefusalBody } from './operation-contract'
+import type { ItemStatusBody, OperationFieldsBody, RefusalBody } from './operation-contract'
 
 const refused = (
   status: number,
@@ -48,6 +49,9 @@ export async function operationCall(
     throw cause
   }
 }
+
+export const itemStatusOf = (item: FinanceIntakeItemView): ItemStatusBody =>
+  item.closedByReversal ? 'reversed' : item.status
 
 /** A body or a segment the screens never send. */
 export function malformed(): FinanceRefusal {
