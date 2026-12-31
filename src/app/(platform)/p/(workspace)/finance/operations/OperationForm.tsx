@@ -194,9 +194,13 @@ export function OperationForm(props: Props) {
     const begun =
       body.current?.contains(document.activeElement) ||
       body.current?.querySelector('[aria-expanded="true"]') != null
-    if (opensFocused.current && !begun) form.setFocus(first)
+    // Not `form.setFocus`: it waits for a timer, and a list may open meanwhile.
+    if (opensFocused.current && !begun) {
+      const place = body.current?.querySelector<HTMLElement>(`[data-control="${first}"]`)
+      place?.querySelector<HTMLElement>('input, button')?.focus()
+    }
     opensFocused.current = false
-  }, [form, first])
+  }, [first])
 
   const has = (field: (typeof FIELDS_OF_KIND)[RegisterEntryKind][number]) =>
     FIELDS_OF_KIND[kind].includes(field)

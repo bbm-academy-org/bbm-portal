@@ -1,4 +1,4 @@
-import { cleanup, configure, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, configure, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -692,6 +692,26 @@ describe('the first field takes the focus of a form that nobody has begun (EARS-
     const outside = document.body.appendChild(document.createElement('button'))
     expect(await comesAlive(() => outside.focus())).toBe(input('amount'))
     outside.remove()
+  })
+
+  it('it is the sum, and the first account where there are two', async () => {
+    for (const kind of ['expense', 'income', 'contribution', 'transfer', 'conversion']) {
+      render(screenAt(`new=${kind}`))
+      const first = kind === 'transfer' || kind === 'conversion' ? list() : input('amount')
+      expect(document.activeElement, kind).toBe(first)
+      cleanup()
+    }
+  })
+
+  it('a list opened right after the form came alive stays open and keeps the focus', async () => {
+    render(screenAt('new=income'))
+    // The press that waited for the page is handled next, before any timer.
+    fireEvent.click(list())
+    const search = screen.getByRole('dialog').querySelector('input')!
+    act(() => search.focus())
+    await act(() => new Promise((done) => setTimeout(done, 50)))
+    expect(list().getAttribute('aria-expanded')).toBe('true')
+    expect(document.activeElement).toBe(search)
   })
 
   it('it does not take it from a field, nor from a list that is open', async () => {
