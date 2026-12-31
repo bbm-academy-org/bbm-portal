@@ -12,11 +12,12 @@ const CAUTION =
   'Сторно не отменить, а оплату заявки и возврат сотруднику сторнировать нельзя: прежде чем ' +
   'начинать, посмотрите, нет ли их среди других операций в этой валюте'
 /** EARS-930: an exchange is not accepted while a later one of its pair stands. */
-const MISSING =
-  'ведите недостающий обмен: он введётся, если в силе нет более поздних операций той же пары'
-/** An old shortage misses no exchange: its money came, and may have come earlier. */
-const ITS_DATE =
-  'Проверьте дату, которой валюта пришла на счёт: если на самом деле раньше, исправьте её'
+const ACCEPTED = 'он введётся, если в силе нет более поздних операций той же пары'
+const MISSING = `ведите недостающий обмен: ${ACCEPTED}`
+/** The money of an old shortage came later: its date may be wrong, or an exchange missing. */
+const DATE_OR_EXCHANGE =
+  'Проверьте дату, которой валюта пришла на счёт: если на самом деле раньше, исправьте её. ' +
+  `Если не хватает обмена, введите его: ${ACCEPTED}`
 /** EARS-956. */
 const NOT_YET =
   'Это оплата заявки или возврат сотруднику: такую операцию пока нельзя ни исправить, ни ' +
@@ -50,9 +51,10 @@ export function breachWords(breach: LedgerBreach, named: Named | null, corrects:
           'знал бы, сколько стоит валюта на счёте'
         : `${nameOf(named)} осталась бы без денег, из которых она оплачена (${currencies}), и ` +
           'бюджет не знал бы, сколько она стоила'
-      if (boundary) return `${lost}. ${NOT_YET}. ${breach.shortage ? ITS_DATE : `В${MISSING}`}`
+      if (boundary)
+        return `${lost}. ${NOT_YET}. ${breach.shortage ? DATE_OR_EXCHANGE : `В${MISSING}`}`
       return breach.shortage
-        ? `${lost}. ${ITS_DATE}. Иначе исправьте или сторнируйте ту операцию. ${CAUTION}`
+        ? `${lost}. ${DATE_OR_EXCHANGE}. Иначе исправьте или сторнируйте ту операцию. ${CAUTION}`
         : `${lost}. Сначала исправьте или сторнируйте её либо в${MISSING}. ${CAUTION}`
     }
     case 'debts':

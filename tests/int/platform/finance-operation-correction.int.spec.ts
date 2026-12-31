@@ -1098,11 +1098,25 @@ describe('the check', () => {
         `на операцию #${old.operation} от 2026-03-01 не хватило валюты счёта (USD)`,
       )
       expect(breach.message).toContain('Иначе исправьте или сторнируйте ту операцию')
-      expect(breach.message).not.toContain('недостающий обмен')
       // The account holds enough after the act: nothing would be left without money.
       expect(breach.message).not.toContain('осталась бы без денег')
       await correct(old.operation, { occurredOn: '2026-03-03' })
       await cancel(last.operation)
+    })
+
+    it('EARS-930/948: an old shortage may miss an exchange: it is entered, and the correction passes', async () => {
+      await fund(refs)
+      const old = await dollars(1_000n, '2026-03-03')
+      await exchange(refs, '2026-03-06', [180_000n, 'RUB'], 2_000n)
+      const last = await dollars(1_000n, '2026-03-10')
+      const raise = () => correct(last.operation, { amount: 2_000n })
+      const breach = await breachOf(raise)
+      expect(breach).toMatchObject({ line: 'cost', cause: 'later', operationId: old.operation })
+      expect(breach.message).toContain('Если не хватает обмена, введите его')
+      await exchange(refs, '2026-03-10', [90_000n, 'RUB'], 1_000n)
+      await raise()
+      // The operation named stands as it was, and its cost is known.
+      expect((await valueOf(old.operation))?.status).toBe('known')
     })
 
     it('EARS-948: the controls go through as before: a part spent, and dollars bought for roubles', async () => {
