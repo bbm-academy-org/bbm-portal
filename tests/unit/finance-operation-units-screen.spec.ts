@@ -1,12 +1,4 @@
-import {
-  cleanup,
-  configure,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from '@testing-library/react'
+import { cleanup, configure, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -399,6 +391,19 @@ describe('no key lets the old number through (EARS-932)', () => {
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Расход' }))
     rerender(screenAt('new=expense'))
     expect([value('amount'), sign('amount'), question('amount')]).toEqual(['100', '€', undefined])
+  })
+
+  it('the question of an expense says that the currency is the document’s, not the account’s', async () => {
+    const { rerender } = render(screenAt('new=income'))
+    await from('Рублёвый')
+    type('amount', '100')
+    await from('Евровый')
+    type('amount', '5')
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Расход' }))
+    rerender(screenAt('new=expense'))
+    type('amount', '')
+    await from('Рублёвый')
+    expect(question('amount')).toBe('Было 100 ₽, а документ в €. Впишите сумму в €.')
   })
 
   it('a payee does not choose an account that would send the sum away', async () => {

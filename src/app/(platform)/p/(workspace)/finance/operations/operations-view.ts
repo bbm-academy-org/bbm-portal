@@ -858,7 +858,9 @@ export type RefusalTarget =
 
 /** The way out stands apart from what is wrong, and leads to what it names (EARS-948). */
 const WAY_OUT =
-  /(?<=\.\s)(?=(?:Сначала|Сторнируйте|Верните|Начать с неё|Проверьте|Сторнировать её)(?=\s))/
+  /(?<=\.\s)(?=(?:Сначала|Сторнируйте|Верните|Чтобы|Это оплата|Сторнировать её)(?=\s))/
+/** What cannot be undone stands on its own, before anybody starts. */
+const CAUTION = /(?<=\.\s)(?=Сторно не отменить)/
 export function refusalView({ message, breach }: Pick<RefusalBody, 'message' | 'breach'>): {
   paragraphs: string[]
   target: RefusalTarget | null
@@ -866,7 +868,9 @@ export function refusalView({ message, breach }: Pick<RefusalBody, 'message' | '
   const [wrong, ...wayOut] = moduleWords(message)
     .replace(/^Отказано: (.)/, (_, first: string) => first.toUpperCase())
     .split(WAY_OUT)
-  const paragraphs = [wrong!, wayOut.join('')].map((text) => text.trim()).filter(Boolean)
+  const paragraphs = [wrong!, ...wayOut.join('').split(CAUTION)]
+    .map((text) => text.trim())
+    .filter(Boolean)
   return { paragraphs, target: targetOf(breach) }
 }
 

@@ -300,8 +300,13 @@ export function askedAgain(
   const asked = unitOf(kind, control, form, options, correction)
   if (text !== '' || held === null || asked === null) return null
   const sign = currencySign(asked)
+  // Of an expense the sum is the document's; so is the fee of a member's own payment.
+  const ofDocument =
+    kind === 'expense' &&
+    (control === 'amount' ||
+      (control === 'fee' && chargedCurrency(form, options, correction?.values ?? null) === null))
   return (
-    `Было ${held.text} ${currencySign(held.unit)}, а счёт в ${sign}. ` +
+    `Было ${held.text} ${currencySign(held.unit)}, а ${ofDocument ? 'документ' : 'счёт'} в ${sign}. ` +
     `Впишите ${control === 'fee' ? 'комиссию' : 'сумму'} в ${sign}.`
   )
 }

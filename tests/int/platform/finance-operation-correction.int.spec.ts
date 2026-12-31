@@ -97,8 +97,22 @@ async function refused(act: () => Promise<unknown>): Promise<FinanceRefusal> {
 const breachOf = async (act: () => Promise<unknown>) => {
   const error = await refused(act)
   expect(error).toBeInstanceOf(FinanceLedgerCheckRefusal)
-  return { ...(error as FinanceLedgerCheckRefusal).breach, message: error.message }
+  const { breach } = error as FinanceLedgerCheckRefusal
+  // It names no operation but the one of the breach: no order of steps is worked out.
+  if (!(breach.line === 'cost' && breach.cause === 'own')) {
+    const one = breach.line === 'archived-accounts' ? null : breach.operationId
+    const item = breach.line === 'debts' && one === null ? breach.itemId : null
+    const named = one ?? item
+    expect(error.message.match(/#\d+/g) ?? []).toEqual(named === null ? [] : [`#${named}`])
+  }
+  return { ...breach, message: error.message }
 }
+/** The rule for an exchange result that would change, and what cannot be undone. */
+const PAIR =
+  'Чтобы исправить эту, пришлось бы сторнировать ту и все более поздние операции этой пары, ' +
+  'начиная с последней, и потом ввести их заново. Сторно не отменить'
+const OF_REQUEST =
+  'Это оплата заявки или возврат сотруднику: такую операцию пока нельзя ни исправить, ни сторнировать'
 
 const cancel = (operation: number) => reverseOperation(APPROVER, operation, MISTAKE)
 
@@ -765,9 +779,7 @@ describe('the check', () => {
     expect(await resultOf(sold.operation)).toBe(50_000n)
     const breach = await breachOf(() => correct(bought.operation, { amount: 950_000n }))
     expect(breach).toMatchObject({ line: 'exchange-results', operationId: sold.operation })
-    expect(breach.message).toContain(
-      `Сторнируйте операцию #${sold.operation} от 2026-04-01, исправьте эту и введите ту заново`,
-    )
+    expect(breach.message).toContain(PAIR)
 
     // Its account is changed, and the exchange is copied as it is.
     const elsewhere = await correct(bought.operation, { accountId: refs.reserve })
@@ -783,29 +795,19 @@ describe('the check', () => {
     await correct(old.operation, { purposeId: refs.banner })
   })
 
-  it('EARS-948/956: «Exchange results»: the latest of the pair pays a request, and the refusal says it has to wait', async () => {
+  it('EARS-948/956: «Exchange results»: a later payment of a request is warned of, not named', async () => {
     await fund(refs)
     const bought = await exchange(refs, '2026-03-10', [900_000n, 'RUB'], 10_000n)
     const sold = await exchange(refs, '2026-04-01', [5_000n, 'USD'], 500_000n)
-    const paid = await paidRequest(
+    await paidRequest(
       refs,
       { amount: 1_000n, currency: 'USD' },
       { occurredOn: '2026-04-05', accountId: refs.rub, paidAmount: 95_000n, paidCurrency: 'RUB' },
     )
     const breach = await breachOf(() => correct(bought.operation, { amount: 950_000n }))
     expect(breach).toMatchObject({ line: 'exchange-results', operationId: sold.operation })
-    // Cancelling the others would lead nowhere, so it is not advised.
-    expect(breach.message).not.toContain('Сторнируйте')
-    expect(breach.message).toContain(
-      `среди них операция #${paid.operation} от 2026-04-05, — оплата заявки или возврат`,
-    )
-    expect(breach.message).toContain('пока нельзя ни исправить, ни сторнировать')
-
-    // The same with an exchange after the payment: the last of the pair is free, one before it is not.
-    await exchange(refs, '2026-04-10', [1_000n, 'USD'], 100_000n)
-    const between = await breachOf(() => correct(bought.operation, { amount: 950_000n }))
-    expect(between.message).not.toContain('Сторнируйте')
-    expect(between.message).toContain(`операция #${paid.operation} от 2026-04-05`)
+    expect(breach.message).toContain(PAIR)
+    expect(breach.message).toContain('оплату заявки и возврат сотруднику сторнировать нельзя')
   })
 
   it('EARS-948: «Exchange results»: a request’s bill paid before the operation in question is not in its way', async () => {
@@ -820,10 +822,8 @@ describe('the check', () => {
     const fix = () => correct(bought.operation, { amount: 950_000n })
     const breach = await breachOf(fix)
     expect(breach).toMatchObject({ line: 'exchange-results', operationId: sold.operation })
-    expect(breach.message).toContain(
-      `Сторнируйте операцию #${sold.operation} от 2026-04-01, исправьте эту и введите ту заново`,
-    )
-    // As it says: cancelled, corrected, entered again.
+    expect(breach.message).toContain(PAIR)
+    // By the rule: cancelled, corrected, entered again.
     await cancel(sold.operation)
     await fix()
     await exchange(refs, '2026-04-01', [5_000n, 'USD'], 500_000n)
@@ -840,8 +840,8 @@ describe('the check', () => {
     const bought = await exchange(refs, '2026-04-01', [990_000n, 'RUB'], 10_000n)
     const breach = await breachOf(() => correct(bought.operation, { occurredOn: '2026-03-10' }))
     expect(breach).toMatchObject({ line: 'exchange-results', operationId: paid.operation })
-    expect(breach.message).not.toContain('Сторнируйте')
-    expect(breach.message).toContain('пока нельзя ни исправить, ни сторнировать')
+    expect(breach.message).not.toContain('Чтобы исправить')
+    expect(breach.message).toContain(OF_REQUEST)
   })
 
   it('EARS-948: the way out of an archived account is there: it is restored, and the correction passes', async () => {
@@ -871,8 +871,8 @@ describe('the check', () => {
     )
     const breach = await breachOf(() => cancel(bought.operation))
     expect(breach).toMatchObject({ line: 'cost', operationId: request.operation })
-    // EARS-956: the way out is named, and said not to be there yet.
-    expect(breach.message).toContain('пока нельзя ни исправить, ни сторнировать')
+    expect(breach.message).toContain(`${OF_REQUEST}. Введите недостающий обмен`)
+    expect(breach.message).not.toContain('Сначала')
   })
 
   it('EARS-948: operations dated ahead are part of the ledger that is compared', async () => {
@@ -1010,6 +1010,7 @@ describe('the check', () => {
       } else {
         expect(breach.message).toContain(`у операции #${use.operation} не осталось бы`)
         expect(breach.message).toContain(REENTER)
+        expect(breach.message.includes('Обмен не введётся заново')).toBe(title.includes('all sold'))
       }
       expect(await everyFigure()).toEqual(before)
       // The way out it names works.
@@ -1094,7 +1095,7 @@ describe('the check', () => {
       expect(breach.message).toContain(
         `на операцию #${old.operation} от 2026-03-01 не хватило валюты счёта (USD)`,
       )
-      expect(breach.message).toContain('Сначала исправьте или сторнируйте её')
+      expect(breach.message).toContain('Сначала исправьте или сторнируйте ту операцию')
       // The account holds enough after the act: nothing would be left without money.
       expect(breach.message).not.toContain('осталась бы без денег')
       await correct(old.operation, { occurredOn: '2026-03-03' })
@@ -1146,17 +1147,15 @@ describe('the check', () => {
       await cancel(bought.operation)
     })
 
-    it('EARS-948: two such spends hold each other, and the refusal says so instead of sending round', async () => {
+    it('EARS-948: two such spends hold each other, and the refusal asks for the date of the money', async () => {
       await fund(refs)
       const one = await dollars(1_000n, '2026-03-01')
       const two = await dollars(2_000n, '2026-03-02')
       const bought = await exchange(refs, '2026-03-03', [270_000n, 'RUB'], 3_000n)
       for (const { operation } of [one, two]) {
         const { message } = await breachOf(() => cancel(operation))
-        expect(message).toContain('держат друг друга')
-        expect(message).not.toContain('Сначала')
         expect(message).not.toContain(REENTER)
-        expect(message).toContain('Проверьте дату операции, которой валюта пришла на счёт')
+        expect(message).toContain('Проверьте и дату, которой валюта пришла на счёт')
       }
       // Where the dollars did come earlier, the right date undoes the circle.
       await correct(bought.operation, { occurredOn: '2026-02-28' })

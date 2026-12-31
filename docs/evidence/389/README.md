@@ -19,7 +19,7 @@ step is the width: 2560, 1440 or 390 px.
 | `09-correct`           | «Исправить» with the reason                                                                                                                        |
 | `10-card-acts`         | the card with «Исправить» and «Сторнировать»                                                                                                       |
 | `11-cancel`            | «Сторнировать» asks for the reason; the button that does nothing is «Не сторнировать»                                                              |
-| `12-check-refusal`     | an exchange corrected to less than was spent of it since: the refusal, its way out and a link to that operation                                    |
+| `12-check-refusal`     | an exchange corrected to less than was spent of it since: the refusal, the rule, what cannot be undone, a link to that operation                   |
 | `13-history`           | the card of a replacement: three linked rows, the date of the money and the time of the correction each named                                      |
 | `14-request-no-acts`   | the payment of a request: no act is offered, and it says why                                                                                       |
 | `15-waiting`           | «Ждут проведения»: one item without a document, one with its document linked and ready to be posted                                                |
