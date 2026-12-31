@@ -52,13 +52,15 @@ export function DocumentsField({
   const add = (files: FileList | null) => {
     const added = [...(files ?? [])]
     const refusal = added.map(documentUploadRefusal).find((one) => one !== null)
-    if (refusal != null) onRefused(refusal)
     const fine = added.filter((file) => documentUploadRefusal(file) === null)
-    if (fine.length === 0) return
-    onChange([
-      ...documents,
-      ...fine.map((file) => ({ key: crypto.randomUUID(), file, kind: defaultKind, id: null })),
-    ])
+    if (fine.length > 0) {
+      onChange([
+        ...documents,
+        ...fine.map((file) => ({ key: crypto.randomUUID(), file, kind: defaultKind, id: null })),
+      ])
+    }
+    // After the change, which takes the words of the time before away.
+    if (refusal != null) onRefused(refusal)
   }
   return (
     <div className="flex flex-col gap-1.5" data-control="documents">

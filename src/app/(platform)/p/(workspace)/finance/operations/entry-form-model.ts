@@ -178,7 +178,10 @@ export function readSum(text: string, precision: number, code: string): ReadSum 
 
 type Recorded = Pick<CorrectionView, 'values' | 'personalFunds'>
 
-/** The currency a sum of the form is in; null while nothing on the form says. */
+/**
+ * The currency a sum of the form is in; null while nothing on the form says. The one answer
+ * for the sign beside the number and for what is sent: nothing else may decide either.
+ */
 export function unitOf(
   kind: RegisterEntryKind,
   control: SumControl,
@@ -197,9 +200,9 @@ export function unitOf(
     return kind === 'expense' && charged !== form.currency ? charged : null
   }
   if (kind === 'conversion') {
-    return (
-      [form.feeCurrency, form.feeIn].find((one) => one !== '' && [from, to].includes(one)) ?? from
-    )
+    // What was typed keeps its currency while an account has it; an empty field, the chosen one.
+    const typedIn = form.fee.trim() === '' ? '' : form.feeIn
+    return [typedIn, form.feeCurrency].find((one) => one !== '' && [from, to].includes(one)) ?? from
   }
   // A member's own payment has no account: its fee is in the currency it was recorded in.
   if (kind === 'expense') return charged ?? (correction?.personalFunds ? form.currency : null)
@@ -256,6 +259,32 @@ export function understood(
   const precision = unit === null ? 18 : precisionOf(options, unit)
   const { amount, fault } = readSum(text, precision, unit === null ? '' : currencySign(unit))
   return { text: amount === null ? text : sumText(amount, precision), fault }
+}
+
+/** Everything the form holds, a sum by its number: `14200` and 14 200 are one form (EARS-931). */
+export function heldBy(form: EntryForm): string {
+  const plain = (text: string) =>
+    text
+      .replace(/\s/g, '')
+      .replace(',', '.')
+      .replace(/(\.\d*?)0+$/, '$1')
+      .replace(/\.$/, '')
+  return JSON.stringify({
+    ...form,
+    amount: plain(form.amount),
+    paid: plain(form.paid),
+    fee: plain(form.fee),
+  })
+}
+
+/** The fields the last operation filled that still hold what it gave (EARS-932). */
+export function stillFilled(
+  form: EntryForm,
+  by: Partial<Record<FilledControl, string>>,
+): Partial<Record<FilledControl, string>> {
+  return Object.fromEntries(
+    Object.entries(by).filter(([name, value]) => form[name as FilledControl] === value),
+  )
 }
 
 export type FormFault = { control: EntryControl | null; message: string }

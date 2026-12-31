@@ -94,6 +94,8 @@ export type EnteredBody =
   | {
       status: 'recorded'
       itemId: number
+      /** What the record is by now: a repeated key may find it refused or cancelled. */
+      itemStatus: FinanceIntakeStatus
       operationId: number | null
       waitsFor: EntryWait[]
       repeated: boolean

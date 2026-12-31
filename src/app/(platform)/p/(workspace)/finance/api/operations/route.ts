@@ -27,6 +27,7 @@ export async function POST(request: Request): Promise<Response> {
     return {
       status: 'recorded',
       itemId: item.id,
+      itemStatus: item.status,
       operationId: item.operationId,
       waitsFor,
       repeated,

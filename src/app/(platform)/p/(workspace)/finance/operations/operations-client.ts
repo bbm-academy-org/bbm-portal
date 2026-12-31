@@ -19,6 +19,8 @@ export type Answered<T> =
       ok: false
       refusal: RefusalBody
       lost?: boolean
+      /** Whether an earlier send was done could not be read either. */
+      unknown?: boolean
       /** Read again, the record is not what the page shows. */
       moved?: boolean
     }
@@ -103,7 +105,8 @@ export async function actOn(
       return { ok: true, body: { operationId, before: true } }
     }
   }
-  return answer.lost ? { ...answer, refusal: refusalOf(ACT_LOST) } : answer
+  if (answer.lost) return { ...answer, refusal: refusalOf(ACT_LOST), unknown: true }
+  return state.ok ? answer : { ...answer, unknown: true }
 }
 
 const DONE_AT: Record<WaitingActBody['act'], readonly WaitingStateBody['status'][]> = {
