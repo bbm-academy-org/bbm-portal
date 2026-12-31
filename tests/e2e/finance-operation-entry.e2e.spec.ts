@@ -786,6 +786,40 @@ test.describe('entering and correcting an operation (spec 736 §B/§C, #389)', (
     }
   })
 
+  test('EARS-506/925: the name of a waiting document is to be read at every width', async ({
+    page,
+  }) => {
+    await corner.wait('2026-12-09', 3_000n)
+    await page.goto(`${PATH}?view=waiting`)
+    const row = waiting(page).getByRole('row').filter({ hasText: corner.vendor.name }).last()
+    await row.getByRole('button', { name: /^Приложить документ/ }).click()
+    const attaching = page.getByRole('alertdialog', { name: 'Приложить документ' })
+    await attaching.getByLabel(/^Документ/).setInputFiles({
+      name: 'Выписка за июнь.pdf',
+      mimeType: 'application/pdf',
+      buffer: PDF,
+    })
+    await attaching.getByRole('combobox', { name: /^Вид документа/ }).click()
+    await page.getByRole('option', { name: 'Платёжное поручение' }).click()
+    await attaching.getByRole('button', { name: 'Приложить', exact: true }).click()
+    const name = row.getByRole('link', { name: 'Выписка за июнь.pdf' })
+    await expect(name).toBeVisible()
+    for (let width = 380; width <= 2560; width += 40) {
+      await page.setViewportSize({ width, height: 1000 })
+      const cut = await name.evaluate((link) => {
+        const text = link.querySelector('span')!
+        const line = link.closest('li')!
+        const room = line.getBoundingClientRect().right
+        const parts = [link, line.querySelector(':scope > span:last-child')!]
+        return Math.max(
+          text.scrollWidth - text.clientWidth,
+          ...parts.map((part) => Math.round(part.getBoundingClientRect().right - room)),
+        )
+      })
+      expect(cut, `at ${width}`).toBeLessThanOrEqual(0)
+    }
+  })
+
   test('EARS-932: closing «Исправить» goes back to the card, and a narrow window keeps the form', async ({
     page,
   }) => {

@@ -38,9 +38,8 @@ import { lockLedgerForCorrection } from '../ledger-lock'
 import type { RecordedOperation } from '../operations'
 import {
   findBreach,
-  laterOfPair,
-  hasWayOut,
   loadLedgerState,
+  wayOut,
   type LedgerAct,
   type LedgerBreach,
   type LedgerState,
@@ -398,7 +397,7 @@ async function assertNothingElseBroken(
   const message =
     breach.line === 'cost' && breach.cause === 'own'
       ? await ownCostMessage(tx, before, after, act, breach.currencies)
-      : `Отказано: ${await breachReason(tx, before, breach, act)} (EARS-948).`
+      : `Отказано: ${await breachReason(tx, before, after, breach, act)} (EARS-948).`
   throw new FinanceLedgerCheckRefusal(message, breach)
 }
 
@@ -418,18 +417,18 @@ async function ownCostMessage(
     operations: after.operations.filter(({ operationId }) => operationId !== act.replacementId),
   }
   const cancelling = { ...act, replacementId: null }
-  const inTheWay = findBreach(before, cancelled, cancelling)
+  const obstacle = findBreach(before, cancelled, cancelling)
   const lost =
     `Отказано: у операции #${act.operationId} не осталось бы известной себестоимости ` +
     `(${currencies.join(', ')}): на этом месте книги нет денег, из которых она оплачена, или ` +
     'неизвестно, чего они стоили.'
-  return inTheWay === null
+  return obstacle === null
     ? `${lost} Сторнируйте её и введите заново (EARS-948).`
-    : `${lost} Сторнировать её сейчас тоже нельзя: ${await breachReason(tx, before, inTheWay, cancelling)} (EARS-948).`
+    : `${lost} Сторнировать её сейчас тоже нельзя: ${await breachReason(tx, before, cancelled, obstacle, cancelling)} (EARS-948).`
 }
 
 /**
- * Said instead of a way out that would only lead round: see `hasWayOut`. Dating the money
+ * Said instead of a way out that would only lead round: see `wayOut`. Dating the money
  * earlier undoes the circle, but only a person knows whether it did come earlier.
  */
 const NO_WAY_OUT =
@@ -438,10 +437,14 @@ const NO_WAY_OUT =
   'раньше, исправьте дату и повторите. Если дата верна, исправить это здесь пока нечем, ' +
   'сообщите администратору'
 
+/** More than these nobody does in one go. */
+const STEPS_SAID = 6
+
 /** What would become untrue and the way out, without the full stop. */
 async function breachReason(
   tx: PlatformTx,
   before: LedgerState,
+  after: LedgerState,
   breach: LedgerBreach,
   act: LedgerAct,
 ): Promise<string> {
@@ -458,7 +461,29 @@ async function breachReason(
         'ни сторнировать'
       : ''
 
-  const stuck = !hasWayOut(before, breach, act)
+  const way = wayOut(before, after, act)
+  const accusative = (one: OperationTarget) => named(one).replace('операция', 'операцию')
+  /** What to do, in the order in which every cancelling passes. */
+  const steps = async (first: readonly number[]) => {
+    const said: string[] = []
+    for (const id of first.slice(0, STEPS_SAID)) {
+      said.push(id === act.operationId ? 'эту' : accusative(await target(id)))
+    }
+    const left = first.length - said.length
+    // Done as far as said, the act is refused with the rest.
+    if (left > 0)
+      return `Сторнируйте по порядку: ${said.join(', ')}; дальше повторите: отказ назовёт ещё ${left}`
+    const others = first.filter((id) => id !== act.operationId).length
+    if (way.kind === 'anew') {
+      return `Сторнируйте по порядку: ${said.join(', ')}; потом введите всё это заново по порядку дат`
+    }
+    if (act.replacementId !== null) {
+      return others > 1
+        ? `Сторнируйте по порядку: ${said.join(', ')}; потом исправьте эту и введите их заново`
+        : `Сторнируйте ${said[0]}, исправьте эту и введите ту заново`
+    }
+    return `Сторнируйте по порядку: ${said.join(', ')}; потом введите заново все, кроме этой`
+  }
 
   switch (breach.line) {
     case 'cost': {
@@ -471,7 +496,18 @@ async function breachReason(
           'знал бы, сколько стоит валюта на счёте'
         : `${named(spent)} осталась бы без денег, из которых она оплачена (${currencies}), и ` +
           'бюджет не знал бы, сколько она стоила'
-      if (stuck) return `${lost}. ${NO_WAY_OUT}`
+      if (way.kind === 'circle' && !spent.boundary) return `${lost}. ${NO_WAY_OUT}`
+      if (way.kind === 'request' && way.operationId !== spent.operationId) {
+        return (
+          `${lost}. Сначала введите недостающий обмен. Отменить её не выйдет: пришлось бы ` +
+          `отменить и ${accusative(await target(way.operationId))}, а это оплата заявки или ` +
+          'возврат сотруднику: такую операцию пока нельзя ни исправить, ни сторнировать'
+        )
+      }
+      // Begun with the one named, the next refusal says what follows; any other order is told.
+      if ((way.kind === 'open' || way.kind === 'anew') && way.first[0] !== spent.operationId) {
+        return `${lost}. ${await steps(way.first)}; или введите недостающий обмен`
+      }
       return (
         `${lost}. Сначала ` +
         `исправьте или сторнируйте её либо введите недостающий обмен${notYet(spent)}`
@@ -495,22 +531,24 @@ async function breachReason(
       const changed =
         'у более поздней операции той же валютной пары записан курсовой результат, и он стал бы ' +
         `другим: ${named(next)}`
-      if (stuck) return `${changed}. ${NO_WAY_OUT}`
-      // One that cannot be cancelled anywhere among them closes the whole way: a person must
-      // not cancel the others first and only then learn it.
-      for (const id of laterOfPair(before, breach, act.operationId)) {
-        const one = await target(id)
-        if (!one.boundary) continue
-        return (
-          `${changed}. Для этого пришлось бы отменить все более поздние операции этой пары, а ` +
-          `среди них ${named(one)}, — оплата заявки или возврат сотруднику: такую операцию пока ` +
-          'нельзя ни исправить, ни сторнировать'
-        )
+      if (way.kind === 'request') {
+        const request = await target(way.operationId)
+        if (way.without !== null) {
+          return (
+            `${changed}. Для этого пришлось бы отменить и ` +
+            `${accusative(await target(way.without))}, а без неё ${named(request)}, — оплата ` +
+            'заявки или возврат сотруднику — осталась бы без денег. Сначала введите ' +
+            'недостающий обмен'
+          )
+        }
+        return request.operationId === next.operationId
+          ? `${changed}${notYet(next)}`
+          : `${changed}. Для этого пришлось бы отменить операции этой пары, начиная с последней, а ` +
+              `среди них ${named(request)}, — оплата заявки или возврат сотруднику: такую операцию ` +
+              'пока нельзя ни исправить, ни сторнировать'
       }
-      return (
-        `${changed}. Сторнируйте более поздние операции этой пары, начиная с ` +
-        'последней, исправьте эту и введите их заново'
-      )
+      if (way.kind === 'circle') return `${changed}. ${NO_WAY_OUT}`
+      return `${changed}. ${await steps(way.first)}`
     }
     case 'archived-accounts':
       return (

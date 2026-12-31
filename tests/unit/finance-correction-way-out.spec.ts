@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import type { BudgetOperationFact, BudgetPostingFact } from '@/lib/finance/budget/replay'
 import { replayBudget } from '@/lib/finance/budget/replay'
 import { compareDayPlaces } from '@/lib/finance/day-order'
-import { findBreach, hasWayOut, type LedgerState } from '@/lib/finance/correction/check'
+import { findBreach, wayOut, type LedgerState } from '@/lib/finance/correction/check'
 
 /**
  * The way out a refusal names is a way out — spec 736 EARS-948 (issue #389). Over many
@@ -25,7 +25,12 @@ const ALL_KINDS = [
   'change',
   'lunch',
 ] as const
-type Kind = (typeof ALL_KINDS)[number]
+/**
+ * Payments of requests: a dollar bill paid in roubles, a rouble one paid in dollars, and a
+ * dollar one paid in dollars. None of them can be cancelled (EARS-956).
+ */
+const REQUESTS = ['bill', 'settle', 'cash'] as const
+type Kind = (typeof ALL_KINDS)[number] | (typeof REQUESTS)[number]
 
 const ACCOUNTS = { bank: 1, equity: 2, expense: 3, income: 4, conversion: 5 }
 const CURRENCIES = ['RUB', 'USD', 'THB']
@@ -50,9 +55,15 @@ function operation(id: number, day: number, kind: Kind, dollars: bigint): Budget
       memberId: null,
       conversionStepNo,
     })
-  const exchange = (from: string, given: bigint, to: string, got: bigint) => {
+  const exchange = (
+    from: string,
+    given: bigint,
+    to: string,
+    got: bigint,
+    into = 'bank' as 'bank' | 'expense',
+  ) => {
     post('bank', from, -given)
-    post('bank', to, got)
+    post(into, to, got)
     post('conversion', from, given, 1)
     post('conversion', to, -got, 1)
     return [{ stepNo: 1, fromCurrency: from, toCurrency: to }]
@@ -60,6 +71,8 @@ function operation(id: number, day: number, kind: Kind, dollars: bigint): Budget
   let steps: BudgetOperationFact['steps'] = []
   if (kind === 'buy') steps = exchange('RUB', roubles, 'USD', dollars)
   else if (kind === 'sell') steps = exchange('USD', dollars, 'RUB', roubles + 7n)
+  else if (kind === 'bill') steps = exchange('RUB', roubles, 'USD', dollars, 'expense')
+  else if (kind === 'settle') steps = exchange('USD', dollars, 'RUB', roubles, 'expense')
   else if (kind === 'change') steps = exchange('USD', dollars, 'THB', dollars * 30n)
   else {
     const comesIn = kind === 'earn' || kind === 'give'
@@ -80,12 +93,16 @@ function operation(id: number, day: number, kind: Kind, dollars: bigint): Budget
   }
 }
 
-const state = (operations: BudgetOperationFact[]): LedgerState => ({
+const state = (
+  operations: readonly BudgetOperationFact[],
+  requests: readonly number[] = [],
+): LedgerState => ({
   today: '2026-02-01',
   operations,
   budgets: [{ currency: 'RUB', provisionalValue: () => null }],
   archivedAccounts: [],
   waiting: [],
+  requests: new Set(requests),
 })
 
 /** A fixed seed: the same numbers on every run. */
@@ -133,63 +150,190 @@ const reading = (operations: readonly BudgetOperationFact[]) =>
     asOf: '2026-02-01',
   })
 
-const newestFirst = (a: BudgetOperationFact, b: BudgetOperationFact) =>
-  a.occurredOn === b.occurredOn
-    ? b.operationId - a.operationId
-    : a.occurredOn < b.occurredOn
-      ? 1
-      : -1
-
-/** Do what each refusal says; null once it sends back to something already being cancelled. */
-function follow(
-  operations: BudgetOperationFact[],
-  id: number,
-  asked: number[] = [],
-): BudgetOperationFact[] | null {
-  if (asked.includes(id)) return null
-  let left = operations
-  for (;;) {
-    const without = left.filter(({ operationId }) => operationId !== id)
-    const breach = findBreach(state(left), state(without), { operationId: id, replacementId: null })
-    if (breach === null) return without
-    let next: number
-    if (breach.line === 'cost') next = breach.operationId
-    else {
-      expect(breach.line).toBe('exchange-results')
-      next = without.filter(({ steps }) => steps.length > 0).sort(newestFirst)[0].operationId
-    }
-    const freed = follow(left, next, [...asked, id])
-    if (freed === null) return null
-    left = freed
+describe('the way out of a refused «Exchange results»', () => {
+  const REPLACEMENT = 100
+  type Entry = { day: number; kind: Kind; tens: number; more?: bigint }
+  /** `more`: roubles over the rate, so that an exchange earns something. */
+  const built = ({ day, kind, tens, more = 0n }: Entry, id: number) => {
+    const one = operation(id, day, kind, BigInt(tens) * 10n)
+    const postings = one.postings.map((posting) =>
+      posting.currency === 'RUB'
+        ? { ...posting, amount: posting.amount + (posting.amount < 0n ? -more : more) }
+        : posting,
+    )
+    return { ...one, postings }
   }
-}
+  const ledger = (entries: Entry[]) => {
+    const operations = entries.map((entry, index) => built(entry, index + 1))
+    const requests = entries.flatMap(({ kind }, index) =>
+      (REQUESTS as readonly string[]).includes(kind) ? [index + 1] : [],
+    )
+    return { operations, requests }
+  }
+  /** Correct operation `id`, or cancel it; what is refused, and where the way out leads. */
+  const act = (
+    operations: readonly BudgetOperationFact[],
+    requests: readonly number[],
+    id: number,
+    replacement: BudgetOperationFact | null,
+  ) => {
+    const kept = operations.filter(({ operationId }) => operationId !== id)
+    const before = state(operations, requests)
+    const after = state(replacement === null ? kept : [...kept, replacement], requests)
+    const done = { operationId: id, replacementId: replacement?.operationId ?? null }
+    return {
+      after: after.operations,
+      breach: findBreach(before, after, done),
+      way: () => wayOut(before, after, done),
+    }
+  }
 
-describe('the way out of a refused cancellation', () => {
-  it('EARS-948: it ends in the cancellation, or the refusal says that there is none', () => {
-    const seen = { allowed: 0, out: 0, stuck: 0 }
-    for (const operations of ledgers(1_500)) {
-      for (const { operationId } of operations) {
-        const act = { operationId, replacementId: null }
-        const before = state(operations)
-        const after = state(operations.filter((one) => one.operationId !== operationId))
-        const breach = findBreach(before, after, act)
-        if (breach === null) {
-          seen.allowed += 1
-          continue
-        }
-        const reached = follow(operations, operationId) !== null
-        expect(hasWayOut(before, breach, act)).toBe(reached)
-        seen[reached ? 'out' : 'stuck'] += 1
-        if (reached) continue
-        // There is none only where dollars were spent that nobody had.
-        const days = [...operations].sort(compareDayPlaces)
-        expect(days.some((_, last) => openShortages(days.slice(0, last + 1)).length > 0)).toBe(true)
+  it('EARS-948: a request’s payment before the operation in question is not in its way', () => {
+    const { operations, requests } = ledger([
+      { day: 1, kind: 'buy', tens: 10 },
+      { day: 2, kind: 'bill', tens: 1 },
+      { day: 4, kind: 'sell', tens: 5 },
+    ])
+    const dearer = {
+      ...built({ day: 1, kind: 'buy', tens: 10, more: 500n }, REPLACEMENT),
+      dayOrderOf: 1,
+    }
+    const refused = act(operations, requests, 1, dearer)
+    expect(refused.breach).toEqual({ line: 'exchange-results', operationId: 3 })
+    expect(refused.way()).toEqual({ kind: 'open', first: [3] })
+  })
+
+  it('EARS-948/956: an operation moved before a request’s payment that would change', () => {
+    const { operations, requests } = ledger([
+      { day: 1, kind: 'buy', tens: 10 },
+      { day: 3, kind: 'settle', tens: 2, more: 100n },
+      { day: 5, kind: 'buy', tens: 5, more: 900n },
+    ])
+    const earlier = {
+      ...built({ day: 2, kind: 'buy', tens: 5, more: 900n }, REPLACEMENT),
+      dayOrderOf: 3,
+    }
+    const refused = act(operations, requests, 3, earlier)
+    expect(refused.breach).toEqual({ line: 'exchange-results', operationId: 2 })
+    expect(refused.way()).toEqual({ kind: 'request', operationId: 2, without: null })
+  })
+
+  const sharesPair = (one: BudgetOperationFact, other: BudgetOperationFact) => {
+    const pairs = ({ steps }: BudgetOperationFact) =>
+      steps.map((step) => [step.fromCurrency, step.toCurrency].sort().join('/'))
+    return pairs(one).some((pair) => pairs(other).includes(pair))
+  }
+  /** Everything cancelled can be entered again: nothing of its pair stands after it (EARS-930). */
+  const enterable = (gone: readonly BudgetOperationFact[], left: readonly BudgetOperationFact[]) =>
+    !gone.some((one) =>
+      left.some((later) => later.occurredOn > one.occurredOn && sharesPair(later, one)),
+    )
+
+  /** Whether ANY order of cancelling leads there: every set that can be reached is tried. */
+  function anyOrder(
+    operations: readonly BudgetOperationFact[],
+    requests: readonly number[],
+    id: number,
+    replacement: BudgetOperationFact | null,
+  ): boolean {
+    const seen = new Set<string>()
+    const queue = [operations]
+    while (queue.length > 0) {
+      const left = queue.pop()!
+      const key = left.map(({ operationId }) => operationId).join()
+      if (seen.has(key)) continue
+      seen.add(key)
+      const gone = operations.filter((one) => !left.includes(one))
+      const standing = left.some(({ operationId }) => operationId === id)
+      if (standing) {
+        const done = act(left, requests, id, replacement)
+        if (done.breach === null && enterable(gone, done.after)) return true
+      } else if (replacement !== null) {
+        const again = [...gone.filter(({ operationId }) => operationId !== id), replacement]
+        if (enterable(again, left)) return true
+      }
+      for (const { operationId } of left) {
+        if (requests.includes(operationId) || (replacement === null && operationId === id)) continue
+        const cancelled = act(left, requests, operationId, null)
+        if (cancelled.breach === null) queue.push(cancelled.after)
       }
     }
-    expect(seen.allowed).toBeGreaterThan(1_000)
-    expect(seen.out).toBeGreaterThan(100)
-    expect(seen.stuck).toBeGreaterThan(10)
-  }, 30_000)
+    return false
+  }
+
+  /** Cancels what the refusal lists, in its order: every one of them has to pass. */
+  const cancelled = (
+    operations: readonly BudgetOperationFact[],
+    requests: readonly number[],
+    first: readonly number[],
+    at: string,
+  ) =>
+    first.reduce((left, next) => {
+      expect(requests, at).not.toContain(next)
+      const done = act(left, requests, next, null)
+      expect(done.breach, `${at}: ${next}`).toBeNull()
+      return done.after
+    }, operations)
+
+  it('EARS-948: over random ledgers the advice ends in the act, and «there is none» is true of every order', () => {
+    const random = randomBelow()
+    const kinds = ['buy', 'buy', 'sell', 'sell', 'earn', 'spend', 'change', ...REQUESTS] as const
+    const seen = { open: 0, anew: 0, request: 0, short: 0, circle: 0 }
+    const lines = { cost: 0, 'exchange-results': 0 }
+    for (let round = 0; round < 1_500; round += 1) {
+      const entries: Entry[] = Array.from({ length: 3 + random(4) }, () => ({
+        day: 1 + random(8),
+        kind: kinds[random(kinds.length)]!,
+        tens: 1 + random(4),
+        more: BigInt(random(5)) * 70n,
+      }))
+      const { operations, requests } = ledger(entries)
+      entries.forEach((entry, index) => {
+        const id = index + 1
+        if (requests.includes(id)) return
+        for (const change of [
+          null,
+          { ...entry, more: entry.more! + 330n },
+          { ...entry, tens: entry.tens + 1 },
+          { ...entry, day: 1 + random(8) },
+        ]) {
+          const replacement =
+            change === null ? null : { ...built(change, REPLACEMENT), dayOrderOf: id }
+          const { breach, way: find } = act(operations, requests, id, replacement)
+          if (breach?.line !== 'exchange-results' && breach?.line !== 'cost') continue
+          if (breach.line === 'cost' && breach.cause === 'own') continue
+          lines[breach.line] += 1
+          const way = find()
+          const at = JSON.stringify({ entries, id, change, breach, way }, (_, one: unknown) =>
+            typeof one === 'bigint' ? Number(one) : one,
+          )
+          if (way.kind === 'open' || way.kind === 'anew') {
+            const left = cancelled(operations, requests, way.first, at)
+            const corrects = way.kind === 'open' && replacement !== null
+            // A cancelling, or the entering anew, has the operation among those listed.
+            expect(way.first.includes(id), at).toBe(!corrects)
+            const last = corrects ? act(left, requests, id, replacement) : null
+            expect(last?.breach ?? null, at).toBeNull()
+            const gone = operations.filter(
+              ({ operationId }) => operationId !== id && way.first.includes(operationId),
+            )
+            const again = way.kind === 'open' ? gone : [...gone, replacement!]
+            expect(enterable(again, last?.after ?? left), at).toBe(true)
+            seen[way.kind] += 1
+          } else if (way.kind === 'request' && way.without !== null) {
+            // Another exchange is named as the way, and not a cancelling.
+            seen.short += 1
+          } else {
+            expect(anyOrder(operations, requests, id, replacement), at).toBe(false)
+            seen[way.kind] += 1
+          }
+        }
+      })
+    }
+    for (const [what, times] of Object.entries({ ...seen, ...lines })) {
+      expect(times, what).toBeGreaterThan(5)
+    }
+  }, 60_000)
 })
 
 describe('what a refusal of «Cost» names', () => {

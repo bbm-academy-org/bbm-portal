@@ -43,6 +43,8 @@ export type LedgerState = {
   budgets: readonly { currency: string; provisionalValue: ProvisionalValuer }[]
   archivedAccounts: readonly { id: number; name: string }[]
   waiting: readonly WaitingReimbursement[]
+  /** Payments of requests and reimbursements: neither act is open to them (EARS-956). */
+  requests: ReadonlySet<number>
 }
 
 export async function loadLedgerState(tx: PlatformTx): Promise<LedgerState> {
@@ -63,6 +65,15 @@ export async function loadLedgerState(tx: PlatformTx): Promise<LedgerState> {
       join core.finance_account a on a.id = i.counter_account_id and a.is_system and a.kind = 'liability'
      where i.kind = 'transfer' and i.status in ('draft', 'submitted', 'approved')
      order by i.id`)
+  // The same rule as the one a single operation is judged by (`findOperationTarget`).
+  const requests = await tx.execute(sql`
+    select io.operation_id as id from core.finance_intake_operation io
+      join core.finance_intake_item i on i.id = io.intake_item_id
+     where i.source = 'request'
+    union
+    select p.operation_id from core.finance_posting p
+      join core.finance_account a on a.id = p.account_id
+     where a.kind = 'liability' and p.amount > 0`)
   const kept: { currency: string; provisionalValue: ProvisionalValuer }[] = []
   for (const { currency } of budgets.rows as { currency: string }[]) {
     kept.push({ currency, provisionalValue: await provisionalValuer(currency, operations, tx) })
@@ -83,6 +94,7 @@ export async function loadLedgerState(tx: PlatformTx): Promise<LedgerState> {
       amount: BigInt(String(row.amount)),
       occurredOn: String(row.occurred_on),
     })),
+    requests: new Set((requests.rows as { id: number }[]).map(({ id }) => Number(id))),
   }
 }
 
@@ -130,69 +142,244 @@ export function findBreach(
 }
 
 /**
- * Whether the way out a refusal names leads anywhere. Spends of money nobody had, later
- * made good to the last cent, hold each other: cancelling any of them leaves another
- * uncovered. A refusal must not send a person round that circle, so the advice is
- * followed here step by step, as a person would.
+ * The way out of a refusal, found by going it: `first` are the operations to cancel, in an
+ * order in which each cancelling passes. One cancelled on the way stays cancelled, so a
+ * refusal must neither send anyone round nor stop them half-way.
  */
-export function hasWayOut(state: LedgerState, breach: LedgerBreach, act: LedgerAct): boolean {
-  if (act.replacementId === null) return withoutOperation(state, act.operationId, []) !== null
-  // Of a correction only the first step is known: what comes after it is another act.
-  const first = firstToCancel(state, breach, act.operationId)
-  return first === null || withoutOperation(state, first, [act.operationId]) !== null
+export type WayOut =
+  /** Cancel these: before a correction, or with the one to be cancelled among them. */
+  | { kind: 'open'; first: number[] }
+  /** Cancel these, the one to be corrected among them, then enter them all by their dates. */
+  | { kind: 'anew'; first: number[] }
+  /**
+   * It would take an operation of a request, which cannot be cancelled (EARS-956).
+   * `without`: it stands in the way because this one's money pays for it, which another
+   * exchange may do as well.
+   */
+  | { kind: 'request'; operationId: number; without: number | null }
+  /**
+   * Spends of money nobody had, later made good to the last cent, hold each other:
+   * cancelling any of them leaves another uncovered.
+   */
+  | { kind: 'circle' }
+type Blocked = Extract<WayOut, { kind: 'request' | 'circle' }>
+
+export function wayOut(before: LedgerState, after: LedgerState, act: LedgerAct): WayOut {
+  const { operationId, replacementId } = act
+  const replacement = after.operations.find((one) => one.operationId === replacementId) ?? null
+  const first = toCancel(before, operationId, replacement, replacement !== null)
+  if (Array.isArray(first)) return { kind: 'open', first }
+  // Cancelled instead of corrected, it is one more to be entered at its new date.
+  const anew = replacement === null ? first : toCancel(before, operationId, replacement, false)
+  if (Array.isArray(anew)) return { kind: 'anew', first: anew }
+  const breach = refusalOf(before, after, act)
+  return (breach && search(before, act, replacement, breach)) ?? first
 }
 
-/** The operations of the pair whose result would change that come after this one, in order. */
-export function laterOfPair(
+const pairsOf = ({ steps }: BudgetOperationFact) =>
+  steps.map(({ fromCurrency, toCurrency }) => [fromCurrency, toCurrency].sort().join('/'))
+/** An exchange is not accepted while one of its pair with a later date stands (EARS-930). */
+const keepsOut = (standing: BudgetOperationFact, entered: BudgetOperationFact) =>
+  standing.occurredOn > entered.occurredOn &&
+  pairsOf(standing).some((pair) => pairsOf(entered).includes(pair))
+
+/**
+ * What a breach asks to be cancelled, the last first: the operation it names and, for an
+ * exchange result, those that would keep that one from being entered again. The operation
+ * of the act itself is not among them.
+ */
+function inTheWay(
   state: LedgerState,
-  breach: Extract<LedgerBreach, { line: 'exchange-results' }>,
+  breach: Extract<LedgerBreach, { line: 'cost' | 'exchange-results' }>,
   operationId: number,
 ): number[] {
-  const pairsOf = (one: BudgetOperationFact) =>
-    one.steps.map(({ fromCurrency, toCurrency }) => [fromCurrency, toCurrency].sort().join('/'))
   const standing = activeOperations(state.operations)
   const named = standing.find((one) => one.operationId === breach.operationId)
-  const pairs = named === undefined ? [] : pairsOf(named)
+  if (named === undefined) return []
   return standing
-    .slice(standing.findIndex((one) => one.operationId === operationId) + 1)
-    .filter((one) => pairsOf(one).some((pair) => pairs.includes(pair)))
+    .filter(
+      (one) =>
+        one === named ||
+        (breach.line === 'exchange-results' &&
+          one.operationId !== operationId &&
+          keepsOut(one, named)),
+    )
     .map((one) => one.operationId)
+    .reverse()
 }
 
-/** The operation the refusal says to cancel next; null where it names another way out. */
-export function firstToCancel(
-  state: LedgerState,
-  breach: LedgerBreach,
+/**
+ * The operations to cancel, in an order in which each passes; or what stops it. The act
+ * is to correct `operationId` once they are gone (`corrects`), or to cancel it as one of
+ * them. `replacement`: what will stand in its place, corrected or entered anew.
+ */
+function toCancel(
+  before: LedgerState,
   operationId: number,
-): number | null {
-  if (breach.line === 'cost') return breach.operationId
-  if (breach.line !== 'exchange-results') return null
-  // «Later operations of the pair, latest first.»
-  return laterOfPair(state, breach, operationId).at(-1) ?? null
-}
-
-/** The ledger once `operationId` is cancelled by following every refusal; null in a circle. */
-function withoutOperation(
-  state: LedgerState,
-  operationId: number,
-  waiting: readonly number[],
-): LedgerState | null {
-  if (waiting.includes(operationId)) return null
-  let left = state
-  for (;;) {
-    const without = {
-      ...left,
-      operations: left.operations.filter((one) => one.operationId !== operationId),
-    }
-    const breach = findBreach(left, without, { operationId, replacementId: null })
-    if (breach === null) return without
-    const next = firstToCancel(left, breach, operationId)
-    // Debts and archived accounts name ways out of their own.
-    if (next === null) return without
-    const freed = withoutOperation(left, next, [...waiting, operationId])
-    if (freed === null) return null
-    left = freed
+  replacement: BudgetOperationFact | null,
+  corrects: boolean,
+): number[] | Blocked {
+  const done: number[] = []
+  /** Still to go; one joins when the ledger does not let another go without it. */
+  const wanted = new Set<number>(corrects ? [] : [operationId])
+  let left = before
+  const without = (id: number): LedgerState => ({
+    ...left,
+    operations: left.operations.filter((one) => one.operationId !== id),
+  })
+  /** Adds what is new; what cannot go at all, or that there is nothing new, comes back. */
+  const want = (ids: readonly number[], payer: number | null): Blocked | null => {
+    const request = ids.find((id) => left.requests.has(id))
+    if (request !== undefined) return { kind: 'request', operationId: request, without: payer }
+    const fresh = ids.filter((id) => !wanted.has(id))
+    if (fresh.length === 0 || (corrects && fresh.includes(operationId))) return { kind: 'circle' }
+    for (const id of fresh) wanted.add(id)
+    return null
   }
+
+  for (;;) {
+    if (wanted.size > 0) {
+      const latestFirst = activeOperations(left.operations)
+        .map((one) => one.operationId)
+        .filter((id) => wanted.has(id))
+        .reverse()
+      const refusals: { id: number; breach: Asking }[] = []
+      const passes = latestFirst.find((id) => {
+        const breach = refusalOf(left, without(id), { operationId: id, replacementId: null })
+        if (breach !== null) refusals.push({ id, breach })
+        return breach === null
+      })
+      if (passes !== undefined) {
+        left = without(passes)
+        wanted.delete(passes)
+        done.push(passes)
+        continue
+      }
+      let stopped: Blocked | null = null
+      for (const { id, breach } of refusals) {
+        const refused = want(inTheWay(left, breach, id), breach.line === 'cost' ? id : null)
+        if (refused === null) {
+          stopped = null
+          break
+        }
+        // A request says more than a circle does.
+        if (stopped === null || refused.kind === 'request') stopped = refused
+      }
+      if (stopped !== null) return stopped
+      continue
+    }
+
+    let standing = left.operations
+    if (corrects && replacement !== null) {
+      standing = [...without(operationId).operations, replacement]
+      const breach = refusalOf(
+        left,
+        { ...left, operations: standing },
+        {
+          operationId,
+          replacementId: replacement.operationId,
+        },
+      )
+      // Its own cost is asked of another place in the ledger: it is entered anew instead.
+      if (breach?.line === 'cost' && breach.cause === 'own') return { kind: 'circle' }
+      if (breach !== null) {
+        const payer = breach.line === 'cost' ? operationId : null
+        const refused = want(inTheWay(left, breach, operationId), payer)
+        if (refused !== null) return refused
+        continue
+      }
+    }
+    const again = before.operations.filter(
+      (one) => done.includes(one.operationId) && one.operationId !== operationId,
+    )
+    if (!corrects && replacement !== null) again.push(replacement)
+    const later = activeOperations(standing)
+      .filter((one) => again.some((gone) => keepsOut(one, gone)))
+      .map((one) => one.operationId)
+      .reverse()
+    if (later.length === 0) return done
+    // The corrected operation cannot go for the sake of its own correction.
+    if (corrects && replacement !== null && later.includes(replacement.operationId)) {
+      return { kind: 'circle' }
+    }
+    const refused = want(later, null)
+    if (refused !== null) return refused
+  }
+}
+
+/**
+ * How far the search goes: each cancelling tried reads the ledger again while it is locked.
+ * A hundred operations are searched through; of a thousand, the nearest ways only.
+ */
+const SEARCH_LIMIT = 600
+const SEARCH_READS = 60_000
+
+/**
+ * The shortest way out there is, whatever the refusals name: money spent before it came can
+ * make a cancelling pass only after one that nobody asked for. Null where no order leads
+ * anywhere, or none was found within the limit.
+ */
+function search(
+  before: LedgerState,
+  { operationId, replacementId }: LedgerAct,
+  replacement: BudgetOperationFact | null,
+  breach: Asking,
+): Extract<WayOut, { kind: 'open' | 'anew' }> | null {
+  const facts = activeOperations(before.operations)
+  const moved = (one: BudgetOperationFact) => one.postings.map(({ currency }) => currency)
+  const concerned = new Set(
+    facts
+      .filter((one) => one.operationId === operationId || one.operationId === breach.operationId)
+      .flatMap(moved),
+  )
+  if (concerned.size > 1) for (const { currency } of before.budgets) concerned.delete(currency)
+  const may = facts
+    .filter((one) => !before.requests.has(one.operationId))
+    .filter((one) => one.operationId === operationId || moved(one).some((it) => concerned.has(it)))
+    .map((one) => one.operationId)
+    .reverse()
+  const seen = new Set<string>()
+  const queue: { state: LedgerState; first: number[] }[] = [{ state: before, first: [] }]
+  const limit = Math.min(SEARCH_LIMIT, Math.floor(SEARCH_READS / before.operations.length))
+  let tried = 0
+  for (const { state, first } of queue) {
+    const kept = state.operations.filter((one) => one.operationId !== operationId)
+    const gone = before.operations.filter(
+      (one) => first.includes(one.operationId) && one.operationId !== operationId,
+    )
+    const enters = (again: readonly BudgetOperationFact[], standing: BudgetOperationFact[]) =>
+      !activeOperations(standing).some((one) => again.some((other) => keepsOut(one, other)))
+    if (first.includes(operationId)) {
+      if (replacement === null && enters(gone, kept)) return { kind: 'open', first }
+      if (replacement !== null && enters([...gone, replacement], kept))
+        return { kind: 'anew', first }
+    } else if (replacement !== null) {
+      const standing = [...kept, replacement]
+      const act = { operationId, replacementId }
+      const passes = refusalOf(state, { ...state, operations: standing }, act) === null
+      if (passes && enters(gone, standing)) return { kind: 'open', first }
+    }
+    for (const id of may) {
+      if (first.includes(id)) continue
+      const key = [...first, id].sort((one, other) => one - other).join()
+      if (seen.has(key)) continue
+      if (tried === limit) return null
+      tried += 1
+      const operations = state.operations.filter((one) => one.operationId !== id)
+      const next = { ...state, operations }
+      if (refusalOf(state, next, { operationId: id, replacementId: null }) !== null) continue
+      seen.add(key)
+      queue.push({ state: next, first: [...first, id] })
+    }
+  }
+  return null
+}
+
+type Asking = Extract<LedgerBreach, { line: 'cost' | 'exchange-results' }>
+/** Debts and archived accounts name ways out of their own, and are not followed here. */
+function refusalOf(before: LedgerState, after: LedgerState, act: LedgerAct): Asking | null {
+  const breach = findBreach(before, after, act)
+  return breach?.line === 'cost' || breach?.line === 'exchange-results' ? breach : null
 }
 
 // ── cost ─────────────────────────────────────────────────────────────────────

@@ -120,18 +120,21 @@ function Files({ row }: { row: WaitingView }) {
   return (
     <ul aria-label="Документы" className="mt-1 flex flex-col gap-0.5 max-md:gap-0">
       {row.documents.map((file) => (
-        <li key={file.id} className="flex items-baseline gap-1.5 text-12 text-ink-3">
-          <FileTextIcon aria-hidden className="size-3.5 shrink-0 self-center" />
-          <Button
-            asChild
-            variant="link"
-            className="h-auto min-w-0 justify-start p-0 text-left text-12 max-md:min-h-11"
-          >
-            <a href={file.href} target="_blank" rel="noreferrer" title={file.name}>
-              <span className="truncate">{file.name}</span>
-            </a>
-          </Button>
-          <span className="shrink-0">{file.kind}</span>
+        <li key={file.id} className="flex gap-1.5 text-12 text-ink-3">
+          <FileTextIcon aria-hidden className="mt-0.5 size-3.5 shrink-0 max-md:mt-3.5" />
+          {/* The name opens the file, so it has the line; the kind goes under it where both do not fit. */}
+          <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5">
+            <Button
+              asChild
+              variant="link"
+              className="h-auto max-w-full min-w-0 justify-start p-0 text-left text-12 max-md:min-h-11"
+            >
+              <a href={file.href} target="_blank" rel="noreferrer" title={file.name}>
+                <span className="truncate">{file.name}</span>
+              </a>
+            </Button>
+            <span className="shrink-0">{file.kind}</span>
+          </span>
         </li>
       ))}
     </ul>

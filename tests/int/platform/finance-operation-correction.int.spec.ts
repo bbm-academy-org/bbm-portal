@@ -765,7 +765,9 @@ describe('the check', () => {
     expect(await resultOf(sold.operation)).toBe(50_000n)
     const breach = await breachOf(() => correct(bought.operation, { amount: 950_000n }))
     expect(breach).toMatchObject({ line: 'exchange-results', operationId: sold.operation })
-    expect(breach.message).toContain('начиная с последней')
+    expect(breach.message).toContain(
+      `Сторнируйте операцию #${sold.operation} от 2026-04-01, исправьте эту и введите ту заново`,
+    )
 
     // Its account is changed, and the exchange is copied as it is.
     const elsewhere = await correct(bought.operation, { accountId: refs.reserve })
@@ -804,6 +806,42 @@ describe('the check', () => {
     const between = await breachOf(() => correct(bought.operation, { amount: 950_000n }))
     expect(between.message).not.toContain('Сторнируйте')
     expect(between.message).toContain(`операция #${paid.operation} от 2026-04-05`)
+  })
+
+  it('EARS-948: «Exchange results»: a request’s bill paid before the operation in question is not in its way', async () => {
+    await fund(refs)
+    const bought = await exchange(refs, '2026-03-10', [900_000n, 'RUB'], 10_000n)
+    await paidRequest(
+      refs,
+      { amount: 1_000n, currency: 'USD' },
+      { occurredOn: '2026-03-20', accountId: refs.rub, paidAmount: 95_000n, paidCurrency: 'RUB' },
+    )
+    const sold = await exchange(refs, '2026-04-01', [5_000n, 'USD'], 500_000n)
+    const fix = () => correct(bought.operation, { amount: 950_000n })
+    const breach = await breachOf(fix)
+    expect(breach).toMatchObject({ line: 'exchange-results', operationId: sold.operation })
+    expect(breach.message).toContain(
+      `Сторнируйте операцию #${sold.operation} от 2026-04-01, исправьте эту и введите ту заново`,
+    )
+    // As it says: cancelled, corrected, entered again.
+    await cancel(sold.operation)
+    await fix()
+    await exchange(refs, '2026-04-01', [5_000n, 'USD'], 500_000n)
+  })
+
+  it('EARS-948/956: «Exchange results»: moved before a request’s payment whose result would change', async () => {
+    await fund(refs)
+    await exchange(refs, '2026-03-01', [900_000n, 'RUB'], 10_000n)
+    const paid = await paidRequest(
+      refs,
+      { amount: 100_000n },
+      { occurredOn: '2026-03-20', accountId: refs.usd, paidAmount: 1_000n, paidCurrency: 'USD' },
+    )
+    const bought = await exchange(refs, '2026-04-01', [990_000n, 'RUB'], 10_000n)
+    const breach = await breachOf(() => correct(bought.operation, { occurredOn: '2026-03-10' }))
+    expect(breach).toMatchObject({ line: 'exchange-results', operationId: paid.operation })
+    expect(breach.message).not.toContain('Сторнируйте')
+    expect(breach.message).toContain('пока нельзя ни исправить, ни сторнировать')
   })
 
   it('EARS-948: the way out of an archived account is there: it is restored, and the correction passes', async () => {
