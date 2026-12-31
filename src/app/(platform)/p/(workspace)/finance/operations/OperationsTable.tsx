@@ -216,28 +216,30 @@ function SortHead({ by, children }: { by: 'date' | 'amount'; children: React.Rea
 const RIGHT = 'text-right [&>div]:justify-end'
 
 /**
- * The sizes add up to 1364 px. The wide layout starts at 1240, so between the two the text
+ * The sizes add up to 1364 px. The date has room for its year, which only another year than
+ * this one shows. The wide layout starts at 1240, so between the two the text
  * columns are narrower by the 124 px missing; else the last column would be cut off.
  */
 export function operationColumns(valueHead: string, figure: string | null): ColumnDef<RowView>[] {
   return [
     {
       id: 'date',
-      size: 72,
-      meta: { className: cn(MID_COLUMN, 'w-[88px]! @min-[1240px]/ops:w-[72px]!') },
+      size: 92,
+      meta: { className: cn(MID_COLUMN, 'w-[92px]!') },
       header: () => <SortHead by="date">Дата</SortHead>,
       cell: ({ row: { original: row } }) => (
         <>
-          <span className="block truncate text-ink-2">{row.date}</span>
+          <span className="block whitespace-nowrap text-ink-2">{row.date}</span>
           <span className={cn('truncate text-12 text-ink-3', BELOW_WIDE)}>{row.source}</span>
         </>
       ),
     },
     {
       id: 'who',
-      size: 230,
+      size: 222,
       meta: {
-        className: 'w-[60%]! @min-[640px]/ops:w-[200px]! @min-[1364px]/ops:w-[230px]!',
+        className:
+          'w-[60%]! @min-[640px]/ops:w-[196px]! @min-[1240px]/ops:w-[192px]! @min-[1364px]/ops:w-[222px]!',
       },
       header: () => (
         <>
@@ -287,11 +289,11 @@ export function operationColumns(valueHead: string, figure: string | null): Colu
     },
     {
       id: 'purpose',
-      size: 170,
+      size: 164,
       meta: {
         className: cn(
           MID_COLUMN,
-          'w-[150px]! @min-[1240px]/ops:w-[140px]! @min-[1364px]/ops:w-[170px]!',
+          'w-[150px]! @min-[1240px]/ops:w-[134px]! @min-[1364px]/ops:w-[164px]!',
         ),
       },
       header: () => (
@@ -314,8 +316,8 @@ export function operationColumns(valueHead: string, figure: string | null): Colu
     },
     {
       id: 'article',
-      size: 150,
-      meta: { className: cn(WIDE_COLUMN, 'w-[136px]! @min-[1364px]/ops:w-[150px]!') },
+      size: 144,
+      meta: { className: cn(WIDE_COLUMN, 'w-[130px]! @min-[1364px]/ops:w-[144px]!') },
       header: () => 'Статья',
       cell: ({ row: { original: row } }) => <Article row={row} />,
     },

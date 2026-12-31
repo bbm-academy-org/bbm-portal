@@ -206,12 +206,14 @@ export function OperationCardBody({
                       </Button>
                     </span>
                   )}
-                  <span className="shrink-0 text-12 text-ink-3">{entry.date}</span>
                 </span>
+                <span className="text-12 text-ink-3">Дата денег: {entry.date}</span>
                 {entry.reason !== null && (
                   <span className="break-words text-ink-2">Причина: {entry.reason}</span>
                 )}
-                {entry.by !== null && <span className="text-12 text-ink-3">{entry.by}</span>}
+                {entry.by !== null && (
+                  <span className="text-12 text-ink-3">Исправление записано: {entry.by}</span>
+                )}
               </li>
             ))}
           </ol>

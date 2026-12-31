@@ -343,6 +343,8 @@ describe('the same key with something changed', () => {
       { note: null },
       { documentIds: [] },
       { documentIds: [receipt, await storedReceipt()] },
+      // The form sends no link; the entry through the agent does (#815).
+      { sourceRef: 'https://chat.example/1' },
     ]) {
       expect(await again(patch)).toMatchObject({
         repeated: true,
@@ -359,6 +361,22 @@ describe('the same key with something changed', () => {
       repeated: true,
       changed: false,
     })
+  })
+})
+
+describe('the same key after the record was closed', () => {
+  it('EARS-927: the answer carries what the record is by now', async () => {
+    const input = expense()
+    const { item } = recorded(await enterOperation(ENTRY, input))
+    await transitionIntakeItem(APPROVER, item.id, 'refuse', { reason: 'введена дважды' })
+    expect(recorded(await enterOperation(ENTRY, input))).toMatchObject({
+      repeated: true,
+      changed: false,
+      waitsFor: [],
+      item: { id: item.id, status: 'refused', operationId: null },
+    })
+    const anew = recorded(await enterOperation(ENTRY, { ...input, entryKey: randomUUID() }))
+    expect(anew).toMatchObject({ repeated: false, item: { status: 'submitted' } })
   })
 })
 

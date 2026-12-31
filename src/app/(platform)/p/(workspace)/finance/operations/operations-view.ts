@@ -840,11 +840,16 @@ function rateText(rate: string): string {
 export { longDate as spokenDate }
 
 /** A sentence of the module as the screen says it: no clause numbers, «№» for «#», currencies by
- * their sign, as beside the sums. */
-export const moduleWords = (message: string): string =>
-  ownerFacingText(message)
-    .replace(/#(?=\d)/g, '№ ')
-    .replace(/\b(?:RUB|USD|EUR)\b/g, currencySign)
+ * their sign, as beside the sums. A name in quotes stays as it was given. */
+export function moduleWords(message: string): string {
+  let quoted = 0
+  return ownerFacingText(message).replace(/[«»]|#(?=\d)|\b(?:RUB|USD|EUR)\b/g, (found) => {
+    if (found === '«') quoted += 1
+    else if (found === '»') quoted = Math.max(0, quoted - 1)
+    else if (quoted === 0) return found === '#' ? '№ ' : currencySign(found)
+    return found
+  })
+}
 
 export type RefusalTarget =
   | { kind: 'operation'; id: number }

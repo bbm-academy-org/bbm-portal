@@ -50,7 +50,7 @@ import { insertReversal } from './reversal'
 import {
   actsOf,
   findOperationTarget,
-  REQUEST_ACTS_LATER,
+  REQUEST_ACTS_NONE,
   requireOperationTarget,
   type OperationTarget,
 } from './target'
@@ -94,7 +94,7 @@ function requireReason(reason: unknown): string {
 /** The refusals «Исправить» and «Сторнировать» share. */
 function assertStanding(target: OperationTarget): void {
   const { operationId, reverses, reversedBy } = target
-  if (target.boundary) throw new FinanceRefusal(`${REQUEST_ACTS_LATER} (EARS-956)`)
+  if (target.boundary) throw new FinanceRefusal(`${REQUEST_ACTS_NONE} (EARS-956)`)
   if (reversedBy !== null) {
     throw new FinanceRefusal(
       `Операция #${operationId} уже сторнирована операцией #${reversedBy} (EARS-315). ` +
@@ -219,7 +219,7 @@ export async function closeReversedOperation(
   return platformTransaction(financeAuditContext(actor), async (tx) => {
     await lockLedgerForCorrection(tx)
     const target = await requireOperationTarget(tx, operationId)
-    if (target.boundary) throw new FinanceRefusal(`${REQUEST_ACTS_LATER} (EARS-956)`)
+    if (target.boundary) throw new FinanceRefusal(`${REQUEST_ACTS_NONE} (EARS-956)`)
     if (target.item === null || !actsOf(target).close) {
       throw new FinanceRefusal(
         `У операции #${operationId} закрывать нечего: закрывается запись, операция которой ` +
@@ -452,9 +452,11 @@ async function breachReason(
   }
   const named = ({ operationId, occurredOn }: OperationTarget) =>
     `операция #${operationId} от ${occurredOn}`
-  const later = REQUEST_ACTS_LATER.replace(/\.$/, '')
   const notYet = (one: OperationTarget) =>
-    one.boundary ? `. Но это оплата заявки или возврат сотруднику. ${later}` : ''
+    one.boundary
+      ? '. Но это оплата заявки или возврат сотруднику: такую операцию пока нельзя ни исправить, ' +
+        'ни сторнировать'
+      : ''
 
   const stuck = !hasWayOut(before, breach, act)
 
@@ -485,7 +487,7 @@ async function breachReason(
       const repaid = await target(breach.operationId)
       return (
         `этот долг уже возмещён сотруднику, ${named(repaid)}. Сначала нужно отменить ` +
-        `возмещение. ${later}`
+        `возмещение, а его пока нельзя ни исправить, ни сторнировать`
       )
     }
     case 'exchange-results': {
@@ -499,7 +501,7 @@ async function breachReason(
       )
       const wait =
         !next.boundary && latest.boundary
-          ? `. Но последняя из них, ${named(latest)}, — оплата заявки или возврат сотруднику. ${later}`
+          ? `. Но последняя из них, ${named(latest)}, — оплата заявки или возврат сотруднику: такую операцию пока нельзя ни исправить, ни сторнировать`
           : notYet(next)
       return (
         `${changed}. Сторнируйте более поздние операции этой пары, начиная с ` +

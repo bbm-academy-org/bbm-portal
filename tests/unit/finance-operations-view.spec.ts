@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   cardView,
+  moduleWords,
   periodPresets,
   periodText,
   registerView,
@@ -428,6 +429,13 @@ describe('the card (spec 736 EARS-911, 958)', () => {
       plain(cardView({ ...card, kind: 'transfer', feeValue }, register().precisions).value.fee)
     expect(fee(known(5_000n))).toBe('комиссия 50 ₽ в рублях')
     expect(fee(unknown(['USD']))).toBe('комиссия: неизвестно, сколько рублей стоили доллары')
+  })
+
+  it('EARS-948: the words of the module keep a name as it was given', () => {
+    expect(moduleWords('Счёт «Карта USD» в USD, операция #7 от «Дом #5, RUB» (EARS-948).')).toBe(
+      'Счёт «Карта USD» в $, операция № 7 от «Дом #5, RUB».',
+    )
+    expect(moduleWords('Счёт «Фонд «USD»» ведётся в EUR.')).toBe('Счёт «Фонд «USD»» ведётся в €.')
   })
 
   it('says who posted it, keeps what is closed closed, and links the pair', () => {

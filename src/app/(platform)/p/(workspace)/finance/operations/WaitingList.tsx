@@ -341,8 +341,8 @@ export function WaitingList({
       <div className="px-4 pt-3 pb-3">
         <h2 className="text-16 font-semibold text-ink-1">Ждут проведения</h2>
         <p className="max-w-[96ch] text-13 text-pretty text-ink-3">
-          Введено, но ещё не операции: в реестре, остатках и тратах их нет. Сначала те, что ждут
-          дольше.
+          Введено, но ещё не операции: в реестре, остатках и тратах их нет.
+          {rows.length > 1 && ' Сначала те, что ждут дольше.'}
         </p>
       </div>
       {refused !== null && (
@@ -364,7 +364,8 @@ export function WaitingList({
         >
           <p className="text-16 font-semibold text-ink-1">Ничего не ждёт проведения</p>
           <p className="max-w-[56ch] text-13 text-pretty text-ink-2">
-            Сюда попадает операция, введённая без документа или тем, кто сам не проводит.
+            Здесь появится операция, введённая без документа, и та, которую ещё должен провести
+            согласующий.
           </p>
           {onEnter !== null && (
             <Button variant="outline" size="sm" className="mt-2" onClick={() => onEnter('expense')}>
@@ -468,7 +469,7 @@ function AttachDialog({
       open
       onOpenChange={(open) => !open && onClose()}
       title="Приложить документ"
-      description={`${row.who}, ${row.amount}, ${row.date}`}
+      description={`${row.who}, ${row.amount}, ${row.date}. Документ сам операцию не проводит: она будет ждать, пока её не проведут.`}
       confirm="Приложить"
       busyText="Загружаем…"
       cancel="Отмена"
@@ -478,7 +479,7 @@ function AttachDialog({
         <DocumentsField
           documents={documents}
           defaultKind={defaultDocumentKind(row.kind)}
-          hint="PDF или изображение до 25 МБ. Проверьте вид документа рядом с файлом."
+          hint="PDF или изображение до 25 МБ. Проверьте вид документа: он указан у файла."
           error={fault}
           disabled={busy}
           onChange={(next) => {

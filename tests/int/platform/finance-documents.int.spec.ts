@@ -1018,7 +1018,7 @@ describe('a repeated upload (spec 339 EARS-514, issue #389)', () => {
         kind,
       }))
 
-    // An answer lost on the way, and two sends at once: still one copy.
+    // Answers lost on the way: still one copy.
     const again = await Promise.all([uploadFor(ENTRY, [item.id]), uploadFor(ENTRY, [item.id])])
     expect(again.map(({ id }) => id)).toEqual([first.id, first.id])
     // The kind chosen last is the one kept, while nothing is posted by it (EARS-515).
@@ -1039,6 +1039,65 @@ describe('a repeated upload (spec 339 EARS-514, issue #389)', () => {
       intakeItemIds: [item.id],
     })
     expect(await attached()).toHaveLength(2)
+  })
+
+  it('EARS-514/515: two first sends at once are one document, whatever the kinds', async () => {
+    const refs = await seedIntakeReferences()
+    for (const kinds of [
+      ['ru_invoice', 'ru_invoice'],
+      ['ru_invoice', 'fiscal_receipt'],
+    ]) {
+      const item = await seedIntakeItemFor(ENTRY, refs)
+      const both = await Promise.all(kinds.map((kind) => uploadFor(ENTRY, [item.id], kind)))
+      expect(both[0]!.id).toBe(both[1]!.id)
+      const attached = await listFinanceDocuments(ENTRY, { intakeItemId: item.id })
+      expect(attached.map(({ id }) => id)).toEqual([both[0]!.id])
+      expect(kinds).toContain(attached[0]!.kind)
+    }
+  })
+
+  it('EARS-514/516: after the posting another kind is another document', async () => {
+    const refs = await seedIntakeReferences()
+    const item = await seedIntakeItemFor(MEMBER, refs, { source: 'request' })
+    const first = await uploadFor(MEMBER, [item.id])
+    await postIntakeItem(item.id)
+    expect((await uploadFor(MEMBER, [item.id])).id).toBe(first.id)
+    const receipt = await uploadFor(MEMBER, [item.id], 'fiscal_receipt')
+    expect(receipt.id).not.toBe(first.id)
+    const attached = await listFinanceDocuments(ENTRY, { intakeItemId: item.id })
+    expect(attached.map(({ kind }) => kind).sort()).toEqual(['fiscal_receipt', 'ru_invoice'])
+  })
+
+  it('EARS-515: the kind chosen at a repeat holds though the storage fails again', async () => {
+    const refs = await seedIntakeReferences()
+    const item = await seedIntakeItemFor(ENTRY, refs)
+    const failing: FinanceDocumentStorage = {
+      ...localStorage(),
+      async put() {
+        throw new Error('injected object PUT failure')
+      },
+    }
+    const sendAs = (kind: string) =>
+      pendingDocumentId(
+        uploadFinanceDocument(
+          ENTRY,
+          {
+            filename: 'invoice.pdf',
+            mime: 'application/pdf',
+            bytes: PDF,
+            kind,
+            intakeItemIds: [item.id],
+          },
+          failing,
+        ),
+      )
+    const id = await sendAs('ru_invoice')
+    expect(await sendAs('fiscal_receipt')).toBe(id)
+    // Finished by its id, as a client does: that request carries no kind.
+    expect(await resumeFinanceDocumentUpload(ENTRY, id, PDF)).toMatchObject({
+      id,
+      kind: 'fiscal_receipt',
+    })
   })
 
   it('EARS-514: a repeat finishes the upload the storage had refused', async () => {

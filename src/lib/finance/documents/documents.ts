@@ -324,33 +324,42 @@ export async function linkReadyDocumentsInTransaction(
   }
 }
 
+type SentUpload = { digest: string; uploadedBy: number; itemIds: readonly number[]; kind: string }
+
+/** What this person has stored with these bytes; an upload attached to nothing repeats nothing. */
+async function sameUploads(
+  tx: PlatformTx,
+  { digest, uploadedBy, itemIds }: SentUpload,
+  lock: boolean,
+): Promise<(typeof financeDocument.$inferSelect)[]> {
+  if (itemIds.length === 0) return []
+  const query = tx
+    .select()
+    .from(financeDocument)
+    .where(
+      and(
+        eq(financeDocument.contentDigest, digest),
+        eq(financeDocument.uploadedBy, uploadedBy),
+        inArray(financeDocument.storageState, ['pending_upload', 'ready']),
+      ),
+    )
+    .orderBy(financeDocument.id)
+  return lock ? query.for('update') : query
+}
+
 /**
  * The document this upload would store a second time: the same bytes, by the same person,
  * already on every item named. An answer lost on the way leaves the person no other act than
- * to send the file again, so the repeat resumes or returns that document (issue #389). The
- * caller holds the items' locks, so two sends at once meet here too; the document is not
- * locked, because every other act locks it before its items.
+ * to send the file again, so the repeat resumes or returns that document (EARS-514).
  *
  * Another kind of the same file is the first choice put right, while nothing the document
  * confirms has posted; after that the kind is fixed (EARS-516), and it is another document.
  */
 async function repeatedUpload(
   tx: PlatformTx,
-  sent: { digest: string; uploadedBy: number; itemIds: readonly number[]; kind: string },
+  sent: SentUpload,
 ): Promise<typeof financeDocument.$inferSelect | null> {
-  if (sent.itemIds.length === 0) return null
-  const same = await tx
-    .select()
-    .from(financeDocument)
-    .where(
-      and(
-        eq(financeDocument.contentDigest, sent.digest),
-        eq(financeDocument.uploadedBy, sent.uploadedBy),
-        inArray(financeDocument.storageState, ['pending_upload', 'ready']),
-      ),
-    )
-    .orderBy(financeDocument.id)
-  for (const document of same) {
+  for (const document of await sameUploads(tx, sent, false)) {
     const items = await linkedItems(tx, document.id)
     const on = new Set(items.map(({ id }) => id))
     const fixed = document.kind !== sent.kind && items.some(({ everPosted }) => everPosted)
@@ -389,46 +398,61 @@ export async function uploadFinanceDocument(
   const itemIds = [...new Set(input.intakeItemIds ?? [])]
   const storageKey = buildFinanceDocumentStorageKey(input.filename)
 
-  const pending = await platformTransaction(financeAuditContext(actor), async (tx) => {
-    const items = await loadItems(tx, itemIds)
-    assertFinanceIntakeAccess(actor, {
-      ownRequest: isOwnRequestSet(items, uploadedBy),
-      attachToPosted: attachesToPostedOnly(items),
-    })
-    assertItemsAcceptDocument(items)
-    const digest = financeDocumentDigest(bytes)
-    const repeated = await repeatedUpload(tx, { digest, uploadedBy, itemIds, kind: input.kind })
-    if (repeated !== null) return repeated
+  const digest = financeDocumentDigest(bytes)
+  const sent: SentUpload = { digest, uploadedBy, itemIds, kind: input.kind }
 
-    const [row] = await tx
-      .insert(financeDocument)
-      .values({
-        storageKey,
-        contentDigest: digest,
-        filename: input.filename,
-        mime: input.mime,
-        size: bytes.byteLength,
-        kind: input.kind,
-        uploadedBy,
+  const record = () =>
+    platformTransaction(financeAuditContext(actor), async (tx) => {
+      // Every act on a document locks it before its items, and so does this one.
+      const held = new Set((await sameUploads(tx, sent, true)).map(({ id }) => id))
+      const items = await loadItems(tx, itemIds)
+      assertFinanceIntakeAccess(actor, {
+        ownRequest: isOwnRequestSet(items, uploadedBy),
+        attachToPosted: attachesToPostedOnly(items),
       })
-      .returning()
-    if (items.length > 0) {
-      await tx.insert(financeDocumentLink).values(
-        items.map((item) => ({
-          documentId: row.id,
-          intakeItemId: item.id,
-          linkedBy: uploadedBy,
-        })),
-      )
-    }
-    return row
-  })
+      assertItemsAcceptDocument(items)
+      const repeated = await repeatedUpload(tx, sent)
+      if (repeated !== null) {
+        if (repeated.kind === input.kind) return repeated
+        // Stored by another send while this one waited for the items: once more, holding it.
+        if (!held.has(repeated.id)) return null
+        const [renamed] = await tx
+          .update(financeDocument)
+          .set({ kind: input.kind })
+          .where(eq(financeDocument.id, repeated.id))
+          .returning()
+        return renamed!
+      }
+
+      const [row] = await tx
+        .insert(financeDocument)
+        .values({
+          storageKey,
+          contentDigest: digest,
+          filename: input.filename,
+          mime: input.mime,
+          size: bytes.byteLength,
+          kind: input.kind,
+          uploadedBy,
+        })
+        .returning()
+      if (items.length > 0) {
+        await tx.insert(financeDocumentLink).values(
+          items.map((item) => ({
+            documentId: row.id,
+            intakeItemId: item.id,
+            linkedBy: uploadedBy,
+          })),
+        )
+      }
+      return row
+    })
+
+  let pending = await record()
+  while (pending === null) pending = await record()
 
   try {
-    const stored = await resumeFinanceDocumentUpload(actor, pending.id, bytes, storage)
-    return stored.kind === input.kind
-      ? stored
-      : await setFinanceDocumentKind(actor, stored.id, input.kind)
+    return await resumeFinanceDocumentUpload(actor, pending.id, bytes, storage)
   } catch (cause) {
     if (cause instanceof FinanceDocumentUploadPending) throw cause
     // The initial caller does not yet know the id. Once metadata committed,

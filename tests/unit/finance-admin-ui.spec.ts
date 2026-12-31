@@ -20,6 +20,7 @@ vi.mock('@refinedev/core', async (importOriginal) => {
       query: { isLoading: false, error: null },
       result: { data: refine.rows, total: refine.rows.length },
     }),
+    useOne: () => ({ query: { isLoading: false, error: null }, result: refine.rows[0] }),
     useUpdate: () => ({ mutate: refine.update, mutation: { isPending: false, error: null } }),
     useDelete: () => ({ mutate: vi.fn(), mutation: { isPending: false, error: null } }),
     useNavigation: () => refine.navigation,
@@ -153,6 +154,26 @@ describe('finance accounts register — the way back from the archive (#389)', (
     expect(refine.update).toHaveBeenCalledWith(
       expect.objectContaining({ resource: 'finance.accounts', id: 5, values: { restore: true } }),
     )
+  })
+
+  it('EARS-948: so does the card of the account, where the refusal of the check leads', async () => {
+    const { FinanceReferenceRecordScreen } =
+      await import('@/app/(platform)/p/(workspace)/admin/finance/FinanceReferenceScreens')
+    const card = (row: Record<string, unknown>) => {
+      refine.rows = [row]
+      const id = String(row.id)
+      const props = { resource: 'accounts', id, mode: 'show' } as const
+      render(React.createElement(FinanceReferenceRecordScreen, props))
+      return screen.queryByRole('button', { name: 'Вернуть из архива' })
+    }
+    fireEvent.click(card(rows[0]!)!)
+    expect(refine.update).toHaveBeenCalledWith(
+      expect.objectContaining({ resource: 'finance.accounts', id: '5', values: { restore: true } }),
+    )
+    cleanup()
+    expect(card(rows[1]!)).toBeNull()
+    cleanup()
+    expect(card({ ...rows[0], isSystem: true })).toBeNull()
   })
 
   it('EARS-948: the other registers do not offer it before their own task (#738)', async () => {

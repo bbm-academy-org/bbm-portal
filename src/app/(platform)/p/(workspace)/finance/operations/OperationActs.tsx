@@ -22,6 +22,7 @@ export function ReasonDialog({
   placeholder,
   confirm,
   busyText,
+  keep = 'Отмена',
   links,
   onOpenChange,
   onConfirm,
@@ -33,6 +34,8 @@ export function ReasonDialog({
   placeholder: string
   confirm: string
   busyText: string
+  /** The button that does nothing, where «Отмена» would read as the act. */
+  keep?: string
   links: RefusalLinks
   onOpenChange: (open: boolean) => void
   onConfirm: (reason: string) => Promise<Answered<unknown>>
@@ -66,7 +69,7 @@ export function ReasonDialog({
       description={description}
       confirm={confirm}
       busyText={busyText}
-      cancel="Отмена"
+      cancel={keep}
       destructive
       onConfirm={async () => {
         setMissing(null)
@@ -172,6 +175,7 @@ export function OperationActs({
         placeholder="Например: введена дважды"
         confirm="Сторнировать"
         busyText="Сторнируем…"
+        keep="Не сторнировать"
         links={links}
         onOpenChange={(open) => !open && setAsking(null)}
         onConfirm={onCancel}

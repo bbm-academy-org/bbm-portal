@@ -23,6 +23,10 @@ const refused = (
   breach: RefusalBody['breach'] = null,
 ): Response => jsonResponse({ message, field, breach } satisfies RefusalBody, status)
 
+/** Nothing stands at this address. */
+class Missing extends Error {}
+export const missing = (what: string): Error => new Missing(`${what} не существует.`)
+
 /**
  * One act of whoever is signed in. Whether they may, and whether the values are right, the
  * module decides; its refusal goes back whole, with the field it names (spec 736 EARS-931).
@@ -35,6 +39,7 @@ export async function operationCall(
   try {
     return jsonResponse(await run(gate.actor))
   } catch (cause) {
+    if (cause instanceof Missing) return refused(404, cause.message)
     if (cause instanceof FinanceAccessRefusal) return refused(403, cause.message)
     if (cause instanceof FinanceLedgerCheckRefusal) {
       return refused(422, cause.message, null, cause.breach)

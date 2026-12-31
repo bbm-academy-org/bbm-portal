@@ -70,7 +70,7 @@ export function DocumentsField({
       {documents.map((document) => (
         <div
           key={document.key}
-          className="flex items-center gap-2.5 rounded-md border border-line px-3 py-1.5"
+          className="flex items-center gap-x-2.5 rounded-md border border-line px-3 py-1.5 max-md:flex-wrap"
         >
           <FileTextIcon aria-hidden className="size-4 shrink-0 text-ink-3" />
           <span className="min-w-0 flex-1 truncate text-13" title={document.file.name}>
@@ -87,7 +87,8 @@ export function DocumentsField({
             <SelectTrigger
               size="sm"
               aria-label={`Вид документа ${document.file.name}`}
-              className="max-w-36 border-0 px-1.5 text-12"
+              // A phone has no room for the name and the kind in one line.
+              className="max-w-36 border-0 px-1.5 text-12 max-md:order-last max-md:h-9 max-md:w-full max-md:max-w-none"
             >
               <SelectValue />
             </SelectTrigger>

@@ -10,7 +10,9 @@ import type { PlatformTx } from '@/lib/platform/db/transaction'
 import { FinanceRefusal } from '../core/errors'
 
 /** EARS-956, until #742: the words the card and both refusals say. */
-export const REQUEST_ACTS_LATER = 'Исправление оплаты заявки и возврата сотруднику появится позже.'
+export const REQUEST_ACTS_NONE =
+  'Оплату заявки и возврат сотруднику пока нельзя ни исправить, ни сторнировать: такого действия ' +
+  'в портале нет.'
 
 export type OperationTarget = {
   operationId: number
@@ -104,7 +106,7 @@ export const NO_ACTS: OperationActs = {
 
 /** The acts for a holder of `finance-approve`; nobody else is offered any. */
 export function actsOf(target: OperationTarget): OperationActs {
-  if (target.boundary) return { ...NO_ACTS, unavailable: REQUEST_ACTS_LATER }
+  if (target.boundary) return { ...NO_ACTS, unavailable: REQUEST_ACTS_NONE }
   if (target.reverses !== null) return NO_ACTS
   if (target.reversedBy !== null) {
     const { item } = target

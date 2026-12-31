@@ -1,7 +1,7 @@
 ---
 status: In dev
 issue: 736
-updated: 2026-12-30
+updated: 2026-12-31
 ---
 
 # Finance workspace, wave 1: operations register, entry and correction, directories — spec (issue #736)
@@ -548,7 +548,11 @@ Ids take the free block 901–999.
 - **EARS-927.** The form shall send a key generated when it is opened, unique in
   the ledger's intake. WHEN the same key arrives again — a double click, a
   retry after a lost answer — the system shall record nothing and answer with
-  the item already created.
+  the item already created, its status by now, and whether what came differs from
+  what it holds, by whoever's doing. WHERE it differs, the form shall say that a
+  record exists and lead to it instead of sending again; WHERE it was refused or
+  cancelled since, the form shall say so and may enter it anew under a new key
+  _(lead, 2026-12-31, #389)_.
 - **EARS-928.** WHEN the operation being entered has the same kind, account,
   currency and amount as a recorded or waiting one dated within three days of
   it, the form shall show that one and ask for a confirmation; it shall never
@@ -572,8 +576,13 @@ Ids take the free block 901–999.
   closing it, opening a card or leaving the page shall ask first. «Провести и
   ввести ещё» shall post and open an empty form of the same kind. WHEN a
   counterparty is chosen, the form may fill empty fields from the last operation
-  in force with it, and shall say from which; it shall never change a field the
-  person has filled. _(the place: owner's pick, 2026-12-14; the second button
+  in force with it, passing over operations dated ahead, and shall say from
+  which; it shall never change a field the person has filled. A typed or recorded
+  sum shall never change its currency silently, in any kind and any field: the
+  sign beside it is the currency it is sent in, and WHEN an account or the kind
+  changes it, the form shall ask for the sum in the new currency and send nothing
+  until then. The fee of an exchange keeps its currency while one of the two
+  accounts has it _(lead, 2026-12-31, #389)_. _(the place: owner's pick, 2026-12-14; the second button
   and the filling are drawn on the picked screen and are agent-proposed)_
 
 ### C. Correction (#389)
@@ -685,8 +694,9 @@ replaces them.
 
 - **EARS-956.** _(#389)_ The card of an operation that pays a request or
   reimburses a member shall offer neither «Исправить» nor «Сторнировать» and
-  shall say why: «Исправление оплаты заявки и возврата сотруднику появится
-  позже». The module shall refuse both acts on it with that reason however it is
+  shall say why: «Оплату заявки и возврат сотруднику пока нельзя ни исправить,
+  ни сторнировать: такого действия в портале нет» _(lead, 2026-12-31, #389: the
+  words promise nothing that is not built)_. The module shall refuse both acts on it with that reason however it is
   reached. An operation pays a request when the item behind it has the source
   `request`; it reimburses a member by the rule of EARS-903, whether or not it
   names the debt. IF the check of EARS-948 names such an operation as the one to

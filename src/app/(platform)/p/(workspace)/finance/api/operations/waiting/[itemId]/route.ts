@@ -1,7 +1,8 @@
 import { getIntakeItem, listFinanceDocuments } from '@/lib/finance'
 
+import { budgetIdOf } from '../../../budgets/budget-utils'
 import type { WaitingStateBody } from '../../operation-contract'
-import { idOf, malformed, operationCall } from '../../operation-utils'
+import { missing, operationCall } from '../../operation-utils'
 
 export const dynamic = 'force-dynamic'
 
@@ -11,9 +12,10 @@ export async function GET(
   { params }: { params: Promise<{ itemId: string }> },
 ): Promise<Response> {
   return operationCall(async (actor): Promise<WaitingStateBody> => {
-    const id = idOf((await params).itemId)
-    const item = await getIntakeItem(actor, id)
-    if (item === null) throw malformed()
+    const { itemId } = await params
+    const id = budgetIdOf(itemId)
+    const item = id === null ? null : await getIntakeItem(actor, id)
+    if (id === null || item === null) throw missing(`Записи № ${itemId}`)
     const documents = await listFinanceDocuments(actor, { intakeItemId: id })
     return {
       status: item.status,

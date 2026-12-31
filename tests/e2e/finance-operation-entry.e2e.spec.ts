@@ -104,7 +104,7 @@ async function cancelIt(page: Page, reason: string): Promise<Locator> {
   await card(page).getByRole('button', { name: 'Сторнировать' }).click()
   const dialog = page.getByRole('alertdialog')
   await dialog.getByLabel('Причина').fill(reason)
-  await dialog.getByRole('button', { name: 'Сторнировать' }).click()
+  await dialog.getByRole('button', { name: 'Сторнировать', exact: true }).click()
   return dialog
 }
 const cancelled = async (page: Page) => {
@@ -164,7 +164,8 @@ test.describe('entering and correcting an operation (spec 736 §B/§C, #389)', (
     // The same again, with no receipt: the first one is shown, and it asks.
     await page.getByRole('button', { name: 'Новая операция' }).click()
     await expense()
-    await form.getByRole('button', { name: 'Сохранить', exact: true }).click()
+    // By the keys from inside the sum: the number written back takes no question away.
+    await form.getByRole('textbox', { name: 'Сумма' }).press('Control+Enter')
     const question = form.getByRole('alertdialog', { name: 'Похожая операция уже есть' })
     await expect(question.getByRole('link', { name: `Операция № ${first}` })).toBeVisible()
     await expect(form.getByRole('textbox', { name: 'Сумма' })).toHaveValue('100')
@@ -301,7 +302,9 @@ test.describe('entering and correcting an operation (spec 736 §B/§C, #389)', (
 
     await openCard(page, corner, paid)
     await expect(
-      card(page).getByText('Исправление оплаты заявки и возврата сотруднику появится позже.'),
+      card(page).getByText(
+        'Оплату заявки и возврат сотруднику пока нельзя ни исправить, ни сторнировать: такого действия в портале нет.',
+      ),
     ).toBeVisible()
     for (const name of ['Исправить', 'Сторнировать']) {
       await expect(card(page).getByRole('button', { name })).toHaveCount(0)
@@ -428,7 +431,7 @@ test.describe('entering and correcting an operation (spec 736 §B/§C, #389)', (
     const dialog = await cancelIt(page, 'не было')
     await says(dialog.getByRole('alert'), `Операция № ${spent}`)
     await expect(dialog.getByLabel('Причина')).toHaveValue('не было')
-    await dialog.getByRole('button', { name: 'Отмена' }).click()
+    await dialog.getByRole('button', { name: 'Не сторнировать' }).click()
     await expect(card(page).getByText('сторнирована', { exact: true })).toHaveCount(0)
 
     const twin = await corner.buy('2026-03-10', 950_000n, 10_000n)
@@ -447,8 +450,8 @@ test.describe('entering and correcting an operation (spec 736 §B/§C, #389)', (
       dialog.getByRole('alert'),
       `Этот долг уже возмещён сотруднику, операция № ${repaid.operation}`,
     )
-    await says(dialog.getByRole('alert'), 'появится позже')
-    await dialog.getByRole('button', { name: 'Отмена' }).click()
+    await says(dialog.getByRole('alert'), 'пока нельзя ни исправить, ни сторнировать')
+    await dialog.getByRole('button', { name: 'Не сторнировать' }).click()
 
     const second = await corner.debt('2026-03-06', 10_000n)
     await openCard(page, corner, second.operation)
@@ -679,8 +682,9 @@ test.describe('entering and correcting an operation (spec 736 §B/§C, #389)', (
     await expect(form.getByText('вторая операция не появится')).toBeVisible()
     await fill(form, 'Сумма', '500')
     await form.getByRole('button', { name: 'Провести', exact: true }).click()
-    await expect(form.getByText('Первая версия уже записана, изменения — нет')).toBeVisible()
+    await expect(form.getByText('Операция уже записана, но отличается от формы')).toBeVisible()
     await expect(form.getByRole('textbox', { name: 'Сумма' })).toHaveValue('500')
+    await expect(form.getByRole('button', { name: /^(Провести|Сохранить)/ })).toHaveCount(0)
     await form.getByRole('button', { name: /^Исправить операцию №/ }).click()
     await page
       .getByRole('alertdialog')
@@ -693,6 +697,33 @@ test.describe('entering and correcting an operation (spec 736 §B/§C, #389)', (
     await correctIt(page, (one) => fill(one, 'Сумма', '60'), 'не та сумма')
     await corrected(page, old)
     await says(card(page), '−60 ₽')
+  })
+
+  test('EARS-932: the fee of an exchange keeps its currency when the accounts are swapped', async ({
+    page,
+  }) => {
+    await page.goto(`${PATH}?new=conversion`)
+    const form = newForm(page)
+    await pick(form, 'Откуда', corner.rub.name)
+    await pick(form, 'Куда', corner.foreign.name)
+    await form.getByRole('button', { name: 'Комиссия' }).click()
+    await fill(form, 'Комиссия банка', '5')
+    await pick(form, 'Откуда', corner.foreign.name)
+    await expect(form.getByText(/^Комиссия была в ₽/)).toBeVisible()
+    await pick(form, 'Куда', corner.rub.name)
+    await expect(form.getByText(/^Комиссия была в ₽/)).toHaveCount(0)
+    await expect(form.getByRole('combobox', { name: 'Валюта комиссии' })).toContainText('₽')
+    await fill(form, 'Списано', '10')
+    await fill(form, 'Зачислено', '900')
+    const sent = page.waitForRequest((request) => request.method() === 'POST')
+    // Judged by what is sent; the record itself is not needed.
+    await page.route(`**${API}`, (route) => route.abort(), { times: 1 })
+    await form.getByRole('button', { name: 'Сохранить', exact: true }).click()
+    expect((await sent).postDataJSON().values).toMatchObject({
+      currency: corner.code,
+      feeAmount: '500',
+      feeCurrency: 'RUB',
+    })
   })
 
   test('EARS-932: closing «Исправить» goes back to the card, and a narrow window keeps the form', async ({

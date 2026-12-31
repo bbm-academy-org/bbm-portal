@@ -678,7 +678,7 @@ describe('the check', () => {
     const repaid = await reconstructedRepayment(refs, '2026-03-20', 10_000n)
     const breach = await breachOf(() => cancel(covered.operation))
     expect(breach).toMatchObject({ line: 'debts', operationId: repaid.operation })
-    expect(breach.message).toContain('появится позже')
+    expect(breach.message).toContain('пока нельзя ни исправить, ни сторнировать')
     // It names no debt, so what the member is owed at the time covers it: later is too late.
     expect(
       await breachOf(() => correct(covered.operation, { occurredOn: '2026-03-21' })),
@@ -796,7 +796,7 @@ describe('the check', () => {
     expect(breach.message).toContain(
       `последняя из них, операция #${paid.operation} от 2026-04-05, — оплата заявки или возврат`,
     )
-    expect(breach.message).toContain('появится позже')
+    expect(breach.message).toContain('пока нельзя ни исправить, ни сторнировать')
   })
 
   it('EARS-948: the way out of an archived account is there: it is restored, and the correction passes', async () => {
@@ -827,7 +827,7 @@ describe('the check', () => {
     const breach = await breachOf(() => cancel(bought.operation))
     expect(breach).toMatchObject({ line: 'cost', operationId: request.operation })
     // EARS-956: the way out is named, and said not to be there yet.
-    expect(breach.message).toContain('появится позже')
+    expect(breach.message).toContain('пока нельзя ни исправить, ни сторнировать')
   })
 
   it('EARS-948: operations dated ahead are part of the ledger that is compared', async () => {
@@ -1248,14 +1248,15 @@ describe('the boundary to requests, until #742', () => {
         correct: false,
         cancel: false,
         close: false,
-        unavailable: 'Исправление оплаты заявки и возврата сотруднику появится позже.',
+        unavailable:
+          'Оплату заявки и возврат сотруднику пока нельзя ни исправить, ни сторнировать: такого действия в портале нет.',
       })
       for (const act of [
         () => cancel(operation),
         () => correct(operation, { amount: 1n }),
         () => closeReversedOperation(APPROVER, operation, MISTAKE),
       ]) {
-        expect((await refused(act)).message).toContain('появится позже')
+        expect((await refused(act)).message).toContain('пока нельзя ни исправить, ни сторнировать')
       }
     }
   })
