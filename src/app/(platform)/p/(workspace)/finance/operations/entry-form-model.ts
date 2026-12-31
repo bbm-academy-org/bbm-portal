@@ -210,9 +210,14 @@ export function unitOf(
     return kind === 'expense' && charged !== form.currency ? charged : null
   }
   if (kind === 'conversion') {
-    // A fee keeps its currency while an account has it; an empty field, the chosen one.
+    // A fee keeps its currency while an account has it, in the field or held; an empty
+    // field that holds none is in the chosen one.
     const { text, unit, held } = form.fee
-    const wanted = [text === '' ? '' : unit, form.feeCurrency, held?.unit ?? '']
+    const wanted = [
+      text === '' ? '' : unit,
+      text === '' ? (held?.unit ?? '') : '',
+      form.feeCurrency,
+    ]
     return wanted.find((one) => one !== '' && [from, to].includes(one)) ?? from
   }
   // A member's own payment has no account: its fee is in the currency it was recorded in.
@@ -263,9 +268,14 @@ export function settle(
     const asked = unitOf(kind, control, form, options, correction)
     if (sum.text !== '') {
       if (asked === null || sum.unit === asked) return sum
-      const { text, unit } = sum
+      const { text, unit, held } = sum
       if (unit === '') return { ...sum, unit: asked }
-      return { text: '', unit: '', held: { text: understood({ text, unit }, options).text, unit } }
+      const read = understood({ text, unit }, options)
+      // What is no number is no sum, and does not take the place of the one held.
+      const leaves = read.fault !== null && held !== null ? held : { text: read.text, unit }
+      return leaves.unit === asked
+        ? { ...leaves, held: null }
+        : { text: '', unit: '', held: leaves }
     }
     const back = sum.held !== null && (asked === null || asked === sum.held.unit)
     return back ? { ...sum.held!, held: null } : sum

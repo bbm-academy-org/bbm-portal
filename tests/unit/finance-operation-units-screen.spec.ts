@@ -279,6 +279,42 @@ describe('no key lets the old number through (EARS-932)', () => {
     }
   })
 
+  it('a recorded fee is not «no fee» after a number typed, left and deleted', async () => {
+    correcting('income', { amount: 1_000n, feeAmount: 500n, feeCurrency: 'RUB', projectId: 21 })
+    await from('Евровый')
+    type('amount', '9')
+    type('fee', '3')
+    fireEvent.blur(input('fee')!)
+    type('fee', '')
+    expect(question('fee')).toBe('Было 5 ₽, а счёт в €. Впишите комиссию в €.')
+    expect(screen.getByRole('button', { name: 'Убрать комиссию' })).toBeTruthy()
+    expect(await send(CORRECT)).toBeNull()
+  })
+
+  it('what is no number does not take the place of the sum that was', async () => {
+    render(screenAt('new=income'))
+    await from('Рублёвый')
+    type('amount', '100')
+    await from('Евровый')
+    type('amount', '5€')
+    fireEvent.blur(input('amount')!)
+    await from('Рублёвый')
+    expect([value('amount'), sign('amount'), question('amount')]).toEqual(['100', '₽', undefined])
+  })
+
+  it('the question describes its field, and the focus stays in the form after «убрать»', async () => {
+    correcting('conversion', EXCHANGED)
+    await from('Евровый')
+    const described = input('fee')!.getAttribute('aria-describedby')!.split(' ')
+    expect(described.map((id) => document.getElementById(id)?.textContent)).toContain(
+      'Было 5 ₽, а счёт в €. Впишите комиссию в €.',
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Убрать комиссию' }))
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Комиссия' })),
+    )
+  })
+
   it('what a dollar bill took from the account', async () => {
     const bill = { amount: 1_000n, currency: 'EUR', paidAmount: 9_000n, paidCurrency: 'USD' }
     correcting('expense', { ...bill, accountId: 2, purposeId: 11, projectId: 21 })
@@ -327,18 +363,46 @@ describe('no key lets the old number through (EARS-932)', () => {
     expect(await send(CORRECT)).toMatchObject({ currency: 'EUR', feeCurrency: 'USD' })
   })
 
-  it('an account taken back with its payee takes the question with it', async () => {
+  const last = (accountId: number) =>
+    vi.mocked(fetch).mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          operationId: 9,
+          occurredOn: '2026-05-20',
+          values: { accountId, purposeId: null, projectId: 21, productId: null },
+        }),
+      ),
+    )
+
+  it('an account taken back with its payee gives the sum back', async () => {
+    const { rerender } = render(screenAt('new=expense'))
+    type('amount', '100')
+    last(3)
+    await pick('party', 'Сервис')
+    await waitFor(() => expect(sign('paid')).toBe('€'))
+    // A bill in roubles from a euro account; as an income it would be in euros.
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Доход' }))
+    rerender(screenAt('new=income'))
+    expect([value('amount'), question('amount')]).toEqual([
+      '',
+      'Было 100 ₽, а счёт в €. Впишите сумму в €.',
+    ])
+    vi.mocked(fetch).mockResolvedValueOnce(new Response('null'))
+    await pick('party', 'Другой')
+    expect([value('amount'), sign('amount'), question('amount')]).toEqual(['100', '₽', undefined])
+  })
+
+  it('turned into an expense, a sum is of a document in its own currency', async () => {
+    const { rerender } = render(screenAt('new=income'))
+    await from('Евровый')
+    type('amount', '100')
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Расход' }))
+    rerender(screenAt('new=expense'))
+    expect([value('amount'), sign('amount'), question('amount')]).toEqual(['100', '€', undefined])
+  })
+
+  it('a payee does not choose an account that would send the sum away', async () => {
     render(screenAt('new=income'))
-    const last = (accountId: number) =>
-      vi.mocked(fetch).mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            operationId: 9,
-            occurredOn: '2026-05-20',
-            values: { accountId, purposeId: null, projectId: 21, productId: null },
-          }),
-        ),
-      )
     last(3)
     await pick('party', 'Сервис')
     await waitFor(() => expect(sign('amount')).toBe('€'))
@@ -346,7 +410,6 @@ describe('no key lets the old number through (EARS-932)', () => {
     vi.mocked(fetch).mockResolvedValueOnce(new Response('null'))
     await pick('party', 'Другой')
     expect([value('amount'), sign('amount'), question('amount')]).toEqual(['40', '€', undefined])
-    // Filling does not choose an account that would send the sum away.
     last(2)
     await pick('party', 'Сервис')
     await screen.findByText(/^Подставлено/)
@@ -469,6 +532,13 @@ describe('every kind and every sum, answered and sent (EARS-932)', () => {
         } else {
           const asked = question(sum)?.replace(/(\d)\s(?=\d)/g, '$1')
           expect(asked, `${at}: ${sum}`).toContain(`Было ${number} ${SIGNS[code]},`)
+          // It has a reason to stand only while the form cannot show that currency: an
+          // exchange shows its fee in either account's, everything else what is beside it.
+          const shows =
+            sum === 'fee' && place('counterAccount') !== null && place('paid') !== null
+              ? (['account', 'counterAccount'] as const).map(currencyAt)
+              : [sign(sum)]
+          expect(shows, `${at}: ${sum} asks for nothing`).not.toContain(SIGNS[code])
         }
       }
     }
@@ -509,6 +579,11 @@ describe('every kind and every sum, answered and sent (EARS-932)', () => {
         typeof one === 'bigint' ? one.toString() : one,
       ]),
     )
+  /** The sign of the account chosen there. */
+  const currencyAt = (control: 'account' | 'counterAccount') => {
+    const name = place(control)!.querySelector('[role=combobox]')!.textContent as Account
+    return SIGNS[ACCOUNTS[name]]
+  }
   const move = async ([what, to]: Move, rerender: (ui: React.ReactElement) => void) => {
     if (what === 'kind') {
       fireEvent.mouseDown(screen.getByRole('tab', { name: KIND_NAMES[to] }))
@@ -540,6 +615,10 @@ describe('every kind and every sum, answered and sent (EARS-932)', () => {
       const at = step.map((one) => one.join(' ')).join(', ')
       for (const one of step) {
         await move(one, rerender)
+        // The document of an expense is in whatever currency its sum was.
+        if (one[0] === 'kind' && one[1] === 'expense') {
+          expect(question('amount'), at).toBeUndefined()
+        }
         if (one[0] === 'look') walk.look(at)
         if (one[0] === 'currency') walk.say('amount', one[1])
         if (one[0] === 'feeCurrency') walk.say('fee', one[1])

@@ -2,7 +2,7 @@
 
 import { ExternalLinkIcon, PlusIcon } from 'lucide-react'
 import Link from 'next/link'
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 import { useForm, useWatch, type ControllerRenderProps } from 'react-hook-form'
 
 import type { EntryWait } from '@/lib/finance'
@@ -161,6 +161,8 @@ export function OperationForm(props: Props) {
   const [question, setQuestion] = useState<{ counterpartyId: number } | null>(null)
   const [currencyChosen, setCurrencyChosen] = useState(correction !== undefined)
   const body = useRef<HTMLFormElement>(null)
+  const ids = useId()
+  const askId = (name: string) => `${ids}-${name}-asks`
   const [atFault, setAtFault] = useState<{ control: EntryControl | null } | null>(null)
 
   const dirty = form.formState.isDirty || documents.length > 0
@@ -227,8 +229,7 @@ export function OperationForm(props: Props) {
     if (sum.text === '') return
     const { text, fault } = understood(sum, options)
     if (fault !== null) form.setError(name, { message: fault })
-    // A number that reads is the answer: what stood here before it is let go.
-    else if (text !== sum.text || sum.held !== null) setSum(name, { ...sum, text, held: null })
+    else if (text !== sum.text) setSum(name, { ...sum, text })
   }
   /** Chosen by hand in the sum's own list; the other sums keep to their rule. */
   const sayIn = (name: SumControl, code: string) => {
@@ -429,7 +430,11 @@ export function OperationForm(props: Props) {
           {hint != null && asks === null && !fieldState.error && (
             <FormDescription className={HINT}>{hint}</FormDescription>
           )}
-          <FormMessage className="text-12 text-pretty" aria-live="polite">
+          <FormMessage
+            className="text-12 text-pretty"
+            aria-live="polite"
+            {...(asks !== null && { id: askId(name) })}
+          >
             {asks}
           </FormMessage>
         </FormItem>
@@ -473,7 +478,10 @@ export function OperationForm(props: Props) {
               ref={one.ref}
               name={one.name}
               value={typed[name].text}
-              {...(asked(name) !== null && { 'aria-invalid': true })}
+              {...(asked(name) !== null && {
+                'aria-invalid': true,
+                'aria-describedby': askId(name),
+              })}
               onChange={(event) =>
                 setSum(name, typeInto(form.getValues(name), event.target.value, unit(name)))
               }
@@ -727,6 +735,10 @@ export function OperationForm(props: Props) {
               setSum('fee', NO_SUM)
               form.clearErrors('fee')
               setShown({ ...shown, fee: false })
+              // The field goes with its button: the way to have it again takes the focus.
+              setTimeout(() =>
+                body.current?.querySelector<HTMLElement>('[data-more="fee"]')?.focus(),
+              )
             }}
           >
             убрать
@@ -949,6 +961,7 @@ export function OperationForm(props: Props) {
                 {more.map(([name, label]) => (
                   <Button
                     key={name}
+                    data-more={name}
                     variant="ghost"
                     size="sm"
                     className="px-1.5 text-13 text-ink-2 max-md:h-11"
