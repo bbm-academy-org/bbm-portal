@@ -23,7 +23,7 @@ export function SegmentedTabs<TValue extends string>({
     <Tabs value={value} onValueChange={(next) => onChange(next as TValue)}>
       <TabsList
         aria-label={label}
-        className="h-auto gap-px overflow-hidden rounded-md border border-line bg-line p-0"
+        className="min-h-8 items-stretch gap-px overflow-hidden group-data-horizontal/tabs:h-auto rounded-md border border-line bg-line p-0"
       >
         {options.map((option) => (
           <TabsTrigger
