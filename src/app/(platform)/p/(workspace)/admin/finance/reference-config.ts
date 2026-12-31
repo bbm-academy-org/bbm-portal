@@ -118,7 +118,7 @@ export function displayValue(value: unknown): string {
   return labels[String(value)] ?? String(value)
 }
 
-export type FinanceReferenceAct = 'create' | 'update' | 'retire' | 'delete'
+export type FinanceReferenceAct = 'create' | 'update' | 'retire' | 'restore' | 'delete'
 
 function errorMessage(error: unknown, fallback: string): string {
   if (typeof error === 'object' && error !== null && 'message' in error) {
@@ -155,6 +155,12 @@ export function referenceSuccessNotification(
         message: 'Запись отправлена в архив.',
         description: name || config.title,
       }
+    case 'restore':
+      return {
+        type: 'success',
+        message: 'Запись возвращена из архива.',
+        description: name || config.title,
+      }
     case 'delete':
       return { type: 'success', message: 'Запись удалена.', description: name || config.title }
   }
@@ -173,7 +179,9 @@ export function referenceErrorNotification(
         ? `Не удалось сохранить ${config.singular}.`
         : act === 'retire'
           ? `Не удалось отправить ${config.singular} в архив.`
-          : `Не удалось удалить ${config.singular}.`
+          : act === 'restore'
+            ? `Не удалось вернуть ${config.singular} из архива.`
+            : `Не удалось удалить ${config.singular}.`
   return (error: unknown) => ({
     type: 'error',
     message,

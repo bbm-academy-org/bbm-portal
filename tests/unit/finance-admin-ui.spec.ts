@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const refine = vi.hoisted(() => ({
   rows: [] as Array<Record<string, unknown>>,
+  update: vi.fn(),
   navigation: {
     create: vi.fn(),
     show: vi.fn(),
@@ -19,7 +20,8 @@ vi.mock('@refinedev/core', async (importOriginal) => {
       query: { isLoading: false, error: null },
       result: { data: refine.rows, total: refine.rows.length },
     }),
-    useUpdate: () => ({ mutate: vi.fn(), mutation: { isPending: false, error: null } }),
+    useOne: () => ({ query: { isLoading: false, error: null }, result: refine.rows[0] }),
+    useUpdate: () => ({ mutate: refine.update, mutation: { isPending: false, error: null } }),
     useDelete: () => ({ mutate: vi.fn(), mutation: { isPending: false, error: null } }),
     useNavigation: () => refine.navigation,
   }
@@ -27,6 +29,7 @@ vi.mock('@refinedev/core', async (importOriginal) => {
 
 beforeEach(() => {
   refine.rows = []
+  refine.update.mockReset()
   Object.values(refine.navigation).forEach((mock) => mock.mockReset())
 })
 
@@ -130,5 +133,54 @@ describe('finance reference register — one entry point per row (#479, owner UX
 
     expect(refine.navigation.show).toHaveBeenCalledWith('finance.projects', 3)
     expect(refine.navigation.edit).not.toHaveBeenCalled()
+  })
+})
+
+/** The way out of spec 736 EARS-948, «Archived accounts»: restore, correct, archive again. */
+describe('finance accounts register — the way back from the archive (#389)', () => {
+  const rows = [
+    { id: 5, name: 'Старая карта', kind: 'card', isSystem: false, retiredAt: '2026-01-01' },
+    { id: 6, name: 'Расчётный счёт', kind: 'bank', isSystem: false, retiredAt: null },
+  ]
+
+  it('EARS-948: an archived account offers its restoring, one in use does not', async () => {
+    refine.rows = rows
+    const { FinanceReferenceListScreen } =
+      await import('@/app/(platform)/p/(workspace)/admin/finance/FinanceReferenceListScreen')
+    render(React.createElement(FinanceReferenceListScreen, { resource: 'accounts' }))
+
+    expect(screen.queryByRole('button', { name: 'Вернуть из архива Расчётный счёт' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Вернуть из архива Старая карта' }))
+    expect(refine.update).toHaveBeenCalledWith(
+      expect.objectContaining({ resource: 'finance.accounts', id: 5, values: { restore: true } }),
+    )
+  })
+
+  it('EARS-948: so does the card of the account, where the refusal of the check leads', async () => {
+    const { FinanceReferenceRecordScreen } =
+      await import('@/app/(platform)/p/(workspace)/admin/finance/FinanceReferenceScreens')
+    const card = (row: Record<string, unknown>) => {
+      refine.rows = [row]
+      const id = String(row.id)
+      const props = { resource: 'accounts', id, mode: 'show' } as const
+      render(React.createElement(FinanceReferenceRecordScreen, props))
+      return screen.queryByRole('button', { name: 'Вернуть из архива' })
+    }
+    fireEvent.click(card(rows[0]!)!)
+    expect(refine.update).toHaveBeenCalledWith(
+      expect.objectContaining({ resource: 'finance.accounts', id: '5', values: { restore: true } }),
+    )
+    cleanup()
+    expect(card(rows[1]!)).toBeNull()
+    cleanup()
+    expect(card({ ...rows[0], isSystem: true })).toBeNull()
+  })
+
+  it('EARS-948: the other registers do not offer it before their own task (#738)', async () => {
+    refine.rows = [{ id: 3, name: 'Старый проект', retiredAt: '2026-01-01' }]
+    const { FinanceReferenceListScreen } =
+      await import('@/app/(platform)/p/(workspace)/admin/finance/FinanceReferenceListScreen')
+    render(React.createElement(FinanceReferenceListScreen, { resource: 'projects' }))
+    expect(screen.queryByRole('button', { name: /вернуть/i })).toBeNull()
   })
 })

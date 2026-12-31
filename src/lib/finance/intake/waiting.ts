@@ -14,12 +14,27 @@ import { platformReadTransaction } from '@/lib/platform/db/transaction'
 import {
   FINANCE_APPROVE_ROLE,
   FINANCE_ENTRY_ROLE,
+  holdsFinanceEntryRole,
   holdsFinanceFlowRole,
+  holdsFinanceLedgerRole,
   type FinanceActor,
 } from '../core/actor'
 import { FinanceAccessRefusal } from '../core/errors'
+import { listFinanceDocumentsByItems, type FinanceDocumentView } from '../documents/documents'
 import { ref, type NamedRef, type OwnAmount } from '../register/rows'
 import { waitsOf, type EntryWait } from './entry'
+
+/** What this reader may do with a waiting item now; the acts refuse by the same rules. */
+export type WaitingActs = {
+  /** Attach a document: filling the intake is `finance-entry`'s. */
+  attach: boolean
+  /** Approve it, where the reader may not approve and post in one act (EARS-924). */
+  approve: boolean
+  /** Post it, approving it in the same act where that is still to be done. */
+  post: boolean
+  /** Refuse it with a reason: it is not to be posted at all. */
+  refuse: boolean
+}
 
 export type WaitingOperation = {
   itemId: number
@@ -41,7 +56,10 @@ export type WaitingOperation = {
   note: string | null
   filedBy: NamedRef
   filedAt: Date
+  /** Seen before the item is approved or posted: who confirms it answers for them (EARS-506). */
+  documents: FinanceDocumentView[]
   waitsFor: EntryWait[]
+  acts: WaitingActs
 }
 
 /** The oldest first: the one that has waited longest. */
@@ -62,10 +80,7 @@ export async function listWaitingOperations(actor: FinanceActor): Promise<Waitin
              pu.id as purpose_id, pu.name as purpose, pr.id as project_id, pr.name as project,
              pd.id as product_id, pd.name as product, cp.id as counterparty_id,
              cp.name as counterparty, m.id as member_id, m.name as member, i.note,
-             author.id as author_id, author.name as author, i.created_at,
-             exists (select 1 from core.finance_document_link dl
-                       join core.finance_document d on d.id = dl.document_id
-                      where dl.intake_item_id = i.id and d.storage_state = 'ready') as documented
+             author.id as author_id, author.name as author, i.created_at
         from core.finance_intake_item i
         join core.finance_project pr on pr.id = i.project_id
         join core.member author on author.id = i.created_by
@@ -78,26 +93,54 @@ export async function listWaitingOperations(actor: FinanceActor): Promise<Waitin
        where i.source <> 'request' and i.status in ('submitted', 'approved')
        order by i.created_at, i.id`),
   )
+  const rows = result.rows as Record<string, unknown>[]
+  const documents = await listFinanceDocumentsByItems(
+    actor,
+    rows.map(({ id }) => Number(id)),
+  )
   const sum = (amount: unknown, currency: unknown): OwnAmount | null =>
     amount === null ? null : { amount: BigInt(String(amount)), currency: String(currency) }
-  return (result.rows as Record<string, unknown>[]).map((row) => ({
-    itemId: Number(row.id),
-    kind: row.repays === true ? 'reimbursement' : (row.kind as FinanceIntakeKind),
-    source: String(row.source),
-    occurredOn: String(row.occurred_on),
-    account: ref(row.account_id, row.account),
-    counterAccount: row.repays === true ? null : ref(row.counter_id, row.counter),
-    amount: { amount: BigInt(String(row.amount)), currency: String(row.currency) },
-    paid: sum(row.paid_amount, row.paid_currency),
-    fee: sum(row.fee_amount, row.fee_currency),
-    purpose: ref(row.purpose_id, row.purpose),
-    project: { id: Number(row.project_id), name: String(row.project) },
-    product: ref(row.product_id, row.product),
-    counterparty: ref(row.counterparty_id, row.counterparty),
-    member: ref(row.member_id, row.member),
-    note: row.note === null ? null : String(row.note),
-    filedBy: { id: Number(row.author_id), name: String(row.author) },
-    filedAt: new Date(row.created_at as string | Date),
-    waitsFor: waitsOf(String(row.status), row.documented === true),
-  }))
+  return rows.map((row) => {
+    // What is shown and what may be done follow from the same files.
+    const files = documents.get(Number(row.id)) ?? []
+    return {
+      itemId: Number(row.id),
+      kind: row.repays === true ? 'reimbursement' : (row.kind as FinanceIntakeKind),
+      source: String(row.source),
+      occurredOn: String(row.occurred_on),
+      account: ref(row.account_id, row.account),
+      counterAccount: row.repays === true ? null : ref(row.counter_id, row.counter),
+      amount: { amount: BigInt(String(row.amount)), currency: String(row.currency) },
+      paid: sum(row.paid_amount, row.paid_currency),
+      fee: sum(row.fee_amount, row.fee_currency),
+      purpose: ref(row.purpose_id, row.purpose),
+      project: { id: Number(row.project_id), name: String(row.project) },
+      product: ref(row.product_id, row.product),
+      counterparty: ref(row.counterparty_id, row.counterparty),
+      member: ref(row.member_id, row.member),
+      note: row.note === null ? null : String(row.note),
+      filedBy: { id: Number(row.author_id), name: String(row.author) },
+      filedAt: new Date(row.created_at as string | Date),
+      documents: files,
+      waitsFor: waitsOf(String(row.status), files.length > 0),
+      acts: actsFor(actor, String(row.source), String(row.status), files.length > 0),
+    }
+  })
+}
+
+function actsFor(
+  actor: FinanceActor,
+  source: string,
+  status: string,
+  documented: boolean,
+): WaitingActs {
+  const enters = holdsFinanceEntryRole(actor)
+  const posts = holdsFinanceLedgerRole(actor)
+  const inOneAct = enters && source === 'manual'
+  return {
+    attach: enters,
+    approve: posts && status === 'submitted' && !inOneAct,
+    post: posts && documented && (status === 'approved' || inOneAct),
+    refuse: posts,
+  }
 }

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   cardView,
+  moduleWords,
   periodPresets,
   periodText,
   registerView,
@@ -430,6 +431,13 @@ describe('the card (spec 736 EARS-911, 958)', () => {
     expect(fee(unknown(['USD']))).toBe('комиссия: неизвестно, сколько рублей стоили доллары')
   })
 
+  it('EARS-948: the words of the module keep a name as it was given', () => {
+    expect(moduleWords('Счёт «Карта USD» в USD, операция #7 от «Дом #5, RUB» (EARS-948).')).toBe(
+      'Счёт «Карта USD» в $, операция № 7 от «Дом #5, RUB».',
+    )
+    expect(moduleWords('Счёт «Фонд «USD»» ведётся в EUR.')).toBe('Счёт «Фонд «USD»» ведётся в €.')
+  })
+
   it('says who posted it, keeps what is closed closed, and links the pair', () => {
     const view = cardView(card, register().precisions)
     expect(view.request).toEqual({ id: 214, paymentReversed: true })
@@ -440,8 +448,8 @@ describe('the card (spec 736 EARS-911, 958)', () => {
       value: 'Анна Примерова, 12.12.2026 12:00',
     })
     expect(view.history.map(({ text, current }) => [text, current])).toEqual([
-      ['Операция № 12', true],
-      ['Сторно № 13, отменяет № 12', false],
+      ['№ 12, первая запись, сторнирована', true],
+      ['№ 13, сторно операции № 12', false],
     ])
     expect(cardView({ ...card, history: card.history.slice(0, 1) }, new Map()).history).toEqual([])
   })

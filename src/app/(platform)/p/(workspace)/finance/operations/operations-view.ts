@@ -6,14 +6,19 @@
  * result is plain text, so the server builds it once and the screen draws it.
  */
 import type {
+  FinanceProductBinding,
+  OperationActs,
   OperationCard,
   OperationsRegister,
+  OperationToCorrect,
   RegisterCell,
   RegisterGroupHeader,
   RegisterRow,
   RegisterSum,
   RegisterTotals,
   RegisterWithheld,
+  WaitingActs,
+  WaitingOperation,
 } from '@/lib/finance'
 import type {
   RegisterFigure,
@@ -23,8 +28,17 @@ import type {
   RegisterSource,
 } from '@/lib/finance/register/address'
 
+import type { RefusalBody, SimilarBody } from '../api/operations/operation-contract'
 import { formatMoney, longDate, MONEY_SPACE } from '../reports/budget/budget-view'
-import { DOCUMENT_KIND_LABELS, documentHref, formatDateTime } from '../requests/constants'
+import {
+  DOCUMENT_KIND_LABELS,
+  documentHref,
+  isInlineReadable,
+  formatDateTime,
+  ownerFacingText,
+} from '../requests/constants'
+
+import { currencySign, type CorrectionView, type EntryOptions } from './entry-form-model'
 
 export const KIND_LABELS: Record<RegisterKind, string> = {
   expense: 'Расход',
@@ -167,9 +181,6 @@ type Precisions = ReadonlyMap<string, number>
 
 const money = (amount: bigint, currency: string, precisions: Precisions): string =>
   formatMoney(amount, currency, precisions.get(currency) ?? 2, { cents: true })
-
-/** «₽»: the sign the one money format writes after a figure; a code where it has none. */
-const currencySign = (currency: string): string => formatMoney(0n, currency, 0).slice(2)
 
 const CURRENCY_WORDS: Record<string, string> = {
   RUB: 'рубли',
@@ -710,7 +721,19 @@ export type CardView = Omit<RowView, 'date'> & {
   note: string | null
   noteHidden: boolean
   documents: { count: number; files: { name: string; kind: string; href: string }[] | null }
-  history: { id: number; date: string; text: string; current: boolean }[]
+  /** Every operation the corrections of one record have left, the first one first (EARS-949). */
+  history: {
+    id: number
+    date: string
+    text: string
+    reason: string | null
+    /** Who made the correction and when: its date says only which day it corrects. */
+    by: string | null
+    current: boolean
+  }[]
+  /** The record behind it was closed by a reversal (EARS-944). */
+  closed: { reason: string; by: string } | null
+  acts: OperationActs
 }
 
 export function cardView(card: OperationCard, precisions: Precisions): CardView {
@@ -762,22 +785,288 @@ export function cardView(card: OperationCard, precisions: Precisions): CardView 
           href: documentHref(file.id, false),
         })) ?? null,
     },
-    history:
-      card.history.length < 2
-        ? []
-        : card.history.map((entry) => ({
-            id: entry.operationId,
-            date: longDate(entry.occurredOn),
-            text:
-              entry.reverses === null
-                ? `Операция № ${entry.operationId}`
-                : `Сторно № ${entry.operationId}, отменяет № ${entry.reverses}`,
-            current: entry.operationId === card.operationId,
-          })),
+    history: historyView(card),
+    closed:
+      card.closed === null
+        ? null
+        : { reason: card.closed.reason, by: byText(card.closed.by, card.closed.at) },
+    acts: card.acts,
   }
+}
+
+const byText = (author: { name: string } | null, at: Date): string =>
+  `${author?.name ?? 'автор не записан'}, ${formatDateTime(at.toISOString())}`
+
+function historyView({ history, operationId }: OperationCard): CardView['history'] {
+  if (history.length < 2) return []
+  const reversed = new Set(history.map(({ reverses }) => reverses))
+  return history.map((one) => {
+    const fate =
+      one.replacedBy !== null
+        ? `, исправлена операцией № ${one.replacedBy}`
+        : reversed.has(one.operationId)
+          ? ', сторнирована'
+          : ''
+    const text =
+      one.reverses !== null
+        ? `№ ${one.operationId}, сторно операции № ${one.reverses}${fate}`
+        : one.replaces !== null
+          ? `№ ${one.operationId}, введена вместо № ${one.replaces}${fate}`
+          : `№ ${one.operationId}, первая запись${fate}`
+    const corrects = one.reverses !== null || one.replaces !== null
+    // A correction leaves its reversal and its replacement with one reason: it is said once.
+    const said = history.some(
+      ({ reverses, reason }) =>
+        one.replaces !== null && reverses === one.replaces && reason === one.reason,
+    )
+    return {
+      id: one.operationId,
+      date: longDate(one.occurredOn),
+      text,
+      reason: said ? null : one.reason,
+      by: corrects ? byText(one.author, one.recordedAt) : null,
+      current: one.operationId === operationId,
+    }
+  })
 }
 
 /** A recorded rate without the zeros the column stores it with. */
 function rateText(rate: string): string {
   return (rate.includes('.') ? rate.replace(/\.?0+$/, '') : rate).replace('.', ',')
+}
+
+// ── entry and correction (#389) ──────────────────────────────────────────────
+
+export { longDate as spokenDate }
+
+/** A sentence of the module as the screen says it: no clause numbers, «№» for «#», currencies by
+ * their sign, as beside the sums. A name in quotes stays as it was given. */
+export function moduleWords(message: string): string {
+  let quoted = 0
+  return ownerFacingText(message).replace(/[«»]|#(?=\d)|\b(?:RUB|USD|EUR)\b/g, (found) => {
+    if (found === '«') quoted += 1
+    else if (found === '»') quoted = Math.max(0, quoted - 1)
+    else if (quoted === 0) return found === '#' ? '№ ' : currencySign(found)
+    return found
+  })
+}
+
+export type RefusalTarget =
+  | { kind: 'operation'; id: number }
+  | { kind: 'waiting' }
+  | { kind: 'account'; id: number; name: string }
+
+/** The way out stands apart from what is wrong, and leads to what it names (EARS-948). */
+const WAY_OUT =
+  /(?<=\.\s)(?=(?:Сначала|Сторнируйте|Верните|Проверьте|Чтобы|Это оплата|Сторнировать её)(?=\s))/
+/** What cannot be undone stands on its own, before anybody starts. */
+const CAUTION = /(?<=\.\s)(?=Сторно не отменить)/
+export function refusalView({ message, breach }: Pick<RefusalBody, 'message' | 'breach'>): {
+  paragraphs: string[]
+  target: RefusalTarget | null
+} {
+  const [wrong, ...wayOut] = moduleWords(message)
+    .replace(/^Отказано: (.)/, (_, first: string) => first.toUpperCase())
+    .split(WAY_OUT)
+  const paragraphs = [wrong!, ...wayOut.join('').split(CAUTION)]
+    .map((text) => text.trim())
+    .filter(Boolean)
+  return { paragraphs, target: targetOf(breach) }
+}
+
+function targetOf(breach: RefusalBody['breach']): RefusalTarget | null {
+  switch (breach?.line) {
+    case 'cost':
+      // `own` names the replacement, which was never recorded.
+      return breach.cause === 'later' ? { kind: 'operation', id: breach.operationId } : null
+    case 'debts':
+      return breach.operationId === null
+        ? { kind: 'waiting' }
+        : { kind: 'operation', id: breach.operationId }
+    case 'exchange-results':
+      return { kind: 'operation', id: breach.operationId }
+    case 'archived-accounts':
+      return { kind: 'account', id: breach.accountId, name: breach.name }
+    default:
+      return null
+  }
+}
+
+/** One operation that may be the one being entered (EARS-928). */
+export function similarView(
+  similar: SimilarBody,
+  precisions: Precisions,
+): { title: string; facts: string } {
+  const paid =
+    similar.paidAmount === null || similar.paidCurrency === null
+      ? []
+      : [`списано ${money(BigInt(similar.paidAmount), similar.paidCurrency, precisions)}`]
+  const source = SOURCE_LABELS[similar.source as RegisterSource]
+  return {
+    title:
+      similar.operationId === null
+        ? `Ждёт проведения, ${longDate(similar.occurredOn)}`
+        : `Операция № ${similar.operationId}, ${longDate(similar.occurredOn)}`,
+    facts: [
+      money(BigInt(similar.amount), similar.currency, precisions),
+      ...paid,
+      ...(similar.counterparty === null ? [] : [similar.counterparty]),
+      ...(source === undefined
+        ? []
+        : [
+            similar.source === 'request' && similar.itemId !== null
+              ? `заявка ${similar.itemId}`
+              : source,
+          ]),
+      ...(similar.note === null ? [] : [`«${similar.note}»`]),
+    ].join(' · '),
+  }
+}
+
+export type WaitingView = {
+  itemId: number
+  kind: RegisterKind
+  who: string
+  /** Under the name: what it is for, or what the kind is. */
+  purpose: string | null
+  date: string
+  project: string
+  from: string
+  to: string | null
+  amount: string
+  amountTo: string | null
+  fee: string | null
+  filed: { by: string; at: string }
+  note: string | null
+  documents: { id: number; name: string; kind: string; href: string }[]
+  waits: string[]
+  acts: WaitingActs
+}
+
+const WAITS = {
+  document: 'документа',
+  approval: 'согласования',
+  posting: 'проведения',
+} as const
+
+export function waitingView(
+  item: WaitingOperation,
+  precisions: Precisions,
+  today: string,
+): WaitingView {
+  const named = item.counterparty ?? item.member
+  const exchange = item.kind === 'conversion'
+  // «Согласования» says nothing to a person whose one act approves and posts (EARS-924).
+  const inOneAct = item.acts.refuse && item.acts.attach && !item.acts.approve
+  const sum = ({ amount, currency }: { amount: bigint; currency: string }) =>
+    money(amount, currency, precisions)
+  return {
+    itemId: item.itemId,
+    kind: item.kind,
+    who: named?.name ?? KIND_LABELS[item.kind],
+    purpose: item.purpose?.name ?? (named === null ? null : KIND_LABELS[item.kind]),
+    date: shortDate(item.occurredOn, today),
+    project:
+      item.product === null ? item.project.name : `${item.project.name} · ${item.product.name}`,
+    from: item.account?.name ?? (item.member === null ? '—' : `из своих: ${item.member.name}`),
+    to: item.counterAccount?.name ?? null,
+    amount: sum(item.amount),
+    amountTo: exchange && item.paid !== null ? sum(item.paid) : null,
+    fee:
+      [
+        ...(!exchange && item.paid !== null ? [`списано ${sum(item.paid)}`] : []),
+        ...(item.fee === null ? [] : [`комиссия ${sum(item.fee)}`]),
+      ].join(', ') || null,
+    filed: { by: item.filedBy.name, at: formatDateTime(item.filedAt.toISOString()) },
+    note: item.note,
+    documents: item.documents.map(({ id, filename, mime, kind }) => ({
+      id,
+      name: filename,
+      kind: DOCUMENT_KIND_LABELS[kind] ?? kind,
+      href: documentHref(id, isInlineReadable(mime)),
+    })),
+    waits: item.waitsFor.flatMap((wait) => {
+      if (wait !== 'approval' || !inOneAct) return [WAITS[wait]]
+      return item.waitsFor.includes('document') ? [] : [WAITS.posting]
+    }),
+    acts: item.acts,
+  }
+}
+
+type Named = { id: number; name: string }
+type Directories = {
+  today: string
+  currencies: { code: string; precision: number; retiredAt: Date | null }[]
+  accounts: (Named & { currency: string; isSystem: boolean; retiredAt: Date | null })[]
+  balances: { accountId: number; balance: bigint }[]
+  purposes: (Named & {
+    categoryId: number | null
+    productBinding: FinanceProductBinding
+    retiredAt: Date | null
+  })[]
+  categories: Named[]
+  projects: (Named & { retiredAt: Date | null })[]
+  products: (Named & { projectId: number; retiredAt: Date | null })[]
+  counterparties: Named[]
+  members: Named[]
+}
+
+/** What the forms choose from: names and ids, and nothing else of a member. */
+export function entryOptions(from: Directories, precisions: Precisions): EntryOptions {
+  const sorted = <T extends Named>(rows: readonly T[]): T[] =>
+    [...rows].sort((a, b) => a.name.localeCompare(b.name, 'ru'))
+  const base = ({ id, name, retiredAt }: Named & { retiredAt: Date | null }) => ({
+    id,
+    name,
+    archived: retiredAt !== null,
+  })
+  const balances = new Map(from.balances.map(({ accountId, balance }) => [accountId, balance]))
+  const articles = new Map(from.categories.map(({ id, name }) => [id, name]))
+  return {
+    today: from.today,
+    currencies: from.currencies.map(({ code, precision, retiredAt }) => ({
+      code,
+      precision,
+      archived: retiredAt !== null,
+    })),
+    accounts: sorted(from.accounts.filter(({ isSystem }) => !isSystem)).map((one) => ({
+      ...base(one),
+      currency: one.currency,
+      balance: money(balances.get(one.id) ?? 0n, one.currency, precisions),
+    })),
+    purposes: sorted(from.purposes).map((one) => ({
+      ...base(one),
+      article: one.categoryId === null ? null : (articles.get(one.categoryId) ?? null),
+      binding: one.productBinding,
+    })),
+    projects: sorted(from.projects).map(base),
+    products: sorted(from.products).map((one) => ({ ...base(one), projectId: one.projectId })),
+    counterparties: sorted(from.counterparties).map(({ id, name }) => ({ id, name })),
+    members: sorted(from.members).map(({ id, name }) => ({ id, name })),
+  }
+}
+
+/** What «Исправить» opens with, and what it shows without offering to change (EARS-945). */
+export function correctionView(
+  operationId: number,
+  { values, item }: OperationToCorrect,
+  options: EntryOptions,
+): CorrectionView {
+  const memberName = (id: number | null) =>
+    options.members.find((one) => one.id === id)?.name ?? null
+  const kind = item.kind as CorrectionView['kind']
+  const fixed = [
+    { label: 'Оплатил', value: item.personalFunds ? memberName(item.memberId) : null },
+    { label: 'Подал', value: memberName(item.createdBy) },
+    { label: 'Источник', value: SOURCE_LABELS[item.source as RegisterSource] ?? null },
+    { label: 'Ссылка', value: item.sourceRef },
+  ].flatMap(({ label, value }) => (value === null ? [] : [{ label, value }]))
+  return {
+    operationId,
+    kind,
+    lead: `${KIND_LABELS[kind]}, ${longDate(values.occurredOn)}`,
+    values,
+    personalFunds: item.personalFunds,
+    fixed,
+  }
 }

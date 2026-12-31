@@ -26,6 +26,17 @@ vi.mock('@/lib/finance', async (importOriginal) => {
       state.actor = actor
       return { ...input, retiredAt: null }
     }),
+    restoreAccount: vi.fn(async (actor: unknown, id: number) => {
+      state.actor = actor
+      return {
+        id,
+        name: 'Старая карта',
+        kind: 'card',
+        currency: 'RUB',
+        isSystem: false,
+        retiredAt: null,
+      }
+    }),
   }
 })
 
@@ -77,6 +88,21 @@ describe('finance reference HTTP surface (spec 338 EARS-326/330)', () => {
       (await GET(request('/api/p/finance/admin/categories'), segment({ resource: 'categories' })))
         .status,
     ).toBe(403)
+  })
+
+  it('EARS-948: restores an archived account, as an act of its own', async () => {
+    state.session = entry
+    const { PATCH } = await import('@/app/(platform)/api/p/finance/admin/[resource]/[id]/route')
+    const patch = (body: unknown) =>
+      PATCH(
+        request('/api/p/finance/admin/accounts/5', 'PATCH', body),
+        segment({ resource: 'accounts', id: '5' }),
+      )
+    const response = await patch({ restore: true })
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({ data: { id: 5, retiredAt: null } })
+    expect(state.actor).toMatchObject({ email: 'entry@bbm.local' })
+    expect((await patch({ restore: true, name: 'Другое имя' })).status).toBe(400)
   })
 
   it('EARS-307/326: returns the intentional empty categories list', async () => {

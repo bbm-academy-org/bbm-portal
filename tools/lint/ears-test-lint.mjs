@@ -408,11 +408,6 @@ const DEFERRALS_BY_ISSUE = {
     reason:
       'spec 736 §D — the counterparty directory (archive, merge, undo) and the purpose-proposal queue, written before any code; the issue builds it with tests named after these ids and drops them from this list.',
   },
-  389: {
-    ids: ['EARS-931', 'EARS-932'],
-    reason:
-      'spec 736 §B — where the entry form closes and what it never loses: clauses of the screen, slice 2 of the issue. Slice 1 built the rest of §B, §C and the boundary to #742 in the module (tests/int/platform/finance-operation-*.int.spec.ts). Slice 2 names its tests after these ids and drops them from this list.',
-  },
   519: {
     ids: ['EARS-969'],
     reason:

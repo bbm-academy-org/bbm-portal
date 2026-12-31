@@ -1,7 +1,7 @@
 ---
 status: In dev
 issue: 736
-updated: 2026-12-14
+updated: 2026-12-31
 ---
 
 # Finance workspace, wave 1: operations register, entry and correction, directories — spec (issue #736)
@@ -351,20 +351,21 @@ Ids take the free block 901–999.
   shall live in the address, so that a reload or a copied link gives the same view. The
   contract other screens link into is:
 
-  | Parameter                                       | Value                                                                                                                       |
-  | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-  | `from`, `to`                                    | inclusive dates, `YYYY-MM-DD`                                                                                               |
-  | `kind`                                          | `expense` `income` `transfer` `conversion` `contribution` `reimbursement`                                                   |
-  | `article`                                       | an article or group id, or a line of EARS-905: `none` («Без статьи»), `income` («Доходы»), `internal` («Переводы и взносы») |
-  | `project`, `product`, `counterparty`, `account` | the record's id; `none` for `project` and `counterparty`                                                                    |
-  | `currency`, `source`                            | a currency code; a source of spec 338 EARS-316                                                                              |
-  | `q`                                             | text                                                                                                                        |
-  | `group`                                         | `none`, `month` or `article` (EARS-915); absent means `month`                                                               |
-  | `sort`, `page`, `size`                          | by date or by amount; default: date descending, then number descending; size 50, 100 or 200                                 |
-  | `op`                                            | the operation whose card is open                                                                                            |
-  | `new`                                           | the kind whose entry form is open (EARS-932); never together with `op`                                                      |
-  | `correct`                                       | the operation whose «Исправить» form is open (EARS-932); never together with `op` or `new`                                  |
-  | `figure`, `cur`                                 | a figure of EARS-909; the currency the dashboard was showing it in                                                          |
+  | Parameter                                       | Value                                                                                                                                                                 |
+  | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `from`, `to`                                    | inclusive dates, `YYYY-MM-DD`                                                                                                                                         |
+  | `kind`                                          | `expense` `income` `transfer` `conversion` `contribution` `reimbursement`                                                                                             |
+  | `article`                                       | an article or group id, or a line of EARS-905: `none` («Без статьи»), `income` («Доходы»), `internal` («Переводы и взносы»)                                           |
+  | `project`, `product`, `counterparty`, `account` | the record's id; `none` for `project` and `counterparty`                                                                                                              |
+  | `currency`, `source`                            | a currency code; a source of spec 338 EARS-316                                                                                                                        |
+  | `q`                                             | text                                                                                                                                                                  |
+  | `group`                                         | `none`, `month` or `article` (EARS-915); absent means `month`                                                                                                         |
+  | `sort`, `page`, `size`                          | by date or by amount; default: date descending, then number descending; size 50, 100 or 200                                                                           |
+  | `op`                                            | the operation whose card is open                                                                                                                                      |
+  | `new`                                           | the kind whose entry form is open (EARS-932); never together with `op`                                                                                                |
+  | `correct`                                       | the operation whose «Исправить» form is open (EARS-932); never together with `op` or `new`                                                                            |
+  | `view`                                          | `waiting`: «Ждут проведения» in the place of the list (EARS-925), for the two finance roles; never together with `op`, `new` or `correct` _(agent, 2026-12-30, #389)_ |
+  | `figure`, `cur`                                 | a figure of EARS-909; the currency the dashboard was showing it in                                                                                                    |
 
   Sorting by amount compares roubles: the amount itself, or the value of
   EARS-912; rows without one come last. Changing a filter or the grouping shall
@@ -533,11 +534,13 @@ Ids take the free block 901–999.
   system shall keep it filed and unposted (spec 339 EARS-506; decision 37
   covers requests only). Filed, unposted operations shall be listed in the view
   «Ждут проведения» of the register page, for the two finance roles only, with
-  what each is waiting for. They are not operations yet: they are in no total
-  and no other reader's list. «No total» means the register's totals, spending
-  and balances: an approved, unposted direct expense stays in «одобрено к оплате»
-  (spec 584 EARS-733) _(lead, 2026-12-30, #389)_. No separate `/p/finance/intake`
-  page is built.
+  what each is waiting for and with its documents, each named with its kind and
+  opened by the access rule of the card (EARS-506 and 523 of spec 339: who
+  confirms the item has seen what confirms it) _(lead, 2026-12-30, #389)_. They
+  are not operations yet: they are in no total and no other reader's list. «No
+  total» means the register's totals, spending and balances: an approved,
+  unposted direct expense stays in «одобрено к оплате» (spec 584 EARS-733)
+  _(lead, 2026-12-30, #389)_. No separate `/p/finance/intake` page is built.
 - **EARS-926.** The income form shall ask for no article, and an income shall
   be listed under «Доходы», in the panel and in the grouping alike (EARS-905,
   916). _(owner, 2026-12-14: articles for income come with #340; the line it
@@ -545,7 +548,11 @@ Ids take the free block 901–999.
 - **EARS-927.** The form shall send a key generated when it is opened, unique in
   the ledger's intake. WHEN the same key arrives again — a double click, a
   retry after a lost answer — the system shall record nothing and answer with
-  the item already created.
+  the item already created, its status by now, and whether what came differs from
+  what it holds, by whoever's doing. WHERE it differs, the form shall say that a
+  record exists and lead to it instead of sending again; WHERE it was refused or
+  cancelled since, the form shall say so and may enter it anew under a new key
+  _(lead, 2026-12-31, #389)_.
 - **EARS-928.** WHEN the operation being entered has the same kind, account,
   currency and amount as a recorded or waiting one dated within three days of
   it, the form shall show that one and ask for a confirmation; it shall never
@@ -569,9 +576,20 @@ Ids take the free block 901–999.
   closing it, opening a card or leaving the page shall ask first. «Провести и
   ввести ещё» shall post and open an empty form of the same kind. WHEN a
   counterparty is chosen, the form may fill empty fields from the last operation
-  in force with it, and shall say from which; it shall never change a field the
-  person has filled. _(the place: owner's pick, 2026-12-14; the second button
-  and the filling are drawn on the picked screen and are agent-proposed)_
+  in force with it, passing over operations dated ahead, and shall say from
+  which; it shall never change a field the person has filled. A typed or recorded
+  sum is one value, the number with its currency, and shall never change its
+  currency by itself, in any kind and any field; a person who chooses a currency
+  in the sum's own list says what its number is in, and the number stays. WHEN an
+  account or the kind asks for another currency, the form shall empty the field,
+  name the old sum and ask for the new one — «Было 100 ₽, а счёт в €. Впишите
+  сумму в €.», or «а документ в €» where the currency is the document's — and
+  send nothing until then; a fee may be answered by removing it.
+  WHEN the old currency is asked for again and nothing was typed meanwhile, the
+  old sum shall return. The fee of an exchange keeps its currency while one of the
+  two accounts has it _(lead, 2026-12-31, #389)_. _(the place: owner's pick,
+  2026-12-14; the second button and the filling are drawn on the picked screen and
+  are agent-proposed)_
 
 ### C. Correction (#389)
 
@@ -655,6 +673,10 @@ became untrue.** The clauses below state its parts.
   | **Exchange results.** No later operation in force would get another exchange result than without the change, because recorded results are never rewritten (spec 338 EARS-319).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | cancel the later operations of the pair, latest first, correct, enter them again; not needed once #666 lands                                                                            |
   | **Archived accounts.** No archived account's balance changes.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | restore the account, correct, move the money off it, archive it again                                                                                                                   |
 
+  For the whole table: the refusal states the rule and what cannot be undone, and
+  names no operation but the first one concerned; it does not work out an order
+  of steps _(lead, 2026-12-31, #389)_.
+
   The third line replaces, for both acts, today's refusal whenever any later
   operation of the pair exists: roubles paid for foreign bills carry no exchange
   result, so such payments do not block each other.
@@ -682,8 +704,9 @@ replaces them.
 
 - **EARS-956.** _(#389)_ The card of an operation that pays a request or
   reimburses a member shall offer neither «Исправить» nor «Сторнировать» and
-  shall say why: «Исправление оплаты заявки и возврата сотруднику появится
-  позже». The module shall refuse both acts on it with that reason however it is
+  shall say why: «Оплату заявки и возврат сотруднику пока нельзя ни исправить,
+  ни сторнировать: такого действия в портале нет» _(lead, 2026-12-31, #389: the
+  words promise nothing that is not built)_. The module shall refuse both acts on it with that reason however it is
   reached. An operation pays a request when the item behind it has the source
   `request`; it reimburses a member by the rule of EARS-903, whether or not it
   names the debt. IF the check of EARS-948 names such an operation as the one to

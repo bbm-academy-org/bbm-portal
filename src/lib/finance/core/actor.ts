@@ -268,6 +268,27 @@ export function holdsFinanceFlowRole(actor: FinanceActor): boolean {
   return FINANCE_FLOW_ROLES.some((role) => holds(actor, role))
 }
 
+export type FinanceOperationRights = {
+  /** «Новая операция» (spec 736 EARS-921). */
+  enter: boolean
+  /** Approving, posting, correcting and cancelling. */
+  post: boolean
+  /** «Ждут проведения» (EARS-925). */
+  waiting: boolean
+  /** The directory of accounts, where an archived one is restored. */
+  accounts: boolean
+}
+
+/** What the operations register offers this reader. The acts themselves refuse on their own. */
+export function financeOperationRights(actor: FinanceActor): FinanceOperationRights {
+  return {
+    enter: holdsFinanceEntryRole(actor),
+    post: holdsFinanceLedgerRole(actor),
+    waiting: holdsFinanceFlowRole(actor),
+    accounts: holdsFinanceReferenceRole(actor),
+  }
+}
+
 /**
  * The spec-201 audit context for a finance write.
  *

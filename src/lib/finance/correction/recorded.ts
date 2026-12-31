@@ -12,7 +12,7 @@ import type { FinanceIntakeKind } from '@/lib/platform/db/schema/finance/finance
 import type { PlatformTx } from '@/lib/platform/db/transaction'
 
 import { FinanceRefusal } from '../core/errors'
-import type { OperationValues } from '../intake/entry-rules'
+import type { OperationValues } from '../intake/entry-shape'
 
 export type RecordedOperation = {
   values: OperationValues

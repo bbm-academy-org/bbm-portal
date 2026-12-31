@@ -11,11 +11,15 @@ import {
   FinanceAccessRefusal,
   FinanceRefusal,
   findSimilarOperations,
+  financeOperationRights,
   getBudgetDashboard,
   getOperationCard,
   getOperationsRegister,
+  lastOperationWith,
+  listFinanceDocuments,
   listWaitingOperations,
   postEnteredOperation,
+  readFinanceDocument,
   recordConversion,
   recordOperation,
   retireReferenceRow,
@@ -196,6 +200,34 @@ describe('what waits', () => {
     expect(await listWaitingOperations(ENTRY)).toEqual([])
   })
 
+  it('EARS-506/925: who posts sees the documents of an item another person filed, before the act', async () => {
+    const receipt = await storedReceipt()
+    const { item } = recorded(await enterOperation(ENTRY, expense({ documentIds: [receipt] })))
+    const bare = recorded(await enterOperation(ENTRY, expense({ amount: 20_000n }))).item
+    const documentsFor = async (actor: FinanceActor) =>
+      Object.fromEntries(
+        (await listWaitingOperations(actor)).map(({ itemId, documents }) => [
+          itemId,
+          documents.map(({ id, kind }) => ({ id, kind })),
+        ]),
+      )
+    const [file] = await listFinanceDocuments(ENTRY, { intakeItemId: item.id })
+    for (const actor of [APPROVER, ENTRY]) {
+      expect(await documentsFor(actor)).toEqual({
+        [item.id]: [{ id: receipt, kind: file!.kind }],
+        [bare.id]: [],
+      })
+    }
+    const second = await storedReceipt()
+    await attachFinanceDocument(ENTRY, { documentId: second, intakeItemId: item.id })
+    expect((await documentsFor(APPROVER))[item.id]!.map(({ id }) => id)).toEqual([receipt, second])
+    // The content stays with those the card admits (EARS-523).
+    await expect(readFinanceDocument(MEMBER, receipt)).rejects.toThrow(FinanceAccessRefusal)
+    await expect(listFinanceDocuments(MEMBER, { intakeItemId: item.id })).rejects.toThrow(
+      FinanceAccessRefusal,
+    )
+  })
+
   it('EARS-925: approved and not posted, it is in no total, spending or balance, and in «одобрено к оплате»', async () => {
     await fund(refs)
     const read = async () => {
@@ -215,6 +247,66 @@ describe('what waits', () => {
     expect(after.committed! - before.committed!).toBe(10_000n)
   })
 
+  it('EARS-924/925: each item says what this reader may do with it, and the acts agree', async () => {
+    await fund(refs)
+    const bare = recorded(await enterOperation(ENTRY, expense())).item.id
+    const documented = recorded(
+      await enterOperation(
+        ENTRY,
+        expense({ amount: 20_000n, documentIds: [await storedReceipt()] }),
+      ),
+    ).item.id
+    const actsFor = async (actor: FinanceActor) =>
+      Object.fromEntries(
+        (await listWaitingOperations(actor)).map(({ itemId, acts }) => [itemId, acts]),
+      )
+    const none = { attach: false, approve: false, post: false, refuse: false }
+    expect(await actsFor(ENTRY)).toEqual({
+      [bare]: { ...none, attach: true },
+      [documented]: { ...none, attach: true },
+    })
+    // One role alone: first the approval, then the posting, and no document of its own.
+    expect(await actsFor(APPROVER)).toEqual({
+      [bare]: { ...none, approve: true, refuse: true },
+      [documented]: { ...none, approve: true, refuse: true },
+    })
+    expect(await actsFor(BOTH)).toEqual({
+      [bare]: { ...none, attach: true, refuse: true },
+      [documented]: { ...none, attach: true, post: true, refuse: true },
+    })
+    await transitionIntakeItem(APPROVER, documented, 'approve')
+    await transitionIntakeItem(APPROVER, bare, 'approve')
+    expect(await actsFor(APPROVER)).toEqual({
+      [bare]: { ...none, refuse: true },
+      [documented]: { ...none, post: true, refuse: true },
+    })
+    expect((await postEnteredOperation(APPROVER, documented)).status).toBe('posted')
+    await transitionIntakeItem(APPROVER, bare, 'refuse', { reason: 'введена дважды' })
+    expect(await actsFor(BOTH)).toEqual({})
+  })
+
+  it('EARS-921/925: what the register offers follows the roles', () => {
+    expect(financeOperationRights(MEMBER)).toEqual({
+      enter: false,
+      post: false,
+      waiting: false,
+      accounts: false,
+    })
+    expect(financeOperationRights(ENTRY)).toEqual({
+      enter: true,
+      post: false,
+      waiting: true,
+      accounts: true,
+    })
+    expect(financeOperationRights(APPROVER)).toEqual({
+      enter: false,
+      post: true,
+      waiting: true,
+      accounts: false,
+    })
+    expect(financeOperationRights(ADMIN)).toMatchObject({ enter: false, post: false })
+  })
+
   it('EARS-927: the same key records nothing the second time, a double click included', async () => {
     const input = expense({ documentIds: [await storedReceipt()] })
     const [one, two] = await Promise.all([
@@ -229,6 +321,82 @@ describe('what waits', () => {
     expect(again).toMatchObject({ repeated: true, waitsFor: [], item: { status: 'posted' } })
     expect(again.item.amount).toBe(10_000n)
     expect(await fieldOf(expense({ entryKey: ' ' }))).toBe('entryKey')
+  })
+})
+
+describe('the same key with something changed', () => {
+  it('EARS-927/931: says whether what came now is what was recorded', async () => {
+    await fund(refs)
+    const receipt = await storedReceipt()
+    const first = expense({ documentIds: [receipt], note: 'за июнь' })
+    const made = recorded(await enterOperation(BOTH, first))
+    expect(made).toMatchObject({ repeated: false, changed: false })
+    const again = async (patch: Partial<EnterOperationInput>) =>
+      recorded(await enterOperation(BOTH, { ...first, ...patch }))
+    expect(await again({})).toMatchObject({ repeated: true, changed: false })
+    expect(await again({ note: ' за июнь ' })).toMatchObject({ changed: false })
+    for (const patch of [
+      { amount: 20_000n },
+      { occurredOn: '2026-06-02' },
+      { projectId: refs.fund },
+      { feeAmount: 100n, feeCurrency: 'RUB' },
+      { note: null },
+      { documentIds: [] },
+      { documentIds: [receipt, await storedReceipt()] },
+      // The form sends no link; the entry through the agent does (#815).
+      { sourceRef: 'https://chat.example/1' },
+      { sourceRef: 'https://chat.example/2 ' },
+    ]) {
+      expect(await again(patch)).toMatchObject({
+        repeated: true,
+        changed: true,
+        item: { id: made.item.id, amount: 10_000n },
+      })
+    }
+    // Compared as it is stored: trimmed, and an empty one as none.
+    expect(await again({ sourceRef: '  ' })).toMatchObject({ changed: false })
+    const linked = expense({ amount: 30_000n, sourceRef: ' https://chat.example/3 ' })
+    recorded(await enterOperation(ENTRY, linked))
+    expect(recorded(await enterOperation(ENTRY, linked))).toMatchObject({ changed: false })
+    const moved = expense({ kind: 'transfer', counterAccountId: refs.reserve })
+    const { kind, entryKey, occurredOn, accountId, counterAccountId, amount, currency } = moved
+    const transfer = { kind, entryKey, occurredOn, accountId, counterAccountId, amount, currency }
+    recorded(await enterOperation(BOTH, transfer))
+    // Booked on the fund, which the form does not ask for: no change of the person's.
+    expect(recorded(await enterOperation(BOTH, transfer))).toMatchObject({
+      repeated: true,
+      changed: false,
+    })
+  })
+})
+
+describe('the same key after the record was closed', () => {
+  it('EARS-927: the answer carries what the record is by now', async () => {
+    const input = expense()
+    const { item } = recorded(await enterOperation(ENTRY, input))
+    await transitionIntakeItem(APPROVER, item.id, 'refuse', { reason: 'введена дважды' })
+    expect(recorded(await enterOperation(ENTRY, input))).toMatchObject({
+      repeated: true,
+      changed: false,
+      waitsFor: [],
+      item: { id: item.id, status: 'refused', operationId: null },
+    })
+    const anew = recorded(await enterOperation(ENTRY, { ...input, entryKey: randomUUID() }))
+    expect(anew).toMatchObject({ repeated: false, item: { status: 'submitted' } })
+  })
+
+  it('EARS-927/944: posted and reversed since, it is told from a refused one and is entered anew', async () => {
+    await fund(refs)
+    const input = expense({ documentIds: [await storedReceipt()] })
+    const { item } = recorded(await enterOperation(BOTH, input))
+    await reverseOperation(BOTH, item.operationId!, { reason: 'не было' })
+    expect(recorded(await enterOperation(BOTH, input))).toMatchObject({
+      repeated: true,
+      item: { id: item.id, status: 'refused', closedByReversal: true },
+    })
+    const anew = recorded(await enterOperation(BOTH, { ...input, entryKey: randomUUID() }))
+    expect(anew).toMatchObject({ repeated: false, item: { status: 'posted' } })
+    expect(anew.item.id).not.toBe(item.id)
   })
 })
 
@@ -521,5 +689,40 @@ describe('an earlier foreign payment', () => {
       } else await reverseOperation(APPROVER, row.operationId, MISTAKE)
     }
     recorded(await enterOperation(BOTH, early))
+  })
+})
+
+describe('filling from the last operation with a payee', () => {
+  it('EARS-932: answers with the latest one in force of that kind, and with nothing archived', async () => {
+    await fund(refs)
+    const ask = (kind: 'expense' | 'income' = 'expense') =>
+      lastOperationWith(ENTRY, { kind, counterpartyId: refs.vendor })
+    expect(await ask()).toBeNull()
+    const old = await spend(refs, '2026-05-02', 1_000n)
+    const later = await spend(refs, '2026-05-20', 2_000n, {
+      purposeId: refs.course,
+      productId: refs.lesson,
+    })
+    expect(await ask()).toEqual({
+      operationId: later.operation,
+      occurredOn: '2026-05-20',
+      values: {
+        accountId: refs.rub,
+        purposeId: refs.course,
+        projectId: refs.school,
+        productId: refs.lesson,
+      },
+    })
+    expect(await ask('income')).toBeNull()
+    // One dated ahead has not happened yet: nothing is taken from it.
+    await spend(refs, '2026-06-20', 3_000n, { purposeId: refs.hosting })
+    expect(await ask()).toMatchObject({ operationId: later.operation })
+    await reverseOperation(APPROVER, later.operation, MISTAKE)
+    expect(await ask()).toMatchObject({ operationId: old.operation })
+    await retireReferenceRow(ADMIN, 'purpose', refs.hosting)
+    expect((await ask())!.values).toMatchObject({ purposeId: null, projectId: refs.school })
+    await expect(
+      lastOperationWith(MEMBER, { kind: 'expense', counterpartyId: refs.vendor }),
+    ).rejects.toThrow(FinanceAccessRefusal)
   })
 })

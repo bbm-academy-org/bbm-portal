@@ -1,7 +1,7 @@
 ---
 status: In dev
 issue: 339
-updated: 2026-12-09
+updated: 2026-12-31
 ---
 
 # Finance F2 — filling the ledger: requests, documents, backfill, intake layer — spec (issue #339)
@@ -892,7 +892,13 @@ a declared clause.
   object exists, when the first write outcome was ambiguous, or when the final
   database commit failed; a different byte sequence shall be refused. A
   conditional S3 conflict shall be retried, while an already-present object
-  shall be compared with the retry bytes before the upload is finalized.
+  shall be compared with the retry bytes before the upload is finalized. The
+  same bytes uploaded again by the same person, as after an answer lost before it
+  gave the id, shall be the document already on every one of these items and not
+  a second one, on the requests page as well. Another kind replaces the first
+  while no item it confirms has posted; after that the kind is fixed (EARS-516),
+  and the same bytes under another kind are a second document _(lead,
+  2026-12-31, #389)_.
 - **EARS-523.** A document's content shall be readable **only** through the
   module's own authorized handler: the submitter reads documents currently
   linked to their own items; upload provenance alone grants no read;

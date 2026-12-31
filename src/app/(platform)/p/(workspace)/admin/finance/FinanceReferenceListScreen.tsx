@@ -47,7 +47,7 @@ export function FinanceReferenceListScreen({ resource }: { resource: FinanceRefe
   const config = financeReferenceUi[resource]
   const resourceName = financeResourceName(resource)
   const navigation = useNavigation()
-  const update = useUpdate<FinanceReferenceRow, HttpError, { retire: true }>()
+  const update = useUpdate<FinanceReferenceRow, HttpError, { retire: true } | { restore: true }>()
   const remove = useDelete<FinanceReferenceRow, HttpError>()
   const { query, result } = useList<FinanceReferenceRow, HttpError>({
     resource: resourceName,
@@ -64,6 +64,16 @@ export function FinanceReferenceListScreen({ resource }: { resource: FinanceRefe
       values: { retire: true },
       successNotification: referenceSuccessNotification(resource, 'retire', row.name),
       errorNotification: referenceErrorNotification(resource, 'retire', row.name),
+    })
+  }
+
+  function restore(row: FinanceReferenceRow) {
+    update.mutate({
+      resource: resourceName,
+      id: row.id,
+      values: { restore: true },
+      successNotification: referenceSuccessNotification(resource, 'restore', row.name),
+      errorNotification: referenceErrorNotification(resource, 'restore', row.name),
     })
   }
 
@@ -194,6 +204,17 @@ export function FinanceReferenceListScreen({ resource }: { resource: FinanceRefe
                               Удалить
                             </Button>
                           </>
+                        ) : null}
+                        {resource === 'accounts' && !active && !systemAccount ? (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={update.mutation.isPending || remove.mutation.isPending}
+                            aria-label={`Вернуть из архива ${row.name}`}
+                            onClick={() => restore(row)}
+                          >
+                            Вернуть из архива
+                          </Button>
                         ) : null}
                       </div>
                     </TableCell>

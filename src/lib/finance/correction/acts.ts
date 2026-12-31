@@ -23,37 +23,30 @@ import {
 import { assertFinanceLedgerAccess, financeAuditContext, type FinanceActor } from '../core/actor'
 import { FinanceRefusal } from '../core/errors'
 import { assertFxRestoreOrder, lockRealizedFxPools } from '../fx-pool-locks'
+import { checkOperationValues } from '../intake/entry-rules'
 import {
   assertFieldOfKind,
-  checkOperationValues,
   FIELDS_OF_KIND,
   normalizeValues,
   OPERATION_FIELDS,
   type OperationField,
   type OperationValues,
-} from '../intake/entry-rules'
+} from '../intake/entry-shape'
 import { intakeItemToView, lockIntakeItem, type FinanceIntakeItemView } from '../intake/items'
 import { recordItemOperation, requireActorMemberId, type PostingItem } from '../intake/posting'
 import { lockLedgerForCorrection } from '../ledger-lock'
 import type { RecordedOperation } from '../operations'
 import {
   findBreach,
-  firstToCancel,
-  hasWayOut,
   loadLedgerState,
   type LedgerAct,
   type LedgerBreach,
   type LedgerState,
 } from './check'
 import { readRecordedOperation } from './recorded'
+import { breachWords, ownCostWords } from './refusal-words'
 import { insertReversal } from './reversal'
-import {
-  actsOf,
-  findOperationTarget,
-  REQUEST_ACTS_LATER,
-  requireOperationTarget,
-  type OperationTarget,
-} from './target'
+import { actsOf, REQUEST_ACTS_NONE, requireOperationTarget, type OperationTarget } from './target'
 
 /**
  * The act would have made something else in the ledger untrue (EARS-948). It names what,
@@ -94,7 +87,7 @@ function requireReason(reason: unknown): string {
 /** The refusals «Исправить» and «Сторнировать» share. */
 function assertStanding(target: OperationTarget): void {
   const { operationId, reverses, reversedBy } = target
-  if (target.boundary) throw new FinanceRefusal(`${REQUEST_ACTS_LATER} (EARS-956)`)
+  if (target.boundary) throw new FinanceRefusal(`${REQUEST_ACTS_NONE} (EARS-956)`)
   if (reversedBy !== null) {
     throw new FinanceRefusal(
       `Операция #${operationId} уже сторнирована операцией #${reversedBy} (EARS-315). ` +
@@ -219,7 +212,7 @@ export async function closeReversedOperation(
   return platformTransaction(financeAuditContext(actor), async (tx) => {
     await lockLedgerForCorrection(tx)
     const target = await requireOperationTarget(tx, operationId)
-    if (target.boundary) throw new FinanceRefusal(`${REQUEST_ACTS_LATER} (EARS-956)`)
+    if (target.boundary) throw new FinanceRefusal(`${REQUEST_ACTS_NONE} (EARS-956)`)
     if (target.item === null || !actsOf(target).close) {
       throw new FinanceRefusal(
         `У операции #${operationId} закрывать нечего: закрывается запись, операция которой ` +
@@ -395,18 +388,18 @@ async function assertNothingElseBroken(
   const after = await loadLedgerState(tx)
   const breach = findBreach(before, after, act)
   if (breach === null) return
-  const message =
+  const reason =
     breach.line === 'cost' && breach.cause === 'own'
-      ? await ownCostMessage(tx, before, after, act, breach.currencies)
-      : `Отказано: ${await breachReason(tx, before, breach, act)} (EARS-948).`
-  throw new FinanceLedgerCheckRefusal(message, breach)
+      ? await ownCostReason(tx, before, after, act, breach.currencies)
+      : await breachReason(tx, breach, act)
+  throw new FinanceLedgerCheckRefusal(`Отказано: ${reason} (EARS-948).`, breach)
 }
 
 /**
- * The corrected operation itself would lose its cost. «Cancel it and enter it again» is
- * said only where cancelling it would pass; otherwise what stands in the way is named.
+ * «Cancel it and enter it again» is said only where cancelling it would pass; otherwise
+ * what stands in the way is named.
  */
-async function ownCostMessage(
+async function ownCostReason(
   tx: PlatformTx,
   before: LedgerState,
   after: LedgerState,
@@ -418,93 +411,19 @@ async function ownCostMessage(
     operations: after.operations.filter(({ operationId }) => operationId !== act.replacementId),
   }
   const cancelling = { ...act, replacementId: null }
-  const inTheWay = findBreach(before, cancelled, cancelling)
-  const lost =
-    `Отказано: у операции #${act.operationId} не осталось бы известной себестоимости ` +
-    `(${currencies.join(', ')}): на этом месте книги нет денег, из которых она оплачена, или ` +
-    'неизвестно, чего они стоили.'
-  return inTheWay === null
-    ? `${lost} Сторнируйте её и введите заново (EARS-948).`
-    : `${lost} Сторнировать её сейчас тоже нельзя: ${await breachReason(tx, before, inTheWay, cancelling)} (EARS-948).`
+  const obstacle = findBreach(before, cancelled, cancelling)
+  return ownCostWords(act.operationId, currencies, {
+    obstacle: obstacle && (await breachReason(tx, obstacle, cancelling)),
+    exchanges: [...before.operations, ...after.operations].some(
+      ({ operationId, steps }) =>
+        (operationId === act.operationId || operationId === act.replacementId) && steps.length > 0,
+    ),
+  })
 }
 
-/**
- * Said instead of a way out that would only lead round: see `hasWayOut`. Dating the money
- * earlier undoes the circle, but only a person knows whether it did come earlier.
- */
-const NO_WAY_OUT =
-  'Начать с неё тоже нельзя: валюты на счёте не хватало ещё раньше, и такие операции держат ' +
-  'друг друга. Проверьте дату операции, которой валюта пришла на счёт: если на самом деле ' +
-  'раньше, исправьте дату и повторите. Если дата верна, исправить это здесь пока нечем, ' +
-  'сообщите администратору'
-
-/** What would become untrue and the way out, without the full stop. */
-async function breachReason(
-  tx: PlatformTx,
-  before: LedgerState,
-  breach: LedgerBreach,
-  act: LedgerAct,
-): Promise<string> {
-  const target = async (operationId: number) => {
-    const found = await findOperationTarget(tx, operationId)
-    if (found === null) throw new Error(`Operation #${operationId} is not in its own ledger.`)
-    return found
-  }
-  const named = ({ operationId, occurredOn }: OperationTarget) =>
-    `операция #${operationId} от ${occurredOn}`
-  const later = REQUEST_ACTS_LATER.replace(/\.$/, '')
-  const notYet = (one: OperationTarget) =>
-    one.boundary ? `. Но это оплата заявки или возврат сотруднику. ${later}` : ''
-
-  const stuck = !hasWayOut(before, breach, act)
-
-  switch (breach.line) {
-    case 'cost': {
-      const spent = await target(breach.operationId)
-      const lost =
-        `${named(spent)} осталась бы без денег, из которых она оплачена ` +
-        `(${breach.currencies.join(', ')}), и бюджет не знал бы, чего она стоила`
-      if (stuck) return `${lost}. ${NO_WAY_OUT}`
-      return (
-        `${lost}. Сначала ` +
-        `исправьте или сторнируйте её либо введите недостающий обмен${notYet(spent)}`
-      )
-    }
-    case 'debts': {
-      if (breach.operationId === null) {
-        return (
-          `этот долг возмещает запись #${breach.itemId}, которая ждёт проведения. ` +
-          'Сначала отклоните её'
-        )
-      }
-      const repaid = await target(breach.operationId)
-      return (
-        `этот долг уже возмещён сотруднику, ${named(repaid)}. Сначала нужно отменить ` +
-        `возмещение. ${later}`
-      )
-    }
-    case 'exchange-results': {
-      const next = await target(breach.operationId)
-      const changed =
-        'у более поздней операции той же валютной пары записан курсовой результат, и он стал бы ' +
-        `другим: ${named(next)}`
-      if (stuck) return `${changed}. ${NO_WAY_OUT}`
-      const latest = await target(
-        firstToCancel(before, breach, act.operationId) ?? breach.operationId,
-      )
-      const wait =
-        !next.boundary && latest.boundary
-          ? `. Но последняя из них, ${named(latest)}, — оплата заявки или возврат сотруднику. ${later}`
-          : notYet(next)
-      return (
-        `${changed}. Сторнируйте более поздние операции этой пары, начиная с ` +
-        `последней, исправьте эту и введите их заново${wait}`
-      )
-    }
-    case 'archived-accounts':
-      return (
-        `изменился бы остаток счёта «${breach.name}», а он в архиве. Верните счёт из архива, ` +
-        'исправьте операцию, переведите с него деньги и снова отправьте в архив'
-      )
-  }
+/** What would become untrue and what the rule asks for, without the full stop. */
+async function breachReason(tx: PlatformTx, breach: LedgerBreach, act: LedgerAct): Promise<string> {
+  const id = breach.line === 'archived-accounts' ? null : breach.operationId
+  const named = id === null ? null : await requireOperationTarget(tx, id)
+  return breachWords(breach, named, act.replacementId !== null)
 }

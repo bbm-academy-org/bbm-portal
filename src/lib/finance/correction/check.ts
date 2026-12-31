@@ -99,6 +99,8 @@ export type LedgerBreach =
       cause: 'later' | 'own'
       operationId: number
       currencies: string[]
+      /** It spent money that was not there yet, and the act would lay that open again. */
+      shortage: boolean
     }
   | {
       line: 'debts'
@@ -127,65 +129,6 @@ export function findBreach(
   )
 }
 
-/**
- * Whether the way out a refusal names leads anywhere. Spends of money nobody had, later
- * made good to the last cent, hold each other: cancelling any of them leaves another
- * uncovered. A refusal must not send a person round that circle, so the advice is
- * followed here step by step, as a person would.
- */
-export function hasWayOut(state: LedgerState, breach: LedgerBreach, act: LedgerAct): boolean {
-  if (act.replacementId === null) return withoutOperation(state, act.operationId, []) !== null
-  // Of a correction only the first step is known: what comes after it is another act.
-  const first = firstToCancel(state, breach, act.operationId)
-  return first === null || withoutOperation(state, first, [act.operationId]) !== null
-}
-
-/** The operation the refusal says to cancel next; null where it names another way out. */
-export function firstToCancel(
-  state: LedgerState,
-  breach: LedgerBreach,
-  operationId: number,
-): number | null {
-  if (breach.line === 'cost') return breach.operationId
-  if (breach.line !== 'exchange-results') return null
-  // «Later operations of the pair, latest first.»
-  const pairsOf = (one: BudgetOperationFact) =>
-    one.steps.map(({ fromCurrency, toCurrency }) => [fromCurrency, toCurrency].sort().join('/'))
-  const standing = activeOperations(state.operations)
-  const named = standing.find((one) => one.operationId === breach.operationId)
-  const pairs = named === undefined ? [] : pairsOf(named)
-  const last = [...standing]
-    .reverse()
-    .find(
-      (one) => one.operationId !== operationId && pairsOf(one).some((pair) => pairs.includes(pair)),
-    )
-  return last?.operationId ?? null
-}
-
-/** The ledger once `operationId` is cancelled by following every refusal; null in a circle. */
-function withoutOperation(
-  state: LedgerState,
-  operationId: number,
-  waiting: readonly number[],
-): LedgerState | null {
-  if (waiting.includes(operationId)) return null
-  let left = state
-  for (;;) {
-    const without = {
-      ...left,
-      operations: left.operations.filter((one) => one.operationId !== operationId),
-    }
-    const breach = findBreach(left, without, { operationId, replacementId: null })
-    if (breach === null) return without
-    const next = firstToCancel(left, breach, operationId)
-    // Debts and archived accounts name ways out of their own.
-    if (next === null) return without
-    const freed = withoutOperation(left, next, [...waiting, operationId])
-    if (freed === null) return null
-    left = freed
-  }
-}
-
 // ── cost ─────────────────────────────────────────────────────────────────────
 
 /** Every operation there is, and those of today: a reversal dated ahead makes the two differ. */
@@ -211,11 +154,15 @@ function costBreach(before: LedgerState, after: LedgerState, act: LedgerAct): Le
           : stoodBefore.has(operationId)
             ? operationId
             : null
-      const breachOf = ({ operationId, currencies }: Omit<Gap, 'kind'>): LedgerBreach => ({
+      const breachOf = (
+        { operationId, currencies }: Omit<Gap, 'kind'>,
+        shortage: boolean,
+      ): LedgerBreach => ({
         line: 'cost',
         cause: operationId === act.replacementId ? 'own' : 'later',
         operationId,
         currencies,
+        shortage,
       })
 
       // An operation loses what was known of it: the cost of its money, or one of the
@@ -225,7 +172,7 @@ function costBreach(before: LedgerState, after: LedgerState, act: LedgerAct): Le
         const operationId = wasNumbered(gap.operationId)
         return operationId !== null && !unknownBefore.has(keyOf({ ...gap, operationId }))
       })
-      if (lost !== undefined) return breachOf(lost)
+      if (lost !== undefined) return breachOf(lost, false)
 
       // «Cash at cost» alone may lose its value with no operation losing any. Where the
       // act corrects or cancels foreign income or a foreign contribution itself, that is
@@ -234,10 +181,23 @@ function costBreach(before: LedgerState, after: LedgerState, act: LedgerAct): Le
       if (was.cashAtCost.status === 'withheld' || is.cashAtCost.status === 'known') continue
       if (isForeignInflow(before, act.operationId, currency)) continue
       const short = is.openShortages.find(({ operationId }) => wasNumbered(operationId) !== null)
-      if (short !== undefined) return breachOf({ ...short, currencies: [short.currency] })
+      if (short !== undefined) {
+        const old = wasShort(before, currency, wasNumbered(short.operationId) as number)
+        return breachOf({ ...short, currencies: [short.currency] }, old)
+      }
     }
   }
   return null
+}
+
+/** Whether the operation, as it was recorded, spent more than its account held at its place. */
+function wasShort(before: LedgerState, currency: string, operationId: number): boolean {
+  const standing = activeOperations(before.operations)
+  const at = standing.findIndex((one) => one.operationId === operationId)
+  const upToIt = { ...before, operations: standing.slice(0, at + 1) }
+  return readingOf(upToIt, currency, END_OF_LEDGER).openShortages.some(
+    (one) => one.operationId === operationId,
+  )
 }
 
 type Gap = { operationId: number; kind: string; currencies: string[] }

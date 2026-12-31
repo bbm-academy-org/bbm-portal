@@ -4,15 +4,10 @@ import { describe, expect, it } from 'vitest'
 import type { BudgetOperationFact, BudgetPostingFact } from '@/lib/finance/budget/replay'
 import { replayBudget } from '@/lib/finance/budget/replay'
 import { compareDayPlaces } from '@/lib/finance/day-order'
-import { findBreach, hasWayOut, type LedgerState } from '@/lib/finance/correction/check'
+import { findBreach, type LedgerState } from '@/lib/finance/correction/check'
 
-/**
- * The way out a refusal names is a way out — spec 736 EARS-948 (issue #389). Over many
- * small ledgers of dollars earned, bought, sold and spent, the advice is followed as a
- * person would follow it, and has to end in the cancellation that was asked for. Where it
- * would only lead round, the refusal has to know it.
- */
-const KINDS = ['earn', 'earn', 'buy', 'sell', 'spend', 'spend'] as const
+/** The check of spec 736 EARS-948 (issue #389) over many small random ledgers. */
+
 /** With contributions, and dollars changed into bahts that are spent in their turn. */
 const ALL_KINDS = [
   'earn',
@@ -80,7 +75,7 @@ function operation(id: number, day: number, kind: Kind, dollars: bigint): Budget
   }
 }
 
-const state = (operations: BudgetOperationFact[]): LedgerState => ({
+const state = (operations: readonly BudgetOperationFact[]): LedgerState => ({
   today: '2026-02-01',
   operations,
   budgets: [{ currency: 'RUB', provisionalValue: () => null }],
@@ -95,15 +90,6 @@ function randomBelow(): (below: number) => number {
     seed = (seed * 48_271) % 2_147_483_647
     return seed % below
   }
-}
-
-function ledgers(count: number): BudgetOperationFact[][] {
-  const random = randomBelow()
-  return Array.from({ length: count }, () =>
-    Array.from({ length: 2 + random(6) }, (_, index) =>
-      operation(index + 1, 1 + random(9), KINDS[random(KINDS.length)], BigInt(1 + random(5)) * 10n),
-    ),
-  )
 }
 
 /**
@@ -133,66 +119,7 @@ const reading = (operations: readonly BudgetOperationFact[]) =>
     asOf: '2026-02-01',
   })
 
-const newestFirst = (a: BudgetOperationFact, b: BudgetOperationFact) =>
-  a.occurredOn === b.occurredOn
-    ? b.operationId - a.operationId
-    : a.occurredOn < b.occurredOn
-      ? 1
-      : -1
-
-/** Do what each refusal says; null once it sends back to something already being cancelled. */
-function follow(
-  operations: BudgetOperationFact[],
-  id: number,
-  asked: number[] = [],
-): BudgetOperationFact[] | null {
-  if (asked.includes(id)) return null
-  let left = operations
-  for (;;) {
-    const without = left.filter(({ operationId }) => operationId !== id)
-    const breach = findBreach(state(left), state(without), { operationId: id, replacementId: null })
-    if (breach === null) return without
-    let next: number
-    if (breach.line === 'cost') next = breach.operationId
-    else {
-      expect(breach.line).toBe('exchange-results')
-      next = without.filter(({ steps }) => steps.length > 0).sort(newestFirst)[0].operationId
-    }
-    const freed = follow(left, next, [...asked, id])
-    if (freed === null) return null
-    left = freed
-  }
-}
-
-describe('the way out of a refused cancellation', () => {
-  it('EARS-948: it ends in the cancellation, or the refusal says that there is none', () => {
-    const seen = { allowed: 0, out: 0, stuck: 0 }
-    for (const operations of ledgers(1_500)) {
-      for (const { operationId } of operations) {
-        const act = { operationId, replacementId: null }
-        const before = state(operations)
-        const after = state(operations.filter((one) => one.operationId !== operationId))
-        const breach = findBreach(before, after, act)
-        if (breach === null) {
-          seen.allowed += 1
-          continue
-        }
-        const reached = follow(operations, operationId) !== null
-        expect(hasWayOut(before, breach, act)).toBe(reached)
-        seen[reached ? 'out' : 'stuck'] += 1
-        if (reached) continue
-        // There is none only where dollars were spent that nobody had.
-        const days = [...operations].sort(compareDayPlaces)
-        expect(days.some((_, last) => openShortages(days.slice(0, last + 1)).length > 0)).toBe(true)
-      }
-    }
-    expect(seen.allowed).toBeGreaterThan(1_000)
-    expect(seen.out).toBeGreaterThan(100)
-    expect(seen.stuck).toBeGreaterThan(10)
-  }, 30_000)
-})
-
-describe('what a refusal of «Cost» names', () => {
+describe('what the check of «Cost» names', () => {
   type Entry = { day: number; kind: Kind; tens: number }
   const REPLACEMENT = 100
   const built = ({ day, kind, tens }: Entry, id: number) =>

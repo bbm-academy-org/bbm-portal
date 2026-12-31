@@ -252,6 +252,7 @@ async function loadItems(tx: PlatformTx, ids: readonly number[]) {
     .select()
     .from(financeIntakeItem)
     .where(inArray(financeIntakeItem.id, [...ids]))
+    .orderBy(financeIntakeItem.id)
     .for('update')
   const found = new Set(rows.map((row) => row.id))
   const missing = ids.filter((id) => !found.has(id))
@@ -296,6 +297,24 @@ function attachesToPostedOnly(items: readonly { status: string }[]): boolean {
 }
 
 /**
+ * Hold the documents an act will link, before it locks its item: every act on a document
+ * takes the document first and the item second, documents in the order of their ids, so
+ * that no two of them wait for each other. One that does not exist is refused when linked.
+ */
+export async function lockDocumentsInTransaction(
+  tx: PlatformTx,
+  documentIds: readonly number[],
+): Promise<void> {
+  if (documentIds.length === 0) return
+  await tx
+    .select({ id: financeDocument.id })
+    .from(financeDocument)
+    .where(inArray(financeDocument.id, [...documentIds]))
+    .orderBy(financeDocument.id)
+    .for('update')
+}
+
+/**
  * Link already-uploaded ready documents to an item inside the CALLER's
  * transaction — the «optional document ids» of the EARS-543/544 acts, carried
  * by the act that posts the item. The act's own gate (`finance-approve`) is the
@@ -307,7 +326,7 @@ export async function linkReadyDocumentsInTransaction(
   intakeItemId: number,
   linkedBy: number,
 ): Promise<void> {
-  for (const documentId of [...new Set(documentIds)]) {
+  for (const documentId of [...new Set(documentIds)].sort((a, b) => a - b)) {
     const document = await requireDocument(tx, documentId, true)
     assertDocumentReady(document, 'прикреплять его')
     const [existing] = await tx
@@ -322,6 +341,53 @@ export async function linkReadyDocumentsInTransaction(
     if (existing !== undefined) continue
     await tx.insert(financeDocumentLink).values({ documentId: document.id, intakeItemId, linkedBy })
   }
+}
+
+type SentUpload = { digest: string; uploadedBy: number; itemIds: readonly number[]; kind: string }
+
+/** What this person has stored with these bytes; an upload attached to nothing repeats nothing. */
+async function sameUploads(
+  tx: PlatformTx,
+  { digest, uploadedBy, itemIds }: SentUpload,
+  lock: boolean,
+): Promise<(typeof financeDocument.$inferSelect)[]> {
+  if (itemIds.length === 0) return []
+  const query = tx
+    .select()
+    .from(financeDocument)
+    .where(
+      and(
+        eq(financeDocument.contentDigest, digest),
+        eq(financeDocument.uploadedBy, uploadedBy),
+        inArray(financeDocument.storageState, ['pending_upload', 'ready']),
+      ),
+    )
+    .orderBy(financeDocument.id)
+  return lock ? query.for('update') : query
+}
+
+/**
+ * The document this upload would store a second time: the same bytes, by the same person,
+ * already on every item named. An answer lost on the way leaves the person no other act than
+ * to send the file again, so the repeat resumes or returns that document (EARS-514).
+ *
+ * Another kind of the same file is the first choice put right, while nothing the document
+ * confirms has posted; after that the kind is fixed (EARS-516), and it is another document.
+ */
+async function repeatedUpload(
+  tx: PlatformTx,
+  sent: SentUpload,
+): Promise<typeof financeDocument.$inferSelect | null> {
+  const mayBeRenamed: (typeof financeDocument.$inferSelect)[] = []
+  for (const document of await sameUploads(tx, sent, false)) {
+    const items = await linkedItems(tx, document.id)
+    const on = new Set(items.map(({ id }) => id))
+    if (!sent.itemIds.every((id) => on.has(id))) continue
+    // Of several copies the one that already is what was sent.
+    if (document.kind === sent.kind) return document
+    if (!items.some(({ everPosted }) => everPosted)) mayBeRenamed.push(document)
+  }
+  return mayBeRenamed[0] ?? null
 }
 
 /**
@@ -354,37 +420,64 @@ export async function uploadFinanceDocument(
   const itemIds = [...new Set(input.intakeItemIds ?? [])]
   const storageKey = buildFinanceDocumentStorageKey(input.filename)
 
-  const pending = await platformTransaction(financeAuditContext(actor), async (tx) => {
-    const items = await loadItems(tx, itemIds)
-    assertFinanceIntakeAccess(actor, {
-      ownRequest: isOwnRequestSet(items, uploadedBy),
-      attachToPosted: attachesToPostedOnly(items),
-    })
-    assertItemsAcceptDocument(items)
+  const digest = financeDocumentDigest(bytes)
+  const sent: SentUpload = { digest, uploadedBy, itemIds, kind: input.kind }
 
-    const [row] = await tx
-      .insert(financeDocument)
-      .values({
-        storageKey,
-        contentDigest: financeDocumentDigest(bytes),
-        filename: input.filename,
-        mime: input.mime,
-        size: bytes.byteLength,
-        kind: input.kind,
-        uploadedBy,
+  const record = () =>
+    platformTransaction(financeAuditContext(actor), async (tx) => {
+      // Every act on a document locks it before its items, and so does this one. All its
+      // items are held, for its kind is what each of them is confirmed by.
+      const held = new Set((await sameUploads(tx, sent, true)).map(({ id }) => id))
+      const linked = new Set(itemIds)
+      for (const id of held) for (const item of await linkedItems(tx, id)) linked.add(item.id)
+      const items = (await loadItems(tx, [...linked])).filter(({ id }) => itemIds.includes(id))
+      assertFinanceIntakeAccess(actor, {
+        ownRequest: isOwnRequestSet(items, uploadedBy),
+        attachToPosted: attachesToPostedOnly(items),
       })
-      .returning()
-    if (items.length > 0) {
-      await tx.insert(financeDocumentLink).values(
-        items.map((item) => ({
-          documentId: row.id,
-          intakeItemId: item.id,
-          linkedBy: uploadedBy,
-        })),
-      )
-    }
-    return row
-  })
+      assertItemsAcceptDocument(items)
+      const repeated = await repeatedUpload(tx, sent)
+      if (repeated !== null) {
+        if (repeated.kind === input.kind) return repeated
+        // Stored by another send while this one waited for the items: once more, holding it.
+        if (!held.has(repeated.id)) return null
+        assertFinanceIntakeAccess(actor, {
+          ownRequest: isOwnRequestSet(await linkedItems(tx, repeated.id), uploadedBy),
+        })
+        const [renamed] = await tx
+          .update(financeDocument)
+          .set({ kind: input.kind })
+          .where(eq(financeDocument.id, repeated.id))
+          .returning()
+        return renamed!
+      }
+
+      const [row] = await tx
+        .insert(financeDocument)
+        .values({
+          storageKey,
+          contentDigest: digest,
+          filename: input.filename,
+          mime: input.mime,
+          size: bytes.byteLength,
+          kind: input.kind,
+          uploadedBy,
+        })
+        .returning()
+      if (items.length > 0) {
+        await tx.insert(financeDocumentLink).values(
+          items.map((item) => ({
+            documentId: row.id,
+            intakeItemId: item.id,
+            linkedBy: uploadedBy,
+          })),
+        )
+      }
+      return row
+    })
+
+  let pending = await record()
+  while (pending === null) pending = await record()
 
   try {
     return await resumeFinanceDocumentUpload(actor, pending.id, bytes, storage)
@@ -702,7 +795,8 @@ export async function listFinanceDocumentsByItems(
           eq(financeDocument.storageState, 'ready'),
         ),
       )
-    for (const row of rows) {
+    // In the order they were stored, so that a list does not reshuffle between two reads.
+    for (const row of rows.sort((a, b) => a.document.id - b.document.id)) {
       const list = byItem.get(row.intakeItemId)
       if (list === undefined) byItem.set(row.intakeItemId, [toView(row.document)])
       else list.push(toView(row.document))

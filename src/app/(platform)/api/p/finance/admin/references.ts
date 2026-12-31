@@ -30,6 +30,7 @@ import {
   listProducts,
   listProjects,
   listPurposes,
+  restoreAccount,
   updateReferenceRow,
   type FinanceAccountKind,
   type FinanceActor,
@@ -212,7 +213,8 @@ async function update(
       )
     }
     case 'accounts': {
-      const { retire, ...patch } = financeAccountUpdateSchema.parse(ctx.body)
+      const { retire, restore, ...patch } = financeAccountUpdateSchema.parse(ctx.body)
+      if (restore === true) return serializeAccount(await restoreAccount(by, Number(id)))
       return serializeAccount(
         (await updateReferenceRow(by, { table: 'account', id, patch, retire })) as Awaited<
           ReturnType<typeof listAccounts>

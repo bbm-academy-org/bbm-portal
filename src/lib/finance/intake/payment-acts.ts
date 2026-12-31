@@ -29,7 +29,7 @@ import { platformTransaction, type PlatformTx } from '@/lib/platform/db/transact
 
 import { assertFinanceLedgerAccess, financeAuditContext, type FinanceActor } from '../core/actor'
 import { financeMemberRecordRefusal, FinanceRefusal } from '../core/errors'
-import { linkReadyDocumentsInTransaction } from '../documents/documents'
+import { linkReadyDocumentsInTransaction, lockDocumentsInTransaction } from '../documents/documents'
 import { assertRealizedFxWriteOrder, lockRealizedFxPools } from '../fx-pool-locks'
 import { lockLedgerForPosting } from '../ledger-lock'
 import { assertRequestPurposeReady } from '../purpose-proposals'
@@ -212,6 +212,7 @@ export async function markExpenseRequestPaid(
 
   return platformTransaction(financeAuditContext(actor), async (tx) => {
     await lockLedgerForPosting(tx)
+    await lockDocumentsInTransaction(tx, documentIds ?? [])
     const row = await lockIntakeItem(tx, id)
     assertExpenseRequestRow(row)
     assertMarkableStatus(row, 'отметить оплаченной')
@@ -244,6 +245,7 @@ export async function markExpenseRequestReimbursed(
 
   return platformTransaction(financeAuditContext(actor), async (tx) => {
     await lockLedgerForPosting(tx)
+    await lockDocumentsInTransaction(tx, input.documentIds ?? [])
     const row = await lockIntakeItem(tx, id)
     assertExpenseRequestRow(row)
     await assertQueueSnapshot(tx, row, input.snapshot)
