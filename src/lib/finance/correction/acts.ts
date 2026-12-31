@@ -412,10 +412,12 @@ async function ownCostReason(
   }
   const cancelling = { ...act, replacementId: null }
   const obstacle = findBreach(before, cancelled, cancelling)
-  const recorded = before.operations.find(({ operationId }) => operationId === act.operationId)
   return ownCostWords(act.operationId, currencies, {
     obstacle: obstacle && (await breachReason(tx, obstacle, cancelling)),
-    exchanges: recorded !== undefined && recorded.steps.length > 0,
+    exchanges: [...before.operations, ...after.operations].some(
+      ({ operationId, steps }) =>
+        (operationId === act.operationId || operationId === act.replacementId) && steps.length > 0,
+    ),
   })
 }
 

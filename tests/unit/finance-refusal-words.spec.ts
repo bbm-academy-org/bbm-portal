@@ -31,10 +31,14 @@ const CHANGED =
   'другим: операция #8 от 2026-04-01. '
 const CAUTION =
   'Сторно не отменить, а оплату заявки и возврат сотруднику сторнировать нельзя: прежде чем ' +
-  'начинать, посмотрите, нет ли их среди более поздних операций'
+  'начинать, посмотрите, нет ли их среди других операций в этой валюте'
 const OF_REQUEST =
   'Это оплата заявки или возврат сотруднику: такую операцию пока нельзя ни исправить, ни ' +
   'сторнировать'
+const MISSING =
+  'ведите недостающий обмен: он введётся, если в силе нет более поздних операций той же пары'
+const ITS_DATE =
+  'Проверьте дату, которой валюта пришла на счёт: если на самом деле раньше, исправьте её'
 const PAIR =
   'пришлось бы сторнировать ту и все более поздние операции этой пары, начиная с последней, и ' +
   'потом ввести их заново. '
@@ -42,27 +46,19 @@ const PAIR =
 describe('the words of a refusal (EARS-948)', () => {
   it('cost: an ordinary operation is named', () => {
     expect(breachWords(cost(false), ordinary, true)).toBe(
-      `${LEFT}Сначала исправьте или сторнируйте её либо введите недостающий обмен. ${CAUTION}`,
+      `${LEFT}Сначала исправьте или сторнируйте её либо в${MISSING}. ${CAUTION}`,
     )
   })
 
-  it('cost: an old shortage asks for the date of the money as well', () => {
+  it('cost: an old shortage misses no exchange: the date of the money comes first', () => {
     expect(breachWords(cost(true), ordinary, true)).toBe(
-      `${SHORT}Сначала исправьте или сторнируйте ту операцию либо введите недостающий обмен. ` +
-        'Проверьте и дату, которой валюта пришла на счёт: если на самом деле раньше, исправьте ' +
-        `её. ${CAUTION}`,
+      `${SHORT}${ITS_DATE}. Иначе исправьте или сторнируйте ту операцию. ${CAUTION}`,
     )
   })
 
-  it('cost: a request’s payment leaves the missing exchange alone', () => {
-    for (const [shortage, lost] of [
-      [false, LEFT],
-      [true, SHORT],
-    ] as const) {
-      expect(breachWords(cost(shortage), ofRequest, true)).toBe(
-        `${lost}${OF_REQUEST}. Введите недостающий обмен`,
-      )
-    }
+  it('cost: a request’s payment leaves the missing exchange, or the date of the money', () => {
+    expect(breachWords(cost(false), ofRequest, true)).toBe(`${LEFT}${OF_REQUEST}. В${MISSING}`)
+    expect(breachWords(cost(true), ofRequest, true)).toBe(`${SHORT}${OF_REQUEST}. ${ITS_DATE}`)
   })
 
   it('exchange results: the rule for the pair, for a correction and for a cancelling', () => {
@@ -124,7 +120,7 @@ describe('the same on the screen', () => {
   it('what is wrong, what the rule asks and what cannot be undone stand apart', () => {
     for (const [breach, starts] of [
       [cost(false), 'Сначала'],
-      [cost(true), 'Сначала'],
+      [cost(true), 'Проверьте дату'],
       [results, 'Чтобы исправить эту'],
     ] as const) {
       const { paragraphs, target } = shown(breach, ordinary)
@@ -135,5 +131,8 @@ describe('the same on the screen', () => {
       expect(target).toEqual({ kind: 'operation', id: 8 })
     }
     expect(shown(results, ofRequest).paragraphs[1]).toBe(`${OF_REQUEST}.`)
+    expect(shown(cost(true), ofRequest).paragraphs.slice(1)).toEqual([
+      `${OF_REQUEST}. ${ITS_DATE}.`,
+    ])
   })
 })

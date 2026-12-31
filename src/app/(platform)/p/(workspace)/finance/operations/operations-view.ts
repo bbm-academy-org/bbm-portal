@@ -858,7 +858,7 @@ export type RefusalTarget =
 
 /** The way out stands apart from what is wrong, and leads to what it names (EARS-948). */
 const WAY_OUT =
-  /(?<=\.\s)(?=(?:Сначала|Сторнируйте|Верните|Чтобы|Это оплата|Сторнировать её)(?=\s))/
+  /(?<=\.\s)(?=(?:Сначала|Сторнируйте|Верните|Проверьте|Чтобы|Это оплата|Сторнировать её)(?=\s))/
 /** What cannot be undone stands on its own, before anybody starts. */
 const CAUTION = /(?<=\.\s)(?=Сторно не отменить)/
 export function refusalView({ message, breach }: Pick<RefusalBody, 'message' | 'breach'>): {

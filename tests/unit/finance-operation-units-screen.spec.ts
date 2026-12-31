@@ -1,5 +1,6 @@
 import { cleanup, configure, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createElement } from 'react'
+import { renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type {
@@ -672,5 +673,36 @@ describe('every kind and every sum, answered and sent (EARS-932)', () => {
       await walk.settle(at)
     }
     expect(walk.sent).toBe(steps.length)
+  })
+})
+
+describe('the first field takes the focus of a form that nobody has begun (EARS-932)', () => {
+  /** The page as the server sent it, the person's first act on it, and the page coming alive. */
+  const comesAlive = async (begin: (page: HTMLElement) => void) => {
+    const container = document.body.appendChild(document.createElement('div'))
+    container.innerHTML = renderToString(screenAt('new=income'))
+    begin(container)
+    render(screenAt('new=income'), { container, hydrate: true })
+    await waitFor(() => expect(vi.mocked(window.matchMedia)).toHaveBeenCalled())
+    return document.activeElement
+  }
+  const list = () => place('account')!.querySelector<HTMLElement>('[role=combobox]')!
+
+  it('it does, wherever else the focus is', async () => {
+    const outside = document.body.appendChild(document.createElement('button'))
+    expect(await comesAlive(() => outside.focus())).toBe(input('amount'))
+    outside.remove()
+  })
+
+  it('it does not take it from a field, nor from a list that is open', async () => {
+    expect(await comesAlive(() => list().focus())).toBe(list())
+    cleanup()
+    const search = document.body.appendChild(document.createElement('input'))
+    const kept = await comesAlive(() => {
+      list().setAttribute('aria-expanded', 'true')
+      search.focus()
+    })
+    expect(kept).toBe(search)
+    search.remove()
   })
 })

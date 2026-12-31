@@ -190,7 +190,11 @@ export function OperationForm(props: Props) {
   const first = kind === 'transfer' || kind === 'conversion' ? 'account' : 'amount'
   const opensFocused = useRef(wide && correction === undefined)
   useEffect(() => {
-    if (opensFocused.current) form.setFocus(first)
+    // Pressed before the page came alive, a list has the focus already and would lose it.
+    const begun =
+      body.current?.contains(document.activeElement) ||
+      body.current?.querySelector('[aria-expanded="true"]') != null
+    if (opensFocused.current && !begun) form.setFocus(first)
     opensFocused.current = false
   }, [form, first])
 

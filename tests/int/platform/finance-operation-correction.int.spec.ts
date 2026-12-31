@@ -6,6 +6,8 @@ import {
   accountBalances,
   closeReversedOperation,
   correctOperation,
+  createAccount,
+  createCurrency,
   createIntakeItem,
   deleteFinanceDocument,
   detachFinanceDocument,
@@ -1095,7 +1097,8 @@ describe('the check', () => {
       expect(breach.message).toContain(
         `на операцию #${old.operation} от 2026-03-01 не хватило валюты счёта (USD)`,
       )
-      expect(breach.message).toContain('Сначала исправьте или сторнируйте ту операцию')
+      expect(breach.message).toContain('Иначе исправьте или сторнируйте ту операцию')
+      expect(breach.message).not.toContain('недостающий обмен')
       // The account holds enough after the act: nothing would be left without money.
       expect(breach.message).not.toContain('осталась бы без денег')
       await correct(old.operation, { occurredOn: '2026-03-03' })
@@ -1155,7 +1158,7 @@ describe('the check', () => {
       for (const { operation } of [one, two]) {
         const { message } = await breachOf(() => cancel(operation))
         expect(message).not.toContain(REENTER)
-        expect(message).toContain('Проверьте и дату, которой валюта пришла на счёт')
+        expect(message).toContain('Проверьте дату, которой валюта пришла на счёт')
       }
       // Where the dollars did come earlier, the right date undoes the circle.
       await correct(bought.operation, { occurredOn: '2026-02-28' })
@@ -1190,6 +1193,19 @@ describe('the check', () => {
       const free = await breachOf(() => correct(changed.operation, { occurredOn: '2026-03-04' }))
       expect(free.message).toContain(REENTER)
       await cancel(changed.operation)
+    })
+
+    it('EARS-930/948: an exchange that only the correction would make is warned of as well', async () => {
+      await fund(refs)
+      await exchange(refs, '2026-03-01', [900_000n, 'RUB'], 10_000n)
+      await createCurrency(ADMIN, { code: 'EUR', name: 'Евро', precision: 2 })
+      const euro = await createAccount(ADMIN, { name: 'Евро', kind: 'bank', currency: 'EUR' })
+      const paid = await dollars(1_000n)
+      const breach = await breachOf(() =>
+        correct(paid.operation, { accountId: euro.id, paidAmount: 900n, paidCurrency: 'EUR' }),
+      )
+      expect(breach).toMatchObject({ line: 'cost', cause: 'own' })
+      expect(breach.message).toContain(`${REENTER}. Обмен не введётся заново`)
     })
 
     it('EARS-945/948: roubles corrected to dollars lose their known value, and are cancelled and entered again', async () => {
