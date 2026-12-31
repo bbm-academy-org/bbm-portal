@@ -34,7 +34,12 @@ const PATH = '/p/finance/operations'
 const API = '/p/finance/api/operations'
 
 /** Every space is one, and none before the sign of the rouble, which the page sets apart by style. */
-const plain = (text: string | null) => (text ?? '').replace(/\s+/g, ' ').replace(/ ₽/g, '₽').trim()
+/** A sign is set apart by a margin, and so is a code with no digit in it; one with a digit, by a space. */
+const plain = (text: string | null) =>
+  (text ?? '')
+    .replace(/\s+/g, ' ')
+    .replace(/ (?=₽|X[0-9A-F]{4}\b)/g, '')
+    .trim()
 const list = (page: Page) => page.getByRole('region', { name: 'Список операций' })
 const card = (page: Page) => page.getByRole('complementary', { name: 'Карточка операции' })
 const newForm = (page: Page) => page.getByRole('complementary', { name: 'Новая операция' })
@@ -146,6 +151,9 @@ test.describe('entering and correcting an operation (spec 736 §B/§C, #389)', (
       await form.getByRole('combobox', { name: 'Валюта документа' }).click()
       await page.getByRole('option', { name: corner.code }).click()
       await expect(form.getByRole('textbox', { name: 'Списано со счёта' })).toHaveCount(0)
+      // Another currency is another sum, chosen by hand or not: it is typed in it (EARS-932).
+      await expect(form.getByText(/^Было 100 ₽, а валюта теперь/)).toBeVisible()
+      await fill(form, 'Сумма', '100')
       await setDate(form, '2026-12-10')
     }
     await expense()
@@ -216,12 +224,12 @@ test.describe('entering and correcting an operation (spec 736 §B/§C, #389)', (
     await expect(form.getByRole('textbox', { name: 'Сумма' })).toBeFocused()
 
     // A bill in the corner's currency paid in roubles: the module asks what was charged.
+    await form.getByRole('combobox', { name: 'Валюта документа' }).click()
+    await page.getByRole('option', { name: corner.code }).click()
     await fill(form, 'Сумма', '1 250,50')
     await pick(form, 'Кому', corner.vendor.name)
     await pick(form, 'Назначение', corner.hosting.name)
     await pick(form, 'Проект', corner.project.name)
-    await form.getByRole('combobox', { name: 'Валюта документа' }).click()
-    await page.getByRole('option', { name: corner.code }).click()
     await pick(form, 'Счёт', corner.rub.name)
     await attach(form)
     await form.getByRole('button', { name: 'Провести', exact: true }).click()
