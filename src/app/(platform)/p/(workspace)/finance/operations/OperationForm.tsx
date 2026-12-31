@@ -476,7 +476,8 @@ export function OperationForm(props: Props) {
               }}
               inputMode="decimal"
               autoComplete="off"
-              placeholder="0"
+              // Beside a question a pale zero would pass for an answer.
+              placeholder={asked(name) === null ? '0' : undefined}
               disabled={busy}
               className={cn(
                 'tabular-nums',
