@@ -353,6 +353,36 @@ async function main(): Promise<void> {
   )
   await file(exchange, 'Заявление на обмен.pdf', 'payment_order')
 
+  // An exchange and what was bought with it, in a currency nothing else is in: with less
+  // of it come in, the later operation would be left without its money, so correcting the
+  // exchange is refused (EARS-948).
+  if (!currencies.has('GEL')) {
+    await createCurrency(actor, { code: 'GEL', name: 'Грузинский лари', precision: 2 })
+  }
+  const lari = await account('Карта в лари', 'GEL')
+  await direct(
+    {
+      kind: 'conversion',
+      occurredOn: '2026-10-20',
+      counterAccountId: lari,
+      paidAmount: 100_000n,
+      paidCurrency: 'GEL',
+    },
+    30_000,
+  )
+  await direct(
+    {
+      kind: 'expense',
+      occurredOn: '2026-10-24',
+      purposeId: montage,
+      projectId: course,
+      counterpartyId: studio,
+      accountId: lari,
+      currency: 'GEL',
+    },
+    640,
+  )
+
   // Requests: paid from an account, paid from the member's own money, a dollar bill paid in
   // roubles, and a payment that was reversed before spec 736 (its scenario 15).
   const request = async (
