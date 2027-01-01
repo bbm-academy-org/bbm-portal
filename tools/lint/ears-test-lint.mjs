@@ -273,6 +273,8 @@ const DEFERRALS_BY_ISSUE = {
       'EARS-1325',
       'EARS-1326',
       'EARS-1327',
+      'EARS-1328',
+      'EARS-1329',
     ],
     reason:
       'spec 340 — the profit-and-loss report and the articles of income; written before any code. #340 builds the articles first and the report second, with tests named after these ids, and drops them from this list.',

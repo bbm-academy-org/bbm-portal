@@ -16,8 +16,8 @@ updated: 2027-01-01
   income come with it (2026-12-14, spec 736 EARS-926).
 - **Product source:** `docs/product/finance/340-product.md` US-2, US-3, US-10,
   US-12, US-14…US-18.
-- **Amends, once approved:** spec 736 EARS-905, 908, 909, 916, 918, 922, 925, 926,
-  932, 945 and 965.
+- **Amends, once approved:** clauses of specs 338, 339, 736 and 746, listed with what
+  changes in each in «What changes in approved specs».
 
 ## Why
 
@@ -57,8 +57,9 @@ today, so in a report it would be one unnamed line.
 
 **Donor & benchmark pass:** Xero's profit and loss and the management P&L as Russian
 banks and services describe it (Sber, T-Bank, Bitrix24; read 2027-01-01). Taken:
-income on top, expenses under it, the result last; months as columns; one project
-as a filter. Not taken: gross profit, EBITDA, operating profit, depreciation, taxes
+income and expenses by article with one result; months as columns; one project as a
+filter. The result stands first and not last, because the page answers «which months
+were a gain» before «why». Not taken: gross profit, EBITDA, operating profit, depreciation, taxes
 and interest as steps of their own. They need a split of costs into direct and
 overhead, fixed assets and a tax ledger, and BBM keeps none of them; empty steps
 would say something untrue. Most sources build the report on accrual; this one is on
@@ -74,7 +75,7 @@ afterwards.
 
 | Today                                                               | After this slice                                                                  |
 | ------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| the dashboard shows months of the total, or articles of one period  | one table: articles down, months across                                           |
+| the dashboard shows months of the total, or articles of one period  | one table: articles down, months across, the result of every month on top         |
 | income is a figure on the dashboard, no result by month and project | income by article, and the result under every month                               |
 | an income has no article and stands under «Доходы»                  | an income names an article of income                                              |
 | articles are for expenses only                                      | an article is for expenses or for income, and is offered only where its kind fits |
@@ -92,53 +93,64 @@ Ids take the free block 1301–1349.
   month of the period, oldest first, and a last column «Итого». A month is the month
   of the operation's day of money, as of today in Moscow.
 - **EARS-1303.** The rows shall be, in this order:
-  1. **«Доходы»** and under it each article of income;
-  2. **«Расходы»** and under it each article of expense, by group and in the order
-     of the article tree WHERE groups exist (spec 736 EARS-965, #738), then «Без
-     статьи», which holds the fees without an article too;
-  3. **«Курсовой результат»**, a gain positive and a loss negative;
-  4. **«Результат»**.
+  1. **«Результат»**, directly under the bars of EARS-1328;
+  2. **«Доходы»** and under it each article of income, then «Без статьи» WHERE an
+     income has none (EARS-1326);
+  3. **«Расходы»** and under it each article of expense, then «Без статьи», which holds
+     the fees without an article too;
+  4. **«Курсовой результат»**, a gain positive and a loss negative.
+
+  Articles stand as the dashboard orders the lines of its breakdown, the largest
+  «Итого» first and then by name; WHERE groups exist, by group in the order of the
+  article tree (spec 736 EARS-965, #738).
+
 - **EARS-1304.** In every column «Результат» shall be «Доходы» minus «Расходы» plus
-  «Курсовой результат»; «Доходы» and «Расходы» shall be the sums of their rows, and
-  «Итого» the sum of the months. These hold exactly in the smallest unit of the
-  currency shown, in every currency, because every figure is a sum of operations
-  converted one by one.
+  «Курсовой результат», the last one only for the whole of BBM (EARS-1309); «Доходы» and
+  «Расходы» shall be the sums of their rows, and «Итого» the sum of the months. These
+  hold exactly in the smallest unit of the currency shown, in every currency, because
+  every figure is a sum of values converted one by one: each expense posting, the fee
+  apart, each income and each exchange result (spec 584 EARS-722 item 1, 728, 729).
 - **EARS-1305.** An expense, an income and an exchange result shall be worth in the
   report what they are worth on the dashboard (spec 338 EARS-340…343) and stand in
   the month of their own operation. Both rows of a fully reversed pair and every
   operation dated ahead are left out, as there.
 - **EARS-1306.** For a whole month inside the window of the live budget, all projects,
   the report's «Расходы» minus its «Курсовой результат» shall equal the dashboard's
-  spend of that month, its «Доходы» the dashboard's income of that month, and each row
+  spend of that month, its «Доходы» the dashboard's income of that month, its
+  «Результат» the dashboard's net burn of that month with the other sign, and each row
   of expense the dashboard's line by article for the same days. _(The dashboard counts
   an exchange loss into the spend, so a gain here is the same number with the other
   sign. In the month the budget starts the dashboard begins on its day and the report
   on the first.)_
 - **EARS-1307.** The report shall cover the whole ledger, also the days before the
   budget began.
-- **EARS-1308.** Contributions, transfers, exchanges, reimbursements of members,
-  loans and returns of them shall add nothing but their fee and exchange result, and
-  the page shall say which of them it leaves out.
+- **EARS-1308.** Contributions, transfers, exchanges and reimbursements of members
+  shall add nothing but their fee and exchange result, and the page shall say which of
+  them it leaves out.
 - **EARS-1309.** The report shall offer one choice of project: «Весь BBM», which is
   the default, or any one project, the fund's own among them, by the rule of spec 736
   EARS-905. WHILE a project is chosen, the row «Курсовой результат» shall not be
   shown, «Результат» shall be without it, and the page shall say that the exchange
-  result belongs to no project.
-- **EARS-1310.** The report shall offer the periods «Последние 12 месяцев», which is
-  the default, «Этот год», «Прошлый год» and «С начала учёта». No period shall have a
-  column for a month after the current one or before the first operation of the ledger.
-  The current month shall be marked as not finished. _(The default is the lead's: «Этот
-  год» shows one column in January.)_
+  result belongs to no project. A project's «Расходы» shall equal the dashboard's line
+  by project for the same days (spec 338 EARS-345); for every row of income and expense
+  the projects together shall equal «Весь BBM»; and the projects' results together with
+  «Курсовой результат» shall equal the result of «Весь BBM».
+- **EARS-1310.** The report shall offer the periods «Последние 12 месяцев», the current
+  month and the eleven before it, which is the default; «Этот год»; «Прошлый год»; and
+  «С начала учёта». No period shall have a column for a month after the current one or
+  before the first operation of the ledger, and «Прошлый год» shall not be offered WHILE
+  the ledger has no operation in it or before it. The current month shall be marked as not
+  finished. _(The default is the lead's: «Этот год» shows one column in January.)_
 - **EARS-1311.** The report shall offer the currency switch of spec 584 EARS-721 with
   its conversion and its marks, roubles by default.
 - **EARS-1312.** Period, project and currency shall live in the address as `period`,
   `project` and `currency`, so that a reload or a copied link gives the same table.
   An unknown period or currency shall fall back to its default; an unknown project
   shall be named as not found, and no wider table shown in its place.
-- **EARS-1313.** WHEN a member opens a figure that is not zero, the register shall
-  open on exactly the operations the figure is made of, with what each adds to it, in
-  the same currency, and the column shall sum to the figure, its sign included. Spec 736
-  EARS-909 gets four figures for it:
+- **EARS-1313.** WHEN a member opens a figure made of at least one operation, «—» and a
+  sum of zero included, the register shall open on exactly the operations the figure is
+  made of, with what each adds to it, in the same currency, and the column shall sum to
+  the figure, its sign included. Spec 736 EARS-909 gets four figures for it:
 
   | Figure of the report                | `figure`          | What a row shows                                                                                              |
   | ----------------------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------- |
@@ -150,32 +162,52 @@ Ids take the free block 1301–1349.
   They differ from the dashboard's figures in three ways: they are not clipped to the
   budget's start and need no live budget (EARS-1307), a gain is positive, and the
   filters by article and by project hold for income as they do for expenses. «Без
-  статьи» of expenses and of income both open with `article=none`, and the figure tells
-  them apart.
+  статьи» opens with `article=none` for expenses and with `article=income-none` for
+  income (EARS-1326).
 
 - **EARS-1314.** IF a figure sums a value the dashboard does not know (spec 584
   EARS-720), THEN the cell shall show «—» with the reason, and so shall every figure
-  made of it; a partial sum shall never be shown. A figure with a provisional value
-  in it shall carry «предварительно» (EARS-719). _(Income received in a foreign currency
-  has no known rouble value, spec 338 EARS-340 item 3: in roubles its month, that row's
-  total and the result are «—»; in its own currency it is shown. Whether such income
-  takes the Bank of Russia rate of its day is a change of the dashboard's rule and not of
-  this report: «Out of scope».)_
-- **EARS-1315.** An article without a single operation in the period shall have no
-  row. A month without operations shall keep its column and show zeros. Income shall
-  be shown at zero too, with the words that no income is recorded in the period.
-- **EARS-1316.** Under the table the report shall name what is owed and not yet an
-  expense in it: the requests approved and not paid, as of today, by the calculation
-  of spec 584 EARS-733, for the chosen project, leading to the requests. It shall
-  stand apart from the table and be in none of its figures.
-- **EARS-1317.** The page shall say what it covers: the period, the project, the day
-  it is computed for, that it counts on the day of the money, and that the value of
-  foreign money is what it cost BBM.
+  made of it; a partial sum shall never be shown. WHILE the ledger holds a posting the
+  calculation does not model, every cell of the table shall be «—», zeros included, in
+  every currency, as the dashboard and the register withhold every sum then (EARS-720,
+  spec 736 EARS-920). A figure with a provisional value in it shall carry
+  «предварительно» (EARS-719). _(Income received in a foreign currency has no known
+  rouble value. In roubles its month is «—», and so is every later expense paid from that
+  currency and the result of selling it, until BBM holds none of it (spec 338 EARS-340
+  item 7): ten dollars of income can hide the results of several months. A contribution
+  in a foreign currency does the same to what is paid from it later. This is the rule of
+  the dashboard, and the report only makes it visible: «Out of scope».)_
+- **EARS-1315.** An article without a single counted operation in the period, for the
+  chosen project, shall have no row. A month without operations shall keep its column and
+  show zeros. Income shall be shown at zero too, with the words that no income is recorded
+  in the period.
+- **EARS-1316.** Under the table the report shall name what is approved and not yet an
+  expense in it: the sum and the number of the requests approved and not posted, as of
+  now, leading to them. For the whole of BBM it is «одобрено к оплате» of spec 584
+  EARS-733 item 4, one that somebody has paid and nobody has posted included; for a
+  project, the same by the reading of spec 746 EARS-1012. In another currency it is
+  converted at the latest rate, as there. It shall stand apart from the table and be in
+  none of its figures.
+- **EARS-1317.** The page shall say what it covers and how it counts: the period, the
+  project, and the moment it is computed for; that it counts on the day of the money;
+  that a reversal, a vendor's refund included, takes the operation out of its own month
+  and is not shown in the month the money came back, so a past month can change (spec 338
+  EARS-341, spec 584 EARS-714); and, in roubles, that foreign money is worth what it cost
+  BBM, and a member's payment not yet repaid its Bank of Russia rate; in another
+  currency, the rates by which the dashboard converts.
 - **EARS-1318.** The report shall have its own states: loading, an empty ledger, a
   period without operations, and a calculation that failed. In the last one it shall
   show the reason and no figures.
-- **EARS-1319.** The figures shall come from the run the register keeps (spec 736
-  EARS-913); the page shall not replay the ledger by itself and shall store nothing.
+- **EARS-1319.** The figures of the table shall come from the run the register keeps
+  (spec 736 EARS-913); the page shall not replay the ledger by itself and shall store
+  nothing. The line of EARS-1316 shall be read from the requests each time the page is
+  opened and never kept with the run, which does not notice a request that is not posted.
+- **EARS-1328.** Over every month the report shall draw two bars on one scale, its
+  «Доходы» and its «Расходы», named by words and not by colour alone. They repeat the
+  figures of the table and carry no value of their own; a figure that is «—» has no bar.
+- **EARS-1329.** Amounts shall be written with kopecks (cents) when there are any, as in
+  the breakdown of the dashboard, so that the rows add up on the screen as they do in the
+  calculation.
 
 ### B. Articles of income
 
@@ -183,76 +215,121 @@ Ids take the free block 1301–1349.
   it is created and never changed. Every article that exists today is for expenses.
 - **EARS-1321.** The first articles of income shall be «Рекламное взаимодействие»,
   «Вебинары и мероприятия» and «Прочие доходы». They are ordinary rows of the
-  directory: a holder of the right to edit directories may rename them, add to them
-  and archive them.
+  directory, created in it on the day of the release: no migration and no seed of the
+  platform inserts an article (spec 338 EARS-307 stands). A holder of the right to edit
+  directories may rename them, add to them and archive them. WHILE no article of income
+  exists, the form of an income shall say so and lead to the directory.
 - **EARS-1322.** An article of income shall be offered only where an income is
-  recorded, filtered or reported. It shall never be offered for a purpose, in a
-  request, or as a line of a budget, and the module shall refuse it there however it
-  is reached; an article for expenses on an income likewise.
+  recorded, filtered or reported, and an article for expenses never there. The module
+  shall refuse the wrong kind at every place that takes an article, however it is
+  reached: a purpose on creation and on change, a line of a budget or of its draft, an
+  intake item of an income, and the writer of postings, whoever calls it. An operation
+  that records an income shall be refused with a purpose.
 - **EARS-1323.** The form of an income shall ask for the article in a field of its
-  own, «Статья», and not through a purpose. The field is required, and the module
-  shall refuse a new income without an article whatever its source is. WHEN the payer is
-  chosen, the article of the last income from the same payer may be filled in by the
-  rule of spec 736 EARS-932. _(This replaces EARS-926 of spec 736.)_
+  own, «Статья», and not through a purpose; an income entered by hand shall be refused
+  without one when it is filed. From any other source an income may be filed without an
+  article, as an expense may be filed without a purpose, and shall not be posted until
+  it has one. WHEN the payer is chosen, the article of the last income from the same
+  payer may be filled in by the rule of spec 736 EARS-932. _(This replaces EARS-926 of
+  spec 736.)_
 - **EARS-1324.** «Исправить» shall let the article of an income be changed, and give
   one to an income that has none. Totals, the month, the account and the exchange
   result of the operation shall stay as they were. The reason is required, as for
   every correction.
-- **EARS-1325.** An income that waits to be posted without an article shall not be
-  posted until it is refused and entered again with one; the list «Ждут проведения»
-  shall say so. _(Production has none today, 2027-01-01.)_
-- **EARS-1326.** In the register the articles of income shall stand under «Доходы» in
-  the tree and in the grouping, each of them a filter of its own; «Доходы» itself
-  keeps meaning every income. An income without an article shall stand under «Доходы»
-  as «Без статьи», in the register and in the report alike.
+- **EARS-1325.** An income that waits without an article, or with one archived since,
+  shall not be posted, and the list «Ждут проведения» shall name the article as what it
+  waits for. An income entered by hand is refused and entered again; it holds no source
+  link, so nothing stops that. _(Production has none waiting, 2027-01-01, and no source
+  but the form files incomes there. The first source that does brings a way to give a
+  waiting income its article: «Out of scope».)_
+- **EARS-1326.** In the article panel of the register the articles of income shall
+  stand under «Доходы», followed by «Доходы без статьи» WHERE there are such incomes.
+  Each is a filter: an article by its id, `income-none` for an income without one, and
+  `income`, as today, for every income; `none` keeps meaning expenses only. No sum
+  stands beside any of them, as none stands beside «Доходы» today. Grouped by article,
+  these lines are the groups and stand in the place of «Доходы»; there is no group for
+  all incomes, so that no income is counted twice and the subtotals still add up to the
+  totals (spec 736 EARS-917).
 - **EARS-1327.** The fee of an income shall stay an expense without an article, as
   today; it shall never reduce the income.
 
+## What changes in approved specs
+
+Each clause is amended in its own spec by the build that carries the change out.
+
+| Clause                                                                      | What changes                                                                                                                               | Build |
+| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ----- |
+| 338 EARS-306                                                                | the list that makes an article mandatory for a purpose is the list of articles **for expenses**, and only such an article is linked to one | 1     |
+| 338 EARS-308                                                                | an article named by a waiting income counts as used                                                                                        | 1     |
+| 339 EARS-524, data model of the item                                        | the article of an income is one of the fields whose edit returns an `approved` item to `submitted`                                         | 1     |
+| 736 EARS-905, 916, 917                                                      | the articles of income and «Доходы без статьи» under «Доходы»; as groups they stand in its place (EARS-1326)                               | 1     |
+| 736 EARS-908                                                                | `article` takes `income-none` (build 1); `figure` takes the figures of the report (build 2)                                                | 1, 2  |
+| 736 EARS-909                                                                | the figures of the report (EARS-1313)                                                                                                      | 2     |
+| 736 EARS-918                                                                | no sum beside an article of income                                                                                                         | 1     |
+| 736 EARS-922, 926, 932                                                      | the form of an income asks for the article and may fill it from the last income of the payer; 926 is replaced by EARS-1323 and 1326        | 1     |
+| 736 EARS-925                                                                | a missing article is one of the things an operation waits for                                                                              | 1     |
+| 736 EARS-945, 946                                                           | the article of an income may be changed, and is copied from the posting when it is not                                                     | 1     |
+| 736 EARS-965                                                                | a group holds articles of one kind                                                                                                         | #738  |
+| 736, CRUD row «articles and groups» and «Income before #340 has no article» | the kind of an article; the second no longer describes the module                                                                          | 1     |
+| 746 EARS-1008                                                               | a line of a budget names an article for expenses                                                                                           | 1     |
+
 ## Data model (lead-level engineering decisions)
 
-One expand-only migration:
+One expand-only migration, without a row of data:
 
 - `finance_category.kind`, `expense` or `income`, default `expense`, guarded against a
-  change;
-- `finance_intake_item.category_id` for an income. That no other kind carries one is a
-  check; that the article is for income is held by a composite foreign key on the
-  article and its kind, because a check cannot read another table. The guard that keeps
-  a posted item immutable compares the whole row (migration 0027), so it covers the
-  column as it stands;
-- the three rows of EARS-1321, added only where no article of income exists.
+  change, with a unique constraint on (`id`, `kind`);
+- `finance_intake_item.category_id`, empty for every kind but `income` by a check. That
+  the article is for income is held by a composite foreign key from (`category_id`,
+  `kind`) of the item to (`id`, `kind`) of the article, because a check cannot read
+  another table;
+- the guard of posted items, `finance_intake_document_retained()` of migration 0027, is
+  replaced: it names the fields a correction may change, so a new column is closed until
+  it is added. `category_id` is added for a correction of an income and for nothing else;
+- the audit triggers of both tables list their columns by name and are created again with
+  the new ones.
 
 The posting of an income takes the article into `finance_posting.category_id`, which
-exists and is empty for income today; the correction carries it over like the article of
-an expense. The value of an income in the kept run names only its operation today; it
-has to name its posting as well, as the value of an expense does, or the register cannot
-filter income by article and project (EARS-1313).
+exists and has been empty for every income in production; the correction reads it from
+the posting and carries it over like the article of an expense. The ledger has no
+constraint on the kind, so the writer of postings refuses it (EARS-1322). The value of an
+income in the kept run names only its operation today; build 2 makes it name its posting
+as well, as the value of an expense does, or the register cannot filter income by article
+and project (EARS-1313).
 
 `allocable` has no meaning for an article of income: it is stored as false and not
 shown. #738 changes the same table (groups and parents); the two migrations go one
-after the other, and a group holds articles of one kind.
+after the other.
+
+**Release and rollback.** The previous release runs on the new schema. It does not know
+the kind: it would offer an article of income for a purpose or a budget, and its
+«Исправить» would drop the article of an income. So the three articles are created after
+the release is accepted, and after a rollback they are archived until it is repeated.
 
 ## CRUD check (task-cycle stage 1a)
 
-|        | Article of income                             | The article of a recorded income | The report        |
-| ------ | --------------------------------------------- | -------------------------------- | ----------------- |
-| Create | in the directory of articles                  | on entry, required               | nothing to create |
-| Read   | directory, register, report                   | card and register                | every member      |
-| Update | rename                                        | «Исправить» with a reason        | nothing to change |
-| Delete | archive; no deletion, past operations keep it | «Сторнировать» the operation     | —                 |
+|        | Article of income                                                 | The article of a recorded income | The report        |
+| ------ | ----------------------------------------------------------------- | -------------------------------- | ----------------- |
+| Create | in the directory of articles                                      | on entry, required               | nothing to create |
+| Read   | directory, register, report                                       | card and register                | every member      |
+| Update | rename; the kind never changes                                    | «Исправить» with a reason        | nothing to change |
+| Delete | while nothing uses it; otherwise archive, past operations keep it | «Сторнировать» the operation     | —                 |
 
 ## Acceptance scenarios
 
 On the live stand, with the data of `operations-register-stand.ts` and incomes of two
 articles added to it.
 
-1. **The table.** Open «Прибыль и убытки». Twelve months stand side by side, income
-   on top, expenses by article, the result at the bottom; the last month is marked as
-   not finished. _(EARS-1301…1303, 1310, 1317)_
+1. **The table.** Open «Прибыль и убытки». Twelve months stand side by side, two bars
+   over each, the result under them, then income and expenses by article; the last month
+   is marked as not finished. _(EARS-1301…1303, 1310, 1317, 1328)_
 2. **It adds up.** In any month income minus expenses plus the exchange result is the
-   result; the months add up to «Итого». Switch to dollars: it still holds.
-   _(EARS-1304, 1311)_
-3. **It agrees with the dashboard.** Compare one month with the budget page: the same
-   spend, the same income, the same articles. _(EARS-1305, 1306)_
+   result; the months add up to «Итого». Switch to dollars: it still holds, to the
+   cent. _(EARS-1304, 1311, 1329)_
+3. **It agrees with the dashboard.** Compare a past month with the chart of the budget
+   page: the same spend and the same income. Compare the articles of the current month
+   with the breakdown for «Этот месяц»: the same lines. _(EARS-1305, 1306; the dashboard
+   shows no articles of a past month)_
 4. **From a figure to operations.** Press a figure of one article in one month. The
    register opens on those operations, and their column sums to the figure. Press
    «Результат». The same. _(EARS-1313)_
@@ -263,11 +340,13 @@ articles added to it.
    does not let it go without one. It appears in its row and month. Change the article
    with «Исправить»: it moves to the other row, and no total changes.
    _(EARS-1321…1324, 1326)_
-7. **Kinds do not mix.** In an expense, in a request and in a draft of a budget no
-   article of income is offered. _(EARS-1322)_
+7. **Kinds do not mix.** In the directory, the form of a purpose offers no article of
+   income; neither does a draft of a budget. The form of an income offers no article for
+   expenses. _(EARS-1322)_
 8. **What is not known.** A month with an income whose rouble value is unknown shows
-   «—» and says why; so do its result and «Итого». _(EARS-1314)_
-9. **What is owed.** The line under the table names the approved and unpaid requests
+   «—» and says why, and so does a later month with an expense paid from that money; so do
+   their results and «Итого». _(EARS-1314)_
+9. **What is owed.** The line under the table names the requests approved and not posted
    and leads to them; the table does not change when one is approved. _(EARS-1316)_
 10. **Nothing there.** A project without operations says so and shows no empty table.
     _(EARS-1315, 1318)_
@@ -275,23 +354,35 @@ articles added to it.
 ## Required proof
 
 - Integration tier, on random ledgers with every kind of operation, several
-  currencies, reversals, members' debts and days before the budget: EARS-1304, 1306
-  and 1313 hold exactly in every display currency, against the dashboard and the
-  register themselves and not against a second copy of the formula.
+  currencies, several projects, reversals, members' debts and days before the budget:
+  EARS-1304, 1306, 1309 and 1313 hold exactly in every display currency, against the
+  dashboard and the register themselves and not against a second copy of the formula.
+- On a ledger with a posting the calculation does not model, no cell shows a number, a
+  zero included (EARS-1314).
+- On a real database, for the articles of income: «Исправить» changes the article of a
+  posted income through the guard of posted items, with every total equal before and
+  after (EARS-1324); and the wrong kind is refused at each place EARS-1322 names.
 - The review of this spec is independent and comes before the owner's go, because the
   report is a calculation of money (task-cycle stage 1a).
 
 ## Order of the builds
 
 1. Articles of income: the migration, the directory, entry, correction, the register
-   (EARS-1320…1327).
-2. The report (EARS-1301…1319). It can be started only after the owner's pick of its
-   screen.
+   (EARS-1320…1327). The seeds of the dev stand and of the acceptance stands give their
+   incomes an article of income in the same build, because the module refuses them
+   otherwise. What EARS-1326 and scenario 6 say of the report is proved in build 2.
+2. The report (EARS-1301…1319, 1328, 1329), after the owner's go on its screen and its
+   vendoring.
 
 ## Design gate (stage 1b)
 
-The screen is new and gets options before code. The pick is vendored in
-`design-source/finance/` and named here.
+The screen is new. Two options are drawn on one page with invented data
+(https://claude.ai/artifact/LzjrYCxoUPPzSUdkszbZm4, private to the owner): A, the table
+alone; B, the months first, with bars and the result over the articles. The lead takes B
+(`.claude/rules/design-process.md` §1, recorded on #340) and this spec describes it; the
+owner sees it together with the spec and can say otherwise. After the go it is vendored in
+`design-source/finance/` with the states it does not show yet: an empty period, a failed
+calculation, a value that is not known, «предварительно», and amounts with kopecks.
 
 ## Out of scope
 
@@ -300,8 +391,13 @@ The screen is new and gets options before code. The pick is vendored in
   leaves it for later; an advance counts on the day it came (EARS-1317 says so).
 - Plan beside fact, the split of costs into direct and overhead, margins in percent,
   export to a file.
-- Shares of one expense in several projects (#708): the report follows the dashboard
-  when it lands.
-- A rouble value for income received in a foreign currency (EARS-1314): a question to
-  spec 338 EARS-340, raised when such income is expected.
+- What approved clauses will change in every reading, this one included, when they are
+  built: a project with its descendants (spec 338 EARS-348, #705), «Команда» and
+  «Подрядчики» in the place of articles (EARS-355, #707), shares of one expense in
+  several projects (#708). The report follows the dashboard.
+- A rouble value for income and contributions received in a foreign currency
+  (EARS-1314): a change of spec 338 EARS-340 for the dashboard, the register and the
+  report together, #825. It is due before BBM first receives such money.
+- A way to give an article to a waiting income that a source other than the form has
+  filed (EARS-1325): it comes with the first such source.
 - Income by client as an article: the payer is a filter of the register.
