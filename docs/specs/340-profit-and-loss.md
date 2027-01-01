@@ -205,19 +205,19 @@ Ids take the free block 1301–1349.
   (spec 736 EARS-913); the page shall not replay the ledger by itself and shall store
   nothing. The line of EARS-1316 shall be read from the requests each time the page is
   opened and never kept with the run, which does not notice a request that is not posted.
-- **EARS-1328.** The report shall draw its figures as bars inside the table:
+- **EARS-1328.** The report shall show its figures by size as well as in digits:
   1. over every month two bars on one scale, its «Доходы» and its «Расходы»;
-  2. in the row of every article, over the amount of every month, a bar on the scale of
-     **that article alone**, so that its months are compared with each other;
-  3. in «Итого» of every article a bar on **one scale for all articles** of income, or of
-     expense, so that the articles are compared with each other.
+  2. in the row of an article, a soft fill **inside the cell**, behind the amount and from
+     its left edge, as data bars of a spreadsheet do. Its length is the share of the amount
+     in the largest month of any article of the same kind, income or expense; in «Итого»,
+     in the largest «Итого» of that kind.
 
-  The page shall say what the bars of 2 and 3 compare, because a tall bar of a small
-  article is not a large sum. Income and expense are named by words and not by colour
-  alone. The bars repeat the figures of the table and carry no value of their own; a
-  figure that is zero or «—» has no bar. _(The bars of 2 and 3: owner, 2027-01-01; the two
-  scales are the lead's: on one scale for every month of every article six rows of the ten
-  drawn were flat lines.)_
+  The fill shall change neither the height of a row nor the place of a number, and the
+  amount shall stay readable on it in both themes. Income and expense keep the colours of
+  the bars over the months and are named by words, not by colour alone. A figure that is
+  zero or «—» has no bar and no fill. _(The fill: owner, 2027-01-01, who turned down bars
+  that stood over the amounts and made the rows taller. One scale for all articles of a
+  kind is the lead's: on a scale of its own 490 ₽ would fill a cell as 620 000 ₽ does.)_
 
 - **EARS-1329.** Amounts shall be written with kopecks (cents) when there are any, as in
   an opened line of the dashboard's breakdown, so that the rows add up on the screen as they do in the
@@ -342,7 +342,7 @@ expense paid from those euros.
 
 1. **The table.** Open «Прибыль и убытки». Every month since the first operation
    has its column, twelve at most, two bars over each, the result under them, then income
-   and expenses by article with a bar over every amount; the last month is marked as not finished. _(EARS-1301…1303, 1310, 1317, 1328)_
+   and expenses by article with a fill behind every amount; the last month is marked as not finished. _(EARS-1301…1303, 1310, 1317, 1328)_
 2. **It adds up.** Choose a project without income in euros. In any month income minus
    expenses is the result, and the months add up to «Итого». Switch to dollars: it still
    holds, to the cent. For «Весь BBM», in a month without «—», the exchange result is
@@ -403,11 +403,12 @@ expense paid from those euros.
 ## Design gate (stage 1b)
 
 The screen is new. The owner picked option B on 2027-01-01, the months first, with bars and
-the result over the articles, and asked for bars in the rows of the articles as well. The
-screen as drawn now: https://claude.ai/artifact/LzjrYCxoUPPzSUdkszbZm4 (private to the
-owner, invented data). After the go it is vendored in `design-source/finance/` with the
-states it does not show yet: an empty period, a failed calculation, a value that is not
-known, «предварительно».
+the result over the articles, and asked for the size of the amounts to be seen in the rows
+of the articles, as data bars of a spreadsheet show it. The screen as drawn now:
+https://claude.ai/artifact/LzjrYCxoUPPzSUdkszbZm4 (private to the owner, invented data).
+After the go it is vendored in `design-source/finance/` with the states it does not show
+yet: an empty period, a failed calculation, a value that is not known, «предварительно»,
+and amounts with kopecks, for which the columns of a narrow window have to be wider.
 
 ## Out of scope
 
