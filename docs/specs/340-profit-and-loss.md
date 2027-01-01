@@ -1,5 +1,5 @@
 ---
-status: Draft
+status: Approved
 issue: 340
 updated: 2027-01-01
 ---
@@ -10,13 +10,13 @@ updated: 2027-01-01
   first slice: the profit-and-loss report and the articles of income it needs.
   Cash flow, unit cost, break-even and capitalization stay in #340 and get specs
   of their own («Out of scope»).
-- **Owner's go: not given yet.** What the owner has said: the order, entry of
-  operations, then P&L, then BBMka, then reconciliation (chat, 2026-12-30,
-  recorded on #389); «Го» to starting this task (chat, 2026-12-31); articles of
-  income come with it (2026-12-14, spec 736 EARS-926).
+- **Owner's go:** «Го», chat, 2027-01-01, on this spec and on its screen together
+  («Design gate»). Before it: the order, entry of operations, then P&L, then BBMka, then
+  reconciliation (chat, 2026-12-30, recorded on #389); articles of income come with this
+  task (2026-12-14, spec 736 EARS-926).
 - **Product source:** `docs/product/finance/340-product.md` US-2, US-3, US-10,
   US-12, US-14…US-18.
-- **Amends, once approved:** clauses of specs 338, 339, 736 and 746, listed with what
+- **Amends:** clauses of specs 338, 339, 736 and 746, listed with what
   changes in each in «What changes in approved specs».
 
 ## Why
@@ -397,8 +397,7 @@ expense paid from those euros.
    of a purpose and a product: an income with a purpose is refused from then on, and
    `pnpm dev:seed` runs for every new worktree. What EARS-1326 and scenario 6 say of the
    report is proved in build 2.
-2. The report (EARS-1301…1319, 1328, 1329), after the owner's go on its screen and its
-   vendoring.
+2. The report (EARS-1301…1319, 1328, 1329), after its screen is vendored.
 
 ## Design gate (stage 1b)
 
@@ -406,7 +405,7 @@ The screen is new. The owner picked option B on 2027-01-01, the months first, wi
 the result over the articles, and asked for the size of the amounts to be seen in the rows
 of the articles, as data bars of a spreadsheet show it. The screen as drawn now:
 https://claude.ai/artifact/LzjrYCxoUPPzSUdkszbZm4 (private to the owner, invented data).
-After the go it is vendored in `design-source/finance/` with the states it does not show
+It is vendored before build 2 in `design-source/finance/` with the states it does not show
 yet: an empty period, a failed calculation, a value that is not known, «предварительно»,
 and amounts with kopecks, for which the columns of a narrow window have to be wider.
 
